@@ -204,7 +204,8 @@
       if (!catalog) return;
       // More sets arrived: anything listed so far may be missing some.
       var finished = before && before.state !== 'ready' && catalog.state === 'ready';
-      if (finished || (catalog.state === 'loading' && catalog.setsDone !== lastDone)) {
+      var japanese = before && before.japanese !== 'ready' && catalog.japanese === 'ready';
+      if (finished || japanese || (catalog.state === 'loading' && catalog.setsDone !== lastDone)) {
         lastDone = catalog.setsDone;
         cache.clear();
         freshen(finished);
