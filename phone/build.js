@@ -28,7 +28,7 @@ async function main() {
   write('prints.bin', Buffer.concat([fs.readFileSync(path.join(ROOT, 'data/prints.bin')), fs.existsSync(EXTRA) ? fs.readFileSync(EXTRA) : Buffer.alloc(0)]));
 
   // The same code the computer version runs, wrapped so a browser can load it.
-  const parts = ['util', 'text', 'details', 'catalog', 'estimate', 'worn', 'justtcg', 'sold', 'live', 'service'];
+  const parts = ['util', 'text', 'details', 'catalog', 'estimate', 'worn', 'versions', 'justtcg', 'sold', 'live', 'service'];
   write('core.js', `/* Made by phone/build.js from lib/. Do not edit. */
 window.CardParts = (function () {
 var parts = {}, done = {};
