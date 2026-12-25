@@ -99,15 +99,16 @@ const MINI_BOSSES = [
 const CAST = [['walker', 0, 5], ['runner', 1, 3], ['hound', 4, 2.5], ['spitter', 7, .7], ['brute', 9, .8], ['bomber', 12, 1.1], ['splitter', 17, 1], ['guard', 23, 1]];
 function levelInfo(L) {
   const w = Math.floor(L / 10), i = L % 10, goal = GOALS[i], q = { L, w, i, goal };
-  if (goal === 'survive') q.need = 90 + i * 8 + w * 14;
+  if (goal === 'survive') q.need = 90 + i * 8 + w * 11;
   if (goal === 'kills') q.need = Math.round((200 + i * 25) * (1 + w * .6) / 10) * 10;
   if (goal === 'hunt') q.need = 3 + Math.ceil(w / 2);
-  if (goal === 'collect') q.need = 8 + w * 2;
+  if (goal === 'collect') q.need = 8 + w;
   if (goal === 'mini') { q.boss = MINI_BOSSES[w]; q.at = 70 + w * 8; q.hp = 1900 * (1 + L * .3); }
   if (goal === 'boss') { q.boss = LEVEL_BOSSES[w]; q.at = 110 + w * 10; q.hp = 4500 * (1 + L * .3); }
   q.text = { survive: `Survive ${Math.floor((q.need || 0) / 60)}:${String((q.need || 0) % 60).padStart(2, '0')}`, kills: `Defeat ${q.need} zombies`, hunt: `Hunt ${q.need} elites`, collect: `Collect ${q.need} parcels`, mini: `Beat ${q.boss?.name}`, boss: `Beat ${q.boss?.name}` }[goal];
   const open = CAST.filter(c => c[1] <= L), mix = {};
   open.forEach(([k, at, f], n) => { if (n === 0 || n === open.length - 1 || (n * 5 + L * 3) % 7 < 4) mix[k] = f; });
+  if (mix.runner && mix.hound && mix.bomber) delete mix.hound; // three fast kinds at once leaves no way out
   q.mix = mix; q.hpx = 1.1 + L * .105; q.dmgx = 1.1 + L * .026;
   q.pay = 60 + L * 9 + (goal === 'boss' ? 150 : goal === 'mini' ? 60 : 0);
   return q;

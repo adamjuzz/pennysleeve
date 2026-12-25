@@ -430,8 +430,8 @@ function levelDirector(dt) {
     const hunt = L.goal === 'hunt'; G.nextElite += hunt ? 20 : 55;
     if (!hunt || G.elites < L.need) { G.elites++; const k = pick(Object.keys(L.mix)); spawnOff(k, { hp: (k === 'brute' || k === 'guard' ? 5 : 17), s: 1.7, set: { elite: true, xp: 12 } }); banner('Elite incoming'); Sound.play('warn'); }
   }
-  if (t >= G.nextHorde) { G.nextHorde += 60; event([0, 'horde', pick(Object.keys(L.mix).filter(k => /walker|runner|hound/.test(k))), round(24 + L.L * .8)]); }
-  const goal = min(280, (26 + L.L * .7) + (70 + L.L * 2.5) * min(1.4, t / 130)); spawnMix(dt, goal, L.mix);
+  if (t >= G.nextHorde) { G.nextHorde += 60; event([0, 'horde', pick(Object.keys(L.mix).filter(k => /walker|runner|hound/.test(k))), round(24 + L.L * .4)]); }
+  const goal = min(280, (26 + L.L * .4) + (72 + L.L * 1.9) * min(1.4, t / 130)); spawnMix(dt, goal, L.mix);
 }
 function spawnMix(dt, goal, mix) {
   G.spawn += dt * (3 + goal * .24);
