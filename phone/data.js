@@ -65,6 +65,8 @@
   function putKept(name, v) { return kept('readwrite', function (s) { return s.put(v, name); }).catch(function () { /* one copy fewer */ }); }
 
   function goodKey(k) { return typeof k === 'string' && /^[\x21-\x7e]{8,200}$/.test(k); }
+  // Whatever was pasted, the whole link or a message with the key in it included
+  function tidyKey(t) { t = String(t || '').trim(); var m = /pk_[A-Za-z]+_[A-Za-z0-9_-]{10,}/.exec(t); return m ? m[0] : t.replace(/^.*#\/?key=/, ''); }
   function keyNow() { return read(KEY) || held; }
   function spreadKey(k, at) {
     var row = { key: k, at: at };
@@ -91,8 +93,14 @@
     var m = /^#\/?key=([^&]+)/.exec(location.hash), k = '';
     if (!m) return;
     try { k = decodeURIComponent(m[1]).trim(); } catch (e) { /* not a key */ }
-    history.replaceState(history.state, '', location.pathname + location.search);
-    if (goodKey(k)) { fromLink = true; saveKey(k, true); }
+    k = tidyKey(k);
+    if (!goodKey(k)) { history.replaceState(history.state, '', location.pathname + location.search); return; }
+    fromLink = true;
+    if (k !== keyNow()) saveKey(k, true);
+    // In Safari the key stays in the address and the manifest goes, so an icon added from here opens with the key every time.
+    var m2 = document.querySelector('link[rel=manifest]');
+    if (navigator.standalone === false) { if (m2) m2.remove(); }
+    else history.replaceState(history.state, '', location.pathname + location.search);
   }
   takeLink();
   ['popstate', 'hashchange'].forEach(function (t) { addEventListener(t, takeLink); }); // the link tapped while the page is already open
@@ -265,6 +273,7 @@
   /* ---------- settings ---------- */
   // Returns what is wrong with the key, or '' after saving it.
   async function tryKey(key) {
+    key = tidyKey(key);
     if (!goodKey(key)) return 'That doesn’t look like a key.';
     try {
       var r = await send('https://www.pokeinvest.io/api/prices/42382', { headers: { 'X-API-Key': key } });

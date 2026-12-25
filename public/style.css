@@ -335,7 +335,7 @@ progress::-moz-progress-bar { background: var(--blue); }
 #setsView .tool { min-height: 0; padding-bottom: 6px; }
 .toast { position: fixed; z-index: 9; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: 90vw; padding: 12px 18px; border-radius: 22px; font-weight: 700; color: #0b0b0c; background: #f4f4f5; box-shadow: 0 4px 18px rgb(0 0 0 / .5); pointer-events: none; }
 .ask-key { width: 100%; }
-.ask-key div { display: grid; grid-template-columns: 1fr 84px; gap: 8px; margin-top: 8px; }
+.ask-key div { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin-top: 8px; }
 .ask-key input { min-width: 0; height: 48px; padding: 0 12px; font-size: 16px; background: var(--field); border: 0; border-radius: 10px; }
 .ask-key .btn, .scan-out .ask-key .btn { width: auto; min-height: 48px; }
 #gradedOut .ask-key { padding: 16px var(--pad) 4px; }

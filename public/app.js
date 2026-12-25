@@ -335,8 +335,12 @@
   // One line saying why there is no graded price, with a place to paste the key.
   function askKey(err) {
     var D = window.CardData, input = h('input', { type: 'text', 'aria-label': 'Your key', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', placeholder: 'Paste your key' });
-    var btn = h('button', { class: 'btn main', type: 'submit' }, 'Save'), line = h('p', { role: 'status' }, err.code === 'LIMIT' ? 'This month’s free lookups are used up. Another key gives you more.' : D.hasKey() ? 'Your key was turned down. Paste it again.' : 'Paste your free PokeInvest key once to see graded prices.');
-    var form = h('form', { class: 'ask-key' }, [line, h('div', {}, [input, btn])]);
+    var btn = h('button', { class: 'btn main', type: 'submit' }, 'Save'), line = h('p', { role: 'status' }, 'Add your key once to see graded prices.');
+    // One tap: takes the key from what was copied
+    var paste = navigator.clipboard && navigator.clipboard.readText && h('button', { class: 'btn', type: 'button', onclick: function () {
+      navigator.clipboard.readText().then(function (t) { if (!t.trim()) throw new Error('empty'); input.value = t.trim(); form.requestSubmit(); }).catch(function () { line.textContent = 'Copy your key first, then tap Paste.'; });
+    } }, 'Paste');
+    var form = h('form', { class: 'ask-key' }, [line, h('div', {}, [input, paste, btn])]);
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       if (!input.value.trim() || btn.disabled) return;
@@ -346,7 +350,7 @@
     });
     return form;
   }
-  function needsKey(e) { return !!window.CardData && (e.code === 'NO_KEY' || e.code === 'LIMIT'); }
+  function needsKey(e) { return !!window.CardData && e.code === 'NO_KEY' && !window.CardData.hasKey(); }
   addEventListener('keyready', function (e) {
     if (e.detail && e.detail.link) toast('Graded prices are on');
     if (route.name === 'settings') return e.detail && e.detail.link && showSettings();
@@ -1503,7 +1507,7 @@
       }
     } catch (e) {
       if (stale('graded', ctl)) return;
-      fill(out, needsKey(e) ? [askKey(e), ebaySearch(true) && quiet('Or look it up yourself.', 'See sold on eBay', ebaySearch(true))] : e.code === 'NO_KEY' ? quiet('Graded sales aren’t set up yet.', 'See sold on eBay', ebaySearch(true)) : problem(e, loadGraded));
+      fill(out, needsKey(e) ? [askKey(e), ebaySearch(true) && quiet('Or look it up yourself.', 'See sold on eBay', ebaySearch(true))] : e.code === 'NO_KEY' && !window.CardData ? quiet('Graded sales aren’t set up yet.', 'See sold on eBay', ebaySearch(true)) : problem(e, loadGraded));
     }
   }
 
