@@ -58,3 +58,11 @@ Answers are saved for a while, so looking at the same card again is free. For fa
 - Your collection is saved in the browser you use. Your phone and your computer each have their own, and clearing the browser's data erases it.
 - The free plans are for personal use. Check each site's terms before you publish the app or charge for it.
 - "Prices by PokeInvest" must stay visible next to sold prices.
+
+## Horde Street (a separate game)
+
+The `game` folder holds a 3D horde survival game. It has nothing to do with the card app. Open `game/index.html` in a browser to play; it needs no install or build.
+
+- `data.js`: every number to tune (weapons, enemies, waves, bosses, shop prices).
+- `models.js`: the 3D models, made in code.
+- `game.js`: the game itself. `audio.js`: sound and music.

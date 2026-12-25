@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Horde Street</title>
+<meta name="claude:search" content="A 3D horde survival action game. You steer a hero in a yellow raincoat with one thumb or the keyboard while weapons fire by themselves, collect gems, pick upgrades and fight bosses across three chapters. Low-poly sunset city streets full of green zombies. Survivors-like, bullet heaven, auto-shooter roguelite.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700&family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="over"></canvas>
+
+<div id="hud" hidden>
+  <div id="xp"><i></i><b id="lvl">Level 1</b></div>
+  <div id="stats">
+    <span><i class="dot kill"></i><b id="kills">0</b></span>
+    <b id="time">0:00</b>
+    <span><i class="dot coin"></i><b id="coins">0</b></span>
+  </div>
+  <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
+  <div id="boss" hidden><b></b><div><i></i></div></div>
+  <div id="banner" role="status"></div>
+</div>
+
+<section id="menu">
+  <header>
+    <h1>Horde Street</h1>
+    <p id="bank"><i class="dot coin"></i><b id="bankN">0</b></p>
+  </header>
+  <footer>
+    <div id="chapter">
+      <button id="prev" aria-label="Previous chapter">‹</button>
+      <div><b id="chName"></b><span id="chInfo"></span></div>
+      <button id="next" aria-label="Next chapter">›</button>
+    </div>
+    <button id="play" class="big">Play</button>
+    <div class="row"><button id="shopBtn">Upgrades</button><button class="snd">Sound on</button></div>
+    <p class="how">Drag anywhere or use WASD to move. Weapons fire by themselves.</p>
+  </footer>
+</section>
+
+<section id="modal" hidden><div id="sheet" role="dialog" aria-modal="true"></div></section>
+<p id="load">Loading Horde Street</p>
+
+<script src="three.min.js"></script>
+<script src="models.js"></script>
+<script src="data.js"></script>
+<script src="audio.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
