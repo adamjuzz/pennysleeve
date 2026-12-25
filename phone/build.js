@@ -14,7 +14,7 @@ async function main() {
   const catalog = require('../lib/catalog')({ fetch, file: CATALOG, log: console.log });
   if (!process.argv.includes('--no-sync')) {
     await catalog.sync();
-    const pictures = require('../lib/pictures')({ fetch, extra: EXTRA, log: console.log });
+    const pictures = require('../lib/pictures')({ fetch, base: path.join(ROOT, 'data/prints.bin'), extra: EXTRA, log: console.log });
     await pictures.learn(catalog.all());
   }
   const store = JSON.parse(fs.readFileSync(CATALOG, 'utf8')), count = store.sets.reduce((t, s) => t + s.cards.length, 0);
