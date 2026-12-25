@@ -1,0 +1,10 @@
+.env
+.cache.json
+node_modules
+.catalog.json
+.catalog.json.tmp
+.cache-v3.json
+.prints-new.bin
+phone/site
+iphone/node_modules
+iphone/ios/App/App/public

@@ -1,0 +1,1 @@
+{ "appId": "app.pennysleeve.cards", "appName": "Pennysleeve", "webDir": "../phone/site", "backgroundColor": "#0b0b0c", "ios": { "contentInset": "always" } }

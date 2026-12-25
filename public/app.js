@@ -1,0 +1,1456 @@
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  // Rule-of-thumb shares of the market price, used only when no real price by condition is available.
+  var WORN = { NM: 1, LP: 0.85, MP: 0.7, HP: 0.5, DMG: 0.35 };
+  var CONDITIONS = [['NM', 'Near Mint'], ['LP', 'Lightly Played'], ['MP', 'Moderately Played'], ['HP', 'Heavily Played'], ['DMG', 'Damaged']];
+  var HALVES = ['10', '9.5', '9', '8.5', '8', '7.5', '7', '6.5', '6', '5.5', '5', '4.5', '4', '3.5', '3', '2.5', '2', '1.5', '1'];
+  var GRADES = {
+    PSA: HALVES.filter(function (g) { return g !== '9.5'; }),
+    BGS: HALVES, CGC: HALVES, SGC: HALVES, TAG: HALVES, ACE: HALVES.filter(function (g) { return g.indexOf('.') < 0; })
+  };
+  var SALE_TYPES = { auction: 'Auction', best_offer: 'Best offer', buy_now: 'Buy It Now' };
+
+  /* ---------- small helpers ---------- */
+
+  // Builds elements. Strings always become text nodes, never HTML.
+  function h(tag, props, kids) {
+    var el = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      var v = props[k];
+      if (v == null || v === false) return;
+      if (k === 'class') el.className = v;
+      else if (k === 'onclick') el.addEventListener('click', v);
+      else el.setAttribute(k, v === true ? '' : v);
+    });
+    [].concat(kids == null ? [] : kids).forEach(function (kid) {
+      if (kid != null && kid !== false) el.append(kid);
+    });
+    return el;
+  }
+  function fill(el, kids) {
+    el.replaceChildren.apply(el, [].concat(kids).filter(Boolean));
+  }
+  function safeUrl(u) {
+    if (typeof u !== 'string' || !u) return null;
+    try {
+      var x = new URL(u, location.origin);
+      return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : null;
+    } catch (e) { return null; }
+  }
+  // A link when the address is safe, otherwise the same content without one.
+  function ext(url, props, kids) {
+    var href = safeUrl(url);
+    if (!href) return h('div', props, kids);
+    return h('a', Object.assign({ href: href, target: '_blank', rel: 'noopener noreferrer' }, props), kids);
+  }
+  var usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  function isNum(n) { return typeof n === 'number' && isFinite(n); }
+  function money(n) { return isNum(n) ? usd.format(n) : '–'; }
+  // Short form for tight spots: cents only matter on small prices.
+  function brief(n) { return n >= 1000 ? '$' + Math.round(n).toLocaleString('en-US') : money(n); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
+  function day(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return 'No date';
+    // Midnight UTC means "a date with no time": keep it from slipping a day.
+    var dateOnly = d.getTime() % 86400000 === 0;
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: dateOnly ? 'UTC' : undefined });
+  }
+  function ago(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d)) return '–';
+    var m = Math.round((Date.now() - d) / 60000);
+    if (m < 2) return 'Just now';
+    if (m < 60) return m + ' min ago';
+    if (m < 1440) return plural(Math.round(m / 60), 'hour') + ' ago';
+    return day(iso);
+  }
+  // TCGplayer sometimes repeats the number in the name: "Pikachu - 025/165".
+  function cleanName(c) { return String(c.name || 'Unnamed card').replace(/\s+-\s+[\w-]*\d[\w-]*(\/[\w-]+)?\s*$/, ''); }
+  function shortNumber(c) { return c.number ? '#' + String(c.number).split('/')[0] : ''; }
+  function nameLine(c) { return (cleanName(c) + ' ' + shortNumber(c)).trim(); }
+  function numberText(c) {
+    if (!c.number) return '';
+    return c.setTotal && String(c.number).indexOf('/') < 0 ? c.number + '/' + c.setTotal : String(c.number);
+  }
+  function setLine(c) { return [c.year, c.setName].filter(Boolean).join(' · ') || 'Pokemon'; }
+
+  function shape(d) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    s.append(p);
+    return s;
+  }
+  var ICONS = {
+    back: 'M19 12H5M11 5.500L4.500 12l6.500 6.500', next: 'M9 5l7 7-7 7', card: 'M7 3h10a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 17 21H7a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 7 3zM8.500 6h7v6h-7z',
+    rows: 'M4 6h16M4 12h16M4 18h16', grid: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z'
+  };
+
+  // Tries each address in turn, then settles for a plain card shape (with a label where there's room).
+  function picture(urls, alt, label, eager) {
+    var box = h('span', { class: 'pic' }), left = [].concat(urls).map(safeUrl).filter(Boolean);
+    function none() {
+      box.classList.add('none');
+      if (alt) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', alt + ', no picture'); }
+      fill(box, label ? h('span', { 'aria-hidden': 'true' }, label) : shape(ICONS.card));
+    }
+    if (!left.length) { none(); return box; }
+    var img = h('img', { alt: alt || '', loading: eager ? 'eager' : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', function () { if (left.length) img.src = left.shift(); else none(); });
+    img.src = left.shift();
+    box.append(img);
+    return box;
+  }
+
+  /* ---------- API ---------- */
+
+  var cache = new Map();
+  var running = {};
+
+  // One request per slot: starting a new one cancels the old, so late replies are dropped.
+  function begin(slot) {
+    if (running[slot]) running[slot].abort();
+    return (running[slot] = new AbortController());
+  }
+  function fail(code, message) { var e = new Error(message); e.code = code; return e; }
+
+  async function api(path, params, ctl, keepMs) {
+    if (window.CardData) return window.CardData.api(path, params || {}); // phone version: the cards are on the phone
+    var qs = new URLSearchParams();
+    Object.keys(params || {}).forEach(function (k) { if (params[k] != null && params[k] !== '' && params[k] !== false) qs.set(k, params[k]); });
+    var url = '/api/' + path + (String(qs) ? '?' + qs : '');
+    var hit = cache.get(url);
+    if (hit && Date.now() - hit.at < keepMs) return hit.data;
+    var late = false;
+    var timer = setTimeout(function () { late = true; if (ctl) ctl.abort(); }, 30000);
+    var res, data;
+    try {
+      res = await fetch(url, { signal: ctl && ctl.signal, headers: { Accept: 'application/json' } });
+      data = await res.json();
+    } catch (e) {
+      if (late) throw fail('SLOW', 'That took too long.');
+      if (e.name === 'AbortError') throw e;
+      if (res) throw fail('UPSTREAM', 'Something went wrong.');
+      throw fail('OFFLINE', 'Can’t reach the app. Is it running, and are you on the same Wi‑Fi?');
+    } finally { clearTimeout(timer); }
+    if (!res.ok || (data && data.error)) {
+      var er = (data && data.error) || {};
+      throw fail(er.code || 'UPSTREAM', er.message || 'Something went wrong.');
+    }
+    data = data || {};
+    if (keepMs) {
+      if (cache.size > 80) cache.clear();
+      cache.set(url, { at: Date.now(), data: data });
+    }
+    return data;
+  }
+  // True when a reply no longer matters. A timeout also aborts, but still needs showing.
+  function stale(slot, ctl) { return running[slot] !== ctl; }
+
+  function list(x) { return Array.isArray(x) ? x.filter(function (i) { return i && typeof i === 'object'; }) : []; }
+  function cardsOf(d) { return list(d.cards).filter(function (c) { return c.id; }); }
+
+  // One short line in the section that failed. The rest of the page carries on.
+  function quiet(text, btn, onclick) {
+    return h('p', { class: 'quiet' }, [text, btn && onclick && (typeof onclick === 'string' ? ext(onclick, { class: 'link' }, btn) : h('button', { class: 'link', type: 'button', onclick: onclick }, btn))]);
+  }
+  function problem(err, retry) {
+    return quiet(err.code === 'LIMIT' ? 'Lookup limit reached. Try again later.' : err.message, 'Try again', retry);
+  }
+  function blank(title, text) { return h('div', { class: 'blank' }, [h('strong', {}, title), text]); }
+  function ghosts(n) {
+    var out = [];
+    while (n--) out.push(h('li', { class: 'row ghost' }, h('div', {}, [h('span', { class: 'pic' }), h('span', { class: 'mid' }, [h('i', { style: 'width:40%' }), h('i', { style: 'width:75%' }), h('i', { style: 'width:25%' })])])));
+    return h('ul', { 'aria-hidden': 'true' }, out);
+  }
+
+  /* ---------- status ---------- */
+
+  // demo: undefined until the server answers, null if it can't be reached.
+  // Sample and real data live under different keys and never mix.
+  var demo, catalog = null, pollTimer = 0, lastDone;
+
+  function refreshStatus() {
+    clearTimeout(pollTimer);
+    return api('status').then(function (s) { return s; }, function () { return null; }).then(function (s) {
+      clearTimeout(pollTimer);
+      if (!s) {
+        if (demo === undefined) demo = null;
+        catalogLine('Can’t reach the app. Is it running on your computer?', null, true);
+        pollTimer = setTimeout(refreshStatus, 5000);
+        return;
+      }
+      var now = s.demo === true, was = demo, before = catalog;
+      demo = now;
+      catalog = s.catalog && typeof s.catalog === 'object' ? s.catalog : null;
+      showCatalog();
+      $('demoBanner').hidden = !demo;
+      if (typeof was === 'boolean' && was !== now) {
+        cache.clear(); // never reuse sample answers as real ones, or the reverse
+        known.clear();
+        setList = null;
+        reload();
+        return;
+      }
+      if (was !== now) { showRecents(); if (route.name === 'collection') showCollection(); }
+      if (was === null && now !== was) reload(); // back after being out of reach
+      if (!catalog) return;
+      // More sets arrived: anything listed so far may be missing some.
+      var finished = before && before.state !== 'ready' && catalog.state === 'ready';
+      if (finished || (catalog.state === 'loading' && catalog.setsDone !== lastDone)) {
+        lastDone = catalog.setsDone;
+        cache.clear();
+        freshen(finished);
+      }
+      if (catalog.state === 'loading') pollTimer = setTimeout(refreshStatus, 3000);
+      else if (catalog.state === 'error') pollTimer = setTimeout(refreshStatus, 20000);
+    });
+  }
+  function reload() {
+    shownQuery = shownSet = null;
+    if (route.name === 'search') showSearch();
+    if (route.name === 'sets') showSets();
+    if (route.name === 'set') openSet();
+    if (route.name === 'card') { cur = null; openCard(); }
+  }
+  function catalogLine(text, part, retry) {
+    var box = $('catalog');
+    box.hidden = !text;
+    if (!text) return fill(box, []);
+    var bar = part === null ? null : h('div', { class: 'track', 'aria-hidden': 'true' }, h('i', { style: 'width:' + (part * 100).toFixed(1) + '%' }));
+    fill(box, [text, retry && h('button', { type: 'button', class: 'link', onclick: refreshStatus }, 'Try again'), bar]);
+  }
+  function showCatalog() {
+    var c = catalog;
+    if (c && c.state === 'loading') {
+      catalogLine(c.setsTotal ? 'Adding cards: ' + (c.setsDone || 0) + ' of ' + c.setsTotal + ' sets' : 'Adding cards…', c.setsTotal ? Math.min(1, (c.setsDone || 0) / c.setsTotal) : 0);
+    } else if (c && c.state === 'error') {
+      catalogLine(c.message || 'The card list didn’t load.', null, true);
+    } else catalogLine('');
+  }
+  function busy() { return !!catalog && catalog.state === 'loading'; }
+  // Quietly brings the screen up to date without disturbing a list someone is scrolling.
+  function freshen(finished) {
+    if (route.name === 'search' && !route.q) showStrip();
+    if (route.name === 'sets') showSets();
+    if (route.name === 'search' && route.q && (finished && scrollY < 200 || !$('searchBody').querySelector('a'))) search(route.q, true);
+    if (route.name === 'set' && !$('setBody').querySelector('a')) openSet(true);
+    if (route.name === 'card' && !$('cardMissing').hidden) { cur = null; openCard(); }
+  }
+
+  /* ---------- recently viewed, saved on this device ---------- */
+
+  var mem = {};
+  function recentsKey() { return 'pennysleeve.v3.' + (demo ? 'demo.' : '') + 'recents'; }
+  function recents() {
+    var k = recentsKey(), v = mem[k];
+    try { v = JSON.parse(localStorage.getItem(k)) || v; } catch (e) { /* damaged or blocked: fall back to memory */ }
+    return list(v).filter(function (r) { return r.card && typeof r.card === 'object' && typeof r.card.id === 'string'; });
+  }
+  function saveRecents(rows) {
+    mem[recentsKey()] = rows;
+    try { localStorage.setItem(recentsKey(), JSON.stringify(rows)); } catch (e) { /* kept for this visit only */ }
+  }
+  // Keeps the card, and the last price seen for it, at the top of the list.
+  function remember(me, seen) {
+    var card = known.get(me.id);
+    if (!card || typeof demo !== 'boolean' || me.demo !== demo) return;
+    var rows = recents(), old = rows.find(function (r) { return r.card.id === me.id; });
+    var slim = slimCard(card);
+    if (seen) { me.last = seen; repriceOwned(me.id, seen); showOwn(); }
+    var row = Object.assign({}, old, seen, { card: slim, viewedAt: new Date().toISOString() });
+    saveRecents([row].concat(rows.filter(function (r) { return r.card.id !== me.id; })).slice(0, 40));
+  }
+  function slimCard(card) {
+    var slim = {};
+    ['name', 'number', 'setTotal', 'setId', 'setName', 'year', 'rarity', 'image', 'imageLarge', 'market', 'tcgplayerUrl'].forEach(function (k) { slim[k] = card[k]; });
+    slim.id = String(card.id);
+    return slim;
+  }
+  function showRecents() {
+    if (demo === undefined) return;
+    var rows = recents();
+    function draw(r) {
+      var c = r.card, priced = isNum(r.price), graded = priced && r.grader;
+      return cardRow(c, cardHref(c.id, priced ? r : null), ['Viewed', day(r.viewedAt).replace(', ' + new Date().getFullYear(), '')],
+        priced ? [graded || r.estimate ? 'Estimate' : r.overall ? 'Market' : r.condition, money(r.price)] : ['Market', money(c.market)],
+        graded ? h('span', { class: 'tag ' + r.grader }, r.grader + ' ' + r.grade) : null);
+    }
+    $('homeRecent').hidden = !rows.length;
+    fill($('homeRecentList'), h('ul', {}, rows.slice(0, 6).map(draw)));
+    $('clearBtn').hidden = !rows.length;
+    fill($('recentBody'), rows.length ? h('ul', {}, rows.map(draw)) : blank('No cards yet', 'Cards you open show up here.'));
+  }
+  $('clearBtn').addEventListener('click', function () { saveRecents([]); showRecents(); $('recentTitle').focus(); });
+  addEventListener('storage', function () { showRecents(); if (route.name === 'collection') showCollection(); });
+
+  /* ---------- collection, saved on this device ---------- */
+
+  function saved(name) {
+    var k = 'pennysleeve.v3.' + (demo ? 'demo.' : '') + name, v = mem[k];
+    try { v = JSON.parse(localStorage.getItem(k)) || v; } catch (e) { /* damaged or blocked: fall back to memory */ }
+    return list(v);
+  }
+  function save(name, rows) {
+    var k = 'pennysleeve.v3.' + (demo ? 'demo.' : '') + name;
+    mem[k] = rows;
+    try { localStorage.setItem(k, JSON.stringify(rows)); } catch (e) { /* kept for this visit only */ }
+  }
+  function owned() { return saved('owned').filter(function (r) { return r.key && r.card && typeof r.card.id === 'string' && r.qty > 0; }); }
+  // The same card in another condition, grade or printing is a separate line.
+  function ownKey(id, v) { return [id, v.printing || '', v.grader ? v.grader + ' ' + v.grade : v.condition].join('|'); }
+  function repriceOwned(id, seen) {
+    if (!isNum(seen.price)) return;
+    var rows = owned(), hit = rows.find(function (r) { return r.key === ownKey(id, seen); });
+    if (!hit) return;
+    hit.price = seen.price; hit.at = seen.at; hit.overall = seen.overall; hit.estimate = !!seen.estimate; hit.share = seen.share || null;
+    keepOwned(rows);
+  }
+  function worth(rows) { return rows.reduce(function (t, r) { return t + (isNum(r.price) ? r.price * r.qty : 0); }, 0); }
+  function keepOwned(rows) {
+    save('owned', rows);
+    var today = new Date().toISOString().slice(0, 10), past = saved('worth').filter(function (p) { return p.date !== today && isNum(p.price); });
+    save('worth', rows.length || past.length ? past.concat({ date: today, price: Math.round(worth(rows) * 100) / 100 }).slice(-1500) : []);
+  }
+  function gain(now, paid) {
+    var d = now - paid, flat = Math.abs(d) < 0.005;
+    return h('span', { class: flat ? '' : d > 0 ? 'up' : 'down' }, (flat ? '' : d > 0 ? '+' : '−') + money(Math.abs(d)) + (paid > 0 ? ' (' + Math.abs(d / paid * 100).toFixed(1) + '%)' : ''));
+  }
+
+  var ownSort = 'value', priced = 0;
+  function showCollection() {
+    if (demo === undefined) return;
+    var rows = owned(), box = $('collectionBody');
+    if (!rows.length) {
+      return fill(box, [blank('No cards yet', 'Open a card and tap “Add to collection” to track what it’s worth.'), h('p', { class: 'more' }, h('a', { class: 'btn main as-link', href: '#/scan' }, 'Scan a card'))]);
+    }
+    var total = worth(rows), cards = rows.reduce(function (t, r) { return t + r.qty; }, 0), bought = rows.filter(function (r) { return isNum(r.cost) && isNum(r.price); });
+    var paid = bought.reduce(function (t, r) { return t + r.cost * r.qty; }, 0), missing = rows.filter(function (r) { return !isNum(r.price); }).length;
+    var past = saved('worth').map(function (p) { return { t: Date.parse(p.date), date: p.date, price: p.price }; }).filter(function (p) { return isNum(p.t) && isNum(p.price); });
+    var order = { value: function (a, b) { return (b.price || 0) * b.qty - (a.price || 0) * a.qty; }, newest: function (a, b) { return String(b.added).localeCompare(String(a.added)); }, name: function (a, b) { return cleanName(a.card).localeCompare(cleanName(b.card)); } };
+    var select = h('select', { 'aria-label': 'Sort collection' }, [['value', 'Value'], ['newest', 'Newest'], ['name', 'Name']].map(function (o) { return h('option', { value: o[0] }, o[1]); }));
+    select.value = ownSort;
+    select.addEventListener('change', function () { ownSort = select.value; showCollection(); });
+    fill(box, [
+      bigPrice(total, [
+        h('p', {}, 'Total value' + (missing ? ', ' + plural(missing, 'card') + ' without a price' : '')),
+        bought.length > 0 && h('p', { class: 'change' }, [gain(worth(bought), paid), ' vs what you paid'])
+      ].filter(Boolean)),
+      past.length > 1 && chart({ id: 'worth', all: past, area: true, latest: 'Latest ', at: '', every: 'All time', name: 'Collection value chart', label: 'Collection value over time. Use the arrow keys to read each day.' }),
+      pairs([['Cards', String(cards)], ['Paid', bought.length ? money(paid) : '–']]),
+      h('div', { class: 'sec' }, [h('h2', {}, 'Cards'), select]),
+      h('ul', {}, rows.sort(order[ownSort]).map(function (r) {
+        var up = isNum(r.cost) && isNum(r.price) && r.cost > 0 ? (r.price / r.cost - 1) * 100 : null;
+        return cardRow(r.card, cardHref(r.card.id, r), ['Paid', isNum(r.cost) ? money(r.cost * r.qty) : '–'],
+          [up === null ? 'Value' : (up >= 0 ? '+' : '−') + Math.abs(up).toFixed(1) + '%', isNum(r.price) ? money(r.price * r.qty) : '–', up === null ? '' : up >= 0 ? 'gain' : 'loss'],
+          [h('span', { class: 'tag ' + (r.grader || '') }, r.grader ? r.grader + ' ' + r.grade : r.condition), /1st edition|reverse/i.test(r.printing || '') && h('span', { class: 'tag' }, r.printing), r.qty > 1 && h('span', { class: 'tag' }, '× ' + r.qty)]);
+      })),
+      h('div', { class: 'foot-note' }, 'Saved on this device. Graded and condition values update when you open the card.')
+    ]);
+    freshPrices(rows);
+  }
+  // Overall market prices refresh together, without using up any lookups.
+  async function freshPrices(rows) {
+    if (Date.now() - priced < 600000) return;
+    var ids = rows.filter(function (r) { return !r.grader && (r.overall !== false || r.share); }).map(function (r) { return r.card.id; });
+    if (!ids.length) return;
+    priced = Date.now();
+    try {
+      var d = await api('prices', { ids: ids.slice(0, 500).join(',') }), now = owned(), changed = false;
+      now.forEach(function (r) {
+        var p = !r.grader && (r.overall !== false || r.share) && d.prices && d.prices[r.card.id], v = p && (p[r.printing] || (!r.printing && Object.values(p)[0]));
+        if (isNum(v) && r.share) v = Math.round(v * r.share * 100) / 100;
+        if (isNum(v) && v !== r.price) { r.price = v; r.at = new Date().toISOString(); r.overall = r.overall !== false; changed = true; }
+      });
+      keepOwned(now);
+      if (changed && route.name === 'collection') showCollection();
+    } catch (e) { priced = 0; }
+  }
+
+  // The "Add to collection" button on a card, for the version being looked at.
+  var editing = false;
+  function version() {
+    return { printing: $(pick.mode === 'graded' ? 'version' : 'printing').value || null, condition: pick.mode === 'graded' ? null : pick.condition, grader: pick.mode === 'graded' ? pick.grader : null, grade: pick.mode === 'graded' ? pick.grade : null };
+  }
+  function showOwn(focus) {
+    var box = $('ownBox'), card = cur && known.get(cur.id);
+    if (!card || typeof demo !== 'boolean') { fill(box, []); return; }
+    var v = version(), key = ownKey(cur.id, v), have = owned().find(function (r) { return r.key === key; }), what = v.grader ? v.grader + ' ' + v.grade : v.condition;
+    if (editing && editing !== key) editing = false;
+    if (editing && box.querySelector('form') && !focus) return; // never wipe what someone is typing
+    if (!editing) {
+      fill(box, h('button', { type: 'button', class: 'btn' + (have ? '' : ' main'), onclick: function () { editing = key; showOwn(true); } }, have ? 'In collection: ' + have.qty + ' × ' + what : 'Add to collection'));
+      return;
+    }
+    var qty = h('input', { id: 'ownQty', type: 'number', inputmode: 'numeric', min: 1, max: 9999, step: 1, required: true, value: have ? have.qty : 1 });
+    var cost = h('input', { id: 'ownCost', type: 'number', inputmode: 'decimal', min: 0, max: 99999999, step: '0.01', placeholder: 'Optional', value: have && isNum(have.cost) ? have.cost : null });
+    var form = h('form', {}, [
+      h('p', { class: 'tip' }, [what, v.printing].filter(Boolean).join(' · ')),
+      h('div', { class: 'picks' }, [h('div', {}, [h('label', { for: 'ownQty' }, 'How many'), qty]), h('div', {}, [h('label', { for: 'ownCost' }, 'Paid each ($)'), cost])]),
+      h('div', { class: 'two' }, [h('button', { class: 'btn main', type: 'submit' }, 'Save'), h('button', { class: 'btn', type: 'button', onclick: function () { if (have) keepOwned(owned().filter(function (r) { return r.key !== key; })); done(); } }, have ? 'Remove' : 'Cancel')])
+    ]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var n = Math.floor(Number(qty.value)), paid = cost.value === '' ? null : Number(cost.value), last = cur.last && ownKey(cur.id, cur.last) === key ? cur.last : null;
+      if (!(n >= 1)) return;
+      var row = Object.assign({ added: new Date().toISOString(), price: null, overall: null }, have, last && { price: last.price, at: last.at, overall: last.overall, estimate: !!last.estimate, share: last.share || null }, v, { key: key, card: slimCard(card), qty: n, cost: isNum(paid) && paid >= 0 ? paid : null });
+      keepOwned([row].concat(owned().filter(function (r) { return r.key !== key; })));
+      done();
+    });
+    function done() { editing = false; showOwn(); box.querySelector('button').focus({ preventScroll: true }); }
+    fill(box, form);
+    if (focus) qty.focus({ preventScroll: true });
+  }
+
+  var known = new Map(); // cards already seen, so a card page can show its name at once
+
+  /* ---------- rows and grids ---------- */
+
+  function cardHref(id, v) {
+    var qs = new URLSearchParams();
+    if (v && v.grader) { qs.set('view', 'graded'); if (v.printing) qs.set('printing', v.printing); if (v.grader !== 'PSA') qs.set('grader', v.grader); if (v.grade !== '10') qs.set('grade', v.grade); }
+    else if (v) { if (v.printing) qs.set('printing', v.printing); if (v.condition && v.condition !== 'NM') qs.set('condition', v.condition); }
+    return '#/card/' + encodeURIComponent(id) + (String(qs) ? '?' + qs : '');
+  }
+  function pair(k, v, cls) { return h('span', {}, [h('span', { class: 'k' }, k), h('span', { class: 'v ' + (cls || '') }, v)]); }
+  function cardRow(c, href, left, right, chip) {
+    known.set(String(c.id), c);
+    return h('li', { class: 'row' }, h('a', { href: href }, [
+      picture([c.image, c.imageLarge]),
+      h('span', { class: 'mid' }, [
+        h('span', { class: 'src' }, setLine(c)), h('span', { class: 'title' }, nameLine(c)),
+        (chip || c.rarity) && h('span', { class: 'tags' }, [].concat(chip, c.rarity && h('span', { class: 'tag' }, c.rarity))),
+        h('span', { class: 'ends' }, [left && pair(left[0], left[1]), pair(right[0], right[1], right[2])])
+      ])
+    ]));
+  }
+  function resultRow(c) { return cardRow(c, cardHref(c.id), c.number ? ['Number', numberText(c)] : null, ['Market', money(c.market)]); }
+  // first: show and open the 1st Edition version
+  function cell(c, named, first) {
+    var price = first ? c.first.market : c.market;
+    known.set(String(c.id), c);
+    return h('li', {}, h('a', { class: 'cell', href: cardHref(c.id, first ? { printing: c.first.printing } : null), 'aria-label': nameLine(c) + (first ? ', 1st Edition' : '') + ', ' + (isNum(price) ? money(price) : 'no price') }, [
+      picture([c.image, c.imageLarge], '', cleanName(c)),
+      named && h('span', { class: 'nm' }, cleanName(c)),
+      h('span', { class: 'foot' }, [h('span', {}, shortNumber(c) || '–'), h('b', {}, brief(price))])
+    ]));
+  }
+
+  // Fills box page by page: the next page loads when the end scrolls near, or from the button.
+  function pager(o) {
+    var got = o.first.length, ids = {}, stop = false;
+    function fresh(cards) { return cards.filter(function (c) { return !ids[c.id] && (ids[c.id] = true); }); }
+    var ul = h('ul', { class: o.cls || null }, fresh(o.first).map(o.draw));
+    var btn = h('button', { type: 'button', class: 'link', onclick: next }, 'Load more'), end = h('div', { class: 'more' }, btn);
+    var eye = 'IntersectionObserver' in window ? new IntersectionObserver(function (e) { if (e[0].isIntersecting && !stop) next(); }, { rootMargin: '600px' }) : null;
+    async function next() {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = 'Loading…';
+      var ctl = begin(o.slot);
+      try {
+        var d = await o.load(got, ctl);
+        if (stale(o.slot, ctl)) return;
+        var cards = cardsOf(d);
+        got += cards.length;
+        ul.append.apply(ul, fresh(cards).map(o.draw));
+        stop = false;
+        if (!cards.length || got >= o.total) return finish();
+        if (eye) { eye.unobserve(end); eye.observe(end); } // asks again if the end is still in view
+      } catch (e) {
+        if (stale(o.slot, ctl)) return;
+        stop = true;
+        btn.disabled = false;
+        btn.textContent = 'Couldn’t load more. Try again';
+        return;
+      }
+      btn.disabled = false;
+      btn.textContent = 'Load more';
+    }
+    function finish() { if (eye) eye.disconnect(); end.remove(); }
+    fill(o.box, [ul, end]);
+    if (!got || got >= o.total) finish(); else if (eye) eye.observe(end);
+  }
+  function totalOf(d, cards) { return isNum(d.total) ? d.total : cards.length; }
+
+  /* ---------- routes ---------- */
+
+  var VIEWS = ['search', 'sets', 'set', 'scan', 'card', 'recent', 'collection', 'settings'];
+  var TITLES = { search: 'Search', sets: 'Sets', set: 'Set', scan: 'Scan', card: 'Card', recent: 'Recent', collection: 'Collection', settings: 'Settings' };
+  var route = { name: '' };
+  var depth = (history.state && history.state.d) || 0;
+  var scrolls = {};
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  document.querySelectorAll('.back').forEach(function (b) {
+    b.append(shape(ICONS.back));
+    b.addEventListener('click', function () { if (depth > 0) history.back(); else go(route.name === 'set' ? '#/sets' : '#/', true); });
+  });
+
+  function parse() {
+    var raw = location.hash.replace(/^#\/?/, ''), cut = raw.indexOf('?');
+    var path = cut < 0 ? raw : raw.slice(0, cut), qs = new URLSearchParams(cut < 0 ? '' : raw.slice(cut + 1));
+    var m = /^(card|set)\/(.+)$/.exec(path);
+    if (m) {
+      var id = m[2];
+      try { id = decodeURIComponent(id); } catch (e) { /* use as typed */ }
+      return { name: m[1], id: id, qs: qs, sort: qs.get('sort') === 'price' ? 'price' : 'number' };
+    }
+    if (path === 'sets' || path === 'scan' || path === 'recent' || path === 'collection' || path === 'settings' && window.CardData) return { name: path };
+    return { name: 'search', q: (qs.get('q') || '').trim() };
+  }
+  function go(hash, replace) {
+    if (replace) history.replaceState({ d: depth }, '', hash);
+    else { scrolls[depth] = scrollY; depth++; history.pushState({ d: depth }, '', hash); }
+    render(false);
+  }
+  function tidyUrl(hash) { history.replaceState({ d: depth }, '', hash); route = parse(); }
+
+  addEventListener('popstate', function (e) {
+    scrolls[depth] = scrollY;
+    if (e.state && isNum(e.state.d)) { depth = e.state.d; render(true); }
+    else { depth++; history.replaceState({ d: depth }, ''); render(false); } // address typed by hand
+  });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#/"]');
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    var to = a.getAttribute('href');
+    // The Scan tab goes straight to the camera, ready for the next card.
+    if (to === '#/scan') { if (scan && scan.step !== 'reading') scan = null; openCamera(); }
+    if (to !== (location.hash || '#/')) go(to);
+    else { render(false); }
+  });
+
+  var rendered = false;
+  function render(isBack) {
+    route = parse();
+    VIEWS.forEach(function (v) { $(v + 'View').hidden = route.name !== v; });
+    var tab = { set: 'sets', card: '', recent: 'search', settings: 'collection' }[route.name];
+    document.querySelectorAll('[data-tab]').forEach(function (a) {
+      if (a.dataset.tab === (tab === undefined ? route.name : tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    document.title = TITLES[route.name] + ' | Pennysleeve';
+    if (route.name === 'search') showSearch();
+    if (route.name === 'sets') showSets();
+    if (route.name === 'set') openSet();
+    document.body.classList.toggle('scanning', route.name === 'scan');
+    if (route.name === 'scan') { showScan(); openCamera(); } else closeCamera();
+    if (route.name === 'recent') showRecents();
+    if (route.name === 'collection') showCollection();
+    if (route.name === 'settings') showSettings();
+    if (route.name === 'card') openCard(); // checks the status itself
+    else refreshStatus();
+    scrollTo(0, isBack ? scrolls[depth] || 0 : 0);
+    if (rendered) $(route.name === 'card' ? 'cardName' : route.name + 'Title').focus({ preventScroll: true });
+    rendered = true;
+  }
+
+  /* ---------- search ---------- */
+
+  var shownQuery = null, typing = 0, found = null, layout = 'rows';
+  try { if (localStorage.getItem('pennysleeve.v3.layout') === 'grid') layout = 'grid'; } catch (e) { /* rows it is */ }
+
+  function showSearch() {
+    if ($('q').value.trim() !== route.q) $('q').value = route.q;
+    panes(route.q);
+    search(route.q);
+    if (!route.q) { showStrip(); showRecents(); }
+  }
+  function panes(q) {
+    $('homePane').hidden = !!q;
+    $('resultPane').hidden = !q;
+    $('layoutBtn').hidden = !q;
+    var other = layout === 'rows' ? 'grid' : 'rows';
+    $('layoutBtn').setAttribute('aria-label', other === 'grid' ? 'Show as grid' : 'Show as list');
+    fill($('layoutBtn'), shape(ICONS[other]));
+  }
+  $('layoutBtn').addEventListener('click', function () {
+    layout = layout === 'rows' ? 'grid' : 'rows';
+    try { localStorage.setItem('pennysleeve.v3.layout', layout); } catch (e) { /* just this visit */ }
+    panes(route.q);
+    if (found) drawResults();
+  });
+  function drawResults() {
+    var q = found.q, grid = layout === 'grid';
+    begin('more');
+    pager({
+      box: $('searchBody'), slot: 'more', first: found.cards, total: found.total, cls: grid ? 'grid' : '',
+      draw: grid ? function (c) { return cell(c, true); } : resultRow,
+      load: function (at, ctl) { return api('search', { q: q, offset: at }, ctl, 300000); }
+    });
+  }
+
+  async function search(q, force) {
+    if (q === shownQuery && !force) return;
+    shownQuery = q;
+    var ctl = begin('search'), status = $('searchStatus'), body = $('searchBody');
+    begin('more');
+    found = null;
+    status.textContent = '';
+    if (!q) return fill(body, []);
+    if (!body.querySelector('.row')) fill(body, ghosts(6));
+    try {
+      var d = await api('search', { q: q }, ctl, 300000);
+      if (stale('search', ctl)) return;
+      var cards = cardsOf(d);
+      found = { q: q, cards: cards, total: totalOf(d, cards) };
+      status.textContent = cards.length ? found.total.toLocaleString('en-US') + (found.total === 1 ? ' card' : ' cards') : '';
+      if (cards.length) drawResults();
+      else fill(body, blank('No cards found', busy() ? 'Cards are still being added. Try again soon.' : 'Try just the name or the number.'));
+    } catch (e) {
+      if (stale('search', ctl)) return;
+      shownQuery = null;
+      fill(body, problem(e, function () { search(q, true); }));
+    }
+  }
+  function searchNow() {
+    clearTimeout(typing);
+    if (route.name !== 'search') return;
+    var q = $('q').value.trim();
+    tidyUrl('#/' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    if (scrollY) scrollTo(0, 0);
+    showSearch();
+  }
+  $('q').addEventListener('input', function () {
+    begin('search'); // anything still on its way is for older text
+    begin('more');
+    shownQuery = null;
+    clearTimeout(typing);
+    typing = setTimeout(searchNow, 250);
+  });
+  $('searchForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    searchNow();
+    if ($('q').value.trim()) $('q').blur(); // put the phone keyboard away
+  });
+  $('snapBtn').addEventListener('click', function () { document.querySelector('[data-tab=scan]').click(); });
+
+  /* ---------- sets ---------- */
+
+  var setList = null;
+  function setHref(id) { return '#/set/' + encodeURIComponent(id); }
+  function cardCount(n) { return isNum(n) ? n.toLocaleString('en-US') + (n === 1 ? ' card' : ' cards') : ''; }
+  async function getSets(slot) {
+    var ctl = begin(slot), d = await api('sets', null, ctl, busy() ? 2500 : 600000);
+    if (stale(slot, ctl)) return null;
+    return (setList = list(d.sets).filter(function (s) { return s.id != null; }));
+  }
+  async function showStrip() {
+    var box = $('strip');
+    if (!box.firstChild) fill(box, h('ul', { class: 'strip ghost', 'aria-hidden': 'true' }, [1, 2, 3, 4].map(function () { return h('li', {}, [h('span', { class: 'pic' }), h('i')]); })));
+    try {
+      var all = await getSets('strip');
+      if (!all) return;
+      var at = box.firstChild && box.firstChild.scrollLeft;
+      fill(box, all.length ? h('ul', { class: 'strip' }, all.slice(0, 12).map(function (s) {
+        return h('li', {}, h('a', { href: setHref(s.id) }, [picture(s.image), h('b', {}, s.name || 'Unnamed set'), h('span', { class: 'dim' }, cardCount(s.cards))]));
+      })) : quiet(busy() ? 'Sets appear here as they’re added.' : 'No sets yet.'));
+      if (at) box.firstChild.scrollLeft = at;
+    } catch (e) {
+      if (e.name !== 'AbortError') fill(box, problem(e, showStrip));
+    }
+  }
+  async function showSets() {
+    if (setList) drawSets(); else fill($('setsBody'), ghosts(8));
+    try { if (await getSets('sets')) drawSets(); } catch (e) {
+      if (e.name !== 'AbortError' && !setList) fill($('setsBody'), problem(e, showSets));
+    }
+  }
+  function drawSets() {
+    var words = $('setQ').value.toLowerCase().split(/\s+/).filter(Boolean);
+    var rows = setList.filter(function (s) {
+      var text = (s.name + ' ' + (s.year || '')).toLowerCase();
+      return words.every(function (w) { return text.indexOf(w) >= 0; });
+    });
+    $('setsCount').textContent = rows.length ? plural(rows.length, 'set') : '';
+    fill($('setsBody'), rows.length ? h('ul', {}, rows.map(function (s) {
+      return h('li', { class: 'row set-row' }, h('a', { href: setHref(s.id) }, [
+        picture(s.image), h('span', { class: 'mid' }, [h('span', { class: 'title' }, s.name || 'Unnamed set'), h('span', { class: 'dim' }, [s.year, cardCount(s.cards)].filter(Boolean).join(' · '))]), shape(ICONS.next)
+      ]));
+    })) : blank(words.length ? 'No sets found' : 'No sets yet', busy() ? 'Sets are still being added.' : words.length ? 'Try a shorter name.' : ''));
+  }
+  $('setQ').addEventListener('input', function () { if (setList) drawSets(); });
+
+  var shownSet = null;
+  async function openSet(force) {
+    var id = route.id, sort = route.sort, want = id + ' ' + sort, same = shownSet && shownSet.id === id;
+    document.querySelectorAll('[data-sort]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sort === sort)); });
+    if (shownSet && shownSet.want === want && !force) return;
+    shownSet = { id: id, want: want };
+    var ctl = begin('set'), body = $('setBody');
+    begin('setmore');
+    if (!same) {
+      var guess = (setList || []).find(function (s) { return String(s.id) === id; });
+      head(guess);
+      fill(body, h('ul', { class: 'grid ghost', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function () { return h('li', {}, h('span', { class: 'pic' })); })));
+    }
+    function head(s) {
+      $('setTitle').textContent = (s && s.name) || 'Set';
+      $('setMeta').textContent = s ? [s.year, cardCount(s.cards)].filter(Boolean).join(' · ') : '';
+      document.title = ((s && s.name) || 'Set') + ' | Pennysleeve';
+    }
+    function load(at, c) { return api('set', { id: id, sort: sort, offset: at || null }, c, 300000); }
+    try {
+      var d = await load(0, ctl);
+      if (stale('set', ctl)) return;
+      var cards = cardsOf(d);
+      head(Object.assign({}, d.set, isNum(d.total) ? { cards: d.total } : null));
+      if (cards.length) pager({ box: body, slot: 'setmore', first: cards, total: totalOf(d, cards), cls: 'grid', draw: function (c) { return cell(c); }, load: load });
+      else fill(body, blank('No cards yet', busy() ? 'This set is still being added.' : ''));
+    } catch (e) {
+      if (stale('set', ctl)) return;
+      shownSet = null;
+      fill(body, e.code === 'NOT_FOUND' ? blank('Set not found', busy() ? 'It may still be on its way.' : '') : problem(e, function () { openSet(true); }));
+    }
+  }
+  document.querySelectorAll('[data-sort]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      tidyUrl(setHref(route.id) + (b.dataset.sort === 'price' ? '?sort=price' : ''));
+      scrollTo(0, 0);
+      openSet();
+    });
+  });
+
+  /* ---------- settings (phone version) ---------- */
+
+  function showSettings() {
+    var D = window.CardData, key = h('input', { id: 'keyIn', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: 'Paste your key' });
+    var note = h('p', { class: 'tip', role: 'status' }), old = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Choose a saved collection' });
+    var form = h('form', {}, [h('label', { for: 'keyIn' }, 'PokeInvest key'), key, h('button', { class: 'btn main', type: 'submit' }, 'Save key')]);
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!key.value.trim()) return;
+      note.textContent = 'Checking…';
+      var bad = await D.tryKey(key.value.trim());
+      note.textContent = bad || 'Key saved. Graded prices are on.'; note.dataset.set = '1';
+      if (!bad) { key.value = ''; key.placeholder = 'Saved'; }
+    });
+    old.addEventListener('change', async function () {
+      try {
+        var d = JSON.parse(await old.files[0].text()), rows = list(d.owned).filter(function (r) { return r && typeof r.key === 'string' && r.card && typeof r.card.id === 'string' && r.qty > 0; });
+        if (!rows.length) throw new Error('none');
+        var have = owned();
+        keepOwned(have.concat(rows.filter(function (r) { return !have.some(function (x) { return x.key === r.key; }); })));
+        back.textContent = 'Your cards are back.';
+      } catch (e) { back.textContent = 'That file isn’t a saved collection.'; }
+    });
+    var back = h('p', { class: 'tip', role: 'status' });
+    if (D.hasKey()) { key.placeholder = 'Saved. Paste a new one to change it'; note.textContent = 'Graded prices are on.'; }
+    fill($('settingsBody'), [
+      h('p', { class: 'tip' }, 'The key turns on eBay sold prices for graded cards and real prices by condition. It stays on this phone.'), form, note,
+      h('h2', {}, 'Your collection'), h('p', { class: 'tip' }, 'It’s saved on this phone only. Save a copy now and then so you can’t lose it.'),
+      h('div', { class: 'two' }, [h('button', { class: 'btn', type: 'button', onclick: function () { D.backup({ owned: owned(), worth: saved('worth') }); } }, 'Save a copy'), h('button', { class: 'btn', type: 'button', onclick: function () { old.value = ''; old.click(); } }, 'Load a copy')]), old, back
+    ]);
+  }
+
+  /* ---------- scan ---------- */
+
+  // Live camera. A tap takes the picture and looks the card up; another tap starts the next one.
+  var scan = null; // { step: 'reading' | 'done' | 'none', card, ... }
+  var cam = { stream: null, state: 'off', turn: 0 }; // off | asking | live | blocked
+  var CAM_FLAG = 'pennysleeve.v3.camera';
+  var returned = false;
+  // Allowing the camera can reload the page, so remember to come back to this screen.
+  function flag(v) { try { if (v) sessionStorage.setItem(CAM_FLAG, String(Date.now())); else sessionStorage.removeItem(CAM_FLAG); } catch (e) { /* no matter */ } }
+  function comingBack() { try { return Date.now() - Number(sessionStorage.getItem(CAM_FLAG)) < 60000; } catch (e) { return false; } }
+
+  async function openCamera() {
+    if (cam.state === 'live' || cam.state === 'asking') return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cam.state = 'blocked'; showScan(); return; }
+    var turn = ++cam.turn;
+    cam.state = 'asking'; flag(!returned);
+    showScan();
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1920 } } });
+      if (turn !== cam.turn) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      cam.stream = stream; cam.state = 'live';
+      stream.getVideoTracks()[0].addEventListener('ended', function () { if (cam.stream === stream) { closeCamera(); if (route.name === 'scan' && !document.hidden) openCamera(); } });
+      $('cam').srcObject = stream;
+      $('cam').play().catch(function () { /* starts by itself */ });
+    } catch (e) {
+      if (turn !== cam.turn) return;
+      // Saying yes for the first time also lands here, just before the page reloads by itself. Keep the reminder for that.
+      cam.state = 'blocked';
+      showScan();
+      return;
+    }
+    flag(false);
+    showScan();
+  }
+  function closeCamera() {
+    cam.turn++;
+    if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); });
+    cam.stream = null; $('cam').srcObject = null;
+    if (cam.state !== 'blocked') cam.state = 'off';
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (cam.state === 'live') closeCamera(); }
+    else if (route.name === 'scan') { showScan(); openCamera(); }
+  });
+
+  // Everything visible on the screen, so a card a little outside the corners still counts.
+  function snap() {
+    var v = $('cam'), a = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh || !a.width) return null;
+    var k = Math.max(a.width / vw, a.height / vh), w = a.width / k, t = a.height / k, x0 = (vw - w) / 2, y0 = (vh - t) / 2, x1 = x0 + w, y1 = y0 + t;
+    var c = document.createElement('canvas');
+    c.width = Math.round(x1 - x0); c.height = Math.round(y1 - y0);
+    c.getContext('2d').drawImage(v, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
+    return new Promise(function (done) { c.toBlob(done, 'image/jpeg', 0.93); });
+  }
+  $('shoot').addEventListener('click', async function () {
+    if (scan && scan.step === 'reading') return;
+    if (scan) { // the next card
+      scan = null; showScan();
+      openCamera();
+      return;
+    }
+    if (cam.state === 'live') { var pic = await snap(); if (pic) startScan(pic); return; }
+    openCamera();
+  });
+  $('camAgain').addEventListener('click', function () { openCamera(); });
+  $('camPhoto').addEventListener('click', function () { $('camInput').click(); });
+  $('camInput').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    this.value = ''; // so the same photo can be used twice
+    if (file) startScan(file);
+  });
+
+  function showScan() {
+    var step = scan && scan.step, photo = !!scan && !scan.noPhoto;
+    $('scanPhoto').hidden = !photo;
+    $('cam').hidden = photo || cam.state !== 'live';
+    $('scanView').classList.toggle('busy', step === 'reading');
+    $('scanOut').hidden = step !== 'done';
+    $('camHelp').hidden = !!scan || cam.state !== 'blocked';
+    $('frame').style.display = $('camHelp').hidden ? '' : 'none';
+    $('shoot').setAttribute('aria-label', step === 'done' || step === 'none' ? 'Scan another card' : 'Scan the card');
+    $('scanTip').textContent = step === 'reading' ? 'Finding your card…' : step === 'none' ? scan.why : step === 'done' ? 'Tap to scan the next card'
+      : cam.state === 'live' ? 'Tap to scan' : cam.state === 'blocked' ? '' : 'Starting the camera…';
+  }
+
+  async function startScan(file) {
+    var mine = scan = { step: 'reading' }, photo = $('scanPhoto');
+    begin('match');
+    if (photo.src) URL.revokeObjectURL(photo.src);
+    photo.src = URL.createObjectURL(file);
+    if (route.name === 'scan') showScan(); else go('#/scan');
+    var none = 'No card found. Fill the corners with the card and tap to try again.';
+    try {
+      if (file.type && file.type.indexOf('image/') !== 0) throw new Error('not a photo');
+      var got = await window.CardScanner.identify(file, function () {}) || {};
+      if (scan !== mine) return;
+      var near = list(got.near), read = got.name && got.number;
+      // An empty table can look a little like some card, so a weak match needs the printed text too.
+      if (!got.sure && !read && !(near[0] && near[0].score >= 0.77)) throw Object.assign(new Error(none), { code: 'NONE' });
+      var cards = cardsOf(await api('match', { name: got.name || '', number: got.number || '', total: got.total || '', near: near.slice(0, 40).map(function (x) { return x.id + ':' + x.score; }).join(',') }, null, 300000));
+      if (scan !== mine) return;
+      var card = cards[0], stamp = !!(got.stamp && got.stamp.found);
+      if (!card) throw Object.assign(new Error(none), { code: 'NONE' });
+      // Base Set's 1st Edition cards are listed in a set of their own, next to a twin that never had the stamp.
+      if (stamp && !(card.first && card.first.printing)) card = cards.find(function (c) { return c.first && c.first.printing && cleanName(c) === cleanName(card) && numberText(c) === numberText(card); }) || card;
+      known.set(String(card.id), card);
+      var data = await api('card', { id: card.id, quick: 1 }, null, 300000);
+      if (scan !== mine) return;
+      var first = stamp && card.first && card.first.printing, all = list(data.printings);
+      mine.card = data.card || card; mine.data = data;
+      mine.printing = first || all.find(function (p) { return !/1st edition/i.test(p); }) || all[0] || '';
+      mine.condition = 'NM';
+      var slab = got.slab;
+      if (slab) {
+        mine.slab = true;
+        mine.grader = GRADES[slab.grader] ? slab.grader : '';
+        mine.grade = (GRADES[mine.grader] || HALVES).indexOf(String(slab.grade)) >= 0 ? String(slab.grade) : '';
+      }
+      mine.step = 'done';
+      showResult();
+      if (!mine.slab) api('card', { id: card.id }, null, 300000).then(function (full) { // the prices by condition, a moment later
+        if (scan !== mine || !list(full.prices).length || $('scanOut').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+        mine.data = full; showResult();
+      }, function () { /* the estimates stay */ });
+    } catch (e) {
+      if (scan !== mine) return;
+      mine.step = 'none';
+      mine.why = e && e.code === 'NONE' || !e || !e.code || e.code === 'BAD_IMAGE' ? none : e.code === 'TIMEOUT' ? 'That took too long. Tap to try again.' : String(e.message || none);
+    }
+    if (route.name === 'scan') showScan();
+  }
+  $('scanPhoto').addEventListener('error', function () { if (scan) { scan.noPhoto = true; showScan(); } });
+
+  function pickList(id, label, rows, value, onpick) {
+    var s = h('select', { id: id });
+    options(s, rows, value);
+    s.addEventListener('change', function () { onpick(s.value); showResult(id); });
+    return h('div', {}, [h('label', { for: id }, label), s]);
+  }
+  function showResult(focus) {
+    var r = scan, c = r.card, d = r.data, slab = !!r.slab, v = { printing: r.printing || null, condition: slab ? null : r.condition, grader: slab ? r.grader : null, grade: slab ? r.grade : null };
+    var p = slab ? { price: null } : rawPrice(d, r.printing, r.condition), href = cardHref(c.id, Object.assign({}, slab ? { view: 'graded', grader: r.grader, grade: r.grade } : { condition: r.condition }, { printing: r.printing }));
+    var prints = list(d.printings), have = owned().find(function (o) { return o.key === ownKey(c.id, v); });
+    var add = h('button', { type: 'button', class: 'btn main', disabled: slab && !(r.grader && r.grade) ? '' : null, onclick: function () {
+      var row = have ? Object.assign({}, have, { qty: have.qty + 1 }) : Object.assign({ added: new Date().toISOString(), price: p.price, at: p.at || null, overall: slab ? null : p.overall, estimate: !!p.estimate, share: p.share || null, cost: null }, slab && isNum(r.sold) ? { price: r.sold, at: new Date().toISOString() } : null, v, { key: ownKey(c.id, v), card: slimCard(c), qty: 1 });
+      keepOwned([row].concat(owned().filter(function (o) { return o.key !== row.key; })));
+      showResult('scanAdd');
+    }, id: 'scanAdd' }, have ? 'In collection: ' + have.qty + '. Add another' : 'Add to collection');
+    var price = h('div', { class: 'scan-price' }, slab ? 'Loading…' : [h('b', {}, money(p.price)), h('span', {}, p.price === null ? 'No price right now' : p.estimate ? 'Rough estimate' : p.sales ? 'Middle of ' + plural(p.sales, 'recent sale') : p.overall ? 'TCGplayer market price' : 'TCGplayer price')]);
+    fill($('scanOut'), [
+      h('a', { class: 'scan-card', href: href }, [picture([c.image, c.imageLarge], ''), h('span', { class: 'mid' }, [
+        h('span', { class: 'src' }, setLine(c)), h('span', { class: 'title' }, nameLine(c)),
+        h('span', { class: 'tags' }, [slab && h('span', { class: 'tag ' + r.grader }, [r.grader || 'Graded', r.grade].filter(Boolean).join(' ')), /1st edition/i.test(r.printing) && h('span', { class: 'tag best' }, '1st Edition')])
+      ])]),
+      price,
+      h('div', { class: 'picks' }, slab ? [
+        pickList('scanGrader', 'Graded by', (r.grader ? [] : [['', 'Pick']]).concat(Object.keys(GRADES).map(same)), r.grader, function (x) { r.grader = x; if (GRADES[x].indexOf(r.grade) < 0) r.grade = ''; }),
+        pickList('scanGrade', 'Grade', (r.grade ? [] : [['', 'Pick']]).concat((GRADES[r.grader] || HALVES).map(same)), r.grade, function (x) { r.grade = x; })
+      ] : [
+        pickList('scanCondition', 'Condition', CONDITIONS.map(function (x) { var q = rawPrice(d, r.printing, x[0]); return [x[0], x[1] + (q.price === null ? '' : ' · ' + money(q.price))]; }), r.condition, function (x) { r.condition = x; }),
+        prints.length > 1 && pickList('scanPrinting', 'Printing', prints.map(same), r.printing, function (x) { r.printing = x; })
+      ].filter(Boolean)),
+      add,
+      (slab || d.sold && list(d.prices).some(function (x) { return x.printing === r.printing; })) && ext('https://www.pokeinvest.io', { class: 'link small' }, 'Prices by PokeInvest')
+    ].filter(Boolean));
+    if (focus && $(focus)) $(focus).focus({ preventScroll: true });
+    if (slab) gradedPrice(r, price);
+  }
+  // A slab is worth its graded price, never the raw one.
+  async function gradedPrice(r, box) {
+    var ebay = 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [cleanName(r.card).replace(/[()]/g, ''), numberText(r.card), /1st edition|reverse/i.test(r.printing) ? r.printing : '', r.grader + ' ' + r.grade].join(' ').replace(/\s+/g, ' ').trim(), LH_Sold: '1', LH_Complete: '1' });
+    function say(big, small, link) { if (scan === r && box.isConnected) fill(box, [big && h('b', {}, big), h('span', {}, small), link && ext(ebay, { class: 'link' }, 'See sold on eBay')]); }
+    if (!r.grade || !r.grader) return say('', r.grade ? 'Couldn’t read who graded it. Pick it below.' : 'Couldn’t read the grade. Pick it below.');
+    r.sold = null;
+    try {
+      var d = await api('graded', { id: r.card.id, grader: r.grader, grade: r.grade, printing: r.printing }, null, 300000), e = d.estimate || {};
+      if (isNum(e.price) && box.isConnected) r.sold = e.price;
+      if (isNum(e.price)) say(money(e.price), 'From ' + plural(e.used, 'eBay sale'), true); else say('', 'No recent ' + r.grader + ' ' + r.grade + ' sales found.', true);
+    } catch (e) { if (e.code === 'NO_KEY' && window.CardData && scan === r && box.isConnected) fill(box, [h('span', {}, 'Add your free key to see graded prices.'), h('a', { class: 'link', href: '#/settings' }, 'Add key')]); else say('', e.code === 'LIMIT' ? 'This month’s free lookups are used up.' : 'Graded prices didn’t load.', true); }
+  }
+
+  /* ---------- card page ---------- */
+
+  var cur = null; // the open card: { id, data, demo, loadedAt }
+  var pick = { mode: 'raw', printing: '', condition: 'NM', grader: 'PSA', grade: '10' };
+
+  function options(sel, pairs, value) {
+    fill(sel, pairs.map(function (p) { return h('option', { value: p[0] }, p[1]); }));
+    sel.value = value;
+  }
+  function same(v) { return [v, v]; }
+  options($('condition'), CONDITIONS, 'NM');
+  options($('grader'), Object.keys(GRADES).map(same), 'PSA');
+
+  function readPicks(qs) {
+    var c = qs.get('condition'), g = qs.get('grader'), n = qs.get('grade');
+    pick = { mode: qs.get('view') === 'graded' ? 'graded' : 'raw', printing: qs.get('printing') || '', condition: 'NM', grader: 'PSA', grade: '10' };
+    if (CONDITIONS.some(function (x) { return x[0] === c; })) pick.condition = c;
+    if (Object.prototype.hasOwnProperty.call(GRADES, g)) pick.grader = g;
+    if (GRADES[pick.grader].indexOf(n) >= 0) pick.grade = n;
+  }
+  function savePicks() {
+    var qs = new URLSearchParams();
+    if (pick.mode === 'graded') qs.set('view', 'graded');
+    if (pick.grader !== 'PSA') qs.set('grader', pick.grader);
+    if (pick.grade !== '10') qs.set('grade', pick.grade);
+    if (pick.printing) qs.set('printing', pick.printing);
+    if (pick.condition !== 'NM') qs.set('condition', pick.condition);
+    tidyUrl('#/card/' + encodeURIComponent(cur.id) + (String(qs) ? '?' + qs : ''));
+  }
+  function showPicks() {
+    document.querySelectorAll('input[name=mode]').forEach(function (r) { r.checked = r.value === pick.mode; });
+    $('rawPane').hidden = pick.mode !== 'raw';
+    $('gradedPane').hidden = pick.mode !== 'graded';
+    $('livePane').hidden = pick.mode !== 'graded'; // raw prices are TCGplayer only
+    $('condition').value = pick.condition;
+    $('grader').value = pick.grader;
+    options($('grade'), GRADES[pick.grader].map(same), pick.grade);
+    showTags();
+    showGrades();
+    showOwn();
+  }
+  function showTags() {
+    var c = cur && known.get(cur.id);
+    fill($('cardTags'), [
+      pick.mode === 'graded' && h('span', { class: 'tag ' + pick.grader }, pick.grader + ' ' + pick.grade),
+      c && c.rarity && h('span', { class: 'tag' }, c.rarity)
+    ]);
+  }
+  // Values already looked up for this card, by grade. The rest load when tapped, to save free lookups.
+  var graded = {};
+  function gradeKey(g) { return [cur.id, pick.printing || '', pick.grader, g].join('|'); }
+  function showGrades() {
+    if (!cur) return;
+    var held = $('gradeStrip').contains(document.activeElement), few = ['10', '9', '8', '7', '6'];
+    if (few.indexOf(pick.grade) < 0) few = few.slice(0, 4).concat(pick.grade).sort(function (a, b) { return b - a; });
+    fill($('gradeStrip'), few.map(function (g) {
+      var v = graded[gradeKey(g)];
+      return h('button', { type: 'button', 'aria-pressed': String(g === pick.grade), 'aria-label': pick.grader + ' ' + g + ', ' + (isNum(v) ? money(v) : v === null ? 'no sales' : 'tap to load'),
+        onclick: function () { pick.grade = $('grade').value = g; gradeChanged(); } }, [h('span', { class: 'k' }, pick.grader + ' ' + g), h('span', { class: 'v' }, isNum(v) ? brief(v) : v === null ? 'None' : 'Show')]);
+    }));
+    if (held) { var on = $('gradeStrip').querySelector('[aria-pressed=true]'); if (on) on.focus({ preventScroll: true }); }
+  }
+  function pairs(items) {
+    return h('dl', { class: 'pairs' }, items.filter(Boolean).map(function (s) {
+      return h('div', {}, [h('dt', { class: 'k' }, s[0]), h('dd', { class: 'v' }, [s[1], s[2] && h('span', { class: 'sub' }, ' ' + s[2])])]);
+    }));
+  }
+  function bigPrice(n, notes) { return h('div', { class: 'price' }, [h('strong', {}, money(n))].concat(notes)); }
+
+  // HP, attacks and the rest arrive with the card's prices.
+  function extras() { return cur && cur.data && cur.data.details || {}; }
+  function factPairs() {
+    var x = extras();
+    return [['Type', x.type], ['HP', x.hp], ['Stage', x.stage], ['Weakness', x.weakness], ['Resistance', x.resistance], ['Retreat cost', x.retreat], ['Artist', x.artist]]
+      .filter(function (p) { return p[1]; });
+  }
+  function cardText() {
+    var x = extras(), moves = list(x.attacks);
+    return [
+      moves.length > 0 && h('div', { class: 'sec' }, h('h2', {}, moves.length > 1 ? 'Attacks' : 'Attack')),
+      moves.length > 0 && h('ul', { class: 'moves' }, moves.map(function (m) {
+        return h('li', {}, [h('div', { class: 'move' }, [h('b', {}, m.name), m.damage && h('b', {}, m.damage)]), m.cost && h('span', { class: 'k' }, m.cost), m.text && h('p', {}, m.text)]);
+      })),
+      x.text && h('div', { class: 'sec' }, h('h2', {}, 'Card text')), x.text && h('p', { class: 'words' }, x.text),
+      x.flavor && h('p', { class: 'words flavor' }, x.flavor)
+    ];
+  }
+
+  var pictured = '';
+  function showHead(c) {
+    $('cardName').textContent = c ? nameLine(c) : 'Card';
+    $('cardSet').textContent = c ? setLine(c) : '';
+    var urls = c ? [c.imageLarge, c.image] : [], tag = cur.id + urls.join(' ');
+    if (tag !== pictured) { // the same picture is never loaded twice
+      pictured = tag;
+      fill($('cardImg'), c ? picture(urls, cleanName(c), 'No picture', true) : h('span', { class: 'pic' }));
+    }
+    document.title = (c ? cleanName(c) : 'Card') + ' | Pennysleeve';
+    fill($('facts'), c ? [h('div', { class: 'sec' }, h('h2', {}, 'Card details')), pairs([
+      ['Set', c.setId ? h('a', { class: 'link', style: 'min-height:0;font-size:14px;font-weight:700', href: setHref(c.setId) }, c.setName || 'Open set') : c.setName || '–'],
+      ['Number', numberText(c) || '–'], ['Rarity', c.rarity || '–'], ['Year', c.year ? String(c.year) : '–']
+    ].concat(factPairs()))].concat(cardText()) : []);
+    showTags();
+  }
+
+  function openCard() {
+    var before = JSON.stringify(pick);
+    readPicks(route.qs);
+    if (cur && cur.id === route.id && Date.now() - cur.loadedAt < 60000 && before === JSON.stringify(pick) && $('cardMissing').hidden) {
+      showHead(cur.data && cur.data.card || known.get(cur.id));
+      refreshStatus();
+      return;
+    }
+    var me = cur = { id: route.id, data: null, demo: undefined, loadedAt: Date.now() };
+    editing = false;
+    ['card', 'graded', 'live'].forEach(begin);
+    $('cardMissing').hidden = true;
+    $('cardBody').hidden = false;
+    $('printWrap').hidden = $('versionWrap').hidden = true;
+    options($('printing'), pick.printing ? [same(pick.printing)] : [], pick.printing);
+    showPicks();
+    showHead(known.get(me.id));
+    ['rawOut', 'gradedOut', 'liveOut'].forEach(function (id) { fill($(id), quiet('Loading…')); });
+    // Learn whether prices are sample or real before anything is remembered.
+    var ready = refreshStatus();
+    if (demo === undefined || demo === null) ready.then(start); else start();
+    function start() {
+      if (cur !== me || me.demo !== undefined) return;
+      me.demo = demo;
+      remember(me);
+      loadRaw();
+      if (pick.mode === 'graded') { loadGraded(); loadLive(); }
+    }
+  }
+
+  async function loadRaw() {
+    var me = cur, ctl = begin('card');
+    fill($('rawOut'), quiet('Loading…'));
+    try {
+      var d = await api('card', { id: me.id }, ctl, 300000);
+      if (stale('card', ctl)) return;
+      me.data = d;
+      if (d.card && d.card.id) {
+        known.set(me.id, d.card);
+        showHead(d.card);
+        me.first = true;
+      }
+      var market = d.marketByPrinting || {};
+      var prints = Array.isArray(d.printings) && d.printings.length ? d.printings.map(String) : Object.keys(market);
+      if (prints.indexOf(pick.printing) < 0) pick.printing = '';
+      ['printing', 'version'].forEach(function (id) { options($(id), prints.map(same), pick.printing || prints[0] || ''); });
+      $('printWrap').hidden = $('versionWrap').hidden = prints.length < 2;
+      // The graded price can arrive before the list of printings does.
+      if (me.graded && !me.graded.printing) me.graded.printing = $('version').value || null;
+      if (me.first) remember(me, me.graded);
+      showOwn();
+      showRaw();
+    } catch (e) {
+      if (stale('card', ctl)) return;
+      if (e.code === 'NOT_FOUND' && !known.has(me.id)) {
+        ['graded', 'live'].forEach(begin);
+        $('cardBody').hidden = true;
+        $('cardMissing').hidden = false;
+        fill($('cardMissing'), [blank('Card not found', busy() ? 'It may still be on its way.' : 'Try searching for it.'), h('p', { class: 'more' }, h('a', { class: 'link', href: '#/' }, 'Search'))]);
+        return;
+      }
+      fill($('rawOut'), problem(e, loadRaw));
+    }
+  }
+
+  // The exact condition price, or the overall market price marked as such.
+  function rawPrice(d, printing, condition) {
+    var at = d.updatedAt && !isNaN(Date.parse(d.updatedAt)) ? d.updatedAt : new Date().toISOString();
+    var row = d.conditionPrices === false ? null : list(d.prices).find(function (p) {
+      return p.condition === condition && (!printing || p.printing === printing) && isNum(p.price);
+    });
+    var overall = (d.marketByPrinting || {})[printing];
+    function share(p) { return condition !== 'NM' && overall > 0 ? p / overall : null; } // lets the collection follow the market
+    if (row) return { price: row.price, at: at, overall: false, sales: row.sales || null, share: share(row.price) };
+    if (condition === 'NM' || !isNum(overall)) return { price: isNum(overall) ? overall : null, at: at, overall: isNum(overall) };
+    // No sales for this condition: work down from the nearest better one that has a price.
+    var order = CONDITIONS.map(function (c) { return c[0]; }), from = overall, start = 'NM';
+    for (var i = order.indexOf(condition) - 1; i > 0; i--) {
+      var better = list(d.prices).find(function (p) { return p.condition === order[i] && (!printing || p.printing === printing) && isNum(p.price); });
+      if (better) { from = better.price; start = order[i]; break; }
+    }
+    var guess = Math.round(from * WORN[condition] / WORN[start] * 100) / 100;
+    return { price: guess, at: at, overall: true, estimate: true, share: share(guess) };
+  }
+
+  function showRaw() {
+    var me = cur, d = me && me.data;
+    if (!d) return;
+    var printing = $('printing').value, cond = CONDITIONS.find(function (c) { return c[0] === pick.condition; });
+    var p = rawPrice(d, printing, cond[0]), exact = p.price !== null && !p.overall, any = list(d.prices).length > 0;
+    var range = (d.ranges || {})[printing] || {}, held = $('rawOut').contains(document.activeElement);
+    var why = d.conditionPrices === false ? null
+      : 'No ' + cond[1] + ' price, so this is the overall one.';
+    var url = d.card && d.card.tcgplayerUrl;
+    fill($('rawOut'), [
+      bigPrice(p.price, p.price === null ? [h('p', {}, 'No TCGplayer price right now.')]
+        : exact ? [h('p', {}, cond[1] + (p.sales ? ', middle price of ' + plural(p.sales, 'recent sale') : ' on TCGplayer'))] : p.estimate ? [h('p', {}, 'Estimated ' + cond[1] + ' price'), h('p', {}, 'Not enough recent sales, so this is a rough guess')] : [h('p', {}, 'Market price on TCGplayer'), why && h('p', {}, why)].filter(Boolean)),
+      p.price === null ? null : h('div', { class: 'conds', role: 'group', 'aria-label': 'Price by condition' }, CONDITIONS.map(function (c) {
+        var x = rawPrice(d, printing, c[0]), has = x.price !== null;
+        return h('button', {
+          type: 'button', 'aria-pressed': String(c[0] === pick.condition), 'aria-label': c[1] + ', ' + (has ? money(x.price) : 'no price'),
+          onclick: function () { setCondition(c[0]); }
+        }, [h('span', { class: 'k' }, c[0]), h('span', { class: 'v' }, has ? brief(x.price) : '–')]);
+      })),
+      pairs([
+        ['Market price', money((d.marketByPrinting || {})[printing])], ['Lowest listing', money(range.low)],
+        ['Mid', money(range.mid)], ['High', money(range.high)],
+        ['Printing', printing || '–'], ['Updated', ago(d.updatedAt)]
+      ]),
+      h('div', { class: 'foot-note' }, [h('span', {}, ['Prices from TCGplayer', d.sold && ' and ', d.sold && ext('https://www.pokeinvest.io', { class: 'link' }, 'Prices by PokeInvest')].filter(Boolean)), safeUrl(url) && ext(url, { class: 'link' }, 'Open listing')])
+    ]);
+    if (held) { var on = $('rawOut').querySelector('[aria-pressed=true]'); if (on) on.focus({ preventScroll: true }); }
+    if (pick.mode !== 'raw') return;
+    $('say').textContent = (exact ? cond[1] + ' ' : p.estimate ? 'Estimated ' + cond[1] + ' ' : 'Market price ') + money(p.price);
+    if (p.price !== null) remember(me, { price: p.price, at: p.at, overall: p.overall, estimate: p.estimate, share: p.share, printing: printing, condition: cond[0], grader: null, grade: null });
+  }
+  function setCondition(c) { pick.condition = c; $('condition').value = c; savePicks(); showRaw(); showOwn(); }
+
+  // A plain eBay search, for when the app can't look listings up itself.
+  function ebaySearch(sold) {
+    var c = known.get(cur.id);
+    if (!c) return null;
+    var words = [cleanName(c).replace(/[()]/g, ''), numberText(c), /1st edition|reverse/i.test(pick.printing) ? pick.printing : '', pick.mode === 'graded' ? pick.grader + ' ' + pick.grade : ''].join(' ').trim();
+    return 'https://www.ebay.com/sch/i.html?' + new URLSearchParams(Object.assign({ _nkw: words }, sold ? { LH_Sold: '1', LH_Complete: '1' } : { _sop: '15' }));
+  }
+
+  async function loadGraded() {
+    var me = cur, ctl = begin('graded'), want = { grader: pick.grader, grade: pick.grade }, printing = pick.printing, label = want.grader + ' ' + want.grade, out = $('gradedOut');
+    me.graded = null;
+    fill(out, quiet('Loading…'));
+    try {
+      var d = await api('graded', { id: me.id, grader: want.grader, grade: want.grade, printing: printing }, ctl, 300000);
+      if (stale('graded', ctl)) return;
+      var sales = list(d.sales), n = sales.length, kids = [], est = d.estimate || {};
+      var past = list(d.history).map(function (s) { return { t: Date.parse(s.date), date: s.date, price: s.price, used: s.used, odd: s.odd }; })
+        .filter(function (s) { return isNum(s.t) && isNum(s.price); }).sort(function (a, b) { return a.t - b.t; });
+      if (!n) kids.push(quiet('No recent ' + label + ' sales. Try another grade.'));
+      else if (isNum(est.price)) {
+        kids.push(bigPrice(est.price, [
+          h('p', {}, 'Estimated ' + label + ' value from ' + plural(est.used, 'sale')),
+          h('p', { class: 'sure ' + est.level }, [h('strong', {}, { high: 'High', medium: 'Medium', low: 'Low' }[est.level] + ' confidence'), ': ' + est.why]),
+          isNum(est.low) && h('p', {}, 'Most sales land between ' + brief(est.low) + ' and ' + brief(est.high)),
+          est.ignored > 0 && h('p', {}, plural(est.ignored, 'unusual sale') + ' left out'),
+          change(past.filter(function (s) { return !s.odd; }), Math.min(n, 5))
+        ].filter(Boolean)));
+        $('say').textContent = label + ' estimate ' + money(est.price) + ', ' + est.level + ' confidence';
+      } else kids.push(quiet('No estimate for these sales.'));
+      var grid = h('div'), all = mergeSales(past, sales), last = all.slice().sort(function (a, b) { return b.t - a.t; })[0];
+      var showStats = function (rows, span) {
+        var prices = rows.map(function (s) { return s.price; }), when = span ? 'past ' + span : '';
+        fill(grid, pairs([
+          ['Last sold', money(last.price), day(last.date).replace(/, \d{4}$/, '')], ['Sales', String(rows.length), when],
+          ['High', money(Math.max.apply(null, prices)), when], ['Low', money(Math.min.apply(null, prices)), when]
+        ]));
+      };
+      if (past.length > 1) {
+        kids.push(chart({ id: 'sales', all: past, area: true, latest: 'Last sale ', at: 'Sold ', every: 'All sales', name: 'Sales chart',
+          label: 'Sale prices over time. Use the arrow keys to read each sale.', onRange: showStats }), grid);
+      } else if (all.length) { showStats(all, ''); kids.push(grid); }
+      if (all.length) kids.push(salesList(all));
+      var a = d.attribution, text = a && a.text || d.source && 'Source: ' + d.source;
+      if (text) kids.push(h('div', { class: 'foot-note' }, a && safeUrl(a.url) ? ext(a.url, { class: 'link' }, text) : text));
+      fill(out, kids);
+      if (cur === me) { graded[[me.id, printing || '', want.grader, want.grade].join('|')] = isNum(est.price) ? est.price : null; showGrades(); }
+      if (n && isNum(est.price)) {
+        me.graded = Object.assign({ price: est.price, at: new Date().toISOString(), overall: false, printing: printing || $('version').value || null, condition: null }, want);
+        remember(me, me.graded);
+      }
+    } catch (e) {
+      if (stale('graded', ctl)) return;
+      fill(out, e.code === 'NO_KEY' ? [quiet(window.CardData ? 'Add your free key to see graded prices.' : 'Graded sales aren’t set up yet.', 'See sold on eBay', ebaySearch(true)), window.CardData && h('p', { class: 'more' }, h('a', { class: 'btn main as-link', href: '#/settings' }, 'Add key'))].filter(Boolean) : problem(e, loadGraded));
+    }
+  }
+
+  function mean(rows) { return rows.reduce(function (t, s) { return t + s.price; }, 0) / rows.length; }
+  // Compares like with like: the last n sales against the n before them.
+  function change(past, n) {
+    if (n < 3 || past.length < n * 2) return null;
+    var before = mean(past.slice(-2 * n, -n)), pct = (mean(past.slice(-n)) / before - 1) * 100;
+    if (!isNum(pct)) return null;
+    var flat = Math.abs(pct) < 0.05;
+    return h('p', { class: 'change' }, [
+      h('strong', { class: flat ? '' : pct > 0 ? 'up' : 'down' }, flat ? 'No change' : (pct > 0 ? '+' : '−') + Math.abs(pct).toFixed(1) + '%'),
+      ' vs the ' + n + ' sales before'
+    ]);
+  }
+
+  // Every charted sale, with the title and link filled in for the few that have them.
+  function mergeSales(past, sales) {
+    var left = sales.slice();
+    var rows = past.map(function (p) {
+      var i = left.findIndex(function (s) { return Date.parse(s.date) === p.t && s.price === p.price; });
+      return i < 0 ? { date: p.date, t: p.t, price: p.price, odd: p.odd } : Object.assign({}, left.splice(i, 1)[0], { t: p.t, odd: p.odd });
+    });
+    return rows.concat(left.map(function (s) { return Object.assign({}, s, { t: Date.parse(s.date) || 0 }); }));
+  }
+  function salesList(rows) {
+    var LIMIT = 10, shown = LIMIT, by = 'newest', box = h('div');
+    var order = {
+      newest: function (a, b) { return b.t - a.t; },
+      highest: function (a, b) { return b.price - a.price || b.t - a.t; },
+      lowest: function (a, b) { return a.price - b.price || b.t - a.t; }
+    };
+    var select = h('select', { 'aria-label': 'Sort sales' }, [['newest', 'Newest'], ['highest', 'Highest'], ['lowest', 'Lowest']].map(function (o) { return h('option', { value: o[0] }, o[1]); }));
+    select.addEventListener('change', function () { by = select.value; draw(); });
+    function draw() {
+      var sorted = rows.slice().sort(order[by]);
+      fill(box, [h('ol', {}, sorted.slice(0, shown).map(function (s) {
+        var linked = safeUrl(s.url);
+        if (!s.title && !linked) return h('li', { class: 'row sale thin' }, h('div', {}, [h('span', { class: 'mid' }, day(s.date) + (s.odd ? ' · left out' : '')), h('span', { class: 'v' }, money(s.price))]));
+        return h('li', { class: 'row sale' }, ext(s.url, {}, [
+          h('span', { class: 'mid' }, [h('span', { class: 'src' }, (SALE_TYPES[s.type] || 'Sold') + ' · eBay' + (s.odd ? ' · left out' : '')), h('span', { class: 'title' }, s.title || 'eBay sale')]),
+          h('span', { class: 'end' }, [h('span', { class: 'v' }, money(s.price)), h('span', { class: 'k' }, day(s.date))])
+        ]));
+      })), rows.length > shown && h('div', { class: 'more' }, h('button', { type: 'button', class: 'link', onclick: function () { shown = rows.length; draw(); select.focus({ preventScroll: true }); } }, 'Show all ' + rows.length))]);
+    }
+    draw();
+    return h('section', { 'aria-labelledby': 'salesTitle' }, [h('div', { class: 'sec' }, [h('h2', { id: 'salesTitle' }, 'Sales'), select]), box]);
+  }
+
+  /* ---------- charts ---------- */
+
+  var DAY = 86400000, RANGES = [['1W', 7, 'week'], ['1M', 30, 'month'], ['3M', 91, '3 months'], ['6M', 182, '6 months'], ['1Y', 365, 'year']];
+  var ranges = {}, watches = {};
+
+  function svg(tag, props, text) {
+    var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(props).forEach(function (k) { el.setAttribute(k, props[k]); });
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  function ticks(lo, hi) {
+    var raw = (hi - lo) / 3, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    var step = [1, 2, 2.5, 5, 10].map(function (m) { return m * p; }).find(function (s) { return s >= raw; }), out = [];
+    for (var v = Math.ceil(lo / step) * step; v <= hi + step / 1e6; v += step) out.push(v);
+    return { at: out, cents: step % 1 !== 0 };
+  }
+
+  // o: { id, all: [{ t, date, price, used }] oldest first, area, latest, at, every, name, label, onRange }
+  function chart(o) {
+    var all = o.all, range = ranges[o.id] || 'All', now = Date.now(), first = all[0].t;
+    function inside(days) { return all.filter(function (s) { return s.t >= now - days * DAY; }); }
+    var offered = RANGES.filter(function (r) { return first < now - r[1] * DAY && inside(r[1]).length > 1; });
+    if (range !== 'All' && !offered.some(function (r) { return r[0] === range; })) range = 'All';
+
+    var read = h('p', { class: 'readout' });
+    var plot = h('div', { class: 'plot', role: 'slider', tabindex: '0', 'aria-label': o.label });
+    var bar = offered.length ? h('div', { class: 'pills', role: 'group', 'aria-label': 'Time range' }, offered.concat([['All', 0, o.every]]).map(function (r) {
+      return h('button', { type: 'button', 'aria-label': r[2], 'aria-pressed': String(r[0] === range), onclick: function (e) {
+        range = ranges[o.id] = r[0];
+        bar.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === e.currentTarget)); });
+        picked = -1;
+        draw();
+        tell();
+      } }, r[0]);
+    })) : null;
+    var rows, X, Y, H, mark, line, picked = -1;
+
+    function span() { return offered.find(function (x) { return x[0] === range; }); }
+    function tell() { var r = span(); if (o.onRange) o.onRange(r ? inside(r[1]) : all, r ? r[2] : ''); }
+    function draw() {
+      var W = Math.round(plot.clientWidth);
+      H = plot.clientHeight;
+      if (!W) return;
+      var r = span();
+      rows = r ? inside(r[1]) : all;
+      var prices = rows.map(function (s) { return s.price; }), lo = Math.min.apply(null, prices), hi = Math.max.apply(null, prices);
+      var pad = (hi - lo) * 0.12 || hi * 0.1 || 1;
+      lo = Math.max(0, lo - pad); hi += pad;
+      var t0 = rows[0].t, t1 = rows[rows.length - 1].t, right = W - 58, bottom = H - 22;
+      X = function (s) { return t1 === t0 ? right / 2 : (s.t - t0) / (t1 - t0) * (right - 6); };
+      Y = function (v) { return bottom - (v - lo) / (hi - lo) * (bottom - 10); };
+      var g = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, 'aria-hidden': 'true' });
+      var tk = ticks(lo, hi);
+      tk.at.forEach(function (v) {
+        g.append(svg('line', { class: 'gridline', x1: 0, x2: right, y1: Y(v), y2: Y(v) }),
+          svg('text', { class: 'axis', x: W, y: Y(v) + 4, 'text-anchor': 'end' }, tk.cents ? money(v) : '$' + Math.round(v).toLocaleString('en-US')));
+      });
+      g.append(svg('text', { class: 'axis', x: 0, y: H - 4 }, day(rows[0].date)));
+      if (t1 !== t0) g.append(svg('text', { class: 'axis', x: right, y: H - 4, 'text-anchor': 'end' }, day(rows[rows.length - 1].date)));
+      if (o.area) {
+        var fade = svg('linearGradient', { id: 'fade-' + o.id, x1: 0, y1: 0, x2: 0, y2: 1 });
+        fade.append(svg('stop', { offset: 0, class: 'fade-a' }), svg('stop', { offset: 1, class: 'fade-b' }));
+        g.append(fade, svg('path', { class: 'area', fill: 'url(#fade-' + o.id + ')', d: 'M' + X(rows[0]) + ' ' + bottom + rows.map(function (s) { return 'L' + X(s).toFixed(1) + ' ' + Y(s.price).toFixed(1); }).join('') + 'L' + X(rows[rows.length - 1]) + ' ' + bottom + 'Z' }));
+      }
+      line = svg('line', { class: 'cross', y1: 4, y2: bottom });
+      g.append(line, svg('polyline', { class: 'trend', points: rows.map(function (s) { return X(s).toFixed(1) + ',' + Y(s.price).toFixed(1); }).join(' ') }));
+      rows.forEach(function (s) { // dots mark the sales in the estimate, or every sale when there are few
+        if (s.used || rows.length < 9) g.append(svg('circle', { class: 'dot', cx: X(s), cy: Y(s.price), r: 3.5 }));
+      });
+      mark = svg('circle', { class: 'mark', r: 5.5 });
+      g.append(mark);
+      plot.replaceChildren(g);
+      plot.setAttribute('aria-valuemin', 1);
+      plot.setAttribute('aria-valuemax', rows.length);
+      show(picked < 0 || picked >= rows.length ? -1 : picked);
+    }
+    function show(i) {
+      picked = i;
+      var at = i < 0 ? rows.length - 1 : i, s = rows[at];
+      line.setAttribute('x1', X(s)); line.setAttribute('x2', X(s));
+      line.style.visibility = i < 0 ? 'hidden' : 'visible';
+      mark.setAttribute('cx', X(s)); mark.setAttribute('cy', Y(s.price));
+      fill(read, [h('strong', {}, money(s.price)), h('span', {}, (i < 0 ? o.latest : o.at) + day(s.date))]);
+      plot.setAttribute('aria-valuenow', at + 1);
+      plot.setAttribute('aria-valuetext', day(s.date) + ', ' + money(s.price));
+    }
+    function point(e) {
+      if (!rows) return;
+      var x = e.clientX - plot.getBoundingClientRect().left, best = 0;
+      rows.forEach(function (s, i) { if (Math.abs(X(s) - x) < Math.abs(X(rows[best]) - x)) best = i; });
+      show(best);
+    }
+    plot.addEventListener('pointerdown', point);
+    plot.addEventListener('pointermove', point);
+    plot.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && rows) show(-1); });
+    plot.addEventListener('keydown', function (e) {
+      if (!rows) return;
+      var at = picked < 0 ? rows.length - 1 : picked, last = rows.length - 1;
+      var to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: last }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      show(Math.max(0, Math.min(last, to)));
+    });
+
+    if (watches[o.id]) watches[o.id].disconnect();
+    (watches[o.id] = new ResizeObserver(draw)).observe(plot); // also draws the first time it has a size
+    tell();
+    return h('section', { class: 'chart', 'aria-label': o.name }, [
+      read, plot, bar
+    ]);
+  }
+
+  /* ---------- live listings ---------- */
+
+  function listing(x, chip, ends) {
+    return h('li', { class: 'row' }, ext(x.url, {}, [picture(x.image), h('span', { class: 'mid' }, [
+      h('span', { class: 'tags', style: 'margin:0 0 3px' }, chip), h('span', { class: 'title' }, x.title || 'eBay listing'), h('span', { class: 'ends' }, ends)
+    ])]));
+  }
+  async function loadLive() {
+    if (pick.mode !== 'graded') { begin('live'); return; }
+    var ctl = begin('live'), what = pick.grader + ' ' + pick.grade, out = $('liveOut');
+    $('liveScope').textContent = what;
+    fill(out, quiet('Loading…'));
+    try {
+      var d = await api('live', { id: cur.id, grader: pick.grader, grade: pick.grade, printing: pick.printing }, ctl, 60000);
+      if (stale('live', ctl)) return;
+      var b = d.buyNow, auctions = list(d.auctions), rows = [];
+      if (b) {
+        var ship = isNum(b.shipping), total = isNum(b.total) ? b.total : isNum(b.price) ? b.price + (ship ? b.shipping : 0) : null;
+        rows.push(listing(b, h('span', { class: 'tag best' }, 'Cheapest Buy It Now'), [
+          pair('Price', money(b.price)), pair('Shipping', !ship ? 'Not listed' : b.shipping === 0 ? 'Free' : money(b.shipping)), pair(ship ? 'Total' : 'Before shipping', money(total))
+        ]));
+      }
+      auctions.forEach(function (a) {
+        rows.push(listing(a, h('span', { class: 'tag' }, 'Auction'), [
+          h('span', {}, [h('span', { class: 'k' }, 'Time left'), h('time', { class: 'v', datetime: a.endsAt, 'data-ends': Date.parse(a.endsAt) })]),
+          isNum(a.bids) && pair('Bids', String(a.bids)), pair(a.bids === 0 ? 'Starting bid' : 'Current bid', money(a.price))
+        ]));
+      });
+      var more = safeUrl(d.searchUrl) || ebaySearch(false);
+      fill(out, [
+        !b && quiet('No ' + what + ' Buy It Now listings right now.'),
+        rows.length && h('ul', {}, rows),
+        !auctions.length && quiet('No ' + what + ' auctions right now.'),
+        more && h('div', { class: 'foot-note' }, ext(more, { class: 'link' }, 'See all on eBay'))
+      ]);
+      tick();
+    } catch (e) {
+      if (stale('live', ctl)) return;
+      fill(out, e.code === 'NO_KEY' ? quiet('eBay listings aren’t set up yet.', 'Look on eBay', ebaySearch(false)) : problem(e, loadLive));
+    }
+  }
+
+  function tick() {
+    document.querySelectorAll('[data-ends]').forEach(function (el) {
+      var s = Math.floor((+el.getAttribute('data-ends') - Date.now()) / 1000), t;
+      if (isNaN(s)) t = '–';
+      else if (s <= 0) t = 'Ended';
+      else {
+        var d = Math.floor(s / 86400), hr = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60, sec = s % 60;
+        t = (d ? d + 'd ' + hr + 'h' : hr ? hr + 'h ' + m + 'm' : m + 'm ' + sec + 's');
+      }
+      if (el.textContent !== t) el.textContent = t;
+    });
+  }
+  setInterval(function () { if (route.name === 'card' && !document.hidden) tick(); }, 1000);
+
+  document.querySelectorAll('input[name=mode]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      pick.mode = r.value;
+      savePicks(); showPicks(); loadLive();
+      if (pick.mode === 'graded') loadGraded(); else showRaw();
+    });
+  });
+  ['printing', 'version'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      pick.printing = $('printing').value = $('version').value = this.value;
+      savePicks(); showRaw(); showGrades(); showOwn();
+      if (pick.mode === 'graded') { loadGraded(); loadLive(); }
+    });
+  });
+  $('condition').addEventListener('change', function () { setCondition(this.value); });
+  function gradeChanged() { savePicks(); showPicks(); loadGraded(); loadLive(); }
+  $('grader').addEventListener('change', function () {
+    pick.grader = this.value;
+    if (GRADES[pick.grader].indexOf(pick.grade) < 0) pick.grade = '10';
+    gradeChanged();
+  });
+  $('grade').addEventListener('change', function () { pick.grade = this.value; gradeChanged(); });
+
+  history.replaceState({ d: depth }, '');
+  $('gear').hidden = !window.CardData;
+  addEventListener('cardsready', function () { refreshStatus(); });
+  returned = comingBack(); flag(false);
+  render(false);
+  if (returned && route.name !== 'scan') go('#/scan');
+})();

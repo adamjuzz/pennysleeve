@@ -1,0 +1,44 @@
+# Builds the phone version with today's cards and prices, and puts it on GitHub Pages.
+name: Site
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '47 21 * * *' # TCGCSV has the new prices by about 20:00 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: site
+  cancel-in-progress: false
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test/*.test.js
+      # The card list and newly learned pictures are kept between runs, so each day only fetches what changed.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .catalog.json
+            .prints-new.bin
+          key: cards-${{ github.run_id }}
+          restore-keys: cards-
+      - run: node phone/build.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: phone/site
+          include-hidden-files: true
+      - id: deploy
+        uses: actions/deploy-pages@v4
