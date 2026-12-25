@@ -33,6 +33,7 @@ function web(over = {}) {
     for (const [k, v] of Object.entries(over)) if (u.includes(k)) return typeof v === 'number' ? new Response('{}', { status: v }) : new Response(JSON.stringify(v));
     if (u.endsWith('/last-updated.txt')) return new Response('2026-12-24T20:05:10+0000');
     if (u.endsWith('/3/groups')) return new Response(JSON.stringify({ success: true, errors: [], results: GROUPS }));
+    if (u.endsWith('/85/groups')) return new Response(JSON.stringify({ results: [] }));
     const m = /\/3\/(\d+)\/(products|prices)$/.exec(u);
     if (m) return new Response(JSON.stringify({ results: (m[2] === 'products' ? PRODUCTS : PRICES)[m[1]] }));
     return new Response('{}', { status: 500 });
@@ -129,6 +130,7 @@ test('fast enough with a full-size catalog', async () => {
   const syl = ['char', 'pika', 'bul', 'mew', 'zard', 'chu', 'saur', 'two', 'gar', 'lax'];
   const fetch = async (u) => {
     if (u.endsWith('.txt')) return new Response('2026-12-24T20:05:10+0000');
+    if (u.endsWith('/85/groups')) return new Response(JSON.stringify({ results: [] }));
     if (u.endsWith('groups')) return new Response(JSON.stringify({ results: groups }));
     const g = Number(/\/3\/(\d+)\//.exec(u)[1]);
     return new Response(JSON.stringify({ results: u.endsWith('prices') ? [] : Array.from({ length: 175 }, (_, i) => P(g * 1000 + i, syl[i % 10] + syl[(i * 7 + g) % 10] + syl[(g + i) % 9] + (i % 3 ? ' ex' : ''), `${i + 1}/175`, 'Rare')) }));

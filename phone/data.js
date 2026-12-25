@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var P = window.CardPrint, need = window.CardParts, ApiError = need('./util').ApiError;
-  var state = { state: 'loading', setsDone: 0, setsTotal: 0 }, info = {}, cards = null, art = null;
+  var state = { state: 'loading', setsDone: 0, setsTotal: 0 }, info = {}, cards = null, art = null, extraArt = null;
 
   async function load(file, step) {
     for (var n = 0; ; n++) try {
@@ -15,6 +15,7 @@
       return all.buffer;
     } catch (e) { if (n > 1) throw e; await new Promise(function (go) { setTimeout(go, 800 * (n + 1)); }); }
   }
+  function later(ms) { return new Promise(function (go) { setTimeout(go, ms); }); }
   function text(b) { return new TextDecoder().decode(b); }
   // info.json says which card list and pictures are newest; the rest is kept on the phone until it changes (sw.js).
   var told = null;
@@ -32,19 +33,113 @@
     cards.catch(function () { state = { state: 'error', message: 'The card list didn’t load. Check your internet.' }; cards = null; });
     return cards;
   }
+  /* ---------- things that must not get lost ---------- */
+  // Safari and the Home Screen icon don't share localStorage, and a phone short of room can empty it.
+  // So the key is also kept in CacheStorage (which both can see; sw.js leaves this box alone) and IndexedDB,
+  // and the collection is copied to IndexedDB. Whatever is newest wins.
+  var KEY = 'pennysleeve.v3.key', BOX = 'ps-settings', SLOT = new URL('ps-saved-key', location.href.split(/[?#]/)[0]).href;
+  var PRE = 'pennysleeve.v3.', KEPT = ['owned', 'worth', 'recents', 'scans'], atStart = {}, copied = false, held = '', fromLink = false;
+  function read(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function write(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function soon(p) { return Promise.race([p, new Promise(function (go) { setTimeout(go, 1500); })]).catch(function () { /* nothing there */ }); }
+  var opened = null;
+  function db() {
+    return opened || (opened = new Promise(function (ok, no) {
+      var q = indexedDB.open('pennysleeve', 1);
+      q.onupgradeneeded = function () { q.result.createObjectStore('kept'); };
+      q.onsuccess = function () { q.result.onclose = function () { opened = null; }; ok(q.result); };
+      q.onerror = function () { opened = null; no(q.error); };
+    }));
+  }
+  // An iPhone can drop the connection while the app is in the background: open it again once.
+  async function kept(mode, work) {
+    for (var n = 0; ; n++) try {
+      var d = await db();
+      return await new Promise(function (ok, no) {
+        var t = d.transaction('kept', mode), q = work(t.objectStore('kept'));
+        t.oncomplete = function () { ok(q.result); }; t.onerror = t.onabort = function () { no(t.error); };
+      });
+    } catch (e) { opened = null; if (n) throw e; }
+  }
+  function getKept(name) { return kept('readonly', function (s) { return s.get(name); }); }
+  function putKept(name, v) { return kept('readwrite', function (s) { return s.put(v, name); }).catch(function () { /* one copy fewer */ }); }
+
+  function goodKey(k) { return typeof k === 'string' && /^[\x21-\x7e]{8,200}$/.test(k); }
+  function keyNow() { return read(KEY) || held; }
+  function spreadKey(k, at) {
+    var row = { key: k, at: at };
+    held = k; write(KEY, k); write(KEY + '.at', String(at));
+    putKept('key', row);
+    if (window.caches) caches.open(BOX).then(function (b) { return b.put(SLOT, new Response(JSON.stringify(row))); }).catch(function () { /* one copy fewer */ });
+  }
+  function saveKey(k, link) { service = null; spreadKey(k, Date.now()); tellKey(link); }
+  function tellKey(link) { setTimeout(function () { dispatchEvent(new CustomEvent('keyready', { detail: { link: link } })); }, 0); }
+  async function findKey() {
+    var mine = { key: keyNow(), at: Number(read(KEY + '.at')) || 0 };
+    var others = await Promise.all([
+      soon(window.caches ? caches.open(BOX).then(function (b) { return b.match(SLOT); }).then(function (r) { return r && r.json(); }) : Promise.resolve()),
+      soon(getKept('key'))
+    ]);
+    if (keyNow() !== mine.key) return; // one was just saved
+    var best = [mine].concat(others).filter(function (r) { return r && goodKey(r.key); }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); })[0];
+    if (!best) return;
+    spreadKey(best.key, best.at || Date.now());
+    if (best.key !== mine.key) { service = null; tellKey(false); }
+  }
+  // A setup link, #key=..., saves the key and takes it out of the address.
+  function takeLink() {
+    var m = /^#\/?key=([^&]+)/.exec(location.hash), k = '';
+    if (!m) return;
+    try { k = decodeURIComponent(m[1]).trim(); } catch (e) { /* not a key */ }
+    history.replaceState(history.state, '', location.pathname + location.search);
+    if (goodKey(k)) { fromLink = true; saveKey(k, true); }
+  }
+  takeLink();
+  ['popstate', 'hashchange'].forEach(function (t) { addEventListener(t, takeLink); }); // the link tapped while the page is already open
+  var keyReady = findKey().catch(function () { /* asks for it when needed */ });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !keyNow()) keyReady = findKey().catch(function () {}); });
+
+  KEPT.forEach(function (n) { atStart[n] = read(PRE + n); });
+  function putCopy(n, text) { if (text) putKept(n, { at: Number(read(PRE + n + '.at')) || Date.now(), v: text }); }
+  // Called after every save. Until the older copy has been looked at, it is left alone.
+  function keep(n, text) { if (KEPT.indexOf(n) < 0) return; write(PRE + n + '.at', String(Date.now())); if (copied) putCopy(n, text); }
+  function together(n, now, old) {
+    var name = function (r) { return n === 'owned' ? r.key : n === 'worth' ? r.date : n === 'scans' ? r.id : r.card.id; }, a = JSON.parse(now), have = a.map(name);
+    var all = a.concat(JSON.parse(old).filter(function (r) { return have.indexOf(name(r)) < 0; }));
+    return JSON.stringify(n === 'worth' ? all.sort(function (x, y) { return x.date < y.date ? -1 : 1; }) : all);
+  }
+  (async function () {
+    var back = false;
+    for (var i = 0; i < KEPT.length; i++) try {
+      var n = KEPT[i], old = await getKept(n), now = read(PRE + n), at = Number(read(PRE + n + '.at')) || 0;
+      if (!old || !old.v) { putCopy(n, now); continue; }
+      var text = !now ? old.v : !atStart[n] ? together(n, now, old.v) : old.at > at ? old.v : now;
+      if (text !== now && write(PRE + n, text)) { write(PRE + n + '.at', String(now ? Date.now() : old.at)); back = true; }
+      putCopy(n, text);
+    } catch (e) { /* this one has no second copy */ }
+    copied = true;
+    if (back) dispatchEvent(new Event('cardsback'));
+  })();
+
   start();
   function ready() { return cards || start(); }
 
   /* ---------- finding pictures ---------- */
   function prints() {
-    return art || (art = news().then(function () { return load('prints.bin' + stamp(info.prints)); }).then(function (b) {
-      var row = 4 + P.SIZE, n = b.byteLength / row | 0, v = new DataView(b), ids = [], all = new Int8Array(n * P.SIZE);
-      for (var i = 0; i < n; i++) { ids.push(String(v.getUint32(i * row, true))); all.set(new Int8Array(b, i * row + 4, P.SIZE), i * P.SIZE); }
-      // A quarter-size copy of every picture, to rule nearly all of them out quickly
-      var rough = new Int16Array(n * ROUGH), one = new Int16Array(ROUGH);
-      for (i = 0; i < n; i++) { shrink(all, i * P.SIZE, one); rough.set(one, i * ROUGH); }
-      return { ids: ids, all: all, rough: rough };
-    }).catch(function (e) { art = null; throw e; }));
+    return art || (art = news().then(function () { return load('prints.bin' + stamp(info.prints)); }).then(unpack).catch(function (e) { art = null; throw e; }));
+  }
+  // Done in slices, so the screen keeps moving
+  async function unpack(b) {
+    var row = 4 + P.SIZE, n = b.byteLength / row | 0, v = new DataView(b), ids = [], all = new Int8Array(n * P.SIZE);
+    for (var i = 0; i < n; i++) ids.push(String(v.getUint32(i * row, true)));
+    // A quarter-size copy of every picture, to rule nearly all of them out quickly
+    var rough = new Int16Array(n * ROUGH), one = new Int16Array(ROUGH);
+    for (i = 0; i < n; i++) {
+      all.set(new Int8Array(b, i * row + 4, P.SIZE), i * P.SIZE);
+      shrink(all, i * P.SIZE, one); rough.set(one, i * ROUGH);
+      if (i % 6000 === 5999) await later(0);
+    }
+    return { ids: ids, all: all, rough: rough };
   }
   // 12 x 16 light cells and two lots of 6 x 8 colour cells, added up two by two
   var ROUGH = 72, KEEP = 600, CELL = (function () {
@@ -72,7 +167,7 @@
       for (i = 0; i < S; i++) t += all[o + i] * q[i];
       if (t <= floor) continue;
       var k = best.length; while (k && best[k - 1].t < t) k--;
-      best.splice(k, 0, { r: r, t: t });
+      best.splice(k, 0, { a: a, r: r, t: t });
       if (best.length > n) best.pop();
       if (best.length === n) floor = best[n - 1].t;
     }
@@ -80,20 +175,51 @@
   }
   async function look(list) {
     var a = await prints(), c = await ready(), out = [];
+    // Japanese pictures still arriving: worth a short wait only when nearly there
+    if (list.length && jp.state === 'loading' && jp.part > 0.7) await Promise.race([jp.done, later(2000)]);
     for (var i = 0; i < list.length; i++) {
-      var best = closest(a, P.pack(list[i]), 60).filter(function (b) { return c.scannable(a.ids[b.r]); }).slice(0, 40);
+      var q = P.pack(list[i]), best = closest(a, q, 60);
+      if (extraArt) best = best.concat(closest(extraArt, q, 60)).sort(function (x, y) { return y.t - x.t; });
+      best = best.filter(function (b) { return c.scannable(b.a.ids[b.r]); }).slice(0, 40);
       var f = null;
-      if (best.length) { var s = String.fromCharCode.apply(null, new Uint8Array(a.all.buffer, best[0].r * P.SIZE, P.SIZE)); f = btoa(s); }
-      out.push({ near: best.map(function (b) { return { id: a.ids[b.r], score: Math.round(b.t / P.SCALE / P.SCALE * 1e4) / 1e4 }; }), print: f });
+      if (best.length) { var s = String.fromCharCode.apply(null, new Uint8Array(best[0].a.all.buffer, best[0].r * P.SIZE, P.SIZE)); f = btoa(s); }
+      out.push({ near: best.map(function (b) { return { id: b.a.ids[b.r], score: Math.round(b.t / P.SCALE / P.SCALE * 1e4) / 1e4 }; }), print: f });
       if (i % 6 === 5) await new Promise(function (go) { setTimeout(go, 0); });
     }
     return out;
   }
 
+  /* ---------- Japanese cards ---------- */
+  // They come in after the English ones, so the app opens just as fast. state: waiting, loading, ready, none or error
+  var jp = { state: 'waiting', part: 0, done: null }, finishJp;
+  jp.done = new Promise(function (go) { finishJp = go; }); // never fails: without them the app just has the English cards
+  async function japanese() {
+    if (jp.state !== 'waiting' && jp.state !== 'error') return;
+    try {
+      var c = await ready(), got = [0, 0];
+      if (!info.cardsJp) { jp.state = 'none'; finishJp(); return; }
+      jp.state = 'loading';
+      var step = function (n) { return function (b) { got[n] = b; jp.part = (got[0] + got[1]) / (info.bytesJp || Infinity); }; };
+      var both = await Promise.all([load('cards-jp.json' + stamp(info.cardsJp), step(0)), load('prints-jp.bin' + stamp(info.printsJp), step(1))]);
+      var sets = JSON.parse(text(both[0])); both[0] = null;
+      await c.add(sets);
+      extraArt = await unpack(both[1]);
+      jp.state = 'ready'; finishJp();
+      dispatchEvent(new Event('cardsready'));
+    } catch (e) { jp.state = 'error'; finishJp(); setTimeout(japanese, 30000); }
+  }
+  // Is this about a Japanese card that has not arrived yet?
+  function needsJp(path, p, c) {
+    if (jp.state !== 'waiting' && jp.state !== 'loading') return false;
+    if (path === 'search') return /\b(jp|jpn|japan\w*)\b|\b(sv|sm|s|m|xy|bw|cp|dp|pt|l)\d+[a-z+]{1,2}\b|\/\s*[a-z]{1,4}-p\b/i.test(p.q || '');
+    if (path === 'prices') return String(p.ids || '').split(',').some(function (id) { return id && !c.has(id); });
+    if (path === 'card' || path === 'graded') return !c.has(String(p.id));
+    if (path === 'set') return !c.hasSet(String(p.id));
+    return path === 'sets' && p.lang === 'jp';
+  }
+
   /* ---------- what the app asks for ---------- */
-  var KEY = 'pennysleeve.v3.key', PRICES = 'pennysleeve.v3.prices', service = null;
-  function read(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
-  function write(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  var PRICES = 'pennysleeve.v3.prices', service = null;
   // Prices already looked up are kept on the phone for a day, to save free lookups.
   need.fs = {
     readFileSync: function (f) { if (f === PRICES) return read(PRICES); if (!need.file) throw new Error('none'); return need.file; },
@@ -105,7 +231,7 @@
     return fetch(url, Object.assign({}, o, { headers: headers, referrerPolicy: 'no-referrer' }));
   }
   function serviceFor(c) {
-    if (!service) service = need('./service')({ env: { POKEINVEST_API_KEY: read(KEY) }, fetch: send, cache: new (need('./util').Cache)(PRICES, 40), catalog: c, pictures: null });
+    if (!service) service = need('./service')({ env: { POKEINVEST_API_KEY: keyNow() }, fetch: send, cache: new (need('./util').Cache)(PRICES, 40), catalog: c, pictures: null });
     return service;
   }
   var extra = {};
@@ -114,11 +240,13 @@
     return extra[set].then(function (m) { return m.get(Number(id)) || {}; });
   }
   async function api(path, p) {
-    if (path === 'status') return { demo: false, sources: { prices: true, ebay: false }, conditionPrices: false, catalog: Object.assign({}, state) };
+    if (path === 'status') return { demo: false, sources: { prices: true, ebay: false }, conditionPrices: false, catalog: Object.assign({ japanese: jp.state }, state) };
     if (path === 'live') throw new ApiError('NO_KEY', 'eBay listings aren’t set up yet.');
-    if (path === 'graded' && !read(KEY)) throw new ApiError('NO_KEY', 'Add your free key in Settings.');
+    if (path === 'graded' || path === 'card' && !p.quick) await keyReady; // a key kept elsewhere on the phone comes back first
+    if (path === 'graded' && !keyNow()) throw new ApiError('NO_KEY', 'Graded prices need your free key.');
     var c;
     try { c = await ready(); } catch (e) { throw new ApiError('UPSTREAM', 'The card list didn’t load. Check your internet and try again.'); }
+    if (needsJp(path, p || {}, c)) await Promise.race([jp.done, later(20000)]);
     var s = serviceFor(c);
     if (path === 'search') return s.search(p.q, p.offset);
     if (path === 'match') return s.match(p);
@@ -137,14 +265,13 @@
   /* ---------- settings ---------- */
   // Returns what is wrong with the key, or '' after saving it.
   async function tryKey(key) {
-    if (!/^[\x21-\x7e]{8,200}$/.test(key)) return 'That doesn’t look like a key.';
+    if (!goodKey(key)) return 'That doesn’t look like a key.';
     try {
       var r = await send('https://www.pokeinvest.io/api/prices/42382', { headers: { 'X-API-Key': key } });
       if (r.status === 401 || r.status === 403) return 'PokeInvest didn’t accept that key.';
       if (!r.ok && r.status !== 429) return 'PokeInvest had a problem. Try again later.';
     } catch (e) { return 'Couldn’t reach PokeInvest. Check your internet.'; }
-    if (!write(KEY, key)) return 'This phone wouldn’t save the key. Turn off Private Browsing and try again.';
-    service = null;
+    saveKey(key, false);
     return '';
   }
   function backup(data) {
@@ -154,9 +281,9 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { /* the browser decides */ });
-  ready().then(prints).catch(function () { /* loads when first needed */ }); // so the first scan is quick
+  ready().then(prints).catch(function () { /* loads when first needed */ }).then(japanese); // so the first scan is quick
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () { /* just slower */ });
 
-  window.CardData = { api: api, look: look, tryKey: tryKey, hasKey: function () { return !!read(KEY); }, backup: backup };
+  window.CardData = { api: api, look: look, tryKey: tryKey, hasKey: function () { return !!keyNow(); }, keyFromLink: fromLink, keep: keep, backup: backup };
 })();

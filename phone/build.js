@@ -11,23 +11,38 @@ const swap = (text, from, to) => { if (text.split(from).length !== 2) throw new 
 const lines = (rows) => '[\n' + rows.map((r) => JSON.stringify(r)).join(',\n') + '\n]';
 
 async function main() {
+  const base = ['data/prints.bin', 'data/prints-jp.bin'].map((f) => path.join(ROOT, f));
   const catalog = require('../lib/catalog')({ fetch, file: CATALOG, log: console.log });
   if (!process.argv.includes('--no-sync')) {
     await catalog.sync();
-    const pictures = require('../lib/pictures')({ fetch, base: path.join(ROOT, 'data/prints.bin'), extra: EXTRA, log: console.log });
+    const pictures = require('../lib/pictures')({ fetch, base, extra: EXTRA, log: console.log });
     await pictures.learn(catalog.all());
   }
-  const store = JSON.parse(fs.readFileSync(CATALOG, 'utf8')), count = store.sets.reduce((t, s) => t + s.cards.length, 0);
+  const store = JSON.parse(fs.readFileSync(CATALOG, 'utf8')), total = (sets) => sets.reduce((t, s) => t + s.cards.length, 0), count = total(store.sets.filter((s) => s.lang !== 'jp'));
   if (count < 25000) throw new Error(`Only ${count} cards: not publishing half a list.`);
 
   fs.rmSync(OUT, { recursive: true, force: true });
   for (const s of store.sets) write(`details/${s.id}.json`, lines(s.cards.filter((c) => c.x && Object.keys(c.x).length).map((c) => [c.i, c.x])));
-  const cards = lines(store.sets.map((s) => ({ ...s, cards: s.cards.map(({ x, ...c }) => c) })));
-  write('cards.json', cards);
-  const prints = Buffer.concat([fs.readFileSync(path.join(ROOT, 'data/prints.bin')), fs.existsSync(EXTRA) ? fs.readFileSync(EXTRA) : Buffer.alloc(0)]);
+  // Japanese cards go in files of their own, so the app opens on the English ones and fetches the rest after.
+  const listOf = (jp) => store.sets.filter((s) => (s.lang === 'jp') === jp);
+  const japanese = new Set(listOf(true).flatMap((s) => s.cards.map((c) => c.i))), { ROW } = require('../lib/pictures');
+  const rows = { en: [], jp: [] }, seen = new Set(), zero = Buffer.alloc(ROW - 4);
+  for (const f of [...base, EXTRA]) {
+    const b = fs.existsSync(f) ? fs.readFileSync(f) : zero;
+    for (let o = 0; o + ROW <= b.length; o += ROW) {
+      const id = b.readUInt32LE(o), row = b.subarray(o, o + ROW);
+      if (seen.has(id) || zero.equals(row.subarray(4))) continue; // zeros: TCGplayer has no picture yet
+      seen.add(id); rows[japanese.has(id) ? 'jp' : 'en'].push(row);
+    }
+  }
+  const publish = (jp, a, b) => {
+    const cards = lines(listOf(jp).map((s) => ({ ...s, cards: s.cards.map(({ x, ...c }) => c) }))), prints = Buffer.concat(rows[jp ? 'jp' : 'en']);
+    write(a, cards); write(b, prints);
+    return [cards, prints];
+  };
+  const [cards, prints] = publish(false, 'cards.json', 'prints.bin'), [cardsJp, printsJp] = publish(true, 'cards-jp.json', 'prints-jp.bin');
   const mark = (data) => require('crypto').createHash('sha256').update(data).digest('hex').slice(0, 12);
-  write('prints.bin', prints);
-  write('info.json', JSON.stringify([{ updated: String(store.stamp || store.syncedAt).replace(/\+0000$/, 'Z'), bytes: Buffer.byteLength(cards), cards: mark(cards), prints: mark(prints) }]));
+  write('info.json', JSON.stringify([{ updated: String(store.stamp || store.syncedAt).replace(/\+0000$/, 'Z'), bytes: Buffer.byteLength(cards), cards: mark(cards), prints: mark(prints), ...(japanese.size && { cardsJp: mark(cardsJp), printsJp: mark(printsJp), bytesJp: Buffer.byteLength(cardsJp) + printsJp.length }) }]));
 
   // The same code the computer version runs, wrapped so a browser can load it.
   const parts = ['util', 'text', 'details', 'catalog', 'estimate', 'worn', 'versions', 'justtcg', 'sold', 'live', 'service'];
@@ -59,6 +74,6 @@ return need;
     if (f === 'eng.traineddata.gz') write('vendor/eng.bin', zlib.gunzipSync(data)); else write(`${dir}/${f}`, data);
   }
   write('.nojekyll', '');
-  console.log(`Built ${count.toLocaleString('en-US')} cards into phone/site.`);
+  console.log(`Built ${count.toLocaleString('en-US')} English and ${japanese.size.toLocaleString('en-US')} Japanese cards into phone/site.`);
 }
 main().catch((e) => { console.error(e.message); process.exit(1); });

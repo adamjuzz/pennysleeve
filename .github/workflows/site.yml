@@ -27,6 +27,7 @@ jobs:
           node-version: 22
       - run: node --test test/*.test.js
       # The card list and newly learned pictures are kept between runs, so each day only fetches what changed.
+      # A full card list, English and Japanese, takes about 2 minutes. data/prints*.bin come with the code; new pictures of both go in .prints-new.bin.
       - uses: actions/cache@v4
         with:
           path: |

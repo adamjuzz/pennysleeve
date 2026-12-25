@@ -10,7 +10,7 @@ Take a photo of a Pokemon card, or search for it, and see what it is worth. Trac
 2. **Open `start.bat`.** Leave the black window open while you use the app.
 3. In your browser, go to **http://localhost:3000**
 
-The first time, the app downloads every Pokemon card TCGplayer lists, newest sets first. It takes a few minutes. You can search right away while it finishes. After that it updates itself once a day.
+The first time, the app downloads every English and Japanese Pokemon card TCGplayer lists, English and newest sets first. It takes a few minutes. You can search right away while it finishes. After that it updates itself once a day.
 
 These work with no keys: search, sets, card pictures, TCGplayer market price, and graded eBay sales.
 
@@ -32,7 +32,7 @@ Then open `check-prices.bat`. Each source prints PASS, FAIL or SKIP. Never share
 
 The key and the collection stay on the phone. Never put a key in this repository.
 
-To build it by hand: `node phone/build.js`, then serve the `phone/site` folder.
+To build it by hand: `node phone/build.js`, then serve the `phone/site` folder. `node data/make-prints.js` adds new Japanese card pictures to `data/prints-jp.bin`; without it the daily build learns them by itself.
 
 ## Where the numbers come from
 

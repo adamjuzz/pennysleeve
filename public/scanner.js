@@ -140,7 +140,8 @@
   function dist(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
 
   // Returns up to eight likely outlines [{q:[tl,tr,br,bl], score}] in photo pixels, best first.
-  function findCards(photo) {
+  // hard: a slower, closer look for faint edges and small cards
+  function findCards(photo, hard) {
     var k = 360 / Math.max(photo.w, photo.h);
     var w = Math.max(8, Math.round(photo.w * k)), h = Math.max(8, Math.round(photo.h * k));
     // shrink in halves so fine texture is averaged away
@@ -180,7 +181,7 @@
     var hist = new Uint32Array(1024), seen = 0;
     for (i = 0; i < n; i++) hist[Math.min(1023, mag[i] | 0)]++;
     for (t = 1023; t > 0 && seen < n * 0.12; t--) seen += hist[t];
-    var limit = Math.max(24, Math.min(t, 160));
+    var limit = Math.max(24, Math.min(t, hard ? 70 : 160));
     var edge = new Uint8Array(n), cos = [], sin = [];
     for (t = 0; t < 180; t++) { cos.push(Math.cos(t * Math.PI / 180)); sin.push(Math.sin(t * Math.PI / 180)); }
     var R = Math.ceil(Math.sqrt(w * w + h * h)), RW = 2 * R + 1, acc = new Float32Array(180 * RW);
@@ -198,8 +199,8 @@
       }
     }
     // strongest straight lines
-    var lines = [], minVotes = Math.min(w, h) * 0.16;
-    while (lines.length < 34) {
+    var lines = [], minVotes = Math.min(w, h) * (hard ? 0.08 : 0.16);
+    while (lines.length < (hard ? 50 : 34)) {
       var best = minVotes, bi = -1;
       for (i = 0; i < acc.length; i++) if (acc[i] > best) { best = acc[i]; bi = i; }
       if (bi < 0) break;
@@ -247,15 +248,15 @@
       if (ratio < 0.58 || ratio > 0.86) continue;
       if (Math.min(s1, s3) / Math.max(s1, s3) < 0.72 || Math.min(s2, s4) / Math.max(s2, s4) < 0.72) continue;
       var area = Math.abs((p2.x - p0.x) * (p3.y - p1.y) - (p3.x - p1.x) * (p2.y - p0.y)) / 2 / n;
-      if (area < 0.07) continue;
+      if (area < 0.03) continue;
       var e1 = support(p0, p1, A[0]), e2 = support(p1, p2, B[1]), e3 = support(p2, p3, A[1]), e4 = support(p3, p0, B[0]);
       var low = Math.min(e1, e2, e3, e4), mean = (e1 + e2 + e3 + e4) / 4;
       if (low < 0.2 || mean < 0.42) continue; // loose, because comparing pictures weeds out wrong ones
-      found.push({ P: P, score: mean + 0.3 * low + 0.5 * Math.sqrt(area) - 2.2 * Math.abs(ratio - 0.716) - (area < 0.25 ? 0.15 : 0) });
+      found.push({ P: P, score: mean + 0.3 * low + 0.5 * Math.sqrt(area) - 2.2 * Math.abs(ratio - 0.716)  });
     }
     found.sort(function (a, b2) { return b2.score - a.score; });
     var keep = [];
-    for (i = 0; i < found.length && keep.length < 8; i++) {
+    for (i = 0; i < found.length && keep.length < 10; i++) {
       var q = orderCorners(found[i].P), fresh = true;
       for (j = 0; j < keep.length; j++) {
         var move = 0;
@@ -288,6 +289,7 @@
   // ---------- recognising the picture ----------
 
   var ALONE = 0.05; // no other card this close: no reprint to tell apart, so the text isn't needed (tested: 0.03 is enough)
+  var CLEAR = 0.88; // well lined up on the right card; below this it's worth looking further
   var LIKELY = 0.8; // pictures this alike are the same art; a table with no card on it can reach about 0.75
 
   function smaller(photo) {
@@ -351,7 +353,7 @@
   // sure: outlines that were already found some other way, tried on their own first
   async function recognise(photo, small, outlines, sure) {
     if (!window.CardPrint) return null;
-    var whole = wholePhoto(photo), cx = photo.w / 2, cy = photo.h / 2, best = null, seen = [];
+    var whole = wholePhoto(photo), cx = photo.w / 2, cy = photo.h / 2, best = null, seen = [], more;
     var first = (sure || []).concat(outlines), rest = [];
     // a graded card sits inside a longer holder, below the label
     outlines.slice(0, 6).forEach(function (q) { if (slim(q)) (rest.length < 3 ? first : rest).push(inHolder(q)); });
@@ -367,13 +369,14 @@
     function score(o) { return o.l.near.length ? o.l.near[0].score : -1; }
     // The likeliest outlines first; the rest only when those don't settle it.
     for (var stage = 0; stage < 2; stage++) {
-      var starts = stage ? rest : first, tries = [];
+      var starts = first, tries = [];
+      if (stage) { more = findCards(photo, true).map(function (c) { return c.q; }); outlines.push.apply(outlines, more); starts = more.concat(more.slice(0, 4).filter(slim).map(inHolder), rest); }
       if (!starts.length) continue;
       starts.forEach(function (q) { tries.push(q, [q[2], q[3], q[0], q[1]]); });
       var looks = await look(tries.map(function (q) { return printAt(photo, small, q); }));
       seen = seen.concat(looks.map(function (l, i) { return { q: tries[i], l: l, n: 0 }; }).filter(function (o) { return o.l.near.length; }));
       // Line up the most promising one, then the next, until one is clear.
-      for (var turn = 0; turn < (stage ? 5 : 3); turn++) {
+      for (var turn = 0; turn < [3, 6][stage]; turn++) {
         var o = seen.filter(function (x) { return x.n < 2; }).sort(function (a, b) { return score(b) - b.n * 0.08 - score(a) + a.n * 0.08; })[0];
         if (!o) break;
         await pause();
@@ -381,13 +384,22 @@
         o.n = 2;
         var now = { q: q, l: l, n: n };
         seen.push(now);
-        if (l.near.length && (!best || score(now) > best.near[0].score)) best = { q: q, near: l.near };
-        if (best && best.near[0].score > LIKELY) return best;
+        if (l.near.length && (!best || score(now) > best.near[0].score)) best = { q: q, near: l.near, print: l.print };
+        if (best && best.near[0].score > CLEAR) return best;
       }
     }
     return best;
   }
   function slim(q) { return (dist(q[0], q[1]) + dist(q[2], q[3])) / (dist(q[1], q[2]) + dist(q[3], q[0])) < 0.67; }
+  // The card's exact edges, for reading its small print: the found outline when there is one, else the picture lined up once more
+  function exact(photo, small, seen, cards) {
+    var size = dist(seen.q[0], seen.q[1]), best = null, off = size * 0.13;
+    cards.forEach(function (c) { [c, [c[2], c[3], c[0], c[1]]].forEach(function (q) {
+      var d = Math.max.apply(null, q.map(function (p, i) { return dist(p, seen.q[i]); }));
+      if (d < off) { off = d; best = q; }
+    }); });
+    return best || (seen.print ? lineUp(photo, small, seen.q, decodePrint(seen.print)).q : seen.q);
+  }
   // Holders filling most of the photo
   function centred(photo) {
     return [0.97, 0.84, 0.72].map(function (k) {
@@ -657,6 +669,9 @@
   }
 
   var NAME_BOX = { x0: 0.03, x1: 0.97, y0: 0.022, y1: 0.118 };
+  // The line under the card's text: the number is on the left on newer cards and on the right on older ones
+  var FOOT_BOXES = [{ x0: 0.06, x1: 0.44, y0: 0.93, y1: 0.978 }, { x0: 0.62, x1: 0.97, y0: 0.925, y1: 0.98 }];
+  var FOOT_CHARS = '0123456789/';
   var LEFT_BOX = { x0: 0.02, x1: 0.52, y0: 0.905, y1: 0.99 };
   var RIGHT_BOX = { x0: 0.5, x1: 0.98, y0: 0.905, y1: 0.99 };
 
@@ -859,13 +874,13 @@
   // quick: only the picture and a graded label, for when another photo can be taken right away
   function identifyNow(blob, onProgress, quick) {
     var started = now(), stopped = false, timer = null;
-    var state = { name: null, number: null, raw: [], reading: false, photo: null, quad: null, near: [], slab: null, label: null, stamp: { found: null, score: 0 } }, nameSeen = {};
+    var state = { name: null, number: null, raw: [], reading: false, photo: null, quad: null, near: [], slab: null, label: null, text: '', stamp: { found: null, score: 0 } }, nameSeen = {};
 
     function report(stage, pct) {
       if (stopped || typeof onProgress !== 'function') return;
       try { onProgress({ stage: stage, pct: Math.max(0, Math.min(1, pct)) }); } catch (e) { /* caller's problem */ }
     }
-    function timeLeft() { return !stopped && now() - started < (blob.canvas ? 6000 : SOFT_LIMIT_MS); }
+    function timeLeft() { return !stopped && now() - started < (blob.canvas ? 3500 : SOFT_LIMIT_MS); }
     function result() {
       var n = state.name, u = state.number, c = 0;
       if (state.near.length && state.near[0].score >= LIKELY) c = 0.9;
@@ -874,7 +889,7 @@
       else if (u) c = 0.5 * u.conf;
       return {
         name: n ? n.name : null, number: u ? u.number : null, total: u ? u.total : null,
-        near: state.near, sure: !!state.near.length && state.near[0].score >= LIKELY, stamp: state.stamp, slab: state.slab, label: state.label,
+        near: state.near, sure: !!state.near.length && state.near[0].score >= LIKELY, stamp: state.stamp, slab: state.slab, label: state.label, text: state.text,
         stampViews: state.quad ? stampViews(state.photo, state.quad) : [],
         confidence: Math.round(c * 100) / 100, rawText: state.raw.join('\n').trim().slice(0, 4000)
       };
@@ -904,6 +919,19 @@
           state.number.conf = Math.max(state.number.conf, 0.7);
           return;
         }
+      }
+    }
+
+    // What is printed along the bottom, to tell reprints and languages with the same picture apart.
+    async function readFoot(worker, photo, q) {
+      for (var pass = 0; pass < 3; pass++) for (var i = 0; i < 2; i++) {
+        if (!timeLeft()) return;
+        var res = await read(worker, stripCanvas(cutStrip(photo, q, FOOT_BOXES[i], 0.9), pass === 2, pass ? 40 : 24, true), pass === 1 ? 11 : 6, FOOT_CHARS);
+        state.text += res.text.trim() + '\n';
+        state.raw.push('[foot] ' + res.text.trim());
+        var hit = pickNumber(res);
+        if (hit && (!state.number || hit.conf > state.number.conf)) state.number = hit;
+        if (state.number && state.number.conf > 0.6) return;
       }
     }
 
@@ -956,7 +984,7 @@
       if (!known && !psa) { cards.slice(0, 4).filter(slim).map(inHolder).concat(centred(photo).map(inHolder)).forEach(add); }
       cards = cards.slice(0, 3);
       var alone = known && !(seen.near[1] && seen.near[0].score - seen.near[1].score < ALONE);
-      if ((alone || quick) && !spots.length) { report('Done', 1); return result(); }
+      if ((alone || quick && !known) && !spots.length) { report('Done', 1); return result(); }
       var worker;
       // A clear picture match doesn't need the text, so a reader that won't load is no reason to stop.
       try { worker = await (known ? Promise.race([enginePending, new Promise(function (r, no) { setTimeout(no, noText ? 0 : 9000); })]) : enginePending); }
@@ -976,6 +1004,16 @@
         report('Done', 1);
         return result();
       }
+      if (known) { report('Reading the number', 0.5); 
+        var edges = exact(photo, small, seen, cards);
+        await readFoot(worker, photo, edges);
+        // No number to go by: an English name at the top at least tells the language
+        if (!state.number && timeLeft()) {
+          var top = await read(worker, stripCanvas(cutStrip(photo, edges, NAME_BOX, 0.7), false, 50), 11, NAME_CHARS);
+          state.raw.push('[name] ' + top.text.trim());
+          state.text += 'name=' + top.text.replace(/\s+/g, ' ').trim() + '\n';
+        }
+        report('Done', 1); return result(); }
       if (alone || quick) { report('Done', 1); return result(); }
 
       // Best outline, the same upside down, the whole photo as the card, then the other outlines.
@@ -1016,7 +1054,7 @@
         else reject(fail('TIMEOUT', state.reading
           ? 'Reading the photo took too long. Try a closer, sharper photo, or search by name.'
           : 'The photo reader is still loading. Wait a moment and try again.'));
-      }, HARD_LIMIT_MS);
+      }, blob.canvas && engineReady ? 9000 : HARD_LIMIT_MS);
       run().then(function (r) { if (!stopped) resolve(r); }, function (e) {
         if (stopped) return;
         if (e && e.code) reject(e);

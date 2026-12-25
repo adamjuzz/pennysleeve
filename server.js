@@ -34,7 +34,7 @@ function createServer({ api, root = PUBLIC }) {
     '/api/prices': (p) => api.prices(p.get('ids')),
     '/api/sets': () => api.sets(),
     '/api/set': (p) => api.set(p.get('id'), p.get('sort'), p.get('offset')),
-    '/api/match': (p) => api.match({ name: p.get('name'), number: p.get('number'), total: p.get('total'), near: p.get('near'), label: p.get('label') }),
+    '/api/match': (p) => api.match({ name: p.get('name'), number: p.get('number'), total: p.get('total'), near: p.get('near'), label: p.get('label'), text: p.get('text') }),
     '/api/look': (p) => api.look(p.get('f')),
     '/api/card': (p) => api.card(p.get('id')),
     '/api/graded': (p) => api.graded(p.get('id'), p.get('grader'), p.get('grade'), p.get('printing')),
@@ -98,7 +98,7 @@ if (require.main === module) {
   if (process.argv.includes('--check')) check(env);
   else {
     const catalog = require('./lib/catalog')({ fetch, file: path.join(__dirname, '.catalog.json'), log: console.log });
-    const pictures = require('./lib/pictures')({ fetch, base: path.join(__dirname, 'data', 'prints.bin'), extra: path.join(__dirname, '.prints-new.bin'), log: console.log });
+    const pictures = require('./lib/pictures')({ fetch, base: ['prints.bin', 'prints-jp.bin'].map((f) => path.join(__dirname, 'data', f)), extra: path.join(__dirname, '.prints-new.bin'), log: console.log });
     const api = require('./lib/service')({ env, fetch, cache: new Cache(path.join(__dirname, '.cache-v3.json')), catalog, pictures });
     const update = () => catalog.sync().then(() => { if (catalog.status().state === 'ready') return pictures.learn(catalog.all()); });
     const port = Number(env.PORT) || 3000;

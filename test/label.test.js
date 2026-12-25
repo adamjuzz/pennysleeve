@@ -13,6 +13,8 @@ const LABELS = [
   ['Mewtwo\nBase Set (1999)\n10/102 Pokemon\n1234567001 MINT 9', 'Mewtwo', '10', 'Base Set'],
   ['2016 POKEMON XY EVOLUTIONS #11 CHARIZARD-HOLO GEM MT 10', 'Charizard', '11', 'Evolutions'],
   ['2002 POKEMON LEGENDARY COLL. #3 CHARIZARD-REVERSE FOIL MINT 9', 'Charizard', '3', 'Legendary Collection'],
+  ['2023 POKEMON JAPANESE SV2a #201\nCHARIZARD ex GEM MT\nPOKEMON 151 10\nSPECIAL ART RARE', 'Charizard ex', '201', '151 (Japanese)'],
+  ['2021 POKEMON JAPANESE SWORD & SHIELD EEVEE HEROES #095\nUMBREON VMAX MINT 9', 'Umbreon VMAX', '95', 'Eevee Heroes (Japanese)'],
   ['2023 POKEMON SVP EN #085 PIKACHU WITH GREY FELT HAT GEM MT 10', 'Pikachu with Grey Felt Hat', '85', 'Promo'],
 ];
 test('a graded label finds its card without the picture', { skip: !fs.existsSync(file) && 'needs the downloaded card list' }, () => {
