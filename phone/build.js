@@ -24,8 +24,10 @@ async function main() {
   for (const s of store.sets) write(`details/${s.id}.json`, lines(s.cards.filter((c) => c.x && Object.keys(c.x).length).map((c) => [c.i, c.x])));
   const cards = lines(store.sets.map((s) => ({ ...s, cards: s.cards.map(({ x, ...c }) => c) })));
   write('cards.json', cards);
-  write('info.json', JSON.stringify([{ updated: String(store.stamp || store.syncedAt).replace(/\+0000$/, 'Z'), bytes: Buffer.byteLength(cards) }]));
-  write('prints.bin', Buffer.concat([fs.readFileSync(path.join(ROOT, 'data/prints.bin')), fs.existsSync(EXTRA) ? fs.readFileSync(EXTRA) : Buffer.alloc(0)]));
+  const prints = Buffer.concat([fs.readFileSync(path.join(ROOT, 'data/prints.bin')), fs.existsSync(EXTRA) ? fs.readFileSync(EXTRA) : Buffer.alloc(0)]);
+  const mark = (data) => require('crypto').createHash('sha256').update(data).digest('hex').slice(0, 12);
+  write('prints.bin', prints);
+  write('info.json', JSON.stringify([{ updated: String(store.stamp || store.syncedAt).replace(/\+0000$/, 'Z'), bytes: Buffer.byteLength(cards), cards: mark(cards), prints: mark(prints) }]));
 
   // The same code the computer version runs, wrapped so a browser can load it.
   const parts = ['util', 'text', 'details', 'catalog', 'estimate', 'worn', 'versions', 'justtcg', 'sold', 'live', 'service'];
@@ -42,6 +44,7 @@ return need;
 })();
 `);
   write('data.js', read('phone/data.js'));
+  write('sw.js', read('phone/sw.js'));
   for (const f of ['app.js', 'scanner.js', 'print.js']) write(f, read('public/' + f));
   write('style.css', swap(read('public/style.css'), 'url(/fonts/', 'url(fonts/'));
   let page = read('public/index.html').replace(/="\/(?=[a-z])/g, '="');

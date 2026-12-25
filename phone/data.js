@@ -16,9 +16,13 @@
     } catch (e) { if (n > 1) throw e; await new Promise(function (go) { setTimeout(go, 800 * (n + 1)); }); }
   }
   function text(b) { return new TextDecoder().decode(b); }
+  // info.json says which card list and pictures are newest; the rest is kept on the phone until it changes (sw.js).
+  var told = null;
+  function news() { return told || (told = load('info.json').then(function (b) { info = JSON.parse(text(b))[0]; }, function (e) { told = null; throw e; })); }
+  function stamp(v) { return v ? '?v=' + v : ''; }
   function start() {
     state.state = 'loading';
-    cards = Promise.all([load('info.json').then(function (b) { info = JSON.parse(text(b))[0]; return b; }).then(function () { return load('cards.json'); })]).then(function (r) {
+    cards = Promise.all([news().then(function () { return load('cards.json' + stamp(info.cards)); })]).then(function (r) {
       need.file = JSON.stringify({ v: need('./catalog').VERSION, stamp: info.updated, syncedAt: info.updated, sets: JSON.parse(text(r[0])) });
       var c = need('./catalog')({ file: 'cards', fetch: null });
       need.file = null; state = { state: 'ready' };
@@ -33,17 +37,39 @@
 
   /* ---------- finding pictures ---------- */
   function prints() {
-    return art || (art = load('prints.bin').then(function (b) {
+    return art || (art = news().then(function () { return load('prints.bin' + stamp(info.prints)); }).then(function (b) {
       var row = 4 + P.SIZE, n = b.byteLength / row | 0, v = new DataView(b), ids = [], all = new Int8Array(n * P.SIZE);
       for (var i = 0; i < n; i++) { ids.push(String(v.getUint32(i * row, true))); all.set(new Int8Array(b, i * row + 4, P.SIZE), i * P.SIZE); }
-      return { ids: ids, all: all };
+      // A quarter-size copy of every picture, to rule nearly all of them out quickly
+      var rough = new Int16Array(n * ROUGH), one = new Int16Array(ROUGH);
+      for (i = 0; i < n; i++) { shrink(all, i * P.SIZE, one); rough.set(one, i * ROUGH); }
+      return { ids: ids, all: all, rough: rough };
     }).catch(function (e) { art = null; throw e; }));
   }
+  // 12 x 16 light cells and two lots of 6 x 8 colour cells, added up two by two
+  var ROUGH = 72, KEEP = 600, CELL = (function () {
+    var c = new Uint8Array(P.SIZE), i;
+    for (i = 0; i < 192; i++) c[i] = (i / 24 | 0) * 6 + (i % 12 >> 1);
+    for (i = 0; i < 48; i++) { c[192 + i] = 48 + (i / 12 | 0) * 3 + (i % 6 >> 1); c[240 + i] = c[192 + i] + 12; }
+    return c;
+  })();
+  function shrink(a, o, out) { out.fill(0); for (var i = 0; i < P.SIZE; i++) out[CELL[i]] += a[o + i]; }
   function closest(a, q, n) {
-    var best = [], floor = -Infinity, all = a.all, S = P.SIZE;
-    for (var r = 0, o = 0; r < a.ids.length; r++, o += S) {
-      var t = 0;
-      for (var i = 0; i < S; i++) t += all[o + i] * q[i];
+    var best = [], floor = -Infinity, all = a.all, S = P.SIZE, N = a.ids.length, small = new Int16Array(ROUGH), rough = a.rough, t, i, r, o;
+    shrink(q, 0, small);
+    var sums = new Int32Array(N), top = 1, bins = new Int32Array(1001);
+    for (r = 0, o = 0; r < N; r++, o += ROUGH) {
+      t = 0;
+      for (i = 0; i < ROUGH; i += 4) t += rough[o + i] * small[i] + rough[o + i + 1] * small[i + 1] + rough[o + i + 2] * small[i + 2] + rough[o + i + 3] * small[i + 3];
+      sums[r] = t; if (t > top) top = t;
+    }
+    for (r = 0; r < N; r++) if (sums[r] > 0) bins[sums[r] / top * 1000 | 0]++;
+    var cut = 1000, count = 0; while (cut > 0 && (count += bins[cut]) < KEEP) cut--;
+    cut = cut / 1000 * top - 1;
+    for (r = 0; r < N; r++) {
+      if (sums[r] < cut) continue;
+      t = 0; o = r * S;
+      for (i = 0; i < S; i++) t += all[o + i] * q[i];
       if (t <= floor) continue;
       var k = best.length; while (k && best[k - 1].t < t) k--;
       best.splice(k, 0, { r: r, t: t });
@@ -129,6 +155,8 @@
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { /* the browser decides */ });
   ready().then(prints).catch(function () { /* loads when first needed */ }); // so the first scan is quick
+
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () { /* just slower */ });
 
   window.CardData = { api: api, look: look, tryKey: tryKey, hasKey: function () { return !!read(KEY); }, backup: backup };
 })();
