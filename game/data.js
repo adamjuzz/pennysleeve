@@ -3,6 +3,8 @@ const CHAPTERS = [
   { name: 'Sunset Avenue', hp: 1, dmg: 1, sky: ['#ff8a5c', '#ffd08a'], fog: '#f7ab78', sun: '#ffe0b0', road: '#6d5a72', line: '#ffe2a8', walk: '#e0a584', slab: '#d29474', lawn: '#c9864f', leaf: '#ff9a3d' },
   { name: 'Palm Boardwalk', hp: 1.6, dmg: 1.35, sky: ['#3fb9c4', '#fbeec2'], fog: '#b6e0d4', sun: '#fff3cf', road: '#4e93a0', line: '#fff3cf', walk: '#f1dcae', slab: '#e4c98f', lawn: '#e9b96c', leaf: '#2fa58c' },
   { name: 'Whiteout Square', hp: 2.4, dmg: 1.75, sky: ['#7b7fc4', '#f4d9e6'], fog: '#cfc9e8', sun: '#fff0f2', road: '#7d83ad', line: '#ffffff', walk: '#e3e4f4', slab: '#cdd0ea', lawn: '#f6f4fb', leaf: '#ffffff' },
+  { name: 'Rust Yard', hp: 3, dmg: 2, sky: ['#a8402f', '#f0b27a'], fog: '#d98d68', sun: '#ffdcb8', road: '#57474f', line: '#ffcf6b', walk: '#b9806a', slab: '#a46c58', lawn: '#8c4f43', leaf: '#d9a441' },
+  { name: 'Midnight Fair', hp: 3.6, dmg: 2.3, sky: ['#2a1a5e', '#d65a9c'], fog: '#7a4596', sun: '#e2d8ff', road: '#4a4078', line: '#ff9fd0', walk: '#957bc0', slab: '#846ab0', lawn: '#5b55a0', leaf: '#ff7fc0' },
 ];
 
 const WEAPONS = {
@@ -22,6 +24,18 @@ const WEAPONS = {
     text: ['A beat that hurts and pushes back anything close', 'Louder', 'Louder and stronger', 'Louder and stronger', 'Louder and stronger'], evoText: 'A huge beat that also slows enemies' },
   drone:  { name: 'Drone', pair: 'kit', evoName: 'Gunship pair', icon: 'drone', dmg: [7, 8, 9, 11, 13], n: [3, 4, 5, 6, 8], cd: [1.7, 1.6, 1.5, 1.4, 1.3], evo: { dmg: 17, n: 10, cd: .9 },
     text: ['Follows you and sprays short bursts', 'Longer bursts', 'Longer bursts, more damage', 'Longer bursts, more damage', 'Longer bursts, more damage'], evoText: 'Two drones with heavy guns' },
+  shot:   { name: 'Scatter gun', pair: 'clover', evoName: 'Street sweeper', icon: 'shot', dmg: [9, 10, 12, 14, 17], n: [5, 6, 7, 8, 10], cd: [1.1, 1.05, 1, .95, .9], evo: { dmg: 24, n: 16, cd: .55 },
+    text: ['A wide blast at close range that knocks enemies back', 'More pellets', 'More pellets, more damage', 'More pellets, more damage', 'Ten pellets'], evoText: 'A wall of pellets, twice as often' },
+  rang:   { name: 'Boomerang', pair: 'mitt', evoName: 'Whirlwind', icon: 'rang', dmg: [16, 18, 21, 24, 29], n: [1, 2, 2, 3, 4], cd: [2.2, 2.2, 2, 2, 1.9], evo: { dmg: 40, n: 8, cd: 1.6 },
+    text: ['Cuts through everything on the way out and back', 'Two boomerangs', 'Faster and sharper', 'Three boomerangs', 'Four boomerangs'], evoText: 'Eight at once, in every direction' },
+  mine:   { name: 'Street mines', pair: 'powder', evoName: 'Minefield', icon: 'mine', dmg: [34, 38, 44, 50, 60], n: [1, 1, 2, 2, 3], cd: [1.9, 1.7, 1.8, 1.6, 1.6], r: [1.8, 2, 2.1, 2.3, 2.5], evo: { dmg: 95, n: 4, cd: 1, r: 3.2 },
+    text: ['Drops a mine where you walk', 'Faster, bigger blast', 'Two mines', 'Faster, bigger blast', 'Three mines'], evoText: 'Covers the street with big mines' },
+  laser:  { name: 'Laser pointer', pair: 'scope', evoName: 'Lighthouse', icon: 'laser', dmg: [9, 11, 13, 16, 20], n: [1, 1, 1, 2, 2], cd: [3.4, 3.2, 3, 3, 2.7], evo: { dmg: 26, n: 4, cd: 0 },
+    text: ['A long beam that burns everything in line', 'Hotter', 'Hotter, recharges faster', 'A second beam behind you', 'Hotter, recharges faster'], evoText: 'Four beams that never stop turning' },
+  ice:    { name: 'Snow machine', pair: 'battery', evoName: 'Deep freeze', icon: 'ice', dmg: [10, 11, 13, 15, 18], n: [8, 9, 11, 13, 16], cd: [2.6, 2.5, 2.4, 2.2, 2], evo: { dmg: 28, n: 24, cd: 1.5 },
+    text: ['A ring of ice shards that slows enemies', 'More shards', 'More shards, more damage', 'More shards, more damage', 'Sixteen shards'], evoText: 'Freezes enemies solid' },
+  gas:    { name: 'Stink cloud', pair: 'book', evoName: 'Evacuation', icon: 'gas', dmg: [6, 7, 9, 11, 13], n: [1, 2, 2, 3, 3], cd: [4.5, 4.4, 4.2, 4, 3.7], r: [1.6, 1.7, 1.9, 2, 2.2], evo: { dmg: 20, n: 5, cd: 3.2, r: 3 },
+    text: ['A cloud that drifts after enemies and slows them', 'Two clouds', 'Bigger and smellier', 'Three clouds', 'Bigger and smellier'], evoText: 'Five giant clouds' },
 };
 const PASSIVES = {
   coffee:  { name: 'Espresso', text: 'Weapons reload 8% faster', add: { haste: .08 } },
@@ -32,6 +46,10 @@ const PASSIVES = {
   shoes:   { name: 'Running shoes', text: 'Move 7% faster', add: { speed: .07 } },
   vest:    { name: 'Padded vest', text: 'Take 9% less damage', add: { armor: .09 } },
   kit:     { name: 'First aid kit', text: 'Heal 0.6% of health every second', add: { regen: .006 } },
+  clover:  { name: 'Lucky clover', text: '6% more chance of a double hit', add: { crit: .06 } },
+  scope:   { name: 'Scope', text: 'Double hits do 25% more', add: { critx: .5 } },
+  book:    { name: 'Comic book', text: 'Learn 10% faster', add: { xp: .1 } },
+  mitt:    { name: "Catcher's mitt", text: 'Shots go through one more enemy', add: { pierce: 1 } },
 };
 const ENEMIES = {
   walker:  { hp: 10, sp: 1.7, dmg: 6, r: .42, s: 1, xp: 1 },
@@ -39,6 +57,9 @@ const ENEMIES = {
   hound:   { hp: 8, sp: 3.7, dmg: 5, r: .4, s: 1, xp: 1 },
   spitter: { hp: 22, sp: 1.6, dmg: 8, r: .45, s: 1.05, xp: 3 },
   brute:   { hp: 80, sp: 1.35, dmg: 13, r: .75, s: 1.45, xp: 6 },
+  bomber:  { hp: 14, sp: 3.1, dmg: 18, r: .45, s: 1, xp: 2 },
+  splitter:{ hp: 34, sp: 1.5, dmg: 9, r: .6, s: 1.15, xp: 2 },
+  guard:   { hp: 60, sp: 1.8, dmg: 11, r: .5, s: 1.15, xp: 4 },
   crate:   { hp: 1, sp: 0, dmg: 0, r: .55, s: 1, xp: 0 },
 };
 // from second, enemies on the street, mix of kinds
@@ -57,12 +78,60 @@ const BOSSES = [
   { name: 'Tyre King', geo: 'bossB', hp: 13000, sp: 2.4, dmg: 20, s: 2.2, moves: ['burst', 'charge'] },
   { name: 'The Mayor', geo: 'bossC', hp: 70000, sp: 2.7, dmg: 24, s: 2.6, moves: ['charge', 'burst', 'summon', 'charge'] },
 ];
+// ---------- Campaign: 5 streets, 10 levels each ----------
+const LEVELS = 50;
+const GOALS = ['survive', 'kills', 'survive', 'hunt', 'mini', 'collect', 'survive', 'kills', 'hunt', 'boss'];
+const LEVEL_BOSSES = [
+  { name: 'The Foreman', geo: 'bossA', sp: 2.5, dmg: 17, s: 2, moves: ['charge'] },
+  { name: 'Tyre King', geo: 'bossB', sp: 2.4, dmg: 17, s: 2.2, moves: ['burst', 'charge'] },
+  { name: 'The Mayor', geo: 'bossC', sp: 2.7, dmg: 17, s: 2.5, big: 1, moves: ['charge', 'burst', 'summon', 'charge'] },
+  { name: 'Crane Boss', geo: 'bossD', sp: 2.5, dmg: 17, s: 2.4, moves: ['slam', 'charge', 'slam', 'burst'] },
+  { name: 'The Ringmaster', geo: 'bossE', sp: 2.8, dmg: 17, s: 2.6, big: 1, moves: ['spiral', 'slam', 'charge', 'summon', 'burst'] },
+];
+const MINI_BOSSES = [
+  { name: 'The Apprentice', geo: 'brute', sp: 2.6, dmg: 13, s: 2.4, moves: ['charge'] },
+  { name: 'Beach Hound', geo: 'hound', sp: 3.4, dmg: 13, s: 3, moves: ['charge', 'charge', 'burst'] },
+  { name: 'Snow Chief', geo: 'guard', sp: 2.5, dmg: 13, s: 2.4, moves: ['burst', 'charge'] },
+  { name: 'Scrap Dog', geo: 'hound', sp: 3.7, dmg: 13, s: 3.4, moves: ['charge', 'slam'] },
+  { name: 'The Understudy', geo: 'splitter', sp: 2.6, dmg: 13, s: 2.6, moves: ['spiral', 'slam', 'charge'] },
+];
+// Level each enemy first shows up on, and how common it is
+const CAST = [['walker', 0, 5], ['runner', 1, 3], ['hound', 4, 2.5], ['spitter', 7, .7], ['brute', 9, .8], ['bomber', 12, 1.1], ['splitter', 17, 1], ['guard', 23, 1]];
+function levelInfo(L) {
+  const w = Math.floor(L / 10), i = L % 10, goal = GOALS[i], q = { L, w, i, goal };
+  if (goal === 'survive') q.need = 90 + i * 8 + w * 14;
+  if (goal === 'kills') q.need = Math.round((200 + i * 25) * (1 + w * .6) / 10) * 10;
+  if (goal === 'hunt') q.need = 3 + Math.ceil(w / 2);
+  if (goal === 'collect') q.need = 8 + w * 2;
+  if (goal === 'mini') { q.boss = MINI_BOSSES[w]; q.at = 70 + w * 8; q.hp = 1900 * (1 + L * .3); }
+  if (goal === 'boss') { q.boss = LEVEL_BOSSES[w]; q.at = 110 + w * 10; q.hp = 4500 * (1 + L * .3); }
+  q.text = { survive: `Survive ${Math.floor((q.need || 0) / 60)}:${String((q.need || 0) % 60).padStart(2, '0')}`, kills: `Defeat ${q.need} zombies`, hunt: `Hunt ${q.need} elites`, collect: `Collect ${q.need} parcels`, mini: `Beat ${q.boss?.name}`, boss: `Beat ${q.boss?.name}` }[goal];
+  const open = CAST.filter(c => c[1] <= L), mix = {};
+  open.forEach(([k, at, f], n) => { if (n === 0 || n === open.length - 1 || (n * 5 + L * 3) % 7 < 4) mix[k] = f; });
+  q.mix = mix; q.hpx = 1.1 + L * .105; q.dmgx = 1.1 + L * .026;
+  q.pay = 60 + L * 9 + (goal === 'boss' ? 150 : goal === 'mini' ? 60 : 0);
+  return q;
+}
+// What clearing a level gives you, by level number
+const UNLOCKS = { 1: 'shot', 2: 'freeze', 3: 'bolt', 4: 'strike', 5: 'slot2', 6: 'rocket', 8: 'shield', 10: 'bowl', 12: 'rang', 14: 'decoy', 16: 'drone', 18: 'rage', 20: 'mine', 23: 'heal', 26: 'laser', 29: 'hole', 32: 'ice', 36: 'gas' };
+// Abilities you trigger yourself. `p` is power at ability level 1 to 5.
+const ABILITIES = {
+  dash:   { name: 'Dash', cd: 5, p: [60, 90, 130, 180, 250], text: 'Rush forward and hit everything in your path', up: 'damage' },
+  freeze: { name: 'Cold snap', cd: 22, p: [3, 3.6, 4.2, 4.8, 5.5], text: 'Freeze everyone on screen', up: 'seconds' },
+  strike: { name: 'Air strike', cd: 24, p: [120, 180, 260, 370, 520], text: 'Bombs fall across the whole street', up: 'damage' },
+  shield: { name: 'Bubble', cd: 22, p: [4, 4.7, 5.4, 6.1, 7], text: 'Nothing can hurt you, and enemies bounce off', up: 'seconds' },
+  decoy:  { name: 'Decoy', cd: 20, p: [150, 230, 330, 460, 640], text: 'Zombies chase a balloon, then it explodes', up: 'damage' },
+  rage:   { name: 'Hot sauce', cd: 25, p: [5, 5.8, 6.6, 7.4, 8.5], text: 'Weapons fire twice as fast and you run faster', up: 'seconds' },
+  heal:   { name: 'Big lunch', cd: 34, p: [30, 37, 44, 52, 60], text: 'Get back some health', up: 'percent' },
+  hole:   { name: 'Black hole', cd: 26, p: [22, 33, 48, 68, 95], text: 'Pulls zombies in and crushes them', up: 'damage' },
+};
+const MASTERY = 10, masteryCost = l => 60 + l * 45, abilityCost = l => 150 + l * 150;
 const SHOP = {
-  atk:   { name: 'Stronger arm', text: '+6% damage', max: 8, cost: 60 },
-  hp:    { name: 'Thicker coat', text: '+10% health', max: 8, cost: 50 },
-  armor: { name: 'Shin pads', text: '4% less damage taken', max: 5, cost: 90 },
-  pick:  { name: 'Long reach', text: '+15% pickup range', max: 5, cost: 50 },
-  coin:  { name: 'Deep pockets', text: '+15% coins', max: 5, cost: 80 },
+  atk:   { name: 'Stronger arm', text: '+6% damage', max: 20, cost: 45 },
+  hp:    { name: 'Thicker coat', text: '+10% health', max: 20, cost: 40 },
+  armor: { name: 'Shin pads', text: '4% less damage taken', max: 10, cost: 70 },
+  pick:  { name: 'Long reach', text: '+15% pickup range', max: 6, cost: 50 },
+  coin:  { name: 'Deep pockets', text: '+15% coins', max: 8, cost: 80 },
   roll:  { name: 'Reroll', text: '+1 reroll each run', max: 4, cost: 100 },
   life:  { name: 'Second wind', text: 'Get back up once per run', max: 1, cost: 400 },
 };
