@@ -796,6 +796,6 @@ function shootIcons() {
   r.dispose(); r.forceContextLoss();
 }
 shootIcons(); resize(); menuUI(); street(meta.world); $('load').hidden = true;
-if (location.hash === '#dev') window.__hs = { get G() { return G; }, get state() { return state; }, step, play, apply, render, options, event, keys, meta, near, useAbility, has, levelInfo, win, get view() { return view; }, renderer, set chapter(c) { meta.world = c; } };
+if (location.hash === '#dev') window.__hs = { get G() { return G; }, get state() { return state; }, step, play, apply, render, options, event, keys, meta, near, useAbility, has, drop, tileAt, levelInfo, win, get view() { return view; }, renderer, set chapter(c) { meta.world = c; } };
 requestAnimationFrame(loop);
 }
