@@ -37,6 +37,7 @@ function createServer({ api, root = PUBLIC }) {
     '/api/match': (p) => api.match({ name: p.get('name'), number: p.get('number'), total: p.get('total'), near: p.get('near'), label: p.get('label'), text: p.get('text') }),
     '/api/look': (p) => api.look(p.get('f')),
     '/api/card': (p) => api.card(p.get('id')),
+    '/api/recent': (p) => api.recent(p.get('id'), p.get('printing')),
     '/api/graded': (p) => api.graded(p.get('id'), p.get('grader'), p.get('grade'), p.get('printing')),
     '/api/live': (p) => api.live(p.get('id'), p.get('grader'), p.get('grade'), p.get('printing')),
   };

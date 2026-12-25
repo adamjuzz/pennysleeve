@@ -12,7 +12,7 @@
     PSA: HALVES.filter(function (g) { return g !== '9.5'; }),
     BGS: HALVES, CGC: HALVES, SGC: HALVES, TAG: HALVES, ACE: HALVES.filter(function (g) { return g.indexOf('.') < 0; })
   };
-  var SALE_TYPES = { auction: 'Auction', best_offer: 'Best offer', buy_now: 'Buy It Now' };
+  var SALE_TYPES = { auction: 'Auction', best_offer: 'Best Offer', buy_now: 'Fixed Price' };
 
   /* ---------- small helpers ---------- */
 
@@ -88,6 +88,15 @@
     s.append(p);
     return s;
   }
+  var FULL = {
+    book: 'M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5zM17.5 10.5c.88 0 1.73.09 2.5.26V9.24c-.79-.15-1.64-.24-2.5-.24-1.7 0-3.24.29-4.5.83v1.66c1.13-.64 2.7-.99 4.5-.99zM13 12.49v1.66c1.13-.64 2.7-.99 4.5-.99.88 0 1.73.09 2.5.26V11.9c-.79-.15-1.64-.24-2.5-.24-1.7 0-3.24.3-4.5.83zm4.5 1.84c-1.7 0-3.24.29-4.5.83v1.66c1.13-.64 2.7-.99 4.5-.99.88 0 1.73.09 2.5.26v-1.52c-.79-.16-1.64-.24-2.5-.24z',
+    tune: 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
+    sort: 'M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z',
+    save: 'M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z',
+    close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+    search: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z'
+  };
+  function solid(name) { var s = shape(FULL[name]); s.setAttribute('class', 'full'); return s; }
   var ICONS = {
     back: 'M19 12H5M11 5.500L4.500 12l6.500 6.500', next: 'M9 5l7 7-7 7', card: 'M7 3h10a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 17 21H7a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 7 3zM8.500 6h7v6h-7z',
     rows: 'M4 6h16M4 12h16M4 18h16', grid: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z'
@@ -362,7 +371,7 @@
   addEventListener('keyready', function (e) {
     if (e.detail && e.detail.link) toast('Graded prices are on');
     if (route.name === 'settings') return e.detail && e.detail.link && showSettings();
-    if ($('scanOut').querySelector('.ask-key') && scan && scan.step === 'done') { scan.asked = null; showResult(); }
+    if ($('scanOut').querySelector('.ask-key') && scan && scan.step === 'done') { scan.asked = scan.listed = null; showResult(); }
     if (route.name === 'card' && cur && $('gradedOut').querySelector('.ask-key')) loadGraded();
   });
 
@@ -1069,8 +1078,12 @@
     return { select: s, box: h('div', {}, [h('label', { for: id }, label), s]) };
   }
   function buildResult(r) {
-    var ui = r.ui = { link: h('a', { class: 'scan-card' }), price: h('div', { class: 'scan-price' }), add: h('button', { type: 'button', class: 'btn main', id: 'scanAdd' }), next: h('button', { type: 'button', class: 'btn', id: 'scanNext', onclick: function () { $('shoot').click(); } }, 'Scan next'), credit: ext('https://www.pokeinvest.io', { class: 'link small' }, 'Prices by PokeInvest') };
-    ui.tags = h('span', { class: 'tags' });
+    var ui = r.ui = { link: h('a', { class: 'scan-card' }), price: h('div', { class: 'scan-price' }), sales: h('div', { class: 'scan-sales' }), credit: ext('https://www.pokeinvest.io', { class: 'link small' }, 'Prices by PokeInvest') };
+    ui.add = h('button', { type: 'button', class: 'icon', id: 'scanAdd' }, solid('save'));
+    ui.next = h('button', { type: 'button', class: 'icon', id: 'scanNext', 'aria-label': 'Close and scan the next card', onclick: function () { $('shoot').click(); } }, solid('close'));
+    ui.book = h('a', { class: 'icon', 'aria-label': 'Open this card' }, solid('book'));
+    ui.sort = h('select', { 'aria-label': 'Sort sales' });
+    ui.tune = h('button', { type: 'button', class: 'icon', 'aria-label': 'Condition, grade and printing', 'aria-expanded': 'true', onclick: function () { ui.opts.hidden = !ui.opts.hidden; ui.tune.setAttribute('aria-expanded', String(!ui.opts.hidden)); } }, solid('tune'));
     if (r.slab) {
       ui.grader = pickList('scanGrader', 'Graded by', function (x) { r.grader = x; if (GRADES[x].indexOf(r.grade) < 0) r.grade = ''; });
       ui.grade = pickList('scanGrade', 'Grade', function (x) { r.grade = x; });
@@ -1088,13 +1101,23 @@
       options(ui.lang.select, [['en', 'English'], ['jp', 'Japanese']], now);
     }
     ui.add.addEventListener('click', function () { addScanned(r); });
-    fill($('scanOut'), [ui.link, ui.price, ui.conds, h('div', { class: 'picks' }, [ui.grader, ui.grade, ui.condition, ui.lang, ui.printing].filter(Boolean).map(function (p) { return p.box; })), h('div', { class: 'two' }, [ui.next, ui.add]), ui.credit]);
+    ui.opts = h('div', { class: 'scan-opts' }, [h('div', { class: 'picks' }, [ui.grader, ui.grade, ui.condition, ui.lang, ui.printing].filter(Boolean).map(function (p) { return p.box; })), ui.conds]);
+    fill($('scanOut'), [
+      h('div', { class: 'scan-top' }, [
+        h('div', { class: 'bar' }, [h('p', { class: 'h1' }, 'Sales'), h('span', { class: 'icons' }, [h('a', { class: 'icon', href: '#/sales', 'aria-label': 'Search cards' }, solid('search')), ui.book, ui.tune, h('span', { class: 'icon sorter' }, [solid('sort'), ui.sort])])]),
+        h('div', { class: 'scan-sum' }, [ui.link, ui.add, ui.next]), ui.price
+      ]),
+      ui.opts, ui.sales, h('p', { class: 'more' }, ui.credit),
+      h('div', { class: 'floats' }, [h('button', { type: 'button', 'aria-label': 'Scan the next card', onclick: function () { $('shoot').click(); } }, document.querySelector('[data-tab=scan] svg').cloneNode(true)), h('a', { href: '#/sales', 'aria-label': 'Search cards' }, solid('search'))])
+    ]);
+    $('scanOut').scrollTop = 0;
   }
   // Puts the card itself on the sheet: once per scan, and again when the other language is picked.
   function drawScanned(r) {
     var c = r.card, ui = r.ui;
-    ui.shown = c; r.asked = null; r.sold = null; r.full = r.missed = false;
-    fill(ui.link, [picture([c.image, c.imageLarge], '', '', true), h('span', { class: 'mid' }, [h('span', { class: 'src' }, setLine(c)), h('span', { class: 'title' }, nameLine(c)), ui.tags]), shape(ICONS.next)]);
+    ui.shown = c; r.asked = r.listed = null; r.sold = null; r.full = r.missed = false;
+    ui.sum = h('span', { class: 'sum' });
+    fill(ui.link, [picture([c.image, c.imageLarge], '', '', true), ui.sum]);
     function got(d) { if (scan !== r || r.card.id !== c.id) return false; if (d) r.data = d; return true; }
     if (String(r.data.card && r.data.card.id) !== String(c.id)) {
       r.data = { card: c };
@@ -1124,7 +1147,7 @@
   }
   function showResult() {
     var r = scan, slab = !!r.slab, c = r.card;
-    if (!r.ui || r.ui.link.parentNode !== $('scanOut')) buildResult(r);
+    if (!r.ui || !$('scanOut').contains(r.ui.link)) buildResult(r);
     if (r.ui.shown !== c) drawScanned(r);
     var d = r.data;
     var prints = [].concat(d.printings || []).map(String);
@@ -1132,8 +1155,10 @@
     if (prints.length && prints.indexOf(r.printing) < 0) r.printing = prints.find(function (p) { return !/1st edition/i.test(p); }) || prints[0];
     var ui = r.ui;
     if (ui.lang) ui.lang.select.value = c.lang === 'jp' ? 'jp' : 'en';
-    ui.link.setAttribute('href', cardHref(c.id, Object.assign({}, slab ? { view: 'graded', grader: r.grader, grade: r.grade } : { condition: r.condition }, { printing: r.printing })));
-    fill(ui.tags, [langTag(c), slab && h('span', { class: 'tag ' + r.grader }, [r.grader || 'Graded', r.grade].filter(Boolean).join(' ')), /1st edition/i.test(r.printing) && h('span', { class: 'tag best' }, '1st Edition')]);
+    var href = cardHref(c.id, Object.assign({}, slab ? { view: 'graded', grader: r.grader, grade: r.grade } : { condition: r.condition }, { printing: r.printing }));
+    ui.link.setAttribute('href', href); ui.book.setAttribute('href', href);
+    ui.sum.textContent = [slab ? 'Grade: ' + (r.grade || '?') + ', Grader: ' + (r.grader || '?') : 'Condition: ' + CONDITIONS.find(function (x) { return x[0] === r.condition; })[1],
+      /1st edition|reverse/i.test(r.printing) && 'Printing: ' + r.printing, c.lang === 'jp' && 'Language: Japanese', 'Card: ' + [c.year, c.setName, nameLine(c)].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     if (slab) {
       options(ui.grader.select, (r.grader ? [] : [['', 'Pick']]).concat(Object.keys(GRADES).map(same)), r.grader);
       options(ui.grade.select, (r.grade ? [] : [['', 'Pick']]).concat((GRADES[r.grader] || HALVES).map(same)), r.grade);
@@ -1150,14 +1175,39 @@
       });
       options(ui.printing.select, prints.map(same), r.printing);
       ui.printing.box.hidden = prints.length < 2;
+      rawSales(r);
     }
     var have = scanOwned(r), now = scanWorth(r);
     if (have && !isNum(have.price) && isNum(now.price)) repriceOwned(c.id, Object.assign({ at: new Date().toISOString() }, now, scanVersion(r))); // added before its price arrived
-    ui.add.textContent = have ? 'Add another (' + have.qty + ')' : 'Add to collection';
-    ui.add.classList.toggle('main', !have);
+    ui.add.setAttribute('aria-label', have ? 'In your collection: ' + have.qty + '. Add another' : 'Add to collection');
+    ui.add.setAttribute('aria-pressed', String(!!have));
     noteScan(r);
     ui.add.disabled = slab && !(r.grader && r.grade);
-    ui.credit.hidden = !(slab || now.from === 'sold' || d.sold && list(d.prices).some(function (x) { return x.printing === r.printing; }));
+    ui.credit.hidden = !!ui.sales.querySelector('.ask-key') || !!ui.price.querySelector('.ask-key');
+  }
+  // Under an ungraded card: copies that sold lately. The short wait saves the lookup when the next card is scanned right away.
+  async function rawSales(r) {
+    var c = r.card, box = r.ui.sales, key = c.id + '|' + r.printing;
+    function draw() {
+      var d = r.recent, rows = list(d.sales).filter(function (s) { return (!s.condition || s.condition === r.condition) && (!s.printing || !r.printing || s.printing === r.printing); }).map(function (s) { return Object.assign({ t: Date.parse(s.date) || 0 }, s); });
+      var now = key + '|' + r.condition; if (r.drawn === now) return; r.drawn = now;
+      fill(box, rows.length ? [salesList(rows, { card: c, sort: r.ui.sort }), h('p', { class: 'quiet' }, 'eBay sellers don’t always say the condition.' + (d.dropped ? ' ' + plural(d.dropped, 'very low sale') + ' left out, likely fakes or damaged.' : ''))] : quiet('No recent sales found.'));
+    }
+    if (r.listed === key) { if (r.recent) draw(); return; }
+    r.listed = key; r.recent = r.drawn = null;
+    function current() { return scan === r && r.listed === key && r.card.id === c.id; }
+    fill(box, ghosts(3));
+    await new Promise(function (go) { setTimeout(go, 1200); });
+    if (!current()) return;
+    try {
+      var d = await api('recent', { id: c.id, printing: r.printing }, null, 300000);
+      if (!current()) return;
+      r.recent = d; draw();
+    } catch (e) {
+      if (!current()) return;
+      fill(box, needsKey(e) ? askKey(e) : quiet(e.code === 'LIMIT' ? 'This month’s free lookups are used up.' : 'Recent sales didn’t load.'));
+    }
+    r.ui.credit.hidden = !!box.querySelector('.ask-key');
   }
   // A slab is worth its graded price, never the raw one.
   async function gradedPrice(r) {
@@ -1167,17 +1217,21 @@
     var ebay = 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [r.card.lang === 'jp' ? 'Japanese' : '', cleanName(r.card).replace(/[()]/g, ''), numberText(r.card), /1st edition|reverse/i.test(r.printing) ? r.printing : '', r.grader + ' ' + r.grade].join(' ').replace(/\s+/g, ' ').trim(), LH_Sold: '1', LH_Complete: '1' });
     function current() { return scan === r && r.asked === want; }
     function say(big, small, link) { if (current()) fill(r.ui.price, [big && h('b', {}, big), h('span', {}, small), link && ext(ebay, { class: 'link' }, 'See sold on eBay')]); }
+    fill(r.ui.sales, r.grade && r.grader ? ghosts(3) : []);
     if (!r.grade || !r.grader) return say('', r.grade ? 'Couldn’t read who graded it. Pick it below.' : r.grader ? 'Pick the grade below.' : 'Couldn’t read the grade. Pick it below.');
     say('', 'Getting the price…');
     try {
       var d = await api('graded', { id: r.card.id, grader: r.grader, grade: r.grade, printing: r.printing }, null, 300000), e = d.estimate || {}, m = d.middle || {}, at = new Date().toISOString();
       if (!current()) return;
+      var rows = mergeSales(chartRows(d), list(d.sales));
+      fill(r.ui.sales, rows.length ? salesList(rows, { card: r.card, sort: r.ui.sort }) : []);
       if (isNum(e.price)) { r.sold = { price: e.price, at: at }; say(money(e.price), 'From ' + plural(e.used, 'eBay sale'), true); }
       else if (isNum(m.price)) { r.sold = { price: m.price, at: at, from: 'sold' }; say(money(m.price), soldNote(m, r.grader + ' ' + r.grade + ' '), true); }
       else say('', 'No recent ' + r.grader + ' ' + r.grade + ' sales', true);
       if (r.sold) showResult();
     } catch (e) {
       if (!current()) return;
+      fill(r.ui.sales, []);
       if (needsKey(e)) return fill(r.ui.price, askKey(e)); // stays while someone is typing
       say('', e.code === 'LIMIT' ? 'This month’s free lookups are used up.' : 'Graded prices didn’t load.', true);
       r.asked = null; // the next change asks again
@@ -1472,8 +1526,7 @@
       var d = await api('graded', { id: me.id, grader: want.grader, grade: want.grade, printing: printing }, ctl, 300000);
       if (stale('graded', ctl)) return;
       var sales = list(d.sales), n = sales.length, kids = [], est = d.estimate || {}, mid = d.middle || {}, value = isNum(est.price) ? est.price : isNum(mid.price) ? mid.price : null;
-      var past = list(d.history).map(function (s) { return { t: Date.parse(s.date), date: s.date, price: s.price, used: s.used, odd: s.odd }; })
-        .filter(function (s) { return isNum(s.t) && isNum(s.price); }).sort(function (a, b) { return a.t - b.t; });
+      var past = chartRows(d);
       if (!n && value !== null) {
         kids.push(bigPrice(value, [h('p', {}, soldNote(mid, label + ' '))]), quiet('No eBay sales to list.', 'See sold on eBay', ebaySearch(true)));
         $('say').textContent = soldNote(mid, label + ' ') + ', ' + money(value);
@@ -1500,7 +1553,7 @@
         kids.push(chart({ id: 'sales', all: past, area: true, latest: 'Last sale ', at: 'Sold ', every: 'All sales', name: 'Sales chart',
           label: 'Sale prices over time. Use the arrow keys to read each sale.', onRange: showStats }), grid);
       } else if (all.length) { showStats(all, ''); kids.push(grid); }
-      if (all.length) kids.push(salesList(all));
+      if (all.length) kids.push(salesList(all, { card: known.get(me.id) }));
       var a = d.attribution, text = a && a.text || d.source && 'Source: ' + d.source;
       if (text) kids.push(h('div', { class: 'foot-note' }, a && safeUrl(a.url) ? ext(a.url, { class: 'link' }, text) : text));
       fill(out, kids);
@@ -1515,6 +1568,10 @@
     }
   }
 
+  function chartRows(d) {
+    return list(d.history).map(function (s) { return { t: Date.parse(s.date), date: s.date, price: s.price, used: s.used, odd: s.odd }; })
+      .filter(function (s) { return isNum(s.t) && isNum(s.price); }).sort(function (a, b) { return a.t - b.t; });
+  }
   function mean(rows) { return rows.reduce(function (t, s) { return t + s.price; }, 0) / rows.length; }
   // Compares like with like: the last n sales against the n before them.
   function change(past, n) {
@@ -1537,28 +1594,29 @@
     });
     return rows.concat(left.map(function (s) { return Object.assign({}, s, { t: Date.parse(s.date) || 0 }); }));
   }
-  function salesList(rows) {
-    var LIMIT = 10, shown = LIMIT, by = 'newest', box = h('div');
+  // o.card: whose picture goes with the sales. o.sort: a dropdown kept somewhere else on the screen.
+  function salesList(rows, o) {
+    var shown = 10, box = h('div'), c = o.card || {};
     var order = {
       newest: function (a, b) { return b.t - a.t; },
       highest: function (a, b) { return b.price - a.price || b.t - a.t; },
       lowest: function (a, b) { return a.price - b.price || b.t - a.t; }
     };
-    var select = h('select', { 'aria-label': 'Sort sales' }, [['newest', 'Newest'], ['highest', 'Highest'], ['lowest', 'Lowest']].map(function (o) { return h('option', { value: o[0] }, o[1]); }));
-    select.addEventListener('change', function () { by = select.value; draw(); });
+    var select = o.sort || h('select', { 'aria-label': 'Sort sales' });
+    if (!select.options.length) fill(select, [['newest', 'Newest'], ['highest', 'Highest'], ['lowest', 'Lowest']].map(function (x) { return h('option', { value: x[0] }, x[1]); }));
+    select.onchange = draw;
     function draw() {
-      var sorted = rows.slice().sort(order[by]);
+      var sorted = rows.slice().sort(order[select.value || 'newest']);
       fill(box, [h('ol', {}, sorted.slice(0, shown).map(function (s) {
-        var linked = safeUrl(s.url);
-        if (!s.title && !linked) return h('li', { class: 'row sale thin' }, h('div', {}, [h('span', { class: 'mid' }, day(s.date) + (s.odd ? ' · left out' : '')), h('span', { class: 'v' }, money(s.price))]));
-        return h('li', { class: 'row sale' }, ext(s.url, {}, [
-          h('span', { class: 'mid' }, [h('span', { class: 'src' }, (SALE_TYPES[s.type] || 'Sold') + ' · eBay' + (s.odd ? ' · left out' : '')), h('span', { class: 'title' }, s.title || 'eBay sale')]),
-          h('span', { class: 'end' }, [h('span', { class: 'v' }, money(s.price)), h('span', { class: 'k' }, day(s.date))])
-        ]));
+        var body = [picture([c.image, c.imageLarge]), h('span', { class: 'mid' }, [
+          h('span', { class: 'src' }, (s.from || 'eBay') + (s.odd ? ' - left out' : '')), h('span', { class: 'title' }, s.title || nameLine(c)),
+          h('span', { class: 'ends' }, [h('span', {}, [h('span', { class: 'k' }, [SALE_TYPES[s.type] || 'Sold', s.condition].filter(Boolean).join(' - ')), h('span', { class: 'when' }, day(s.date))]), pair('Price', money(s.price))])
+        ])];
+        return h('li', { class: 'row sale' }, safeUrl(s.url) ? ext(s.url, {}, body) : h('div', {}, body));
       })), rows.length > shown && h('div', { class: 'more' }, h('button', { type: 'button', class: 'link', onclick: function () { var at = shown; shown = rows.length; draw(); var next = box.querySelectorAll('li')[at]; next = next && next.querySelector('a'); if (next) next.focus({ preventScroll: true }); } }, 'Show all ' + rows.length))]);
     }
     draw();
-    return h('section', { 'aria-labelledby': 'salesTitle' }, [h('div', { class: 'sec' }, [h('h2', { id: 'salesTitle' }, 'Sales'), select]), box]);
+    return o.sort ? box : h('section', { 'aria-labelledby': 'salesTitle' }, [h('div', { class: 'sec' }, [h('h2', { id: 'salesTitle' }, 'Sales'), select]), box]);
   }
 
   /* ---------- charts ---------- */

@@ -48,3 +48,19 @@ test('graded: 1st Edition uses its own entry, never the usual one', async () => 
   assert.equal((await own.api.graded(id, 'PSA', '9', 'Unlimited')).middle.price, 30);
   assert.equal((await make({ prices }, { 'prices/5': { tcgplayer_id: '5', graded } }).api.graded('5', 'PSA', '9', '1st Edition')).middle, null);
 });
+test('recent: ungraded sales of this printing, without fakes, graded copies or other cards', async () => {
+  const row = (title, price_usd, x) => ({ title, price_usd, date: '2026-12-20', grade: null, grader: null, platform: 'eBay', url: 'https://www.ebay.com/itm/1', sale_type: 'marketplace', ...x });
+  const name = 'Testmon', tcg = { platform: 'TCGplayer', url: null };
+  const sales = [row(`${name} · Lightly Played · Holofoil · English`, 90, tcg), row(`${name} · Near Mint · 1st Edition Holofoil · English`, 900, tcg), row(`${name} · Near Mint · Holofoil · Japanese`, 80, tcg),
+    row('x', 100, { grade: '10', grader: 'PSA' }), ...[100, 110, 120, 5].map((p) => row(`${name} · Near Mint · Holofoil · English`, p, tcg))];
+  const { api, asked } = make({ prices: { Holofoil: [100] } }, { 'sales/5': { tcgplayer_id: '5', sales } });
+  const r = await api.recent('5', 'Holofoil');
+  assert.deepEqual(r.sales.map((s) => [s.price, s.condition]), [[90, 'LP'], [100, 'NM'], [110, 'NM'], [120, 'NM']]); assert.equal(r.dropped, 1);
+  await api.recent('5', 'Holofoil'); assert.equal(asked.length, 1);
+  assert.equal((await make({ prices: { Holofoil: [100] } }, { 'sales/5': { tcgplayer_id: '6', name: 'Other', sales } }).api.recent('5')).sales.length, 0);
+});
+test('recent: the condition comes from the eBay title only when it is clear', async () => {
+  const sales = ['Mew 1/9 Promo NM', 'Mew 1/9 Promo Lightly Played', 'Mew 1/9 Promo NM/LP', 'Mew 1/9 Promo 120 HP'].map((title, i) => ({ title, price_usd: 10, date: '2026-12-2' + (9 - i), grade: null, grader: null, platform: 'eBay', url: 'https://www.ebay.com/itm/1' }));
+  const r = await make({ prices: { Holofoil: [10] } }, { 'sales/5': { tcgplayer_id: '5', sales } }).api.recent('5', 'Holofoil');
+  assert.deepEqual(r.sales.map((s) => s.condition), ['NM', 'LP', null, null]);
+});
