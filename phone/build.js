@@ -61,7 +61,7 @@ return need;
   write('data.js', read('phone/data.js'));
   write('sw.js', read('phone/sw.js'));
   for (const f of ['app.js', 'scanner.js', 'print.js']) write(f, read('public/' + f));
-  write('style.css', swap(read('public/style.css'), 'url(/fonts/', 'url(fonts/'));
+  write('style.css', read('public/style.css').replace(/url\(\/fonts\//g, 'url(fonts/'));
   let page = read('public/index.html').replace(/="\/(?=[a-z])/g, '="');
   page = swap(page, '<meta name="referrer"', '<meta name="robots" content="noindex">\n<meta name="referrer"');
   page = swap(page, '<script defer src="scanner.js">', '<script defer src="core.js"></script>\n<script defer src="data.js"></script>\n<script defer src="scanner.js">');

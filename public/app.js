@@ -216,6 +216,7 @@
   }
   function reload() {
     shownQuery = shownSet = null;
+    if (route.name === 'home') showHome();
     if (route.name === 'search') showSearch();
     if (route.name === 'sets') showSets();
     if (route.name === 'set') openSet();
@@ -240,7 +241,7 @@
   function busy() { return !!catalog && catalog.state === 'loading'; }
   // Quietly brings the screen up to date without disturbing a list someone is scrolling.
   function freshen(finished) {
-    if (route.name === 'search' && !route.q) showStrip();
+    if (route.name === 'home') showStrip();
     if (route.name === 'sets') showSets();
     if (route.name === 'search' && route.q && (finished && scrollY < 200 || !$('searchBody').querySelector('a'))) search(route.q, true);
     if (route.name === 'set' && !$('setBody').querySelector('a')) openSet(true);
@@ -254,6 +255,17 @@
   function recents() { return withCard(saved('recents')); }
   function saveRecents(rows) { save('recents', rows); }
   function scans() { return withCard(saved('scans')); } // the last 50 cards scanned, newest first
+  function watched() { return withCard(saved('watch')); }
+  function showWatch() {
+    var on = !!cur && watched().some(function (r) { return r.card.id === cur.id; }), b = $('watchBtn');
+    b.hidden = !cur || !known.get(cur.id) || typeof demo !== 'boolean';
+    b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Stop watching this card' : 'Watch this card');
+  }
+  $('watchBtn').addEventListener('click', function () {
+    var id = cur.id, rows = watched(), on = rows.some(function (r) { return r.card.id === id; }), left = rows.filter(function (r) { return r.card.id !== id; });
+    save('watch', on ? left : [Object.assign({ card: slimCard(known.get(id)), at: new Date().toISOString() }, cur.last && { price: cur.last.price, from: cur.last.from || null, estimate: !!cur.last.estimate, overall: cur.last.overall, printing: cur.last.printing, condition: cur.last.condition, grader: cur.last.grader, grade: cur.last.grade })].concat(left).slice(0, 200));
+    showWatch(); toast(on ? 'Off your watchlist' : 'On your watchlist');
+  });
   // Keeps the card, and the last price seen for it, at the top of the list.
   function remember(me, seen) {
     var card = known.get(me.id);
@@ -262,6 +274,9 @@
     var slim = slimCard(card);
     if (seen) { me.last = seen; repriceOwned(me.id, seen); showOwn(); }
     var row = Object.assign({}, old, seen, { card: slim, viewedAt: new Date().toISOString() });
+    var eyes = watched(), eye = seen && eyes.find(function (r) { return r.card.id === me.id && (!isNum(r.price) || ownKey(me.id, r) === ownKey(me.id, seen)); });
+    if (eye) { Object.assign(eye, { price: seen.price, from: seen.from || null, estimate: !!seen.estimate, overall: seen.overall, printing: seen.printing, condition: seen.condition, grader: seen.grader, grade: seen.grade }); save('watch', eyes); }
+    showWatch();
     saveRecents([row].concat(rows.filter(function (r) { return r.card.id !== me.id; })).slice(0, 40));
   }
   function slimCard(card) {
@@ -280,51 +295,44 @@
   }
   function showRecents() {
     if (demo === undefined) return;
-    var rows = recents(), done = scans(), mine = route.name === 'scans', all = mine ? done : rows;
+    var rows = recents(), done = scans(), kind = route.name, watch = watched(), all = { scans: done, watch: watch }[kind] || rows;
     $('homeRecent').hidden = !rows.length;
     fill($('homeRecentList'), h('ul', {}, rows.slice(0, 5).map(seenRow('Viewed'))));
     $('homeScans').hidden = !done.length;
-    fill($('homeScansList'), h('ul', { class: 'strip' }, done.slice(0, 12).map(function (r) {
-      var c = r.card, p = isNum(r.price) ? r.price : r.grader ? null : isNum(c.market) ? c.market : c.listing;
-      known.set(String(c.id), c);
-      return h('li', {}, h('a', { href: cardHref(c.id, r) }, [
-        picture([c.image, c.imageLarge], '', cleanName(c)), h('b', { class: 'one' }, cleanName(c)),
-        h('span', { class: 'dim one' }, [r.grader ? r.grader + ' ' + r.grade : r.condition || shortNumber(c), c.lang === 'jp' && 'Japanese'].filter(Boolean).join(' · ')), h('strong', {}, isNum(p) ? brief(p) : '–')
-      ]));
-    })));
-    if (route.name !== 'recent' && !mine) return;
-    $('recentTitle').textContent = mine ? 'Scanned' : 'Viewed';
-    document.querySelectorAll('[data-seen]').forEach(function (a) { if ((a.dataset.seen === 'scans') === mine) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+    fill($('homeScansList'), h('ul', {}, done.slice(0, 5).map(seenRow('Scanned'))));
+    if (['recent', 'scans', 'watch'].indexOf(kind) < 0) return;
+    var word = { scans: 'Scanned', watch: 'Watchlist' }[kind] || 'Viewed';
+    $('recentTitle').textContent = word;
+    document.querySelectorAll('[data-seen]').forEach(function (a) { if (a.dataset.seen === kind) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
     $('clearBtn').hidden = !all.length;
-    fill($('recentBody'), all.length ? h('ul', {}, all.map(seenRow(mine ? 'Scanned' : 'Viewed'))) : blank('No cards yet', mine ? 'Cards you scan show up here.' : 'Cards you open show up here.'));
+    fill($('recentBody'), all.length ? h('ul', {}, all.map(seenRow(kind === 'watch' ? 'Added' : word))) : blank('No cards yet', { scans: 'Cards you scan show up here.', watch: 'Tap the eye on a card to watch it.' }[kind] || 'Cards you open show up here.'));
   }
-  $('clearBtn').addEventListener('click', function () { if (route.name === 'scans') save('scans', []); else saveRecents([]); showRecents(); $('recentTitle').focus(); });
+  $('clearBtn').addEventListener('click', function () { if (route.name === 'recent') saveRecents([]); else save(route.name, []); showRecents(); $('recentTitle').focus(); });
   function redraw() { showRecents(); showWorth(); if (route.name === 'collection') showCollection(); }
   addEventListener('storage', redraw);
   addEventListener('cardsback', redraw);
 
-  // Home: what the collection is worth, or where to begin.
+  // The dashboard: what the collection is worth over time, and its numbers.
+  function worthChart(total) {
+    var past = saved('worth').map(function (p) { return { t: Date.parse(p.date), date: p.date, price: p.price }; }).filter(function (p) { return isNum(p.t) && isNum(p.price); });
+    return past.length > 1 ? chart({ id: 'worth', all: past, latest: '', at: '', every: 'All time', name: 'Collection value chart', label: 'Collection value over time. Use the arrow keys to read each day.' })
+      : h('div', { class: 'chart' }, [h('p', { class: 'readout' }, [h('span', {}, 'Today'), h('strong', {}, money(total))]), h('p', { class: 'soon' }, 'Your chart starts tomorrow')]);
+  }
+  function stats(rows) {
+    var bought = rows.filter(function (r) { return isNum(r.cost) && isNum(r.price); }), paid = bought.reduce(function (t, r) { return t + r.cost * r.qty; }, 0), now = worth(bought), top = rows.reduce(function (m, r) { return isNum(r.price) ? Math.max(m, r.price) : m; }, 0);
+    return h('dl', { class: 'stats' }, [
+      ['Total Cards', rows.reduce(function (t, r) { return t + r.qty; }, 0).toLocaleString('en-US')], ['Top Card', top ? money(top) : '–'],
+      ['Amount Paid', bought.length ? money(paid) : '–'], ['Profit', bought.length ? (now < paid ? '−' : '') + money(Math.abs(now - paid)) : '–', now < paid ? 'down' : '']
+    ].map(function (s) { return h('div', {}, [h('dt', {}, s[0]), h('dd', { class: s[2] || '' }, s[1])]); }));
+  }
   function showWorth() {
     if (demo === undefined) return;
-    var rows = owned(), box = $('homeWorth');
-    if (!rows.length) {
-      return fill(box, h('div', { class: 'panel start' }, [h('h2', {}, 'What are your cards worth?'), h('p', {}, 'Point your camera at a card to see its price.'), h('a', { class: 'btn main as-link', href: '#/scan' }, 'Scan a card')]));
-    }
-    var total = worth(rows), n = rows.reduce(function (t, r) { return t + r.qty; }, 0), today = new Date().toISOString().slice(0, 10);
-    var past = saved('worth').filter(function (p) { return isNum(p.price) && p.date; }), last = past.filter(function (p) { return p.date !== today; }).pop();
-    var line = past.filter(function (p) { return p.date !== today; }).slice(-30).map(function (p) { return p.price; }).concat(total);
-    fill(box, h('a', { class: 'panel worth', href: '#/collection' }, [
-      h('span', { class: 'k' }, 'Your collection'), h('strong', {}, money(total)),
-      h('span', { class: 'note' }, [last && last.price > 0 ? gain(total, last.price) : null, last && last.price > 0 ? ' since ' + day(last.date).replace(/, \d{4}$/, '') + ' · ' : '', plural(n, 'card')].filter(Boolean)),
-      line.length > 2 && spark(line)
-    ]));
+    var rows = owned(), box = $('homeWorth'), top = [h('div', { class: 'sec' }, h('h2', {}, 'Collection value')), h('p', { class: 'say' }, 'What all the cards in your collection are worth. It’s saved once a day to draw the chart.')];
+    if (!rows.length) return fill(box, top.concat([h('div', { class: 'chart' }, h('p', { class: 'readout' }, [h('span', {}, 'Today'), h('strong', {}, money(0))])), h('p', { class: 'pad' }, h('a', { class: 'btn main as-link wide', href: '#/scan' }, 'Scan a card'))]));
+    fill(box, top.concat([worthChart(worth(rows)), h('div', { class: 'sec' }, [h('h2', {}, 'Collection recap'), h('a', { class: 'link go', href: '#/collection' }, 'View Collection')]), stats(rows)]));
     freshPrices(rows);
   }
-  function spark(v) {
-    var lo = Math.min.apply(null, v), hi = Math.max.apply(null, v), s = svg('svg', { class: 'spark ' + (v[v.length - 1] >= v[0] ? 'up' : 'down'), viewBox: '0 0 100 40', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-    s.append(svg('polyline', { points: v.map(function (y, i) { return (i / (v.length - 1) * 100).toFixed(1) + ',' + (hi > lo ? 37 - (y - lo) / (hi - lo) * 34 : 20).toFixed(1); }).join(' '), 'vector-effect': 'non-scaling-stroke' }));
-    return s;
-  }
+  function showHome() { showStrip(); showRecents(); showWorth(); }
 
   // A short note over the bottom of the screen.
   var toastTimer = 0;
@@ -401,11 +409,9 @@
       return;
     }
     if (!rows.length) {
-      return fill(box, [blank('No cards yet', 'Open a card and tap “Add to collection” to track what it’s worth.'), h('p', { class: 'more' }, h('a', { class: 'btn main as-link', href: '#/scan' }, 'Scan a card'))]);
+      return fill(box, [blank('No cards yet', 'Scan a card and tap “Add to collection” to track what it’s worth.'), h('p', { class: 'more' }, h('a', { class: 'btn main as-link', href: '#/scan' }, 'Scan a card'))]);
     }
-    var total = worth(rows), cards = rows.reduce(function (t, r) { return t + r.qty; }, 0), bought = rows.filter(function (r) { return isNum(r.cost) && isNum(r.price); });
-    var paid = bought.reduce(function (t, r) { return t + r.cost * r.qty; }, 0), missing = rows.filter(function (r) { return !isNum(r.price); }).length;
-    var past = saved('worth').map(function (p) { return { t: Date.parse(p.date), date: p.date, price: p.price }; }).filter(function (p) { return isNum(p.t) && isNum(p.price); });
+    var total = worth(rows), missing = rows.filter(function (r) { return !isNum(r.price); }).length;
     var order = { value: function (a, b) { return (b.price || 0) * b.qty - (a.price || 0) * a.qty; }, newest: function (a, b) { return String(b.added).localeCompare(String(a.added)); }, name: function (a, b) { return cleanName(a.card).localeCompare(cleanName(b.card)); } };
     var select = h('select', { 'aria-label': 'Sort collection' }, [['value', 'Value'], ['newest', 'Newest'], ['name', 'Name']].map(function (o) { return h('option', { value: o[0] }, o[1]); }));
     select.value = ownSort;
@@ -414,12 +420,7 @@
     select.addEventListener('change', function () { ownSort = select.value; drawRows(); });
     drawRows();
     fill(box, [
-      bigPrice(total, [
-        h('p', {}, 'Total value' + (missing ? ', ' + plural(missing, 'card') + ' without a price' : '')),
-        bought.length > 0 && h('p', { class: 'change' }, [gain(worth(bought), paid), ' vs what you paid'])
-      ].filter(Boolean)),
-      past.length > 1 && chart({ id: 'worth', all: past, area: true, latest: 'Latest ', at: '', every: 'All time', name: 'Collection value chart', label: 'Collection value over time. Use the arrow keys to read each day.' }),
-      pairs([['Cards', String(cards)], ['Paid', bought.length ? money(paid) : '–']]),
+      worthChart(total), missing > 0 && h('p', { class: 'say' }, plural(missing, 'card') + ' without a price'), stats(rows),
       h('div', { class: 'sec' }, [h('h2', {}, 'Cards'), select]),
       ul,
       h('div', { class: 'foot-note' }, 'Saved on this device. Graded and condition values update when you open the card.')
@@ -567,15 +568,15 @@
 
   /* ---------- routes ---------- */
 
-  var VIEWS = ['search', 'sets', 'set', 'scan', 'card', 'recent', 'collection', 'settings'];
-  var TITLES = { scans: 'Scanned', search: 'Home', sets: 'Sets', set: 'Set', scan: 'Scan', card: 'Card', recent: 'Recent', collection: 'Collection', settings: 'Settings' };
+  var VIEWS = ['home', 'more', 'search', 'sets', 'set', 'scan', 'card', 'recent', 'collection', 'settings'];
+  var TITLES = { home: 'Dashboard', more: 'More', watch: 'Watchlist', scans: 'Scanned', search: 'Sales', sets: 'Sets', set: 'Set', scan: 'Scan', card: 'Card', recent: 'Recent', collection: 'Collection', settings: 'Settings' };
   var route = { name: '' };
   var depth = (history.state && history.state.d) || 0;
   var scrolls = {};
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   document.querySelectorAll('.back').forEach(function (b) {
     b.append(shape(ICONS.back));
-    b.addEventListener('click', function () { if (depth > 0) history.back(); else go(route.name === 'set' ? '#/sets' : '#/', true); });
+    b.addEventListener('click', function () { if (depth > 0) history.back(); else go(route.name === 'set' ? '#/sets' : route.name === 'card' ? '#/' : '#/more', true); });
   });
 
   // From the Home Screen the address never changes: an iPhone asks for the camera again after every change.
@@ -596,8 +597,9 @@
       try { id = decodeURIComponent(id); } catch (e) { /* use as typed */ }
       return { name: m[1], id: id, qs: qs, sort: qs.get('sort') === 'price' ? 'price' : 'number' };
     }
-    if (path === 'sets' || path === 'scan' || path === 'recent' || path === 'scans' || path === 'collection' || path === 'settings' && window.CardData) return { name: path };
-    return { name: 'search', q: (qs.get('q') || '').trim() };
+    if (path === 'sets' || path === 'scan' || path === 'recent' || path === 'scans' || path === 'watch' || path === 'more' || path === 'collection' || path === 'settings' && window.CardData) return { name: path };
+    var q = (qs.get('q') || '').trim();
+    return q || path === 'sales' ? { name: 'search', q: q } : { name: 'home' };
   }
   function go(hash, replace) {
     if (replace) setSpot('replaceState', hash);
@@ -625,24 +627,25 @@
   var rendered = false;
   function render(isBack) {
     route = parse();
-    VIEWS.forEach(function (v) { $(v + 'View').hidden = (route.name === 'scans' ? 'recent' : route.name) !== v; });
-    var tab = { scans: 'search', set: 'sets', card: '', recent: 'search', settings: 'collection' }[route.name];
+    VIEWS.forEach(function (v) { $(v + 'View').hidden = (route.name === 'scans' || route.name === 'watch' ? 'recent' : route.name) !== v; });
+    var tab = { scans: 'more', watch: 'more', set: 'more', sets: 'more', card: '', recent: 'more', settings: 'more' }[route.name];
     document.querySelectorAll('[data-tab]').forEach(function (a) {
       if (a.dataset.tab === (tab === undefined ? route.name : tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     document.title = TITLES[route.name] + ' | Pennysleeve';
+    if (route.name === 'home') showHome();
     if (route.name === 'search') showSearch();
     if (route.name === 'sets') showSets();
     if (route.name === 'set') openSet();
-    document.body.classList.toggle('scanning', route.name === 'scan');
+    if (route.name !== 'scan') { document.body.classList.remove('shooting'); document.querySelector('meta[name=theme-color]').content = '#ffffff'; }
     if (route.name === 'scan') { showScan(); openCamera(); } else restCamera();
-    if (route.name === 'recent' || route.name === 'scans') showRecents();
+    if (route.name === 'recent' || route.name === 'scans' || route.name === 'watch') showRecents();
     if (route.name === 'collection') showCollection();
     if (route.name === 'settings') showSettings();
     if (route.name === 'card') openCard(); // checks the status itself
     else refreshStatus();
     scrollTo(0, isBack ? scrolls[depth] || 0 : 0);
-    if (rendered) $({ card: 'cardName', scans: 'recentTitle' }[route.name] || route.name + 'Title').focus({ preventScroll: true });
+    if (rendered) $({ card: 'cardName', scans: 'recentTitle', watch: 'recentTitle' }[route.name] || route.name + 'Title').focus({ preventScroll: true });
     rendered = true;
   }
 
@@ -655,11 +658,9 @@
     if ($('q').value.trim() !== route.q) $('q').value = route.q;
     panes(route.q);
     search(route.q);
-    if (!route.q) { showStrip(); showRecents(); showWorth(); }
   }
   function panes(q) {
-    $('homePane').hidden = !!q;
-    $('homeGear').hidden = !!q || !window.CardData;
+    $('searchHero').hidden = $('searchWays').hidden = !!q;
     $('resultPane').hidden = !q;
     $('layoutBtn').hidden = !q;
     var other = layout === 'rows' ? 'grid' : 'rows';
@@ -709,7 +710,7 @@
     clearTimeout(typing);
     if (route.name !== 'search') return;
     var q = $('q').value.trim();
-    tidyUrl('#/' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    tidyUrl('#/sales' + (q ? '?q=' + encodeURIComponent(q) : ''));
     if (scrollY) scrollTo(0, 0);
     showSearch();
   }
@@ -725,7 +726,6 @@
     searchNow();
     if ($('q').value.trim()) $('q').blur(); // put the phone keyboard away
   });
-  $('snapBtn').addEventListener('click', function () { document.querySelector('[data-tab=scan]').click(); });
 
   /* ---------- sets ---------- */
 
@@ -980,6 +980,8 @@
     }
     openCamera(true);
   });
+  $('scanBack').addEventListener('click', function () { if (scan && scan.step !== 'done') scan = null; if (depth > 0) history.back(); else go('#/', true); });
+  $('scanPick').addEventListener('click', function () { $('camInput').click(); });
   $('camAgain').addEventListener('click', function () { openCamera(true); });
   $('camPhoto').addEventListener('click', function () { $('camInput').click(); });
   $('camInput').addEventListener('change', function () {
@@ -995,7 +997,9 @@
     $('scanView').classList.toggle('busy', step === 'reading');
     $('scanOut').hidden = step !== 'done';
     $('camHelp').hidden = !!scan || cam.state !== 'blocked';
-    $('frame').style.display = $('camHelp').hidden ? '' : 'none';
+    $('shutter').hidden = step === 'done';
+    document.body.classList.toggle('shooting', route.name === 'scan' && step !== 'done');
+    document.querySelector('meta[name=theme-color]').content = route.name === 'scan' && step !== 'done' ? '#000000' : '#ffffff';
     $('shoot').setAttribute('aria-label', step === 'done' || step === 'none' ? 'Scan another card' : 'Scan the card');
     $('scanTip').textContent = step === 'reading' ? 'Finding your card…' : step === 'none' ? scan.why : step === 'done' ? 'Tap to scan the next card'
       : cam.state === 'live' ? 'Tap to scan' : cam.state === 'blocked' ? '' : 'Starting the camera…';
@@ -1320,7 +1324,7 @@
     $('cardBody').hidden = false;
     $('printWrap').hidden = $('versionWrap').hidden = true;
     options($('printing'), pick.printing ? [same(pick.printing)] : [], pick.printing);
-    showPicks();
+    showPicks(); showWatch();
     showHead(known.get(me.id));
     ['rawOut', 'gradedOut'].forEach(function (id) { fill($(id), waiter()); });
     fill($('liveOut'), quiet('Loading…'));
@@ -1559,7 +1563,7 @@
 
   /* ---------- charts ---------- */
 
-  var DAY = 86400000, RANGES = [['1W', 7, 'week'], ['1M', 30, 'month'], ['3M', 91, '3 months'], ['6M', 182, '6 months'], ['1Y', 365, 'year']];
+  var DAY = 86400000, RANGES = [['2W', 14, '2 weeks'], ['1M', 30, 'month'], ['3M', 91, '3 months'], ['6M', 182, '6 months'], ['1Y', 365, 'year'], ['2Y', 730, '2 years']];
   var ranges = {}, watches = {};
 
   function svg(tag, props, text) {
@@ -1568,14 +1572,7 @@
     if (text != null) el.textContent = text;
     return el;
   }
-  function ticks(lo, hi) {
-    var raw = (hi - lo) / 3, p = Math.pow(10, Math.floor(Math.log10(raw)));
-    var step = [1, 2, 2.5, 5, 10].map(function (m) { return m * p; }).find(function (s) { return s >= raw; }), out = [];
-    for (var v = Math.ceil(lo / step) * step; v <= hi + step / 1e6; v += step) out.push(v);
-    return { at: out, cents: step % 1 !== 0 };
-  }
-
-  // o: { id, all: [{ t, date, price, used }] oldest first, area, latest, at, every, name, label, onRange }
+  // o: { id, all: [{ t, date, price, used }] oldest first, area, latest, at, every, name, label, onRange }. The bottom of the chart is always $0.
   function chart(o) {
     var all = o.all, range = ranges[o.id] || 'All', now = Date.now(), first = all[0].t;
     function inside(days) { return all.filter(function (s) { return s.t >= now - days * DAY; }); }
@@ -1584,15 +1581,15 @@
 
     var read = h('p', { class: 'readout' });
     var plot = h('div', { class: 'plot', role: 'slider', tabindex: '0', 'aria-label': o.label });
-    var bar = offered.length ? h('div', { class: 'pills', role: 'group', 'aria-label': 'Time range' }, offered.concat([['All', 0, o.every]]).map(function (r) {
-      return h('button', { type: 'button', 'aria-label': r[2], 'aria-pressed': String(r[0] === range), onclick: function (e) {
+    var bar = h('div', { class: 'pills', role: 'group', 'aria-label': 'Time range' }, RANGES.concat([['All', 0, o.every]]).map(function (r) {
+      return h('button', { type: 'button', disabled: r[1] > 0 && offered.indexOf(r) < 0, 'aria-label': r[2], 'aria-pressed': String(r[0] === range), onclick: function (e) {
         range = ranges[o.id] = r[0];
         bar.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === e.currentTarget)); });
         picked = -1;
         draw();
         tell();
-      } }, r[0]);
-    })) : null;
+      } }, r[0].toUpperCase());
+    }));
     var rows, X, Y, H, mark, line, picked = -1;
 
     function span() { return offered.find(function (x) { return x[0] === range; }); }
@@ -1603,26 +1600,14 @@
       if (!W) return;
       var r = span();
       rows = r ? inside(r[1]) : all;
-      var prices = rows.map(function (s) { return s.price; }), lo = Math.min.apply(null, prices), hi = Math.max.apply(null, prices);
-      var pad = (hi - lo) * 0.12 || hi * 0.1 || 1;
-      lo = Math.max(0, lo - pad); hi += pad;
-      var t0 = rows[0].t, t1 = rows[rows.length - 1].t, right = W - 58, bottom = H - 22;
-      X = function (s) { return t1 === t0 ? right / 2 : (s.t - t0) / (t1 - t0) * (right - 6); };
-      Y = function (v) { return bottom - (v - lo) / (hi - lo) * (bottom - 10); };
+      var prices = rows.map(function (s) { return s.price; }), hi = Math.max.apply(null, prices) || 1;
+      var t0 = rows[0].t, t1 = rows[rows.length - 1].t, right = W - 6;
+      X = function (s) { return t1 === t0 ? W / 2 : 6 + (s.t - t0) / (t1 - t0) * (right - 6); };
+      Y = function (v) { return H - v / hi * (H - 8); };
       var g = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, 'aria-hidden': 'true' });
-      var tk = ticks(lo, hi);
-      tk.at.forEach(function (v) {
-        g.append(svg('line', { class: 'gridline', x1: 0, x2: right, y1: Y(v), y2: Y(v) }),
-          svg('text', { class: 'axis', x: W, y: Y(v) + 4, 'text-anchor': 'end' }, tk.cents ? money(v) : '$' + Math.round(v).toLocaleString('en-US')));
-      });
-      g.append(svg('text', { class: 'axis', x: 0, y: H - 4 }, day(rows[0].date)));
-      if (t1 !== t0) g.append(svg('text', { class: 'axis', x: right, y: H - 4, 'text-anchor': 'end' }, day(rows[rows.length - 1].date)));
-      if (o.area) {
-        var fade = svg('linearGradient', { id: 'fade-' + o.id, x1: 0, y1: 0, x2: 0, y2: 1 });
-        fade.append(svg('stop', { offset: 0, class: 'fade-a' }), svg('stop', { offset: 1, class: 'fade-b' }));
-        g.append(fade, svg('path', { class: 'area', fill: 'url(#fade-' + o.id + ')', d: 'M' + X(rows[0]) + ' ' + bottom + rows.map(function (s) { return 'L' + X(s).toFixed(1) + ' ' + Y(s.price).toFixed(1); }).join('') + 'L' + X(rows[rows.length - 1]) + ' ' + bottom + 'Z' }));
-      }
-      line = svg('line', { class: 'cross', y1: 4, y2: bottom });
+      g.append(svg('path', { class: 'area', d: 'M' + X(rows[0]) + ' ' + H + rows.map(function (s) { return 'L' + X(s).toFixed(1) + ' ' + Y(s.price).toFixed(1); }).join('') + 'L' + X(rows[rows.length - 1]) + ' ' + H + 'Z' }),
+        svg('text', { class: 'own-mark', x: right - 8, y: H - 10, 'text-anchor': 'end' }, 'PENNYSLEEVE'));
+      line = svg('line', { class: 'cross', y1: 0, y2: H });
       g.append(line, svg('polyline', { class: 'trend', points: rows.map(function (s) { return X(s).toFixed(1) + ',' + Y(s.price).toFixed(1); }).join(' ') }));
       rows.forEach(function (s) { // dots mark the sales in the estimate, or every sale when there are few
         if (s.used || rows.length < 9) g.append(svg('circle', { class: 'dot', cx: X(s), cy: Y(s.price), r: 3.5 }));
@@ -1640,7 +1625,7 @@
       line.setAttribute('x1', X(s)); line.setAttribute('x2', X(s));
       line.style.visibility = i < 0 ? 'hidden' : 'visible';
       mark.setAttribute('cx', X(s)); mark.setAttribute('cy', Y(s.price));
-      fill(read, [h('strong', {}, money(s.price)), h('span', {}, (i < 0 ? o.latest : o.at) + day(s.date))]);
+      fill(read, [h('span', {}, (i < 0 ? o.latest : o.at) + day(s.date)), h('strong', {}, money(s.price))]);
       plot.setAttribute('aria-valuenow', at + 1);
       plot.setAttribute('aria-valuetext', day(s.date) + ', ' + money(s.price));
     }
@@ -1751,7 +1736,7 @@
 
   history.replaceState(LONE ? { d: depth, r: here } : { d: depth }, '');
   if (window.CardData && window.CardData.keyFromLink) toast('Graded prices are on');
-  $('gear').hidden = !window.CardData;
+  ['gear', 'homeGear', 'moreGear', 'moreSettings'].forEach(function (id) { $(id).hidden = !window.CardData; });
   addEventListener('cardsready', function () { refreshStatus(); });
   returned = comingBack(); flag(false);
   render(false);

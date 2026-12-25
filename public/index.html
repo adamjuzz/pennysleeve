@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pennysleeve</title>
 <meta name="description" content="Pokemon card prices.">
-<meta name="theme-color" content="#0b0b0c">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -14,7 +14,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pennysleeve">
 <link rel="manifest" href="/manifest.json">
-<link rel="preload" href="/fonts/figtree-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/poppins-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/lato-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/print.js"></script>
 <script defer src="/scanner.js"></script>
@@ -23,10 +24,11 @@
 <body>
 <nav class="tabs" aria-label="Main">
   <a class="brand" href="#/"><img src="/icon.svg" alt="" width="28" height="28">Pennysleeve</a>
-  <a href="#/" data-tab="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.500a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19.500zM9.500 21v-6.500h5V21"/></svg><span>Home</span></a>
-  <a href="#/sets" data-tab="sets"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="8.500" width="17" height="12" rx="2"/><path d="M6 5.500h12M8.500 2.500h7"/></svg><span>Sets</span></a>
-  <a href="#/scan" data-tab="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="8" y="7" width="8" height="10" rx="1.500"/></svg><span>Scan</span></a>
-  <a href="#/collection" data-tab="collection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.500V13M10 19.500V8.500M16 19.500v-8M21 4.500l-5 4-5-4.500-7 5"/></svg><span>Collection</span></a>
+  <a href="#/" data-tab="home"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>Dashboard</span></a>
+  <a href="#/collection" data-tab="collection"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h4v10H2V7zm5 12h10V5H7v14zM18 7h4v10h-4V7z"/></svg><span>Collection</span></a>
+  <a href="#/scan" data-tab="scan" aria-label="Scan a card"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg><span></span></a>
+  <a href="#/sales" data-tab="search"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg><span>Sales</span></a>
+  <a href="#/more" data-tab="more"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg><span>More</span></a>
 </nav>
 
 <main id="main">
@@ -34,45 +36,65 @@
   <div id="catalog" class="catalog" role="status" hidden></div>
   <noscript><p class="notice">This app needs JavaScript turned on.</p></noscript>
 
+  <section id="homeView" aria-labelledby="homeTitle" hidden>
+    <header class="bar"><h1 id="homeTitle" tabindex="-1">Dashboard</h1><a id="homeGear" class="icon" href="#/settings" aria-label="Settings" hidden><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></a></header>
+    <div id="homeWorth"></div>
+    <section id="homeScans" aria-labelledby="homeScansT" hidden>
+      <div class="sec"><h2 id="homeScansT">Recently scanned</h2><a class="link go" href="#/scans">View More</a></div>
+      <div id="homeScansList"></div>
+    </section>
+    <section id="newSets" aria-labelledby="newSetsT">
+      <div class="sec"><h2 id="newSetsT">New sets</h2><a class="link go" href="#/sets">View More</a></div>
+      <div id="strip"></div>
+    </section>
+    <section id="homeRecent" aria-labelledby="homeRecentT" hidden>
+      <div class="sec"><h2 id="homeRecentT">Recently viewed</h2><a class="link go" href="#/recent">View More</a></div>
+      <div id="homeRecentList"></div>
+    </section>
+  </section>
+
   <section id="searchView" aria-labelledby="searchTitle" hidden>
-    <div class="stick">
-      <header class="bar">
-        <h1 id="searchTitle" class="logo" tabindex="-1"><img src="/icon.svg" alt="" width="30" height="30">Pennysleeve</h1>
-        <a id="homeGear" class="icon" href="#/settings" aria-label="Settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>
-        <button id="layoutBtn" class="icon" type="button" hidden></button>
-      </header>
+    <header class="bar">
+      <h1 id="searchTitle" tabindex="-1">Sales</h1>
+      <button id="layoutBtn" class="icon" type="button" hidden></button>
+    </header>
+    <div id="searchHero" class="intro">
+      <p class="big">Search for cards, sets or numbers across <span id="cardTotal">55,000+</span> cards</p>
+      <p>Open a card to see what it’s worth in each condition and what graded copies sold for.</p>
+    </div>
+    <div class="find">
       <form id="searchForm" class="field" role="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.500"/><path d="M15.500 15.500L21 21"/></svg>
-        <input id="q" type="search" aria-label="Search cards" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="100" placeholder="Search name, set or number">
-        <button id="snapBtn" class="icon" type="button" aria-label="Scan a card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.500A1.500 1.500 0 0 1 4.500 7H7l1.500-2.500h7L17 7h2.500A1.500 1.500 0 0 1 21 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z"/><circle cx="12" cy="13" r="3.500"/></svg></button>
+        <svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input id="q" type="search" aria-label="Search cards" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="100" placeholder="Search cards by text">
       </form>
     </div>
-    <div id="homePane">
-      <div id="homeWorth"><div class="panel hold"></div></div>
-      <section id="homeScans" aria-labelledby="homeScansT" hidden>
-        <div class="sec"><h2 id="homeScansT">Recently scanned</h2><a class="link" href="#/scans">See all</a></div>
-        <div id="homeScansList"></div>
-      </section>
-      <section id="newSets" aria-labelledby="newSetsT">
-        <div class="sec"><h2 id="newSetsT">New sets</h2><a class="link" href="#/sets">All sets</a></div>
-        <div id="strip"></div>
-      </section>
-      <section id="homeRecent" aria-labelledby="homeRecentT" hidden>
-        <div class="sec"><h2 id="homeRecentT">Recently viewed</h2><a class="link" href="#/recent">See all</a></div>
-        <div id="homeRecentList"></div>
-      </section>
-    </div>
+    <div id="searchWays" class="ways"><a href="#/sets"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="m2.53 19.65 1.34.56v-9.03l-2.43 5.86c-.41 1.02.08 2.19 1.09 2.61zm19.5-3.7L17.07 3.98a2.013 2.013 0 0 0-1.81-1.23c-.26 0-.53.04-.79.15L7.1 5.95a1.999 1.999 0 0 0-1.08 2.6l4.96 11.97a1.998 1.998 0 0 0 2.6 1.08l7.36-3.05a1.994 1.994 0 0 0 1.09-2.6zM7.88 8.75c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-2 11c0 1.1.9 2 2 2h1.45l-3.45-8.34v6.34z"/></svg>Browse sets</a><a href="#/scan"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>Take a pic</a></div>
     <div id="resultPane" hidden>
       <p id="searchStatus" class="count" role="status"></p>
       <div id="searchBody"></div>
     </div>
   </section>
 
+  <section id="moreView" aria-labelledby="moreTitle" hidden>
+    <header class="bar">
+      <h1 id="moreTitle" class="logo" tabindex="-1"><svg viewBox="0 0 26 34" aria-hidden="true"><rect x="1" y="1" width="24" height="32" rx="4" fill="currentColor" stroke="none"/><path d="M6.500 23l5-6.500 4 3 5-8.500" stroke="#fff" stroke-width="3"/></svg>Pennysleeve</h1>
+      <span class="icons"><a class="icon" href="#/sales" aria-label="Search"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></a><a id="moreGear" class="icon me" href="#/settings" aria-label="Settings" hidden><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></a></span>
+    </header>
+    <ul class="menu">
+      <li><a href="#/sets"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="m2.53 19.65 1.34.56v-9.03l-2.43 5.86c-.41 1.02.08 2.19 1.09 2.61zm19.5-3.7L17.07 3.98a2.013 2.013 0 0 0-1.81-1.23c-.26 0-.53.04-.79.15L7.1 5.95a1.999 1.999 0 0 0-1.08 2.6l4.96 11.97a1.998 1.998 0 0 0 2.6 1.08l7.36-3.05a1.994 1.994 0 0 0 1.09-2.6zM7.88 8.75c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-2 11c0 1.1.9 2 2 2h1.45l-3.45-8.34v6.34z"/></svg><span>Sets</span></a></li>
+      <li><a href="#/scans"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H4v3H2V1h5v2zm15 3V1h-5v2h3v3h2zM7 21H4v-3H2v5h5v-2zm13-3v3h-3v2h5v-5h-2zm-1 0c0 1.1-.9 2-2 2H7c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2v12zM15 8H9v2h6V8zm0 3H9v2h6v-2zm0 3H9v2h6v-2z"/></svg><span>Scanned</span></a></li>
+      <li><a href="#/recent"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg><span>Viewed</span></a></li>
+      <li><a href="#/watch"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg><span>Watchlist</span></a></li>
+      <li><a href="#/scan"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13V9c0-.55-.45-1-1-1H7V6h5V4H9.5V3h-2v1H6c-.55 0-1 .45-1 1v4c0 .55.45 1 1 1h4v2H5v2h2.5v1h2v-1H11c.55 0 1-.45 1-1zm7.59-.48-5.66 5.65-2.83-2.83-1.41 1.42L13.93 21 21 13.93z"/></svg><span>Price check</span></a></li>
+      <li id="moreSettings" hidden><a href="#/settings"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg><span>Settings</span></a></li>
+    </ul>
+  </section>
+
   <section id="setsView" aria-labelledby="setsTitle" hidden>
     <div class="stick">
-      <header class="bar"><h1 id="setsTitle" tabindex="-1">Sets</h1></header>
+      <header class="bar"><button class="icon back" type="button" aria-label="Back"></button><h1 id="setsTitle" tabindex="-1">Sets</h1></header>
       <div class="field">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.500"/><path d="M15.500 15.500L21 21"/></svg>
+        <svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
         <input id="setQ" type="search" aria-label="Search sets" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" placeholder="Set name or year">
       </div>
     </div>
@@ -98,7 +120,7 @@
   </section>
 
   <section id="settingsView" aria-labelledby="settingsTitle" hidden>
-    <header class="bar"><h1 id="settingsTitle" tabindex="-1">Settings</h1></header>
+    <header class="bar"><button class="icon back" type="button" aria-label="Back"></button><h1 id="settingsTitle" tabindex="-1">Settings</h1></header>
     <div id="settingsBody" class="pad settings"></div>
   </section>
 
@@ -106,7 +128,6 @@
     <h1 id="scanTitle" class="sr" tabindex="-1">Scan</h1>
     <video id="cam" playsinline muted autoplay hidden></video>
     <img id="scanPhoto" alt="Your photo" hidden>
-    <div id="frame" class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <button id="shoot" type="button" aria-label="Scan the card"></button>
     <div id="camHelp" class="cam-help" hidden>
       <h2>Turn on the camera</h2>
@@ -115,6 +136,7 @@
       <p>Still off? The Claude app can’t show a live camera. Copy this page’s link and open it in Safari.</p>
       <button id="camPhoto" class="link" type="button">Use a photo instead</button>
     </div>
+    <div id="shutter" class="shutter"><button id="scanBack" type="button" aria-label="Close the camera"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg></button><i aria-hidden="true"></i><button id="scanPick" type="button" aria-label="Choose a photo"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg></button></div>
     <p id="scanTip" class="scan-tip" role="status"></p>
     <div id="scanOut" class="scan-out" hidden></div>
   </section>
@@ -126,6 +148,7 @@
         <div class="hero">
           <button class="icon back" type="button" aria-label="Back"></button>
           <div id="cardImg"></div>
+          <button id="watchBtn" class="icon" type="button" aria-pressed="false" aria-label="Watch this card"><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg></button>
         </div>
         <div class="id">
           <div class="about">
@@ -169,21 +192,22 @@
   </section>
 
   <section id="collectionView" aria-labelledby="collectionTitle" hidden>
-    <header class="bar"><h1 id="collectionTitle" tabindex="-1">Collection</h1><a id="gear" class="icon" href="#/settings" aria-label="Settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a></header>
+    <header class="bar"><h1 id="collectionTitle" tabindex="-1">Collection</h1><a id="gear" class="icon" href="#/settings" aria-label="Settings" hidden><svg class="full" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></a></header>
     <div id="collectionBody"></div>
   </section>
 
   <section id="recentView" aria-labelledby="recentTitle" hidden>
     <header class="bar">
+      <button class="icon back" type="button" aria-label="Back"></button>
       <h1 id="recentTitle" tabindex="-1">Viewed</h1>
       <button id="clearBtn" class="icon" type="button" aria-label="Clear recent cards" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.500h16M9 6.500V4h6v2.500M6.500 6.500l1 14h9l1-14"/></svg></button>
     </header>
-    <nav class="seen" aria-label="Lists"><a href="#/scans" data-seen="scans">Scanned</a><a href="#/recent" data-seen="recent">Viewed</a></nav>
+    <nav class="seen" aria-label="Lists"><a href="#/scans" data-seen="scans">Scanned</a><a href="#/recent" data-seen="recent">Viewed</a><a href="#/watch" data-seen="watch">Watchlist</a></nav>
     <div id="recentBody"></div>
   </section>
 </main>
 <p id="toast" class="toast" role="status" hidden></p>
 
-<input id="camInput" type="file" accept="image/*" capture="environment" aria-label="Take a photo" tabindex="-1" hidden>
+<input id="camInput" type="file" accept="image/*" aria-label="Choose a photo" tabindex="-1" hidden>
 </body>
 </html>

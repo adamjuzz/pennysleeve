@@ -38,7 +38,7 @@
   // So the key is also kept in CacheStorage (which both can see; sw.js leaves this box alone) and IndexedDB,
   // and the collection is copied to IndexedDB. Whatever is newest wins.
   var KEY = 'pennysleeve.v3.key', BOX = 'ps-settings', SLOT = new URL('ps-saved-key', location.href.split(/[?#]/)[0]).href;
-  var PRE = 'pennysleeve.v3.', KEPT = ['owned', 'worth', 'recents', 'scans'], atStart = {}, copied = false, held = '', fromLink = false;
+  var PRE = 'pennysleeve.v3.', KEPT = ['owned', 'worth', 'recents', 'scans', 'watch'], atStart = {}, copied = false, held = '', fromLink = false;
   function read(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function write(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function soon(p) { return Promise.race([p, new Promise(function (go) { setTimeout(go, 1500); })]).catch(function () { /* nothing there */ }); }
