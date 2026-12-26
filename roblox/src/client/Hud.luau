@@ -1162,13 +1162,13 @@ function Hud.new(send)
 	end
 	local tips, tipId = {}, 0
 	function self.tip(key, s)
-		if tips[key] or tip.Visible then
+		if tips[key] or tip.Visible or offer.Visible then -- a card is open: try again later
 			return
 		end
 		tips[key] = true
 		tipId += 1
 		local id = tipId
-		tip.Text, tip.Visible = s, not offer.Visible
+		tip.Text, tip.Visible = s, true
 		task.delay(5, function()
 			if id == tipId then
 				tip.Visible = false

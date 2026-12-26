@@ -683,6 +683,7 @@ function FX.heal(x, z, fx, fz) -- a green trail from the nurse to the one who fe
 	end
 end
 local NEON = { Color3.fromHex("ff3f9f"), Color3.fromHex("ff8a1f") }
+local floorAt = -9
 function FX.floor(ix, iz, odd, t) -- the tiles that are about to hurt, around one player
 	local T, H = Data.TILE, Data.HALF
 	for i = -2, 2 do
@@ -693,7 +694,10 @@ function FX.floor(ix, iz, odd, t) -- the tiles that are about to hurt, around on
 			end
 		end
 	end
-	hud.tip("floor", "Step onto a tile that is not lit, every beat")
+	if now - floorAt > 4 then
+		hud.banner("Stay off the lit tiles")
+	end
+	floorAt = now
 	play("beat")
 	task.delay(t, function()
 		shake = max(shake, 0.3)
