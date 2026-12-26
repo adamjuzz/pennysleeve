@@ -63,7 +63,7 @@ Answers are saved for a while, so looking at the same card again is free. For fa
 
 The `game` folder holds a 3D horde survival game. It has nothing to do with the card app. Open `game/index.html` in a browser to play; it needs no install or build.
 
-It has 50 levels on 5 streets, 18 weapons that each split into one of two final forms, 16 weapon combos, 12 passive items, 10 abilities, 6 heroes who level up, 12 kinds of zombie, bosses with their own moves, 5 pets, 10 hats, a monster truck, survivors to rescue, level twists, dares, shiny upgrades, a long run with overtime, a boss rush, clothes to find, wear and merge, missions, 31 trophies, records, a zombie book, a daily challenge and a Nightmare mode after level 50. Progress is saved in the browser.
+It has 50 levels on 5 streets, 18 weapons that each split into one of two final forms, 16 weapon combos, 12 passive items, 10 abilities, 6 heroes who level up, 12 kinds of zombie, bosses with their own moves, 5 pets, 10 hats, a monster truck, survivors to rescue, level twists, dares, grocery drops (upgrades that neighbours parachute into the street), a long run with overtime, a boss rush, clothes to find, wear and merge, missions, 31 trophies, records, a zombie book, a daily challenge and a Nightmare mode after level 50. Progress is saved in the browser.
 
 - `data.js`: every number to tune (levels, unlocks, heroes, streets, twists, missions, weapons, abilities, enemies, bosses, prices).
 - `models.js`: the 3D models, made in code.

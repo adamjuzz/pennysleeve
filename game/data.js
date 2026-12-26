@@ -31,7 +31,7 @@ const WEAPONS = {
     evo: [{ name: 'Street party', text: 'Three boomboxes, and the music never stops', dmg: 34, n: 3, cd: 4.6, r: 3.9 }, { name: 'Bass drop', text: 'The last beat throws every dancer across the street', dmg: 34, n: 1, cd: 4.6, r: 5.2 }] },
   drone:  { name: 'Pigeons', icon: 'drone', dmg: [12, 12, 13, 14, 16], n: [2, 3, 4, 5, 6], cd: [.3, .3, .28, .27, .25],
     text: ['Land on zombies and peck until they drop', 'Three pigeons', 'Four pigeons', 'Five pigeons', 'Six pigeons'],
-    evo: [{ name: 'Seagulls', text: 'Big, bad-tempered, and they fetch gems for you', dmg: 40, n: 7, cd: .24 }, { name: 'The whole flock', text: 'Sixteen pigeons', dmg: 17, n: 16, cd: .24 }] },
+    evo: [{ name: 'Seagulls', text: 'Big, bad-tempered, and they steal coins for you', dmg: 40, n: 7, cd: .24 }, { name: 'The whole flock', text: 'Sixteen pigeons', dmg: 17, n: 16, cd: .24 }] },
   shot:   { name: 'Paint cannon', icon: 'shot', dmg: [8, 9, 11, 13, 16], n: [5, 6, 7, 8, 10], cd: [1.1, 1.05, 1, .95, .9],
     text: ['Splashes the crowd. Painted zombies take 25% more damage from everything, and it spreads', 'More paint', 'More paint, more damage', 'More paint, more damage', 'Ten splashes'],
     evo: [{ name: 'Whole tin', text: 'A wall of paint, twice as often', dmg: 22, n: 16, cd: .55 }, { name: 'Wet paint', text: 'Painted zombies take 60% more, and burst when they drop', dmg: 26, n: 10, cd: .8 }] },
@@ -55,14 +55,14 @@ const PASSIVES = {
   coffee:  { name: 'Espresso', text: 'Weapons reload 8% faster', add: { haste: .08 } },
   battery: { name: 'Spare battery', text: 'Effects last 12% longer', add: { dur: .12 } },
   fuel:    { name: 'Fuel can', text: 'Areas are 9% bigger', add: { area: .09 } },
-  magnet:  { name: 'Magnet', text: 'Pick up gems from 35% further away', add: { pick: .35 } },
+  magnet:  { name: 'Magnet', text: 'Reach coins and grocery bags from further away', add: { pick: .35 } },
   powder:  { name: 'Gunpowder', text: '10% more damage', add: { atk: .1 } },
   shoes:   { name: 'Running shoes', text: 'Move 7% faster', add: { speed: .07 } },
   vest:    { name: 'Padded vest', text: 'Take 9% less damage', add: { armor: .09 } },
   kit:     { name: 'First aid kit', text: 'Heal 0.6% of health every second', add: { regen: .006 } },
   clover:  { name: 'Lucky clover', text: '6% more chance of a double hit', add: { crit: .06 } },
   scope:   { name: 'Scope', text: 'Double hits do 25% more', add: { critx: .5 } },
-  book:    { name: 'Comic book', text: 'Learn 10% faster', add: { xp: .1 } },
+  book:    { name: 'Phone book', text: 'Groceries come 10% sooner', add: { xp: .1 } },
   mitt:    { name: "Catcher's mitt", text: 'Shots go through one more enemy', add: { pierce: 1 } },
 };
 const ENEMIES = {
@@ -131,7 +131,7 @@ const KIND_TIPS = {
 // Twists change the rules of one level. Every number multiplies the usual one.
 const TWISTS = {
   fog:     { name: 'Thick fog', text: 'You can only see what is close', fog: 1 },
-  rush:    { name: 'Sugar rush', text: 'Zombies are 25% faster, gems are worth half as much again', sp: 1.25, xp: 1.5 },
+  rush:    { name: 'Sugar rush', text: 'Zombies are 25% faster, and neighbours are half as thankful again', sp: 1.25, xp: 1.5 },
   giants:  { name: 'Big and slow', text: 'Fewer zombies, but they are huge', s: 1.4, hp: 1.7, sp: .72, n: .6, xp: 1.7 },
   tiny:    { name: 'Tiny terrors', text: 'Lots of little ones', s: .62, hp: .55, sp: 1.12, n: 1.35, xp: .8 },
   barrels: { name: 'Fireworks', text: 'Explosive barrels everywhere', barrels: 1 },
@@ -183,16 +183,18 @@ const SHOP = {
   armor: { name: 'Shin pads', text: '4% less damage taken', max: 10, cost: 70 },
   pick:  { name: 'Long reach', text: '+15% pickup range', max: 6, cost: 50 },
   coin:  { name: 'Deep pockets', text: '+15% coins', max: 8, cost: 80 },
-  roll:  { name: 'Reroll', text: '+1 reroll each run', max: 4, cost: 100 },
+  roll:  { name: 'Good neighbour', text: '+7% chance that a bag has one more thing in it', max: 4, cost: 100 },
   life:  { name: 'Second wind', text: 'Get back up once per run', max: 1, cost: 400 },
 };
 const ICONS = {};
+// Thanks from the neighbours: what a zombie is worth, and how long to stand on a bag to take it
+const THANKS = .68, HOLD = .35;
 const xpFor = l => Math.round(3 + l * 2.4 + Math.pow(l, 1.9) * 0.44);
 const hpScale = t => 1 + t / 60 * .3 + Math.pow(t / 60, 2) * .1 + Math.pow(t / 60, 3) * .045;
 
 // Heroes are earned with stars. `add` changes the same numbers passive items do.
 const HEROES = {
-  pip:   { name: 'Pip', stars: 0, text: 'Learns 10% faster', add: { xp: .1 } },
+  pip:   { name: 'Pip', stars: 0, text: 'Popular. Groceries come 10% sooner', add: { xp: .1 } },
   chef:  { name: 'Chef Bo', stars: 12, text: 'Food heals twice as much, areas are 12% bigger', add: { area: .12 }, food: 2 },
   zip:   { name: 'Zip', stars: 28, text: '18% faster, but 15% less health', add: { speed: .18 }, hp: .85 },
   chief: { name: 'Chief Ember', stars: 48, text: 'Takes 12% less damage, and fire, crashes and explosions do 25% more', add: { armor: .12 }, boost: { fire: 1.25, rocket: 1.25, barrel: 1.25, strike: 1.25, rage: 1.25 } },
@@ -222,7 +224,7 @@ const MISSIONS = {
   kill:    ['Defeat # zombies', 800, 1],
   elite:   ['Defeat # elites', 5, 1.1],
   evolve:  ['Bring # weapons to a final form', 2, 1.3],
-  chest:   ['Open # chests', 5, 1],
+  chest:   ['Pick up # toolboxes', 5, 1],
   star:    ['Find # hidden stars', 3, 1.1],
   barrel:  ['Defeat # zombies with barrels', 40, 1],
   ability: ['Use abilities # times', 25, .9],
@@ -234,7 +236,7 @@ const MISSIONS = {
 
 // Pets join when you clear a level. `p` is their strength at pet level 1 to 5.
 const PETS = {
-  dog:    { name: 'Biscuit', level: 5, text: 'Runs off to fetch gems and coins', p: [6, 7, 8, 10, 12], up: 'metres of reach' },
+  dog:    { name: 'Biscuit', level: 5, text: 'Fetches coins, and sniffs out a fourth grocery bag', p: [6, 7, 8, 10, 12], up: 'metres of reach' },
   cat:    { name: 'Midnight', level: 10, text: 'Pounces on the nearest zombie', p: [22, 32, 45, 62, 85], up: 'damage' },
   turtle: { name: 'Bunker', level: 20, text: 'Blocks a hit for you, then rests', p: [14, 12, 10, 8.5, 7], up: 'seconds to rest' },
   owl:    { name: 'Hoot', level: 30, text: 'Freezes the nearest group every 7 seconds', p: [1.4, 1.8, 2.2, 2.7, 3.2], up: 'seconds frozen' },
@@ -367,9 +369,9 @@ const ITEMS = { // `add` is the stat it raises, `v` how much at the lowest grade
   j_team:  { slot: 'jacket', name: 'Team jacket', add: 'regen', v: .0008, text: 'of your health back every second' },
   b_skate: { slot: 'boots', name: 'Skate shoes', add: 'speed', v: .013, text: 'faster feet' },
   b_foot:  { slot: 'boots', name: 'Football boots', add: 'haste', v: .013, text: 'faster weapons' },
-  b_rain:  { slot: 'boots', name: 'Rubber boots', add: 'pick', v: .05, text: 'longer reach for gems' },
+  b_rain:  { slot: 'boots', name: 'Rubber boots', add: 'pick', v: .05, text: 'longer reach for coins and bags' },
   c_keys:  { slot: 'charm', name: 'House keys', add: 'coin', v: .04, text: 'more coins' },
-  c_medal: { slot: 'charm', name: 'Old medal', add: 'xp', v: .02, text: 'faster learning' },
+  c_medal: { slot: 'charm', name: 'Old medal', add: 'xp', v: .02, text: 'quicker groceries' },
   c_dice:  { slot: 'charm', name: 'Fluffy dice', add: 'critx', v: .05, text: 'harder double hits' },
 };
 const BOX = 200; // coins for a mystery box
