@@ -1,0 +1,210 @@
+-- Every number you may want to tune lives here. Distances are in studs, times in seconds.
+-- Arrays read left to right, level 1 to 5. `evo` holds the two final forms of a weapon.
+local Data = {}
+
+Data.HALF = 104 -- the street is a square, this far from the middle to each side
+Data.TICK = 1 / 20
+Data.SLOTS = 4 -- how many weapons, and how many items, one player can carry
+Data.HOLD = 0.35 -- how long to stand on a grocery bag to take it
+Data.WALK = 21
+
+-- Order matters: the server sends the number, the client looks up the name
+Data.KINDS = {
+	"walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking",
+	"mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre",
+	"coin", "meal", "toolbox", "crate",
+}
+Data.KIND_ID = {}
+for i, k in Data.KINDS do
+	Data.KIND_ID[k] = i
+end
+
+Data.WEAPONS = {
+	nail = {
+		name = "Nail gun", weight = 1.2,
+		dmg = { 13, 13, 15, 17, 20 }, n = { 1, 2, 2, 3, 4 }, cd = { 0.42, 0.46, 0.44, 0.42, 0.4 }, pierce = { 1, 1, 2, 2, 3 },
+		text = { "Every fourth nail stuck in a zombie makes them all fly out again", "Two nails per shot", "More damage, nails go through one more", "Three nails per shot", "Four nails, more piercing" },
+		evo = {
+			{ name = "Nail storm", text = "Never stops firing", dmg = 21, n = 3, cd = 0.13, pierce = 3 },
+			{ name = "Pin cushion", text = "Stuck zombies burst into a huge ring of nails", dmg = 30, n = 4, cd = 0.34, pierce = 3 },
+		},
+	},
+	saw = {
+		name = "Lawnmower", weight = 1,
+		dmg = { 24, 28, 33, 38, 46 }, n = { 1, 1, 2, 2, 3 }, r = { 3.2, 3.7, 3.7, 4.2, 4.2 },
+		text = { "Drives itself up and down the street, one row at a time", "Wider and sharper", "A second mower", "Wider and sharper", "A third mower" },
+		evo = {
+			{ name = "Ride-on mower", text = "Two enormous mowers that throw zombies aside", dmg = 100, n = 2, r = 7 },
+			{ name = "Robot mowers", text = "Seven small ones that go looking for zombies", dmg = 56, n = 7, r = 3.2 },
+		},
+	},
+	boom = {
+		name = "Boombox", weight = 1,
+		dmg = { 10, 12, 15, 18, 23 }, n = { 1, 1, 1, 1, 2 }, cd = { 7, 6.8, 6.5, 6.2, 6 }, r = { 9, 10, 11, 12, 12.5 },
+		text = { "Zombies near it have to dance. Dancers cannot bite", "Louder", "Louder and stronger", "Louder and stronger", "A second boombox" },
+		evo = {
+			{ name = "Street party", text = "Three boomboxes, and the music never stops", dmg = 34, n = 3, cd = 4.6, r = 13.5 },
+			{ name = "Bass drop", text = "The last beat throws every dancer across the street", dmg = 38, n = 1, cd = 4.6, r = 18 },
+		},
+	},
+	mine = {
+		name = "Banana skins", weight = 1,
+		dmg = { 26, 30, 34, 40, 48 }, n = { 1, 1, 2, 2, 3 }, cd = { 1.3, 1.1, 1.3, 1.1, 1.2 },
+		text = { "Dropped where you walk. Zombies slip and skid into each other", "Dropped more often", "Two at a time", "Dropped more often", "Three at a time" },
+		evo = {
+			{ name = "The whole bunch", text = "Five at a time, and they trip bigger groups", dmg = 72, n = 5, cd = 1 },
+			{ name = "Banana split", text = "Every slip ends in a big, sticky splash", dmg = 85, n = 3, cd = 1, r = 8.5 },
+		},
+	},
+	bowl = {
+		name = "Bowling ball", weight = 1,
+		dmg = { 24, 28, 31, 36, 44 }, n = { 1, 1, 2, 2, 3 }, cd = { 3.2, 3, 3, 2.8, 2.7 },
+		text = { "Zombies are the pins. Everyone it hits flies into the ones behind", "Hits harder", "Two balls", "Hits harder", "Three balls" },
+		evo = {
+			{ name = "Perfect strike", text = "A huge ball that flattens everything", dmg = 120, n = 1, cd = 1.9 },
+			{ name = "League night", text = "Eight balls, one down every lane", dmg = 62, n = 8, cd = 2.7 },
+		},
+	},
+	bird = {
+		name = "Pigeons", weight = 1,
+		dmg = { 12, 12, 13, 14, 16 }, n = { 2, 3, 4, 5, 6 }, cd = { 0.3, 0.3, 0.28, 0.27, 0.25 },
+		text = { "Land on zombies and peck until they drop", "Three pigeons", "Four pigeons", "Five pigeons", "Six pigeons" },
+		evo = {
+			{ name = "Seagulls", text = "Seven big, bad-tempered ones", dmg = 38, n = 7, cd = 0.24 },
+			{ name = "The whole flock", text = "Fourteen pigeons", dmg = 18, n = 14, cd = 0.24 },
+		},
+	},
+}
+
+Data.ITEMS = {
+	coffee = { name = "Espresso", text = "Weapons reload 8% faster", stat = "haste", v = 0.08 },
+	battery = { name = "Spare battery", text = "Effects last 12% longer", stat = "dur", v = 0.12 },
+	fuel = { name = "Fuel can", text = "Areas are 9% bigger", stat = "area", v = 0.09 },
+	powder = { name = "Gunpowder", text = "10% more damage", stat = "atk", v = 0.1 },
+	shoes = { name = "Running shoes", text = "Move 6% faster", stat = "speed", v = 0.06 },
+	vest = { name = "Padded vest", text = "Take 9% less damage", stat = "armor", v = 0.09 },
+	kit = { name = "First aid kit", text = "Heal 0.6% of health every second", stat = "regen", v = 0.006 },
+	clover = { name = "Lucky clover", text = "6% more chance of a double hit", stat = "crit", v = 0.06 },
+}
+
+Data.FOES = {
+	walker = { hp = 10, sp = 8, dmg = 6, r = 1.5, xp = 1 },
+	runner = { hp = 9, sp = 13.5, dmg = 5, r = 1.4, xp = 1 },
+	brute = { hp = 80, sp = 6.4, dmg = 13, r = 2.7, xp = 6, heavy = true },
+	spitter = { hp = 22, sp = 7.5, dmg = 8, r = 1.6, xp = 3 },
+	bomber = { hp = 14, sp = 13, dmg = 18, r = 1.6, xp = 2 },
+	foreman = { hp = 3200, sp = 10, dmg = 18, r = 4, xp = 0, heavy = true, boss = "The Foreman", moves = { "charge", "girders" } },
+	tyreking = { hp = 6500, sp = 9.5, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Tyre King", moves = { "tyres", "burst", "charge" } },
+}
+
+-- goal: survive (seconds) | kills | hunt (elites) | boss
+-- mix: how often each zombie turns up. alive: how many can be on the street at once
+Data.LEVELS = {
+	{ goal = "survive", need = 60, alive = 26, hp = 1, dmg = 0.8, mix = { walker = 1 } },
+	{ goal = "kills", need = 190, alive = 32, hp = 1, dmg = 0.9, mix = { walker = 4, runner = 1 } },
+	{ goal = "survive", need = 80, alive = 38, hp = 1.05, dmg = 1, mix = { walker = 3, runner = 2 } },
+	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 1, mix = { walker = 4, runner = 1, spitter = 0.4 } },
+	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, mix = { walker = 3, runner = 1.5 } },
+	{ goal = "kills", need = 420, alive = 48, hp = 1.25, dmg = 1.1, mix = { walker = 4, runner = 2, bomber = 0.6 } },
+	{ goal = "survive", need = 100, alive = 52, hp = 1.35, dmg = 1.15, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4 } },
+	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6 } },
+	{ goal = "kills", need = 560, alive = 60, hp = 1.55, dmg = 1.25, mix = { walker = 5, runner = 3, spitter = 0.6, brute = 0.5 } },
+	{ goal = "boss", boss = "tyreking", at = 60, bossHp = 6500, alive = 56, hp = 1.65, dmg = 1.3, mix = { walker = 4, runner = 2, bomber = 0.5 } },
+	{ goal = "survive", need = 110, alive = 62, hp = 1.85, dmg = 1.4, mix = { walker = 4, runner = 3, brute = 0.5 } },
+	{ goal = "kills", need = 640, alive = 66, hp = 2, dmg = 1.45, mix = { walker = 4, runner = 4, bomber = 0.8 } },
+	{ goal = "hunt", need = 6, alive = 66, hp = 2.15, dmg = 1.5, mix = { walker = 5, runner = 2, spitter = 1, brute = 0.4 } },
+	{ goal = "survive", need = 125, alive = 70, hp = 2.3, dmg = 1.6, mix = { runner = 5, walker = 3, bomber = 0.8 } },
+	{ goal = "boss", boss = "foreman", at = 60, bossHp = 6500, alive = 60, hp = 2.5, dmg = 1.7, mix = { walker = 4, runner = 2, brute = 0.6 } },
+	{ goal = "kills", need = 760, alive = 76, hp = 2.7, dmg = 1.75, mix = { walker = 5, runner = 3, spitter = 0.8, brute = 0.6 } },
+	{ goal = "hunt", need = 7, alive = 76, hp = 2.9, dmg = 1.85, mix = { walker = 4, runner = 4, bomber = 1 } },
+	{ goal = "survive", need = 140, alive = 80, hp = 3.1, dmg = 1.95, mix = { walker = 5, runner = 4, spitter = 0.8, brute = 0.7 } },
+	{ goal = "kills", need = 900, alive = 84, hp = 3.3, dmg = 2.05, mix = { runner = 5, walker = 4, bomber = 1, brute = 0.7 } },
+	{ goal = "boss", boss = "tyreking", at = 75, bossHp = 10000, alive = 56, hp = 3.1, dmg = 2, mix = { walker = 4, runner = 3, spitter = 0.6, brute = 0.6, bomber = 0.6 } },
+}
+function Data.goalText(lv)
+	local L = Data.LEVELS[lv]
+	if L.goal == "survive" then
+		return `Survive for {L.need} seconds`
+	elseif L.goal == "kills" then
+		return `Clear {L.need} zombies`
+	elseif L.goal == "hunt" then
+		return `Find and beat {L.need} elites`
+	end
+	return `Beat {Data.FOES[L.boss].boss}`
+end
+function Data.pay(lv)
+	return 40 + lv * 14
+end
+
+-- One look per five levels
+Data.LOOKS = {
+	{ name = "Sunset Avenue", clock = 17.3, road = "6d5a72", line = "ffe2a8", walk = "e0a584", lawn = "c9864f", leaf = "ff9a3d", ambient = "8a6a70", outdoor = "b08a80", haze = "f7ab78", bright = 2.4 },
+	{ name = "Market Street", clock = 13, road = "5b6673", line = "fff3cf", walk = "e8d7b4", lawn = "7dbb58", leaf = "43a05a", ambient = "8a8f96", outdoor = "a3a8ae", haze = "bfe3f0", bright = 2.8 },
+	{ name = "Whiteout Square", clock = 10, road = "7d83ad", line = "ffffff", walk = "e3e4f4", lawn = "eef1fb", leaf = "ffffff", ambient = "8f90b0", outdoor = "a9acd0", haze = "d9d6ee", bright = 2.2 },
+	{ name = "Midnight Fair", clock = 0, road = "4a4078", line = "ff9fd0", walk = "957bc0", lawn = "5b55a0", leaf = "ff7fc0", ambient = "8577b8", outdoor = "9485c9", haze = "7a4596", bright = 1.6 },
+}
+function Data.look(lv)
+	return Data.LOOKS[math.clamp(math.ceil(lv / 5), 1, #Data.LOOKS)]
+end
+
+-- Upgrades you keep, bought with coins
+Data.SHOP_ORDER = { "atk", "hp", "armor", "coin", "roll", "life" }
+Data.SHOP = {
+	atk = { name = "Stronger arm", text = "+6% damage", max = 20, cost = 45 },
+	hp = { name = "Thicker coat", text = "+10% health", max = 20, cost = 40 },
+	armor = { name = "Shin pads", text = "4% less damage taken", max = 10, cost = 70 },
+	coin = { name = "Deep pockets", text = "+15% coins", max = 8, cost = 80 },
+	roll = { name = "Good neighbour", text = "+7% chance of one more thing in a bag", max = 4, cost = 100 },
+	life = { name = "Second wind", text = "Get back up once per run", max = 1, cost = 400 },
+}
+function Data.price(k, owned)
+	return math.floor(Data.SHOP[k].cost * (1 + owned * 0.55) + 0.5)
+end
+
+Data.THANKS = 1 -- how thankful the neighbours are for one zombie
+function Data.xpFor(l)
+	return math.floor(3 + l * 2.4 + l ^ 1.9 * 0.44 + 0.5)
+end
+function Data.hpScale(t)
+	local m = t / 60
+	return 1 + m * 0.3 + m * m * 0.1 + m ^ 3 * 0.045
+end
+
+-- Things zombies walk around: x, z, radius. The street is built from the same list.
+Data.CARS = {
+	{ x = -34, z = 14, a = 0.1, c = "7a5bb0" }, { x = 30, z = -16, a = 1.45, c = "2f8f83" }, { x = 14, z = 52, a = 0, c = "e2a321" },
+	{ x = -14, z = -58, a = 3.2, c = "d9482f" }, { x = 66, z = 13, a = 1.7, c = "4f8fd6" }, { x = -74, z = -13, a = 1.5, c = "f0ede4" },
+}
+Data.TREES = {
+	{ -40, -40 }, { -64, -48 }, { -46, -72 }, { 42, -42 }, { 70, -56 }, { 50, -78 }, { -42, 44 }, { -70, 60 }, { -52, 80 }, { 44, 42 }, { 62, 70 }, { 82, 46 }, { -84, -80 }, { 86, 84 },
+}
+Data.BLOCKS = {}
+for _, c in Data.CARS do
+	local sx, sz = math.sin(c.a), math.cos(c.a)
+	table.insert(Data.BLOCKS, { c.x + sx * 3.2, c.z + sz * 3.2, 4 })
+	table.insert(Data.BLOCKS, { c.x - sx * 3.2, c.z - sz * 3.2, 4 })
+end
+for _, t in Data.TREES do
+	table.insert(Data.BLOCKS, { t[1], t[2], 2 })
+end
+
+-- What is written on a grocery bag: name, what it does, and a short tag
+function Data.describe(o)
+	if o.type == "heal" then
+		return "Hot meal", "Heal 40% of your health", ""
+	elseif o.type == "cash" then
+		return "Loose change", "20 coins", ""
+	elseif o.type == "evo" then
+		local E = Data.WEAPONS[o.k].evo[o.path]
+		return E.name, E.text, "Max"
+	end
+	local W = Data.WEAPONS[o.k]
+	local new = o.to == o.n
+	if W then
+		return W.name, W.text[new and 1 or o.to], new and "New" or tostring(o.to)
+	end
+	local I = Data.ITEMS[o.k]
+	return I.name, I.text .. (o.n > 1 and `, times {o.n}` or ""), new and "New" or tostring(o.to)
+end
+
+return Data

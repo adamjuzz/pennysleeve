@@ -1,0 +1,106 @@
+-- Runs server and client together from the finished place file. lune run test/play OUTDIR LEVEL SECONDS WIDTH HEIGHT touch|keys
+local process = require("@lune/process")
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+local Fake = require("./fake")
+local dir, level, secs, w, h, touch = process.args[1], tonumber(process.args[2]), tonumber(process.args[3]), tonumber(process.args[4]), tonumber(process.args[5]), process.args[6] == "touch"
+local V2 = require("@lune/roblox").Vector2
+local F = Fake.new({ size = V2.new(w, h), touch = touch, saved = { p7 = { level = 20, coins = 700, kills = 4210, shop = { atk = 4, hp = 6 } } } })
+F.runServer()
+F.me = F.addPlayer("Tester", 7)
+F.runClient()
+F.apply = true
+local function n(x) return math.floor(x * 100 + 0.5) / 100 end
+local function hex(c) return string.format("#%02x%02x%02x", math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255)) end
+local function partOut(p)
+	if p.ClassName ~= "Part" or p.Transparency >= 1 or p.CFrame.Position.Y < -100 then return nil end
+	local mesh = p:FindFirstChildOfClass("SpecialMesh")
+	local kind = mesh and "ball" or p.Shape.Name
+	local c, s = { p.CFrame:GetComponents() }, p.Size
+	for i, v in c do c[i] = math.floor(v * 1000) / 1000 end
+	return { k = kind, m = c, s = { n(s.X), n(s.Y), n(s.Z) }, c = hex(p.Color), o = 1 - p.Transparency, n = p.Material.Name == "Neon", sh = p.CastShadow }
+end
+local function dump(name)
+	local parts, gui = {}, {}
+	for _, p in F.place:GetService("Workspace"):GetDescendants() do
+		local q = partOut(p)
+		if q then table.insert(parts, q) end
+	end
+	local function walk(o, x, y, pw, ph, k, z)
+		local class = o.ClassName
+		if class == "ScreenGui" then for _, c in o:GetChildren() do walk(c, 0, 0, w, h, 1, 0) end return end
+		if not (class == "Frame" or class == "TextLabel" or class == "TextButton" or class == "ViewportFrame") or not o.Visible then return end
+		local us = o:FindFirstChildOfClass("UIScale")
+		local own = us and us.Scale or 1
+		local S, P, A = o.Size, o.Position, o.AnchorPoint
+		local bw, bh = (S.X.Scale * pw + S.X.Offset * k) * own, (S.Y.Scale * ph + S.Y.Offset * k) * own
+		local list = o:FindFirstChildOfClass("UIListLayout")
+		local kids = o:GetChildren()
+		if list then
+			table.sort(kids, function(a, b) return (a:IsA("GuiObject") and a.LayoutOrder or 0) < (b:IsA("GuiObject") and b.LayoutOrder or 0) end)
+			bh = 14 * k
+			for _, c in kids do if c.ClassName == "Frame" then bh += (c.Size.Y.Offset + 5) * k end end
+		end
+		local ax, ay = x + P.X.Scale * pw + P.X.Offset * k - A.X * bw, y + P.Y.Scale * ph + P.Y.Offset * k - A.Y * bh
+		local st, co = o:FindFirstChildOfClass("UIStroke"), o:FindFirstChildOfClass("UICorner")
+		local e = { x = n(ax), y = n(ay), w = n(bw), h = n(bh), bg = hex(o.BackgroundColor3), a = 1 - o.BackgroundTransparency, z = z + o.ZIndex, r = co and n(co.CornerRadius.Offset * k * own + co.CornerRadius.Scale * bh) or 0, st = st and { st.Thickness, hex(st.Color) } or nil }
+		if class:sub(1, 4) == "Text" then
+			e.t, e.tc, e.ts, e.ta, e.wrap, e.al, e.f = o.Text, hex(o.TextColor3), o.TextSize * k * own, 1 - o.TextTransparency, o.TextWrapped, o.TextXAlignment.Name, tostring(o.FontFace.Family):find("Fredoka") and "F" or "G"
+			e.stroke = o.TextStrokeTransparency < 1
+		elseif class == "ViewportFrame" and o:FindFirstChildOfClass("Camera") then
+			local cam = o:FindFirstChildOfClass("Camera")
+			e.v = { cam = { cam.CFrame:GetComponents() }, fov = cam.FieldOfView, parts = {} }
+			for _, p in o:GetChildren() do local q = partOut(p) if q then table.insert(e.v.parts, q) end end
+		end
+		table.insert(gui, e)
+		local cx, cy = ax, ay
+		if list then
+			local yy = ay + 7 * k
+			for _, c in kids do
+				if c.ClassName == "Frame" then walk(c, ax + 8 * k, yy, bw - 16 * k, bh, k * own, z + o.ZIndex) yy += (c.Size.Y.Offset + 5) * k end
+			end
+			return
+		end
+		for _, c in kids do walk(c, cx, cy, bw, bh, k * own, z + o.ZIndex) end
+	end
+	local pg = F.me:FindFirstChild("PlayerGui")
+	for _, g in pg:GetChildren() do walk(g, 0, 0, w, h, 1, 0) end
+	local L = F.place:GetService("Lighting")
+	local r = F.root(F.me).CFrame.Position
+	fs.writeFile(`{dir}/{name}.json`, serde.encode("json", { w = w, h = h, cam = { F.cam.CFrame:GetComponents() }, fov = F.cam.FieldOfView, parts = parts, gui = gui, clock = L.ClockTime, bright = L.Brightness, amb = hex(L.OutdoorAmbient), me = { r.X, r.Z } }))
+end
+for _ = 1, 20 do F.step(1 / 30) end
+dump("menu")
+F.ask(F.me, "play", level)
+-- a simple player: runs in a big circle, and goes for bags
+local want, shots, near = nil, {}, 0
+local pat = F.place:GetService("ReplicatedStorage")
+local tapped = {}
+F.event(pat.Msg, "OnClientEvent"):Connect(function(what, a) if what == "bags" then want = #a > 0 and a or nil end end)
+local worst, sum, count = 0, 0, 0
+for i = 1, secs * 30 do
+	local r = F.root(F.me)
+	local p = r.CFrame.Position
+	local a = i / 30 * 0.25
+	local tx, tz = math.sin(a) * 40, math.cos(a) * 40
+	if want then tx, tz = want[1].x, want[1].z end
+	local d = require("@lune/roblox").Vector3.new(tx - p.X, 0, tz - p.Z)
+	if d.Magnitude > 1 then r.CFrame = require("@lune/roblox").CFrame.new(p + d.Unit * 21 / 30) end
+	local t0 = os.clock()
+	F.step(1 / 30)
+	local ms = (os.clock() - t0) * 1000
+	worst, sum, count = math.max(worst, ms), sum + ms, count + 1
+	if i % 90 == 0 then F.ask(F.me, "kick") end
+	if want and want[1].land and not tapped[want] and i > secs * 15 then tapped[want] = 0 end
+	if want and tapped[want] then
+		tapped[want] += 1
+		if tapped[want] == 16 and not shots.air then shots.air = true dump("air") end
+		if tapped[want] == 36 and not shots.bags then shots.bags = true dump("bags") end
+	end
+	if #F.errors > 3 then break end
+end
+dump("end")
+print(`errors {#F.errors} | average frame {n(sum / count)} ms, worst {n(worst)} | parts moved per frame {F.moved} | {math.floor(F.bytes / secs / 1000)} KB/s fast, {math.floor(F.reliable / secs / 1000)} KB/s sure`)
+local s = {}
+for k, v in F.sounds do table.insert(s, k .. v) end
+print("sounds " .. table.concat(s, " "))

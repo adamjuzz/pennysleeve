@@ -1,0 +1,190 @@
+-- Every model in the game, built from plain Roblox parts. Models face +Z and stand on y = 0.
+-- A piece is { shape, colour, x, y, z, sx, sy, sz, options }.
+--   shape: "box", "ball" (stretches), "cyl" (stands up), "wedge"
+--   options: rx, ry, rz (radians), g (moving group), neon, clear
+local Models = {}
+
+local function flip(list, piece) -- the same piece on both sides
+	table.insert(list, piece)
+	local q = table.clone(piece)
+	q[3] = -q[3]
+	local o = table.clone(q[9] or {})
+	o.rz, o.ry = -(o.rz or 0), -(o.ry or 0)
+	if o.g then
+		o.g = o.g .. "2"
+	end
+	q[9] = o
+	table.insert(list, q)
+end
+
+-- One zombie. `c`: skin, hair, shirt, trousers
+local function zombie(c, fat, extra)
+	local f = fat or 1
+	local m = {
+		{ "ball", c.shirt, 0, 2.5, 0, 2.05 * f, 2.6, 1.6 * f, { g = "body" } },
+		{ "ball", c.skin, 0, 4.35, 0.15, 2.35, 2.2, 2.15, { g = "body" } },
+		{ "ball", c.hair, 0, 4.85, -0.5, 2.3, 1.55, 1.6, { g = "body", rx = -0.35 } },
+		{ "cyl", c.shirtDark, 0, 1.75, 0, 1.75 * f, 0.4, 1.4 * f, { g = "body" } },
+	}
+	flip(m, { "ball", "fff6d8", 0.48, 4.72, 0.92, 0.78, 0.84, 0.6, { g = "body" } })
+	flip(m, { "ball", "2c1a33", 0.46, 4.78, 1.16, 0.32, 0.36, 0.22, { g = "body" } })
+	table.insert(m, { "ball", "5a2338", 0, 3.95, 1.08, 0.85, 0.4, 0.3, { g = "body" } })
+	flip(m, { "ball", c.skin, 1.05 * f, 3.0, 0.8, 0.68, 0.68, 2.1, { g = "arm" } })
+	flip(m, { "cyl", c.pants, 0.45 * f, 0.8, 0, 0.8, 1.6, 0.8, { g = "leg" } })
+	for _, q in extra or {} do
+		q[9] = q[9] or {}
+		q[9].g = q[9].g or "body"
+		table.insert(m, q)
+	end
+	return m
+end
+
+local S = {}
+S.walker = zombie({ skin = "8fd45e", hair = "3b2f52", shirt = "6b4fa0", shirtDark = "57408a", pants = "3d4f78" }, 1, {
+	{ "box", "ffe2a8", 0, 2.9, 0.64, 0.3, 0.9, 0.08 },
+})
+S.runner = zombie({ skin = "a6d957", hair = "e8432f", shirt = "e8432f", shirtDark = "fff0dc", pants = "fff0dc" }, 0.85, {
+	{ "cyl", "fff0dc", 0, 5.25, -0.2, 2.0, 0.28, 1.9, { rx = -0.3 } },
+})
+S.brute = zombie({ skin = "5f9e6a", hair = "33283c", shirt = "e08a2e", shirtDark = "8f4f1c", pants = "4a3a52" }, 1.7, {
+	{ "ball", "ffc31f", 0, 5.35, -0.3, 2.5, 1.5, 2.4 },
+	{ "cyl", "ffc31f", 0, 5.3, -0.1, 2.75, 0.16, 2.9, { rx = -0.12 } },
+})
+S.spitter = zombie({ skin = "c27fd0", hair = "7a3f96", shirt = "4bb0a8", shirtDark = "2f7f7a", pants = "4a3a6a" }, 1, {
+	{ "ball", "9be05a", 0, 3.85, 1.1, 1, 0.65, 0.7 },
+	{ "ball", "c27fd0", 0.85, 3.95, 0.7, 1, 1, 0.8 },
+	{ "ball", "c27fd0", -0.85, 3.95, 0.6, 0.9, 0.9, 0.8 },
+})
+S.bomber = zombie({ skin = "f2b04a", hair = "b8541f", shirt = "d9372c", shirtDark = "8f2320", pants = "5a3030" }, 0.95, {
+	{ "cyl", "d9372c", 0.45, 2.7, -0.95, 0.75, 1.8, 0.75 },
+	{ "cyl", "d9372c", -0.45, 2.7, -0.95, 0.75, 1.8, 0.75 },
+	{ "ball", "ffd23e", 0, 3.95, -0.95, 0.5, 0.5, 0.5, { neon = true } },
+})
+S.foreman = zombie({ skin = "6fae62", hair = "33283c", shirt = "ff8a2c", shirtDark = "33283c", pants = "44506e" }, 1.35, {
+	{ "ball", "ffd23e", 0, 5.35, -0.3, 2.5, 1.6, 2.4 },
+	{ "cyl", "ffd23e", 0, 5.3, -0.1, 2.8, 0.18, 3, { rx = -0.12 } },
+	{ "box", "fff27a", 0.62, 2.6, 0.86, 0.26, 1.8, 0.1 },
+	{ "box", "fff27a", -0.62, 2.6, 0.86, 0.26, 1.8, 0.1 },
+	{ "ball", "33283c", 0, 4.2, 1.15, 1.3, 0.3, 0.4 },
+	{ "cyl", "8a5a3a", 1.46, 3.1, 2.3, 0.32, 4.4, 0.32, { g = "arm" } },
+	{ "box", "8a96a3", 1.46, 5.2, 2.3, 1.1, 0.95, 2.0, { g = "arm" } },
+})
+S.tyreking = zombie({ skin = "8bbf4a", hair = "33283c", shirt = "3a3344", shirtDark = "e23b2e", pants = "2c2536" }, 1.6, {
+	{ "cyl", "ffc31f", 0, 5.45, 0, 1.9, 0.55, 1.9 },
+	{ "ball", "e23b2e", 0, 5.65, 0.95, 0.4, 0.4, 0.4 },
+	{ "ball", "ffc31f", 0.9, 5.9, 0, 0.45, 0.6, 0.45 },
+	{ "ball", "ffc31f", -0.9, 5.9, 0, 0.45, 0.6, 0.45 },
+	{ "cyl", "241d2c", 0, 2.3, 0, 4.1, 0.85, 3.3 },
+	{ "cyl", "3a3344", 0, 3.1, 0, 3.9, 0.7, 3.1 },
+	{ "cyl", "b9b3c4", 0, 2.7, 0, 3.6, 0.2, 2.9 },
+})
+
+S.mower = {
+	{ "box", "e23b2e", 0, 0.95, 0.2, 2.7, 0.9, 3.4 }, { "cyl", "33283c", 0, 1.55, 0.6, 1.4, 0.5, 1.4 }, { "ball", "ffd23e", 0, 1.85, 0.6, 0.6, 0.5, 0.6 },
+	{ "cyl", "33283c", 1.35, 0.6, 1.4, 1.1, 0.4, 1.1, { rz = 1.571 } }, { "cyl", "33283c", -1.35, 0.6, 1.4, 1.1, 0.4, 1.1, { rz = 1.571 } },
+	{ "cyl", "33283c", 1.35, 0.6, -1.1, 1.1, 0.4, 1.1, { rz = 1.571 } }, { "cyl", "33283c", -1.35, 0.6, -1.1, 1.1, 0.4, 1.1, { rz = 1.571 } },
+	{ "cyl", "d5d3dd", 1, 2.1, -2.1, 0.22, 2.8, 0.22, { rx = -0.75 } }, { "cyl", "d5d3dd", -1, 2.1, -2.1, 0.22, 2.8, 0.22, { rx = -0.75 } }, { "cyl", "33283c", 0, 3.1, -3.05, 0.34, 2.3, 0.34, { rz = 1.571 } },
+}
+S.robot = {
+	{ "ball", "4bd5f0", 0, 0.9, 0, 2.7, 1.5, 3.1 }, { "cyl", "33283c", 0, 0.45, 0, 3, 0.4, 3 }, { "ball", "fff6d8", 0.5, 1.2, 1.15, 0.6, 0.6, 0.4 }, { "ball", "fff6d8", -0.5, 1.2, 1.15, 0.6, 0.6, 0.4 },
+	{ "ball", "2c1a33", 0.5, 1.2, 1.35, 0.28, 0.3, 0.2 }, { "ball", "2c1a33", -0.5, 1.2, 1.35, 0.28, 0.3, 0.2 }, { "cyl", "33283c", 0, 1.9, -0.4, 0.12, 0.9, 0.12 }, { "ball", "ff5a4a", 0, 2.4, -0.4, 0.4, 0.4, 0.4, { neon = true } },
+}
+S.ball = {
+	{ "ball", "5a3fb8", 0, 1.7, 0, 3.4, 3.4, 3.4, { g = "roll" } }, { "ball", "1f1530", 0.35, 2.9, 0.95, 0.55, 0.5, 0.55, { g = "roll" } }, { "ball", "1f1530", -0.35, 2.9, 0.95, 0.55, 0.5, 0.55, { g = "roll" } }, { "ball", "1f1530", 0, 2.45, 1.45, 0.55, 0.55, 0.5, { g = "roll" } },
+}
+S.boombox = {
+	{ "box", "e23b2e", 0, 1.4, 0, 4.2, 2.3, 1.5 }, { "cyl", "2c1a33", 1.2, 1.35, 0.75, 1.6, 0.2, 1.6, { rx = 1.571 } }, { "cyl", "2c1a33", -1.2, 1.35, 0.75, 1.6, 0.2, 1.6, { rx = 1.571 } },
+	{ "cyl", "ffd23e", 1.2, 1.35, 0.85, 0.8, 0.2, 0.8, { rx = 1.571 } }, { "cyl", "ffd23e", -1.2, 1.35, 0.85, 0.8, 0.2, 0.8, { rx = 1.571 } }, { "box", "4bd5f0", 0, 2.05, 0.78, 1.0, 0.4, 0.1, { neon = true } },
+	{ "box", "33283c", 0, 3.1, 0, 3.4, 0.25, 0.4 }, { "box", "33283c", 1.6, 2.8, 0, 0.25, 0.8, 0.4 }, { "box", "33283c", -1.6, 2.8, 0, 0.25, 0.8, 0.4 },
+}
+local function bird(body, wing, beak, k)
+	return {
+		{ "ball", body, 0, 4.3, 0, 1.15 * k, 1.05 * k, 1.8 * k }, { "ball", body, 0, 4.3 + 0.62 * k, 0.8 * k, 0.8 * k, 0.8 * k, 0.8 * k }, { "wedge", beak, 0, 4.3 + 0.55 * k, 1.35 * k, 0.25 * k, 0.25 * k, 0.5 * k, { ry = math.pi } },
+		{ "ball", "2c1a33", 0.32 * k, 4.3 + 0.75 * k, 0.98 * k, 0.16 * k, 0.18 * k, 0.16 * k }, { "ball", "2c1a33", -0.32 * k, 4.3 + 0.75 * k, 0.98 * k, 0.16 * k, 0.18 * k, 0.16 * k },
+		{ "ball", wing, 1.0 * k, 4.3 + 0.3 * k, -0.1, 1.6 * k, 0.22 * k, 1.1 * k, { g = "wing" } }, { "ball", wing, -1.0 * k, 4.3 + 0.3 * k, -0.1, 1.6 * k, 0.22 * k, 1.1 * k, { g = "wing2" } }, { "ball", wing, 0, 4.3, -1.1 * k, 0.8 * k, 0.2 * k, 1.1 * k },
+	}
+end
+S.pigeon = bird("9aa3b8", "6f7891", "ffb03a", 1)
+S.gull = bird("ffffff", "c9d3e0", "ffa51f", 1.6)
+S.banana = {
+	{ "ball", "ffe04a", 0, 0.5, 0, 0.8, 0.9, 0.8 }, { "ball", "ffd23e", 0.8, 0.22, 0, 1.6, 0.3, 0.7, { rz = -0.2 } }, { "ball", "ffd23e", -0.5, 0.22, 0.7, 1.6, 0.3, 0.7, { ry = 2.1, rz = -0.2 } }, { "ball", "ffd23e", -0.5, 0.22, -0.7, 1.6, 0.3, 0.7, { ry = -2.1, rz = -0.2 } }, { "ball", "7a5a1c", 0, 0.95, 0, 0.25, 0.4, 0.25 },
+}
+S.glob = { { "ball", "b6f04a", 0, 2.2, 0, 1.8, 1.8, 1.8, { neon = true } }, { "ball", "7fbf2a", 0, 2.2, -0.9, 1, 1, 1 } }
+S.tyre = { { "cyl", "2c2536", 0, 2.2, 0, 4.4, 1.7, 4.4, { rz = 1.571, g = "roll" } }, { "cyl", "b9b3c4", 0, 2.2, 0, 2.1, 1.8, 2.1, { rz = 1.571, g = "roll" } }, { "box", "ffd23e", 0, 2.2, 0, 1.9, 0.4, 1.7, { g = "roll" } } }
+S.coin = { { "cyl", "ffc31f", 0, 1.6, 0, 2, 0.4, 2, { rx = 1.571 } }, { "cyl", "e59a12", 0, 1.6, 0, 1.4, 0.48, 1.4, { rx = 1.571 } }, { "box", "ffe27a", 0, 1.6, 0, 0.6, 0.6, 0.56, { rz = 0.785 } } }
+S.meal = { { "cyl", "fff8ec", 0, 0.4, 0, 3, 0.4, 3 }, { "ball", "c8702c", 0, 1.2, 0, 2.1, 1.5, 1.7 }, { "ball", "c8702c", 0.95, 1.0, 0.5, 1.0, 0.8, 0.7, { ry = -0.5 } }, { "cyl", "fff8ec", 1.6, 1.15, 0.85, 0.3, 0.9, 0.3, { rz = -1.2, ry = -0.5 } }, { "ball", "5fbf4a", -0.8, 0.8, 0.7, 0.8, 0.5, 0.8 }, { "ball", "e8432f", -0.4, 0.8, 1, 0.5, 0.5, 0.5 } }
+S.toolbox = { { "box", "e23b2e", 0, 1, 0, 3.6, 1.7, 1.9 }, { "box", "8f2320", 0, 1.8, 0, 3.7, 0.3, 2 }, { "wedge", "f0553d", 0, 2.25, 0.5, 3.5, 0.6, 1, { ry = 0 } }, { "wedge", "f0553d", 0, 2.25, -0.5, 3.5, 0.6, 1, { ry = math.pi } }, { "box", "33283c", 0, 3.2, 0, 2.2, 0.3, 0.4 }, { "box", "d5d3dd", 1, 2.8, 0, 0.22, 0.9, 0.3 }, { "box", "d5d3dd", -1, 2.8, 0, 0.22, 0.9, 0.3 }, { "box", "ffc31f", 0.9, 1.5, 0.98, 0.5, 0.7, 0.2 }, { "box", "ffc31f", -0.9, 1.5, 0.98, 0.5, 0.7, 0.2 } }
+S.crate = { { "box", "c98a4b", 0, 1.5, 0, 2.8, 2.8, 2.8 }, { "box", "9c6432", 0, 0.25, 0, 3, 0.45, 3 }, { "box", "9c6432", 0, 2.8, 0, 3, 0.45, 3 }, { "box", "9c6432", 0, 1.5, 1.43, 0.45, 3, 0.2, { rz = 0.75 } }, { "box", "9c6432", 0, 1.5, -1.43, 0.45, 3, 0.2, { rz = 0.75 } } }
+S.bag = {
+	{ "box", "d9a066", 0, 1.35, 0, 2.6, 2.7, 1.9 }, { "box", "e8b67e", 0, 2.55, 0, 2.7, 0.4, 2 }, { "ball", "e8432f", 0, 1.35, 0.92, 0.9, 0.9, 0.25 },
+	{ "box", "e5a758", -0.7, 3.4, -0.2, 0.55, 2.3, 0.55, { rz = 0.28 } }, { "box", "f4f9ff", 0.75, 3.2, -0.2, 0.7, 1.4, 0.7 }, { "box", "4bd5f0", 0.75, 3.2, -0.2, 0.74, 0.4, 0.74 }, { "wedge", "f4f9ff", 0.75, 4.1, -0.2, 0.7, 0.4, 0.7 },
+	{ "ball", "e8432f", 0.1, 3.05, 0.4, 0.95, 0.95, 0.95 }, { "ball", "5fbf4a", -0.05, 3.5, -0.5, 0.45, 1.6, 0.45 }, { "ball", "5fbf4a", 0.25, 3.4, -0.55, 0.45, 1.5, 0.45, { rz = -0.4 } },
+}
+S.chute = { { "ball", "ffffff", 0, 8.4, 0, 6.4, 3, 6.4 }, { "ball", "tint", 0, 8.5, 0, 3.2, 3.05, 6.45 }, { "cyl", "fff8ec", 1.4, 5.7, 0, 0.1, 5, 0.1, { rz = -0.5 } }, { "cyl", "fff8ec", -1.4, 5.7, 0, 0.1, 5, 0.1, { rz = 0.5 } }, { "cyl", "fff8ec", 0, 5.7, 1.4, 0.1, 5, 0.1, { rx = 0.5 } }, { "cyl", "fff8ec", 0, 5.7, -1.4, 0.1, 5, 0.1, { rx = -0.5 } } }
+S.nail = {
+	{ "box", "e23b2e", 0, 1, 0, 0.8, 0.9, 2.2 }, { "box", "33283c", 0, 1, 1.35, 0.4, 0.45, 0.7 }, { "box", "33283c", 0, 0.2, -0.5, 0.55, 1.2, 0.6, { rx = 0.2 } }, { "box", "ffd23e", 0, 0.35, 0.45, 0.45, 1.1, 0.7 },
+}
+S.coffee = { { "cyl", "fff8ec", 0, 1.3, 0, 1.7, 2.4, 1.7 }, { "cyl", "8a5a3a", 0, 1.3, 0, 1.8, 0.9, 1.8 }, { "cyl", "33283c", 0, 2.6, 0, 1.9, 0.3, 1.9 } }
+S.battery = { { "cyl", "33283c", 0, 1.2, 0, 1.6, 2.4, 1.6 }, { "cyl", "9be05a", 0, 1.7, 0, 1.66, 1, 1.66 }, { "cyl", "ffc31f", 0, 2.55, 0, 0.7, 0.3, 0.7 } }
+S.fuel = { { "box", "e23b2e", 0, 1.3, 0, 2.2, 2.4, 1.2 }, { "box", "8f2320", 0, 1.3, 0.62, 1.2, 0.3, 0.1, { rz = 0.78 } }, { "box", "8f2320", 0, 1.3, 0.62, 1.2, 0.3, 0.1, { rz = -0.78 } }, { "cyl", "ffd23e", 0.9, 2.8, 0, 0.4, 1.2, 0.4, { rz = -0.6 } }, { "box", "8f2320", -0.2, 2.75, 0, 1.2, 0.3, 0.4 } }
+S.powder = { { "cyl", "9c6432", 0, 1.2, 0, 2, 2.4, 2 }, { "cyl", "33283c", 0, 0.6, 0, 2.1, 0.25, 2.1 }, { "cyl", "33283c", 0, 1.8, 0, 2.1, 0.25, 2.1 }, { "ball", "ffd23e", 0.3, 2.9, 0, 0.5, 0.6, 0.5, { neon = true } } }
+S.shoes = { { "box", "4f8fd6", 0, 0.8, 0.3, 1.2, 1, 2.8 }, { "box", "fff8ec", 0, 0.25, 0.3, 1.3, 0.35, 2.9 }, { "box", "4f8fd6", 0, 1.5, -0.6, 1.2, 1.3, 1.1 }, { "box", "fff8ec", 0, 1.25, 0.6, 0.9, 0.15, 0.9 } }
+S.vest = { { "box", "4a6fd0", 0, 1.4, 0, 2.4, 2.6, 1.2 }, { "box", "ffd23e", 0, 1.3, 0.62, 2.2, 0.3, 0.1 }, { "box", "2c1a33", 0, 1.4, 0.62, 0.15, 2.4, 0.12 }, { "ball", "fff8ec", 0, 2.7, 0.25, 0.9, 0.7, 0.9 } }
+S.kit = { { "box", "fff8ec", 0, 1.1, 0, 2.8, 2, 1.2 }, { "box", "e23b2e", 0, 1.1, 0.62, 1.2, 0.4, 0.12 }, { "box", "e23b2e", 0, 1.1, 0.62, 0.4, 1.2, 0.12 }, { "box", "d5d3dd", 0, 2.3, 0, 1.2, 0.25, 0.4 } }
+S.clover = { { "ball", "4fb84a", 0.55, 2, 0, 1.2, 1.2, 0.5 }, { "ball", "5fcf55", -0.55, 2, 0, 1.2, 1.2, 0.5 }, { "ball", "5fcf55", 0.55, 1, 0, 1.2, 1.2, 0.5 }, { "ball", "4fb84a", -0.55, 1, 0, 1.2, 1.2, 0.5 }, { "cyl", "3a8a3a", 0.15, 0.1, 0, 0.2, 1.4, 0.2, { rz = 0.2 } } }
+-- Weapon pictures reuse the models
+S.saw, S.boom, S.mine, S.bowl, S.bird = S.mower, S.boombox, S.banana, S.ball, S.pigeon
+Models.list = S
+
+function Models.hex(c)
+	return Color3.fromHex(c)
+end
+
+-- One part. The size and the mesh are set once; after that only its CFrame changes
+function Models.part(q, scale, tint)
+	local shape, o = q[1], q[9] or {}
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
+	p.CastShadow = q[6] * q[7] > 1.2
+	p.Material = o.neon and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	p.Color = Models.hex(q[2] == "tint" and (tint or "ffffff") or q[2])
+	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	p.Transparency = o.clear or 0
+	local s = Vector3.new(q[6], q[7], q[8]) * scale
+	p.Size = s
+	if shape == "ball" then
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = Enum.MeshType.Sphere
+		m.Parent = p
+	elseif shape == "wedge" then
+		p.Shape = Enum.PartType.Wedge
+	elseif shape == "cyl" then -- Roblox cylinders lie along X; stand them up
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(s.Y, s.X, s.Z)
+	end
+	return p
+end
+function Models.offset(q, scale)
+	local o = q[9] or {}
+	local cf = CFrame.new(q[3] * scale, q[4] * scale, q[5] * scale) * CFrame.Angles(0, o.ry or 0, 0) * CFrame.Angles(o.rx or 0, 0, o.rz or 0)
+	if q[1] == "cyl" then
+		cf *= CFrame.Angles(0, 0, math.pi / 2)
+	end
+	return cf
+end
+
+-- Builds a model. Returns { parts, offs, groups }, ready to be moved in one go
+function Models.build(name, scale, parent, tint)
+	scale = scale or 1
+	local out = { parts = {}, offs = {}, groups = {}, name = name, scale = scale }
+	for i, q in S[name] do
+		local p = Models.part(q, scale, tint)
+		p.Name = name
+		out.parts[i], out.offs[i], out.groups[i] = p, Models.offset(q, scale), (q[9] or {}).g or ""
+		p.CFrame = out.offs[i]
+		p.Parent = parent
+	end
+	return out
+end
+
+return Models

@@ -1,0 +1,238 @@
+-- Builds the street. The place file already holds the result, so you can move things around in Studio by hand.
+-- Parts named road, line, walk, lawn and leaf change colour with the level.
+local Street = {}
+
+function Street.build(Data, Models)
+	local root = Instance.new("Model")
+	root.Name = "Street"
+	local rng = Random.new(7)
+	local H = Data.HALF
+	local hex = Models.hex
+
+	local function part(parent, name, c, x, y, z, sx, sy, sz, o)
+		o = o or {}
+		local p = Instance.new("Part")
+		p.Name, p.Anchored, p.Color = name, true, hex(c)
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		p.Material = o.mat or Enum.Material.SmoothPlastic
+		p.CanCollide = o.solid or false
+		p.CastShadow = o.shadow ~= false
+		p.Transparency = o.clear or 0
+		p.Size = Vector3.new(sx, sy, sz)
+		local cf = CFrame.new(x, y, z) * CFrame.Angles(0, o.ry or 0, 0) * CFrame.Angles(o.rx or 0, 0, o.rz or 0)
+		if o.shape == "cyl" then
+			p.Shape = Enum.PartType.Cylinder
+			p.Size = Vector3.new(sy, sx, sz)
+			cf *= CFrame.Angles(0, 0, math.pi / 2)
+		elseif o.shape == "wedge" then
+			p.Shape = Enum.PartType.Wedge
+		elseif o.shape == "ball" then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = Enum.MeshType.Sphere
+			m.Parent = p
+		end
+		p.CFrame = cf
+		p.Parent = parent
+		return p
+	end
+	local function group(name)
+		local m = Instance.new("Model")
+		m.Name = name
+		m.Parent = root
+		return m
+	end
+
+	-- Ground: pavement everywhere, two roads crossing, grass in the corners
+	local ground = group("Ground")
+	part(ground, "walk", "e0a584", 0, -2, 0, 420, 4, 420, { solid = true, shadow = false })
+	local W = 26
+	part(ground, "road", "6d5a72", 0, 0, 0, W * 2, 0.06, 420, { shadow = false, mat = Enum.Material.Asphalt })
+	part(ground, "road", "6d5a72", 0, 0, 0, 420, 0.05, W * 2, { shadow = false, mat = Enum.Material.Asphalt })
+	for i = -10, 10 do
+		if math.abs(i) > 2 then
+			part(ground, "line", "ffe2a8", 0, 0.03, i * 10, 0.8, 0.06, 5, { shadow = false })
+			part(ground, "line", "ffe2a8", i * 10, 0.03, 0, 5, 0.06, 0.8, { shadow = false })
+		end
+	end
+	for _, s in { -1, 1 } do
+		for i = -4, 4 do -- crossings
+			part(ground, "line", "ffe2a8", i * 5.4, 0.035, s * 31, 2.8, 0.06, 6, { shadow = false })
+			part(ground, "line", "ffe2a8", s * 31, 0.035, i * 5.4, 6, 0.06, 2.8, { shadow = false })
+		end
+		for _, q in { -1, 1 } do
+			part(ground, "lawn", "c9864f", s * 70, 0, q * 70, 62, 0.08, 62, { shadow = false, mat = Enum.Material.Grass })
+			part(ground, "path", "e8d7b4", s * 70, 0.01, q * 70, 7, 0.1, 62, { shadow = false })
+			part(ground, "path", "e8d7b4", s * 70, 0.012, q * 70, 62, 0.1, 7, { shadow = false })
+		end
+	end
+	for _, d in { { 13, -9 }, { -17, 6 }, { 60, -8 }, { -52, 12 }, { 9, 74 }, { -12, -84 } } do
+		part(ground, "cover", "3f3548", d[1], 0.04, d[2], 5, 0.06, 5, { shape = "cyl", shadow = false })
+	end
+
+	-- Cars. Data.CARS also tells zombies where they are
+	for _, c in Data.CARS do
+		local car = group("Car")
+		local base = CFrame.new(c.x, 0, c.z) * CFrame.Angles(0, c.a, 0)
+		local function bit(col, x, y, z, sx, sy, sz, o)
+			local p = part(car, "car", col, 0, 0, 0, sx, sy, sz, o)
+			p.CFrame = base * CFrame.new(x, y, z) * p.CFrame.Rotation
+		end
+		bit(c.c, 0, 1.75, 0, 6.2, 1.7, 13, { solid = true })
+		bit(c.c, 0, 1.75, 6.5, 6.2, 1.7, 1.8, { shape = "ball" })
+		bit(c.c, 0, 1.75, -6.5, 6.2, 1.7, 1.8, { shape = "ball" })
+		bit("2c3a4a", 0, 3.3, -0.6, 5.2, 1.6, 6.4, { solid = true })
+		bit(c.c, 0, 4.2, -0.6, 5.3, 0.4, 5.6)
+		bit("2c3a4a", 0, 3.3, 3.4, 5.2, 1.6, 1.8, { shape = "wedge", ry = math.pi })
+		bit("fff3c4", 2, 1.95, 7.1, 1.1, 0.8, 0.7, { shape = "ball", mat = Enum.Material.Neon })
+		bit("fff3c4", -2, 1.95, 7.1, 1.1, 0.8, 0.7, { shape = "ball", mat = Enum.Material.Neon })
+		bit("ff5a4a", 2.1, 1.95, -7.2, 1.2, 0.6, 0.5)
+		bit("ff5a4a", -2.1, 1.95, -7.2, 1.2, 0.6, 0.5)
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				bit("241d2c", sx * 2.9, 1.15, sz * 4.1, 2.3, 0.9, 2.3, { shape = "cyl", rz = math.pi / 2 })
+				bit("c9c4d4", sx * 3.1, 1.15, sz * 4.1, 1.2, 0.9, 1.2, { shape = "cyl", rz = math.pi / 2 })
+			end
+		end
+	end
+
+	-- Trees
+	for i, t in Data.TREES do
+		local tree, k = group("Tree"), 0.9 + (i * 37 % 10) / 28
+		part(tree, "trunk", "8a5a3a", t[1], 4 * k, t[2], 1.7, 8 * k, 1.7, { shape = "cyl", solid = true })
+		part(tree, "leaf", "ff9a3d", t[1], 10.5 * k, t[2], 10 * k, 7.5 * k, 10 * k, { shape = "ball" })
+		part(tree, "leaf", "ff9a3d", t[1] + 2.6 * k, 9 * k, t[2] + 1.8 * k, 6.5 * k, 5 * k, 6.5 * k, { shape = "ball" })
+		part(tree, "leaf", "ff9a3d", t[1] - 2.8 * k, 9.4 * k, t[2] + 0.8 * k, 6.2 * k, 5 * k, 6.2 * k, { shape = "ball" })
+		part(tree, "leaf", "ff9a3d", t[1] + 0.4 * k, 13 * k, t[2] - 0.6 * k, 6 * k, 5 * k, 6 * k, { shape = "ball" })
+	end
+
+	-- Buildings on three sides. The side nearest the camera stays low, so you can always see yourself
+	local walls = { "e8795a", "f0b45c", "6fb6a8", "c98ac0", "7f93d6", "e6c9a0", "d96a7a", "8fbf7a" }
+	local signs = { "PIZZA", "BOOKS", "TOYS", "DINER", "MARKET", "MUSIC", "BAKERY", "ARCADE", "FLOWERS", "LAUNDRY" }
+	local count = 0
+	local function building(x, z, w, d, turn)
+		count += 1
+		local b, h = group("Building"), rng:NextInteger(3, 5) * 9
+		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, turn, 0)
+		local col = walls[count % #walls + 1]
+		local function bit(c, bx, y, bz, sx, sy, sz, o)
+			local p = part(b, "wall", c, 0, 0, 0, sx, sy, sz, o)
+			p.CFrame = base * CFrame.new(bx, y, bz) * p.CFrame.Rotation
+			return p
+		end
+		bit(col, 0, h / 2, 0, w, h, d, { solid = true })
+		bit("fff0dc", 0, h + 0.6, 0, w + 1.4, 1.2, d + 1.4)
+		bit("fff0dc", 0, 10.2, d / 2 + 0.2, w, 0.7, 0.8)
+		bit("33283c", 0, 4, d / 2 + 0.1, w - 5, 6.4, 0.5) -- shop window
+		bit("ffd98a", 0, 4, d / 2 + 0.2, w - 6, 5.4, 0.5, { mat = Enum.Material.Neon, clear = 0.25 })
+		bit("6b3f2a", w / 2 - 5.5, 3.4, d / 2 + 0.4, 3.6, 6.8, 0.5)
+		local n = math.floor((w - 2) / 3)
+		for i = 1, n do -- striped awning
+			bit(i % 2 == 0 and "fff8ec" or "e8432f", (i - (n + 1) / 2) * 3, 8.2, d / 2 + 2, 3, 1.8, 3.8, { shape = "wedge", ry = math.pi })
+		end
+		local sign = bit("2c1a33", 0, 11.8, d / 2 + 0.5, math.min(w - 4, 16), 2.8, 0.7)
+		local g = Instance.new("SurfaceGui")
+		g.Face, g.SizingMode, g.PixelsPerStud = Enum.NormalId.Back, Enum.SurfaceGuiSizingMode.PixelsPerStud, 20
+		local tx = Instance.new("TextLabel")
+		tx.Size, tx.BackgroundTransparency, tx.Text = UDim2.fromScale(1, 1), 1, signs[count % #signs + 1]
+		tx.TextColor3, tx.TextScaled, tx.FontFace = hex("ffd23e"), true, Font.fromEnum(Enum.Font.FredokaOne)
+		tx.Parent = g
+		g.Parent = sign
+		for y = 16.5, h - 4, 9 do
+			local m = math.floor(w / 7)
+			for i = 1, m do
+				local lit = rng:NextNumber() < 0.45
+				local wx = (i - (m + 1) / 2) * 6.6
+				bit("fff0dc", wx, y, d / 2 + 0.1, 4, 5.2, 0.4)
+				bit(lit and "ffe08a" or "4a5f7a", wx, y, d / 2 + 0.25, 3.2, 4.4, 0.4, lit and { mat = Enum.Material.Neon } or nil)
+			end
+		end
+		if count % 2 == 0 then -- water tank
+			bit("8a5a3a", w / 5, h + 5, 0, 6, 6, 6, { shape = "cyl" })
+			bit("6b3f2a", w / 5, h + 8.6, 0, 6.6, 1.2, 6.6, { shape = "cyl" })
+		else
+			bit("b9b3c4", -w / 5, h + 2.4, 0, 6, 3, 5)
+		end
+	end
+	local out = H + 15
+	for _, x in { -88, -58.5, 58.5, 88 } do
+		building(x, -out, 28, 26, 0)
+	end
+	for _, z in { -88, -58.5, 58.5, 88 } do
+		building(-out, z, 28, 26, math.pi / 2)
+		building(out, z, 28, 26, -math.pi / 2)
+	end
+
+	-- Road ends: a bus and barriers
+	local function block(x, z, turn, c)
+		local b = group("Roadblock")
+		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, turn, 0)
+		local function bit(col, bx, y, bz, sx, sy, sz, o)
+			local p = part(b, "bus", col, 0, 0, 0, sx, sy, sz, o)
+			p.CFrame = base * CFrame.new(bx, y, bz) * p.CFrame.Rotation
+		end
+		bit(c, 0, 5.4, -8, 36, 8, 8.5, { solid = true })
+		bit("fff0dc", 0, 9.8, -8, 35, 0.8, 7.5)
+		bit("2c3a4a", 0, 6.8, -3.7, 33, 3, 0.4)
+		for i = -4, 4 do
+			bit(c, i * 4, 6.8, -3.6, 0.5, 3, 0.5)
+		end
+		for _, q in { -12, 12 } do
+			bit("241d2c", q, 1.8, -4, 3.6, 1.2, 3.6, { shape = "cyl", rx = math.pi / 2 })
+			bit("c9c4d4", q, 1.8, -3.8, 1.8, 1.2, 1.8, { shape = "cyl", rx = math.pi / 2 })
+		end
+		for i = -2, 2 do
+			bit("fff8ec", i * 10, 2.6, 0, 8.5, 1.5, 0.6)
+			for j = -1, 1 do
+				bit("e8432f", i * 10 + j * 2.8, 2.6, 0.1, 1.3, 1.5, 0.6)
+			end
+			bit("6b3f2a", i * 10 - 3.6, 1.3, 0, 0.5, 2.6, 1.6)
+			bit("6b3f2a", i * 10 + 3.6, 1.3, 0, 0.5, 2.6, 1.6)
+		end
+	end
+	block(0, -H - 1, 0, "ffb32e")
+	block(-H - 1, 0, math.pi / 2, "4f8fd6")
+	block(H + 1, 0, -math.pi / 2, "5fae6a")
+	-- Near side: hedge and lamps
+	local near = group("Hedge")
+	for i = -10, 10 do
+		part(near, "leaf", "ff9a3d", i * 10, 1.6, H + 4, 11, 4, 4.5, { shape = "ball" })
+	end
+	for _, s in { -1, 1 } do
+		for _, q in { -1, 1 } do
+			local l, x, z = group("Lamp"), s * 32, q * 32
+			part(l, "pole", "33283c", x, 7, z, 0.6, 14, 0.6, { shape = "cyl" })
+			local bulb = part(l, "bulb", "ffe9a8", x, 14.4, z, 2.4, 2.4, 2.4, { shape = "ball", mat = Enum.Material.Neon })
+			local light = Instance.new("PointLight")
+			light.Color, light.Range, light.Brightness = hex("ffdf9a"), 44, 0.9
+			light.Parent = bulb
+		end
+		for _, q in { { 40, 70 }, { 70, 40 }, { 100, 70 } } do
+			for _, z in { -1, 1 } do
+				part(root, "bench", "9c6432", s * q[1], 1.3, z * q[2], 1.6, 0.4, 6)
+			end
+		end
+	end
+
+	-- Invisible walls keep players on the street
+	for _, w in { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } } do
+		local p = part(root, "Edge", "ffffff", w[1] * (H + 1), 15, w[2] * (H + 1), w[1] ~= 0 and 2 or H * 2 + 4, 30, w[2] ~= 0 and 2 or H * 2 + 4, { solid = true, clear = 1, shadow = false })
+		p.CanQuery = false
+	end
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name, spawn.Anchored, spawn.Size, spawn.CFrame = "Spawn", true, Vector3.new(12, 0.2, 12), CFrame.new(0, -0.05, 0)
+	spawn.Transparency, spawn.CanCollide, spawn.Neutral, spawn.Duration = 1, false, true, 0
+	spawn.Parent = root
+	return root
+end
+
+-- Recolours the street for a level
+function Street.paint(root, look, Models)
+	for _, p in root:GetDescendants() do
+		local c = p:IsA("BasePart") and (p.Name == "road" or p.Name == "line" or p.Name == "walk" or p.Name == "lawn" or p.Name == "leaf") and look[p.Name]
+		if c then
+			p.Color = Models.hex(c)
+		end
+	end
+end
+
+return Street

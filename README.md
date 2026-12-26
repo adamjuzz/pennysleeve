@@ -68,3 +68,5 @@ It has 50 levels on 5 streets, 18 weapons that each split into one of two final 
 - `data.js`: every number to tune (levels, unlocks, heroes, streets, twists, missions, weapons, abilities, enemies, bosses, prices).
 - `models.js`: the 3D models, made in code.
 - `game.js`: the game itself. `audio.js`: sound and music.
+
+The `roblox` folder holds a separate version of Horde Street, rebuilt for Roblox. See `roblox/README.md`.

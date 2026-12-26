@@ -1,0 +1,25 @@
+{
+  "name": "Horde Street",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$properties": { "StreamingEnabled": false, "Gravity": 196.2 } },
+    "Lighting": { "$properties": { "GlobalShadows": true, "EnvironmentDiffuseScale": 0.4, "EnvironmentSpecularScale": 0.3, "ClockTime": 17.3 } },
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Msg": { "$className": "RemoteEvent" },
+      "Snap": { "$className": "UnreliableRemoteEvent" }
+    },
+    "ServerScriptService": { "$path": "src/server" },
+    "StarterPlayer": {
+      "$properties": {
+        "DevComputerMovementMode": "KeyboardMouse",
+        "DevTouchMovementMode": "DynamicThumbstick",
+        "CharacterUseJumpPower": true,
+        "CharacterJumpPower": 0,
+        "CharacterWalkSpeed": 21,
+        "EnableMouseLockOption": false
+      },
+      "StarterPlayerScripts": { "$path": "src/client" }
+    }
+  }
+}

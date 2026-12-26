@@ -1,0 +1,1250 @@
+-- The rules of one run: zombies, weapons, grocery bags, bosses. No Roblox objects in here, only numbers,
+-- so it is quick and can be tested without Studio. Main.server.luau feeds it player positions and sends the results.
+local Data = nil -- set by Sim.init
+local Sim = {}
+Sim.__index = Sim
+
+local TAU = math.pi * 2
+local sin, cos, atan2, sqrt, abs, min, max, floor, clamp = math.sin, math.cos, math.atan2, math.sqrt, math.abs, math.min, math.max, math.floor, math.clamp
+local CELL = 7
+
+function Sim.init(data)
+	Data = data
+	return Sim
+end
+
+local function dist(ax, az, bx, bz)
+	local dx, dz = ax - bx, az - bz
+	return sqrt(dx * dx + dz * dz)
+end
+
+-- `solo` starts right away; `seed` makes a run repeatable for tests
+function Sim.new(level, seed)
+	local self = setmetatable({}, Sim)
+	self.level, self.L = level, Data.LEVELS[level]
+	self.rng = Random.new(seed or os.clock() * 1000)
+	self.t, self.done, self.kills, self.streak, self.streakT = -2.5, 0, 0, 0, 0
+	self.foes, self.props, self.players, self.warns, self.later = {}, {}, {}, {}, {}
+	self.spawnT, self.eliteT, self.crateT, self.hordeT, self.nextId = 0, 14, 10, 40, 0
+	self.fx, self.over, self.won, self.boss = {}, false, false, nil
+	self.numbers = 0
+	return self
+end
+
+function Sim:rnd(a, b)
+	return a + (b - a) * self.rng:NextNumber()
+end
+function Sim:id()
+	self.nextId = self.nextId % 65000 + 1
+	return self.nextId
+end
+-- Something for every client to show or play
+function Sim:show(...)
+	if #self.fx < 90 then
+		table.insert(self.fx, { ... })
+	end
+end
+
+-- ---------- Players ----------
+function Sim:addPlayer(id, shop, x, z)
+	local best = 0
+	for _, q in self.players do
+		best = max(best, q.lvl + q.pending)
+	end
+	local p = {
+		id = id, shop = shop, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
+		inv = { nail = 1 }, evo = {}, items = {}, cds = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = shop.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
+	}
+	p.pending = floor(best * 0.6) -- someone who joins late catches up
+	self.players[id] = p
+	self:stats(p)
+	p.hp = p.max
+	return p
+end
+
+function Sim:removePlayer(id)
+	self.players[id] = nil
+	for i = #self.props, 1, -1 do
+		if self.props[i].owner == id then
+			table.remove(self.props, i)
+		end
+	end
+end
+
+function Sim:stats(p)
+	local own = p.shop
+	local s = { atk = 1 + (own.atk or 0) * 0.06, haste = 0, dur = 1, area = 1, speed = 1, armor = (own.armor or 0) * 0.04, regen = 0, crit = 0.04, coin = 1 + (own.coin or 0) * 0.15 }
+	for k, n in p.items do
+		local I = Data.ITEMS[k]
+		s[I.stat] += I.v * n
+	end
+	s.armor = min(s.armor, 0.7)
+	local was = p.max
+	p.max = 100 * (1 + (own.hp or 0) * 0.1)
+	p.hp = min(p.max, p.hp + max(0, p.max - was))
+	p.st = s
+	return s
+end
+
+function Sim:alive()
+	local n = 0
+	for _, p in self.players do
+		if not p.down then
+			n += 1
+		end
+	end
+	return n
+end
+function Sim:crowd() -- more players, more zombies
+	local n = 0
+	for _ in self.players do
+		n += 1
+	end
+	return 1 + 0.6 * max(0, n - 1)
+end
+function Sim:nearestPlayer(x, z)
+	local best, bd = nil, 1e9
+	for _, p in self.players do
+		if not p.down then
+			local d = dist(x, z, p.x, p.z)
+			if d < bd then
+				best, bd = p, d
+			end
+		end
+	end
+	return best, bd
+end
+
+function Sim:hurtPlayer(p, dmg)
+	if p.down or p.hurt > 0 or p.safe > 0 or self.over then
+		return
+	end
+	p.hp -= dmg * self.L.dmg * (1 - p.st.armor)
+	p.hurt = 0.35
+	table.insert(p.out, { "hurt" })
+	if p.hp <= 0 then
+		if p.life > 0 then
+			p.life -= 1
+			p.hp, p.safe = p.max * 0.5, 3
+			self:blast(p.x, p.z, 16, 60, p, 60)
+			self:show("ring", p.x, p.z, 16, "ffd23e")
+			table.insert(p.out, { "say", "Second wind" })
+			return
+		end
+		p.hp, p.down, p.up, p.bags = 0, true, 0, nil
+		self:show("down", p.id)
+	end
+end
+
+-- ---------- Zombies ----------
+function Sim:spawn(kind, x, z, opt)
+	local T = Data.FOES[kind]
+	local scale = (opt and opt.s) or (T.boss and 1 or self:rnd(0.94, 1.08))
+	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * Data.hpScale(max(0, self.t)) * ((opt and opt.hp) or 1)
+	local e = { id = self:id(), kind = Data.KIND_ID[kind], k = kind, T = T, x = x, z = z, vx = 0, vz = 0, rot = self:rnd(0, TAU), hp = hp, max = hp, r = T.r * scale, s = scale, sp = T.sp * self:rnd(0.9, 1.1), rise = 0.7, bite = 0, nails = 0, dance = 0, skid = 0, elite = opt and opt.elite, act = 2, cool = {} }
+	table.insert(self.foes, e)
+	return e
+end
+
+-- A spot away from every player, inside the street
+function Sim:spot(near, far)
+	local list = {}
+	for _, p in self.players do
+		if not p.down then
+			table.insert(list, p)
+		end
+	end
+	local p = list[self.rng:NextInteger(1, max(1, #list))] or { x = 0, z = 0 }
+	local H = Data.HALF - 4
+	for _ = 1, 12 do
+		local a, d = self:rnd(0, TAU), self:rnd(near, far)
+		local x, z = p.x + sin(a) * d, p.z + cos(a) * d
+		if abs(x) < H and abs(z) < H then
+			local _, m = self:nearestPlayer(x, z)
+			if m > near * 0.8 then
+				return x, z
+			end
+		end
+	end
+	return clamp(-p.x, -H, H), clamp(-p.z, -H, H)
+end
+
+function Sim:pickKind()
+	local sum = 0
+	for _, w in self.L.mix do
+		sum += w
+	end
+	local q = self.rng:NextNumber() * sum
+	for k, w in self.L.mix do
+		q -= w
+		if q <= 0 then
+			return k
+		end
+	end
+	return "walker"
+end
+
+local function push(o, r) -- out of cars and trees, and back inside the street
+	for _, b in Data.BLOCKS do
+		local dx, dz = o.x - b[1], o.z - b[2]
+		local m2, want = dx * dx + dz * dz, b[3] + r
+		if m2 < want * want then
+			local m = sqrt(m2)
+			if m < 0.01 then
+				dx, m = 1, 1
+			end
+			o.x, o.z = b[1] + dx / m * want, b[2] + dz / m * want
+		end
+	end
+	local H = Data.HALF - r
+	o.x, o.z = clamp(o.x, -H, H), clamp(o.z, -H, H)
+end
+
+function Sim:gridUp()
+	local g = {}
+	for _, e in self.foes do
+		if not e.dead then
+			local key = floor(e.x / CELL) * 1000 + floor(e.z / CELL)
+			local c = g[key]
+			if c then
+				table.insert(c, e)
+			else
+				g[key] = { e }
+			end
+		end
+	end
+	self.grid = g
+end
+-- Every living zombie touching a circle
+function Sim:within(x, z, r)
+	local out, reach = {}, r + 3
+	for cx = floor((x - reach) / CELL), floor((x + reach) / CELL) do
+		for cz = floor((z - reach) / CELL), floor((z + reach) / CELL) do
+			for _, e in self.grid[cx * 1000 + cz] or {} do
+				local dx, dz, m = e.x - x, e.z - z, r + e.r
+				if not e.dead and dx * dx + dz * dz < m * m then
+					table.insert(out, e)
+				end
+			end
+		end
+	end
+	return out
+end
+function Sim:nearestFoe(x, z, reach, skip)
+	local best, bd = nil, reach
+	for _, e in self.foes do
+		if not e.dead and e.rise <= 0 and not (skip and skip[e]) then
+			local d = dist(x, z, e.x, e.z) - e.r
+			if d < bd then
+				best, bd = e, d
+			end
+		end
+	end
+	return best, bd
+end
+
+function Sim:shove(e, dx, dz, power, dmg)
+	if e.T.boss then
+		return
+	end
+	if e.T.heavy or e.elite then
+		power *= 0.35
+	end
+	local m = sqrt(dx * dx + dz * dz)
+	if m < 0.01 then
+		dx, dz, m = 1, 0, 1
+	end
+	e.vx, e.vz = dx / m * power, dz / m * power
+	e.skid = dmg or 0 -- while it slides fast, it hurts whoever it bumps into
+end
+
+function Sim:hit(e, dmg, p)
+	if e.dead then
+		return
+	end
+	local double = false
+	if p then
+		dmg *= p.st.atk
+		if self.rng:NextNumber() < p.st.crit then
+			dmg *= 2
+			double = true
+		end
+	end
+	e.hp -= dmg
+	self.numbers += 1
+	if self.numbers < 7 or double then
+		self:show("n", floor(e.x * 10) / 10, floor(e.z * 10) / 10, max(1, floor(dmg + 0.5)), double)
+	end
+	if e.hp <= 0 then
+		self:kill(e, p)
+	end
+end
+
+function Sim:kill(e, p)
+	e.dead = true
+	self.kills += 1
+	self.streak += 1
+	self.streakT = 2.6
+	if p then
+		p.kills += 1
+	end
+	self:show("pop", e.id)
+	local thanks = e.T.xp * Data.THANKS * (1 + min(0.4, self.streak / 250)) / self:crowd()
+	for _, q in self.players do
+		q.xp += thanks
+	end
+	if e.k == "bomber" then
+		self:explode(e.x, e.z, 8, 26 * self.L.hp, p)
+	end
+	if self.L.goal == "kills" then
+		self.done += 1
+	end
+	if e.elite then
+		if self.L.goal == "hunt" then
+			self.done += 1
+		end
+		self:drop("toolbox", e.x, e.z)
+	elseif self.rng:NextNumber() < 0.03 then
+		self:drop("coin", e.x, e.z)
+	end
+	if e == self.boss then
+		self.boss = nil
+		self:show("boom", e.x, e.z, 18)
+		self:finish(true)
+	end
+end
+
+-- A bang that hurts zombies (and players, if `hot`)
+function Sim:explode(x, z, r, dmg, p, hot)
+	self:show("boom", floor(x * 10) / 10, floor(z * 10) / 10, r)
+	self:blast(x, z, r, dmg, p, 40)
+	if hot then
+		for _, q in self.players do
+			if dist(x, z, q.x, q.z) < r then
+				self:hurtPlayer(q, hot)
+			end
+		end
+	end
+end
+function Sim:blast(x, z, r, dmg, p, power)
+	for _, e in self:within(x, z, r) do
+		if power then
+			self:shove(e, e.x - x, e.z - z, power, 0)
+		end
+		self:hit(e, dmg, p)
+	end
+end
+
+function Sim:drop(k, x, z)
+	local o = { id = self:id(), kind = Data.KIND_ID[k], k = k, x = x, z = z, rot = self:rnd(0, TAU), s = 1, loot = true, t = 0 }
+	push(o, 2)
+	table.insert(self.props, o)
+	return o
+end
+
+-- ---------- Grocery bags ----------
+-- Clearing zombies makes the neighbours thankful. When they are thankful enough they parachute three bags into the
+-- street. You can see what is in each one, and you run to the one you want.
+function Sim:options(p, inv, items)
+	local out, nw, ni = {}, 0, 0
+	for _ in inv do
+		nw += 1
+	end
+	for _ in items do
+		ni += 1
+	end
+	for k, W in Data.WEAPONS do
+		local have = inv[k]
+		if have then
+			if have < 5 then
+				table.insert(out, { type = "weapon", k = k, w = W.weight * (1.3 + have * 0.9) })
+			end
+		elseif nw < Data.SLOTS then
+			table.insert(out, { type = "weapon", k = k, w = W.weight * 1.3 })
+		end
+	end
+	for k in Data.ITEMS do
+		local have = items[k]
+		if have then
+			if have < 5 then
+				table.insert(out, { type = "item", k = k, w = 0.8 + have * 0.12 })
+			end
+		elseif ni < Data.SLOTS then
+			table.insert(out, { type = "item", k = k, w = 0.8 })
+		end
+	end
+	return out
+end
+function Sim:ready(p) -- weapons that can take their final form
+	local out = {}
+	for k, n in p.inv do
+		if n >= 5 and not p.evo[k] then
+			table.insert(out, k)
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+function Sim:draw(list, used)
+	local sum = 0
+	for _, o in list do
+		if not (used and used[o.k]) then
+			sum += o.w
+		end
+	end
+	if sum <= 0 then
+		return nil
+	end
+	local q = self.rng:NextNumber() * sum
+	local last
+	for _, o in list do
+		if not (used and used[o.k]) then
+			last = o
+			q -= o.w
+			if q <= 0 then
+				return o
+			end
+		end
+	end
+	return last
+end
+
+function Sim:pack(p, n, lead, used)
+	local inv, items, out = table.clone(p.inv), table.clone(p.items), {}
+	for i = 1, n do
+		if i == 1 and lead then
+			table.insert(out, lead)
+			continue
+		end
+		local all = self:options(p, inv, items)
+		local o = (i == 1 and self:draw(all, used)) or self:draw(all)
+		if not o then
+			table.insert(out, { type = i % 2 == 1 and "heal" or "cash", k = i % 2 == 1 and "meal" or "coin", n = 1, to = 1 })
+			continue
+		end
+		local have = o.type == "weapon" and inv or items
+		have[o.k] = (have[o.k] or 0) + 1
+		used[o.k] = true
+		local same
+		for _, a in out do
+			if a.k == o.k and a.type == o.type then
+				same = a
+			end
+		end
+		if same then
+			same.to += 1
+			same.n += 1
+		else
+			table.insert(out, { type = o.type, k = o.k, to = have[o.k], n = 1 })
+		end
+	end
+	return out
+end
+
+function Sim:sendBags(p, n, gold)
+	local ready, used, list = self:ready(p), {}, {}
+	local k = ready[1]
+	for i = 1, 3 do
+		local lead = k and i <= 2 and { type = "evo", k = k, path = i, n = 1, to = 1 } or nil
+		local big = self.rng:NextNumber() < 0.08 + (p.shop.roll or 0) * 0.07
+		table.insert(list, { items = self:pack(p, n + (big and 1 or 0), lead, used), big = big, got = 0, land = 1 + i * 0.12, x = 0, z = 0 })
+	end
+	p.bags = { list = list, gold = gold, form = k }
+	self:placeBags(p)
+end
+function Sim:placeBags(p)
+	local a0 = self:rnd(0, TAU)
+	for i, b in p.bags.list do
+		local a = a0 + i / 3 * TAU
+		b.x, b.z, b.got, b.land = p.x + sin(a) * 17, p.z + cos(a) * 14, 0, 1 + i * 0.12
+		for _ = 1, 3 do
+			push(b, 3)
+		end
+	end
+	self:tellBags(p)
+end
+function Sim:tellBags(p)
+	local B, list = p.bags, {}
+	if B then
+		for _, b in B.list do
+			table.insert(list, { x = b.x, z = b.z, land = b.land, big = b.big, items = b.items })
+		end
+	end
+	table.insert(p.out, { "bags", list, B and B.gold or false, B and B.form and Data.WEAPONS[B.form].name or nil })
+end
+local function bagSize(p)
+	return p.lvl < 3 and 1 or p.lvl < 14 and 2 or 3
+end
+
+function Sim:give(p, o)
+	if o.type == "evo" then
+		if p.inv[o.k] and p.inv[o.k] >= 5 and not p.evo[o.k] then
+			p.evo[o.k] = o.path
+		end
+	elseif o.type == "weapon" then
+		p.inv[o.k] = min(5, (p.inv[o.k] or 0) + o.n)
+	elseif o.type == "item" then
+		p.items[o.k] = min(5, (p.items[o.k] or 0) + o.n)
+	elseif o.type == "heal" then
+		p.hp = min(p.max, p.hp + p.max * 0.4)
+	else
+		p.coins += 20 * p.st.coin
+	end
+	self:stats(p)
+end
+
+function Sim:bagStep(p, dt)
+	while p.xp >= Data.xpFor(p.lvl) do
+		p.xp -= Data.xpFor(p.lvl)
+		p.lvl += 1
+		p.pending += 1
+	end
+	if p.down then
+		return
+	end
+	local B = p.bags
+	if not B then
+		p.bagWait -= dt
+		if p.bagWait > 0 then
+			return
+		end
+		local n = bagSize(p)
+		if p.gold > 0 then
+			p.gold -= 1
+			self:sendBags(p, 2, true)
+		elseif p.pending >= n then
+			local q = min(4, p.pending)
+			p.pending -= q
+			self:sendBags(p, q, false)
+		end
+		return
+	end
+	local far = true
+	for i, b in B.list do
+		b.land -= dt
+		local m = dist(b.x, b.z, p.x, p.z)
+		if m < 48 then
+			far = false
+		end
+		b.got = clamp(b.got + ((b.land <= 0 and m < 4) and dt or -dt * 2), 0, Data.HOLD)
+		if b.got >= Data.HOLD then
+			for _, o in b.items do
+				self:give(p, o)
+			end
+			table.insert(p.out, { "took", i, b.items })
+			p.bags, p.bagWait, p.safe = nil, 0.9, max(p.safe, 0.8)
+			return
+		end
+	end
+	if far then -- left behind: they try again where you are now
+		self:placeBags(p)
+	end
+end
+
+-- ---------- Weapons ----------
+-- The numbers for a weapon at its current level or final form
+function Sim:weapon(p, k)
+	local W, lv, path = Data.WEAPONS[k], p.inv[k], p.evo[k]
+	local E, out = path and W.evo[path], {}
+	for _, q in { "dmg", "n", "cd", "r", "pierce" } do
+		local v = E and E[q]
+		if v == nil and W[q] then
+			v = W[q][lv]
+		end
+		out[q] = v
+	end
+	if out.r then
+		out.r *= p.st.area
+	end
+	out.path = path or 0
+	return out
+end
+
+function Sim:nailShot(p, x, z, a, dmg, pierce, w, from)
+	table.insert(self.props, { k = "nail", hidden = true, owner = p.id, x = x, z = z, dx = sin(a), dz = cos(a), t = 0.55, dmg = dmg, pierce = pierce, w = w, hits = from and { [from] = true } or {}, burst = from ~= nil })
+	self:show("nail", floor(x * 10) / 10, floor(z * 10) / 10, floor(a * 100) / 100, from == nil and p.id or nil)
+end
+
+function Sim:owned(p, k)
+	local out = {}
+	for _, o in self.scan or self.props do
+		if o.k == k and o.owner == p.id then
+			table.insert(out, o)
+		end
+	end
+	return out
+end
+function Sim:own(p, k, look, x, z, extra)
+	local o = { id = self:id(), kind = Data.KIND_ID[look], k = k, owner = p.id, x = x, z = z, rot = 0, s = 1, t = 0 }
+	for q, v in extra or {} do
+		o[q] = v
+	end
+	table.insert(self.props, o)
+	return o
+end
+
+local FIRE = {}
+function FIRE.nail(self, p, w)
+	local e = self:nearestFoe(p.x, p.z, 46)
+	if not e then
+		return false
+	end
+	local a = atan2(e.x - p.x, e.z - p.z)
+	p.face = a
+	for i = 1, w.n do
+		self:nailShot(p, p.x, p.z, a + (i - (w.n + 1) / 2) * 0.13, w.dmg, w.pierce, w)
+	end
+	return true
+end
+function FIRE.boom(self, p, w)
+	for i = 1, w.n do
+		local e = self:nearestFoe(p.x, p.z, 34)
+		local a, d = self:rnd(0, TAU), w.n > 1 and 10 or 0
+		local x, z = (e and i == 1) and (e.x + p.x) / 2 or p.x + sin(a) * d, (e and i == 1) and (e.z + p.z) / 2 or p.z + cos(a) * d
+		self:own(p, "boom", "boombox", x, z, { life = 4.2 * p.st.dur, beat = 0.3, w = w, rot = a })
+	end
+	return true
+end
+function FIRE.mine(self, p, w)
+	local mine = self:owned(p, "mine")
+	for i = 1, w.n do
+		local a, d = self:rnd(0, TAU), w.n > 1 and self:rnd(2, 7) or 0
+		self:own(p, "mine", "banana", p.x + sin(a) * d, p.z + cos(a) * d, { life = 12 * p.st.dur, w = w, rot = a, arm = 0.25 })
+		if #mine + i > 14 then -- the oldest one goes
+			mine[i].life = 0
+		end
+	end
+	return true
+end
+function FIRE.bowl(self, p, w)
+	local e = self:nearestFoe(p.x, p.z, 50)
+	if not e then
+		return false
+	end
+	local a = atan2(e.x - p.x, e.z - p.z)
+	for i = 1, w.n do
+		local q = w.path == 2 and a + i / w.n * TAU or a + (i - (w.n + 1) / 2) * 0.35
+		local big = w.path == 1 and 2.4 or 1
+		self:own(p, "bowl", "ball", p.x, p.z, { dx = sin(q), dz = cos(q), rot = q, life = 2.1, w = w, s = big * p.st.area, hits = {} })
+	end
+	self:show("s", "roll", p.x, p.z)
+	return true
+end
+
+function Sim:weapons(p, dt)
+	if p.down then
+		return
+	end
+	for k in p.inv do
+		local w = self:weapon(p, k)
+		if FIRE[k] then
+			p.cds[k] = (p.cds[k] or 0.5) - dt
+			if p.cds[k] <= 0 then
+				p.cds[k] = FIRE[k](self, p, w) and w.cd / (1 + p.st.haste) or 0.1
+			end
+		else -- mowers and birds are always out; keep the right number of them
+			local have = self:owned(p, k)
+			for _ = #have + 1, w.n do
+				local a = self:rnd(0, TAU)
+				self:own(p, k, k == "saw" and "mower" or "pigeon", p.x + sin(a) * 5, p.z + cos(a) * 5, { dir = 1, row = self:rnd(-20, 20), cd = 0 })
+			end
+			for i, o in have do
+				o.w, o.i = w, i
+				if k == "saw" then
+					o.kind = Data.KIND_ID[w.path == 2 and "robot" or "mower"]
+					o.s = w.r / 3.2 * (w.path == 2 and 0.9 or 1)
+				else
+					o.kind = Data.KIND_ID[w.path == 1 and "gull" or "pigeon"]
+				end
+				if i > w.n then
+					o.life = 0
+				end
+			end
+		end
+	end
+end
+
+local MOVE = {}
+function MOVE.nail(self, o, dt, p)
+	for _ = 1, 2 do -- two half steps, so fast nails do not jump over anyone
+		o.x += o.dx * 88 * dt / 2
+		o.z += o.dz * 88 * dt / 2
+		for _, e in self:within(o.x, o.z, 0.9) do
+			if not o.hits[e] and e.rise < 0.4 then
+				o.hits[e] = true
+				o.pierce -= 1
+				if not o.burst then
+					e.nails += 1
+				end
+				self:hit(e, o.dmg, p)
+				if e.nails >= 4 then
+					e.nails = 0
+					local n = o.w.path == 2 and 14 or 6
+					for i = 1, n do
+						self:nailShot(p, e.x, e.z, i / n * TAU, o.dmg * 0.6, 1, o.w, e)
+					end
+				end
+				if o.pierce <= 0 then
+					return true
+				end
+			end
+		end
+	end
+	o.t -= dt
+	return o.t <= 0
+end
+function MOVE.saw(self, o, dt, p)
+	local w = o.w
+	if not w then
+		return
+	end
+	local sp = 30 * (1 + p.st.haste * 0.5)
+	if w.path == 2 then
+		local e = o.aim
+		if not e or e.dead or dist(e.x, e.z, p.x, p.z) > 46 then
+			local taken = {}
+			for _, q in self:owned(p, "saw") do
+				if q.aim then
+					taken[q.aim] = true
+				end
+			end
+			e = self:nearestFoe(o.x, o.z, 50, taken)
+			o.aim = e
+		end
+		local tx, tz = e and e.x or p.x + sin(self.t + o.i) * 8, e and e.z or p.z + cos(self.t + o.i) * 8
+		local want = atan2(tx - o.x, tz - o.z)
+		local turn = (want - o.rot + math.pi) % TAU - math.pi
+		o.rot += clamp(turn, -7 * dt, 7 * dt)
+		o.x += sin(o.rot) * sp * 0.9 * dt
+		o.z += cos(o.rot) * sp * 0.9 * dt
+	else
+		o.z += o.dir * sp * dt
+		local gone = (o.z - p.z) * o.dir
+		if gone > 30 or abs(o.z) > Data.HALF - 3 then
+			o.dir = -o.dir
+			o.row += w.r * 2 * (o.i % 2 == 0 and -1 or 1)
+			if abs(o.row) > 26 then
+				o.row = -26 * math.sign(o.row)
+			end
+			if gone > 60 then
+				o.z = p.z - o.dir * 30
+			end
+		end
+		local dx = p.x + o.row - o.x
+		o.x += clamp(dx, -sp * dt, sp * dt)
+		o.rot = o.dir > 0 and 0 or math.pi
+	end
+	o.x, o.z = clamp(o.x, -Data.HALF, Data.HALF), clamp(o.z, -Data.HALF, Data.HALF)
+	for _, e in self:within(o.x, o.z, w.r * 0.9) do
+		if (e.cool[o.id] or -9) < self.t then
+			e.cool[o.id] = self.t + 0.4
+			if w.path == 1 then
+				self:shove(e, e.x - o.x, e.z - o.z, 60, w.dmg * 0.3)
+			end
+			self:hit(e, w.dmg, p)
+		end
+	end
+end
+function MOVE.boom(self, o, dt, p)
+	o.life -= dt
+	o.beat -= dt
+	if o.beat <= 0 then
+		o.beat = 0.5
+		self:show("beat", floor(o.x), floor(o.z), o.w.r)
+		local last = o.life <= 0.5 and o.w.path == 2
+		for _, e in self:within(o.x, o.z, o.w.r) do
+			if not e.T.boss then
+				e.dance = 0.7
+			end
+			if last then
+				self:shove(e, e.x - o.x, e.z - o.z, 85, o.w.dmg)
+			end
+			self:hit(e, o.w.dmg * (last and 3 or 1), p)
+		end
+	end
+	return o.life <= 0
+end
+function MOVE.mine(self, o, dt, p)
+	o.life -= dt
+	o.arm -= dt
+	if o.arm <= 0 then
+		local got = self:within(o.x, o.z, 1.6)
+		if #got > 0 then
+			for i = 1, min(#got, o.w.path == 1 and 4 or 2) do
+				local e = got[i]
+				self:shove(e, sin(e.rot), cos(e.rot), 62, o.w.dmg * 0.6)
+				self:hit(e, o.w.dmg, p)
+			end
+			if o.w.path == 2 then
+				self:show("splat", o.x, o.z, o.w.r)
+				self:blast(o.x, o.z, o.w.r, o.w.dmg * 0.7, p, 20)
+			end
+			self:show("s", "slip", o.x, o.z)
+			return true
+		end
+	end
+	return o.life <= 0
+end
+function MOVE.bowl(self, o, dt, p)
+	o.life -= dt
+	for _ = 1, 2 do
+		o.x += o.dx * 46 * dt / 2
+		o.z += o.dz * 46 * dt / 2
+		for _, e in self:within(o.x, o.z, 1.9 * o.s) do
+			if not o.hits[e] then
+				o.hits[e] = true
+				self:shove(e, o.dx * 1.4 + (e.x - o.x) * 0.25, o.dz * 1.4 + (e.z - o.z) * 0.25, 70, o.w.dmg * 0.5)
+				self:hit(e, o.w.dmg, p)
+			end
+		end
+	end
+	return o.life <= 0 or abs(o.x) > Data.HALF or abs(o.z) > Data.HALF
+end
+function MOVE.bird(self, o, dt, p)
+	local w, e = o.w, o.aim
+	if not w then
+		return
+	end
+	if not e or e.dead or dist(e.x, e.z, p.x, p.z) > 44 then
+		local taken = {}
+		for _, q in self:owned(p, "bird") do
+			if q.aim then
+				taken[q.aim] = true
+			end
+		end
+		e = self:nearestFoe(p.x, p.z, 40, taken) or self:nearestFoe(p.x, p.z, 40)
+		o.aim = e
+	end
+	local a = self.t * 1.6 + (o.i or 1) * 1.3
+	local tx, tz = e and e.x or p.x + sin(a) * 6, e and e.z or p.z + cos(a) * 6
+	local dx, dz = tx - o.x, tz - o.z
+	local m = sqrt(dx * dx + dz * dz)
+	local go = min(m, 58 * dt)
+	if m > 0.05 then
+		o.x += dx / m * go
+		o.z += dz / m * go
+		if m > 1 then
+			o.rot = atan2(dx, dz)
+		end
+	end
+	o.a = (e and m < 2) and 1 or 0 -- 1: sitting on a zombie
+	o.cd -= dt
+	if e and m < 2.5 and o.cd <= 0 then
+		o.cd = w.cd / (1 + p.st.haste)
+		self:hit(e, w.dmg, p)
+	end
+end
+
+-- Things zombies throw
+function MOVE.glob(self, o, dt)
+	o.x += o.dx * o.sp * dt
+	o.z += o.dz * o.sp * dt
+	o.life -= dt
+	if o.k == "tyre" then
+		o.rot = atan2(o.dx, o.dz)
+	end
+	for _, p in self.players do
+		if not p.down and dist(o.x, o.z, p.x, p.z) < o.r + 1.3 then
+			self:hurtPlayer(p, o.dmg)
+			if o.k == "glob" then
+				return true
+			end
+		end
+	end
+	return o.life <= 0 or abs(o.x) > Data.HALF or abs(o.z) > Data.HALF
+end
+MOVE.tyre = MOVE.glob
+
+function Sim:throw(k, x, z, a, sp, dmg, life)
+	table.insert(self.props, { id = self:id(), kind = Data.KIND_ID[k], k = k, x = x, z = z, dx = sin(a), dz = cos(a), rot = a, sp = sp, dmg = dmg, life = life, r = k == "tyre" and 2.4 or 1, s = 1 })
+end
+
+function Sim:loot(o, dt)
+	o.t += dt
+	for _, p in self.players do
+		if not p.down and dist(o.x, o.z, p.x, p.z) < 5 then
+			if o.k == "crate" then
+				self:show("s", "crack", o.x, o.z)
+				local q = self.rng:NextNumber()
+				if q < 0.45 then
+					self:drop("meal", o.x, o.z)
+				else
+					for _ = 1, 3 do
+						self:drop("coin", o.x + self:rnd(-4, 4), o.z + self:rnd(-4, 4))
+					end
+				end
+			elseif o.k == "meal" then
+				if p.hp > p.max * 0.96 then
+					continue
+				end
+				p.hp = min(p.max, p.hp + p.max * 0.35)
+				table.insert(p.out, { "say", "Hot meal" })
+			else -- coins and toolboxes are for everyone
+				for _, q in self.players do
+					q.coins += (o.k == "coin" and 5 or 25) * q.st.coin
+					if o.k == "toolbox" then
+						q.gold += 1
+						table.insert(q.out, { "say", "Toolbox found" })
+					end
+				end
+			end
+			self:show("s", o.k == "coin" and "coin" or "take", o.x, o.z)
+			return true
+		end
+	end
+	return o.t > 60 and o.k ~= "toolbox"
+end
+
+-- The kick: every player has it. Clears some room when you are surrounded.
+function Sim:kick(id)
+	local p = self.players[id]
+	if not p or p.down or p.kickT > 0 or self.over or not self.grid then
+		return
+	end
+	p.kickT = 11
+	p.safe = max(p.safe, 0.5)
+	self:show("kick", floor(p.x * 10) / 10, floor(p.z * 10) / 10, 15)
+	self:blast(p.x, p.z, 15, 26 * Data.hpScale(max(0, self.t)) * self.L.hp, p, 90)
+end
+
+-- ---------- Bosses ----------
+function Sim:warn(kind, x, z, a, b, t, fn)
+	self:show("warn", kind, floor(x * 10) / 10, floor(z * 10) / 10, a, b, t)
+	table.insert(self.later, { t = t, fn = fn })
+end
+local ACT = {}
+function ACT.charge(self, e, p)
+	local a = atan2(p.x - e.x, p.z - e.z)
+	e.rot, e.hold = a, 0.9
+	self:warn("line", e.x, e.z, a, 46, 0.9, function()
+		if not e.dead then
+			e.charge, e.rot = 0.85, a
+		end
+	end)
+	return 3.6
+end
+function ACT.girders(self, e, p)
+	for i = 1, 5 do
+		local x, z = p.x + (i == 1 and 0 or self:rnd(-20, 20)), p.z + (i == 1 and 0 or self:rnd(-18, 18))
+		self:warn("circle", x, z, 6, 0, 1.2, function()
+			self:show("slam", floor(x), floor(z), 6)
+			for _, q in self.players do
+				if dist(x, z, q.x, q.z) < 6 then
+					self:hurtPlayer(q, e.T.dmg)
+				end
+			end
+		end)
+	end
+	return 3.4
+end
+function ACT.tyres(self, e, p)
+	local a = atan2(p.x - e.x, p.z - e.z)
+	e.hold = 0.7
+	for i = -1, 1 do
+		self:warn("line", e.x, e.z, a + i * 0.4, 60, 0.7, function()
+			if not e.dead then
+				self:throw("tyre", e.x, e.z, a + i * 0.4, 38, e.T.dmg, 2.6)
+			end
+		end)
+	end
+	return 3
+end
+function ACT.burst(self, e)
+	e.hold = 0.8
+	self:warn("circle", e.x, e.z, 7, 0, 0.8, function()
+		if not e.dead then
+			for i = 1, 14 do
+				self:throw("glob", e.x, e.z, i / 14 * TAU, 20, e.T.dmg * 0.6, 3)
+			end
+		end
+	end)
+	return 3
+end
+
+-- ---------- One tick ----------
+function Sim:foeStep(e, dt)
+	if e.rise > 0 then
+		e.rise -= dt
+		return
+	end
+	local p, d = self:nearestPlayer(e.x, e.z)
+	local sp = e.sp * (1 + min(0.25, max(0, self.t) / 600))
+	e.dance -= dt
+	e.bite -= dt
+	local fast = abs(e.vx) + abs(e.vz)
+	if fast > 1 then
+		e.x += e.vx * dt
+		e.z += e.vz * dt
+		local f = math.exp(-4.2 * dt)
+		e.vx *= f
+		e.vz *= f
+		if e.skid > 0 and fast > 16 then
+			for _, q in self:within(e.x, e.z, e.r) do
+				if q ~= e and (q.cool[e.id] or -9) < self.t then
+					q.cool[e.id] = self.t + 0.6
+					self:hit(q, e.skid)
+				end
+			end
+		end
+	end
+	if e.dance > 0 then
+		e.rot += dt * 7
+	elseif p and fast < 26 then
+		local a = atan2(p.x - e.x, p.z - e.z)
+		if e.T.boss then
+			e.hold = (e.hold or 0) - dt
+			if e.charge and e.charge > 0 then
+				e.charge -= dt
+				sp = 52
+				a = e.rot
+			elseif e.hold > 0 then
+				sp = 0
+				a = e.rot
+			else
+				e.act -= dt
+				if e.act <= 0 then
+					local m = e.T.moves
+					e.turn = (e.turn or 0) % #m + 1
+					e.act = ACT[m[e.turn]](self, e, p) * (e.hp < e.max * 0.4 and 0.75 or 1)
+				end
+			end
+		elseif e.k == "spitter" then
+			e.act -= dt
+			if d < 32 then
+				sp *= d < 20 and -0.4 or 0
+				if e.act <= 0 then
+					e.act = 2.6
+					self:throw("glob", e.x, e.z, a, 24, e.T.dmg, 2.4)
+				end
+			end
+		elseif e.k == "bomber" then
+			if e.fuse then
+				e.fuse -= dt
+				sp = 0
+				if e.fuse <= 0 then
+					e.dead = true
+					self:show("pop", e.id)
+					self:explode(e.x, e.z, 8.5, 20 * self.L.hp, nil, e.T.dmg)
+					return
+				end
+			elseif d < 6 then
+				e.fuse = 0.75
+				self:show("warn", "circle", floor(e.x * 10) / 10, floor(e.z * 10) / 10, 8.5, 0, 0.75)
+			end
+		end
+		e.rot = a
+		if d > e.r + 1 or sp < 0 or (e.charge or 0) > 0 then
+			e.x += sin(a) * sp * dt
+			e.z += cos(a) * sp * dt
+		end
+		if d < e.r + 2 and e.bite <= 0 and e.k ~= "bomber" then
+			e.bite = 0.8
+			self:hurtPlayer(p, e.T.dmg * (e.elite and 1.5 or 1))
+		end
+	end
+	for _, q in self:within(e.x, e.z, e.r) do -- keep some room between them
+		if q ~= e and not e.T.boss then
+			local dx, dz = e.x - q.x, e.z - q.z
+			local m = sqrt(dx * dx + dz * dz)
+			local over = e.r + q.r - m
+			if over > 0 then
+				if m < 0.01 then
+					dx, dz, m = self:rnd(-1, 1), 1, 1
+				end
+				e.x += dx / m * over * 0.5
+				e.z += dz / m * over * 0.5
+			end
+		end
+	end
+	push(e, e.r * 0.8)
+end
+
+function Sim:director(dt)
+	local L, t = self.L, self.t
+	local grow = clamp(0.4 + t / 55, 0.4, 1)
+	local want = min(120, L.alive * grow * self:crowd())
+	self.spawnT -= dt
+	if #self.foes < want and self.spawnT <= 0 then
+		self.spawnT = 0.09 / self:crowd()
+		for _ = 1, #self.foes < want * 0.5 and 2 or 1 do
+			local x, z = self:spot(34, 56)
+			self:spawn(self:pickKind(), x, z)
+		end
+	end
+	self.eliteT -= dt
+	if self.eliteT <= 0 and not self.boss then
+		self.eliteT = L.goal == "hunt" and 13 or 32
+		local x, z = self:spot(34, 48)
+		self:spawn(self.level > 6 and self.rng:NextNumber() < 0.5 and "brute" or "walker", x, z, { hp = (self.level > 6 and 7 or 12) * self:crowd(), s = 1.7, elite = true })
+		self:show("say", "An elite is on the street")
+	end
+	self.crateT -= dt
+	if self.crateT <= 0 then
+		self.crateT = 16
+		local x, z = self:spot(22, 40)
+		self:drop("crate", x, z)
+	end
+	self.hordeT -= dt
+	if self.hordeT <= 0 then
+		self.hordeT = 38
+		self:show("say", "Here comes a crowd")
+		local a, k = self:rnd(0, TAU), self:pickKind()
+		if k == "brute" or k == "spitter" then
+			k = "runner"
+		end
+		local p = self:nearestPlayer(0, 0)
+		if p then
+			for i = 1, floor(8 + self.level) do
+				local q = a + (i % 6 - 2.5) * 0.11
+				local o = { x = p.x + sin(q) * (46 + i // 6 * 4), z = p.z + cos(q) * (46 + i // 6 * 4) }
+				push(o, 2)
+				self:spawn(k, o.x, o.z)
+			end
+		end
+	end
+	if L.goal == "boss" and not self.boss and not self.met and t >= L.at then
+		self.met = true
+		local x, z = self:spot(30, 40)
+		self.boss = self:spawn(L.boss, x, z)
+		self:show("boss", self.boss.T.boss)
+	end
+end
+
+function Sim:finish(won)
+	if self.over then
+		return
+	end
+	self.over, self.won = true, won
+	if won then
+		for _, e in self.foes do
+			if not e.dead then
+				e.dead = true
+				self:show("pop", e.id)
+			end
+		end
+	end
+end
+
+-- How far along the goal is: 0 to 1, and what to write
+function Sim:progress()
+	local L = self.L
+	if L.goal == "survive" then
+		return clamp(self.t / L.need, 0, 1), `{max(0, math.ceil(L.need - max(0, self.t)))}s left`
+	elseif L.goal == "kills" then
+		local need = floor(L.need * self:crowd()) -- a bigger team has more to do
+		return min(1, self.done / need), `{min(self.done, need)} / {need} cleared`
+	elseif L.goal == "hunt" then
+		return min(1, self.done / L.need), `{min(self.done, L.need)} / {L.need} elites`
+	elseif self.boss then
+		return clamp(self.boss.hp / self.boss.max, 0, 1), self.boss.T.boss
+	end
+	return clamp(self.t / L.at, 0, 1), `Boss in {max(0, math.ceil(L.at - max(0, self.t)))}s`
+end
+
+function Sim:step(dt)
+	self.numbers = 0
+	self.t += dt
+	self:gridUp()
+	if self.over then
+		return
+	end
+	self.streakT -= dt
+	if self.streakT <= 0 then
+		self.streak = 0
+	end
+	for _, p in self.players do
+		p.safe -= dt
+		p.hurt -= dt
+		p.kickT -= dt
+		if p.down then -- a friend standing next to you gets you back up
+			local help = false
+			for _, q in self.players do
+				if not q.down and dist(p.x, p.z, q.x, q.z) < 7 then
+					help = true
+				end
+			end
+			p.up = clamp(p.up + (help and dt / 2.5 or -dt / 6), 0, 1)
+			if p.up >= 1 then
+				p.down, p.hp, p.safe, p.up = false, p.max * 0.4, 2.5, 0
+				self:show("up", p.id)
+			end
+		else
+			p.hp = min(p.max, p.hp + p.max * p.st.regen * dt)
+		end
+	end
+	if self.t > 0 then
+		self:director(dt)
+	end
+	for i = #self.later, 1, -1 do
+		local l = self.later[i]
+		l.t -= dt
+		if l.t <= 0 then
+			table.remove(self.later, i)
+			l.fn()
+		end
+	end
+	for _, p in self.players do
+		self:weapons(p, dt)
+		self:bagStep(p, dt)
+	end
+	local keep = {}
+	local props = self.props
+	self.scan = props
+	self.props = {} -- anything dropped or fired during this loop lands in the new list
+	for _, o in props do
+		local gone
+		if o.loot then
+			gone = self:loot(o, dt)
+		else
+			local p = o.owner and self.players[o.owner]
+			if o.owner and (not p or (o.life and o.life <= 0)) then
+				gone = true
+			else
+				gone = MOVE[o.k](self, o, dt, p)
+			end
+		end
+		if not gone then
+			table.insert(keep, o)
+		end
+	end
+	for _, o in self.props do
+		table.insert(keep, o)
+	end
+	self.props, self.scan = keep, nil
+	for _, e in self.foes do
+		if not e.dead then
+			self:foeStep(e, dt)
+		end
+	end
+	for i = #self.foes, 1, -1 do
+		if self.foes[i].dead then
+			self.foes[i] = self.foes[#self.foes]
+			self.foes[#self.foes] = nil
+		end
+	end
+	if self:alive() == 0 then
+		self:finish(false)
+	elseif self.L.goal ~= "boss" and self:progress() >= 1 then
+		self:finish(true)
+	end
+end
+
+-- Everything a client needs to draw
+function Sim:snapshot()
+	local out = {}
+	for _, e in self.foes do
+		if not e.dead then
+			e.a = clamp(math.ceil(e.hp / e.max * 100), 1, 100) + (e.dance > 0 and 128 or 0)
+			table.insert(out, e)
+		end
+	end
+	for _, o in self.props do
+		if not o.hidden then
+			table.insert(out, o)
+		end
+	end
+	return out
+end
+
+return Sim
