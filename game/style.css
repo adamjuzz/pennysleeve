@@ -117,3 +117,8 @@ button:disabled{opacity:.5;cursor:default}
 
 .row.two{grid-template-columns:1fr 1fr}#chapter.dark{background:#6b1330}.card>.st{width:54px;height:54px;flex:none}
 .card.evo>.st.on{fill:#a3203a;margin:auto}
+
+.row.tabs{grid-template-columns:repeat(4,1fr);gap:6px}.row.tabs button{font-size:15px;padding:0 2px}
+.card.com{outline:4px solid #a98bff}.card .combo{color:#5a2f9e;font-size:14px;margin-top:4px}.card .combo b{font-size:14px}
+.hats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;width:100%}.hats button{display:block;height:auto;padding:8px;text-align:center;white-space:normal}.hats img{width:72px;display:block;margin:0 auto}.hats b{display:block;font-size:15px;line-height:1.15}.hats span{display:block;font-size:13px;font-weight:500;line-height:1.2;margin-top:3px}
+.gear.pair{grid-template-columns:104px minmax(0,1fr)}.duo{display:flex;gap:6px}.duo img,.duo i{width:49px;height:49px;border-radius:10px;background:var(--soft)}.duo i{font:700 28px/49px "Passion One",Impact,sans-serif;text-align:center;color:var(--ink)}

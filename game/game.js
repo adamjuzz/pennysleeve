@@ -7,13 +7,14 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 // ---------- Saved progress ----------
 const SAVE = 'horde-street-v1';
-const meta = { coins: 0, level: 0, sel: 0, best: [0, 0, 0, 0, 0], stars: Array(LEVELS).fill(0), crowns: Array(LEVELS).fill(0), dark: false, shop: {}, mastery: {}, ability: { dash: 1 }, start: 'nail', equip: ['dash', null], old: false, hero: 'pip', pet: null, pets: {}, tips: {}, missions: [], lastMission: null, daily: { day: '', run: 0 }, sound: true };
+const meta = { coins: 0, level: 0, sel: 0, best: [0, 0, 0, 0, 0], stars: Array(LEVELS).fill(0), crowns: Array(LEVELS).fill(0), dark: false, combos: {}, hats: {}, hat: null, shop: {}, mastery: {}, ability: { dash: 1 }, start: 'nail', equip: ['dash', null], old: false, hero: 'pip', pet: null, pets: {}, tips: {}, missions: [], lastMission: null, daily: { day: '', run: 0 }, sound: true };
 const OLD = ['nail', 'saw', 'fire', 'bolt', 'rocket', 'bowl', 'boom', 'drone'];
 const lockOf = k => { for (const l in UNLOCKS) if (UNLOCKS[l] === k) return +l; return 0; }; // level number to clear, 0 if always yours
 function has(k) { return meta.level >= lockOf(k) || (meta.old && OLD.includes(k)); }
 const totalStars = () => meta.stars.reduce((s, m) => s + (m & 1) + (m >> 1 & 1) + (m >> 2 & 1), 0);
 function darkOpen() { return (meta.stars[LEVELS - 1] & 1) > 0; } // nightmare mode follows level 50
 const crowns = () => meta.crowns.reduce((a, b) => a + b, 0);
+function hatOpen(k) { const h = HATS[k]; return h.level ? darkOpen() : !!meta.hats[k]; }
 function petOpen(k) { return meta.level >= PETS[k].level; }
 function heroOpen(k) { return totalStars() >= HEROES[k].stars; }
 try {
@@ -24,10 +25,12 @@ try {
   meta.sel = clamp(floor(+(s.sel ?? meta.level) || 0), 0, meta.level);
   meta.best = meta.best.map((_, i) => +s.best?.[i] || 0); meta.stars = meta.stars.map((_, i) => (+s.stars?.[i] || 0) & 7);
   meta.crowns = meta.crowns.map((_, i) => s.crowns?.[i] ? 1 : 0); meta.dark = s.dark === true && darkOpen();
+  for (const k in COMBOS) if (s.combos?.[k]) meta.combos[k] = 1; for (const k in HATS) if (s.hats?.[k]) meta.hats[k] = 1;
   if (HEROES[s.hero] && heroOpen(s.hero)) meta.hero = s.hero; if (s.tips && typeof s.tips === 'object') for (const k of Object.keys(s.tips).slice(0, 40)) meta.tips[k] = 1;
   if (Array.isArray(s.missions)) meta.missions = s.missions.filter(m => m && MISSIONS[m.k] && m.need > 0).slice(0, 3).map(m => ({ k: m.k, n: clamp(+m.n || 0, 0, +m.need), need: +m.need }));
   for (const k in PETS) meta.pets[k] = clamp(floor(+s.pets?.[k] || 1), 1, 5); if (PETS[s.pet] && petOpen(s.pet)) meta.pet = s.pet; else if (s.pet === undefined) meta.pet = Object.keys(PETS).filter(petOpen).pop() || null;
   if (typeof s.daily?.day === 'string') meta.daily = { day: s.daily.day, run: floor(+s.daily.run || 0) };
+  if (HATS[s.hat] && hatOpen(s.hat)) meta.hat = s.hat;
   for (const k in WEAPONS) meta.mastery[k] = clamp(floor(+s.mastery?.[k] || 0), 0, MASTERY);
   for (const k in ABILITIES) meta.ability[k] = clamp(floor(+s.ability?.[k] || 1), 1, 5);
   if (has(s.start) && WEAPONS[s.start]) meta.start = s.start;
@@ -101,13 +104,13 @@ class Batch {
   }
 }
 const B = {};
-for (const [k, n] of Object.entries({ pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, rang: 30, mine: 60, shard: 160, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 260, saw: 10, bottle: 10, rocket: 12, bowl: 6, drone: 2, glob: 160, bit: 520 }))
+for (const [k, n] of Object.entries({ pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, ...Object.fromEntries(Object.keys(HATS).map(k => ['hat_' + k, 1])), dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, rang: 30, mine: 60, shard: 160, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 260, saw: 10, bottle: 10, rocket: 12, bowl: 6, drone: 2, glob: 160, bit: 520 }))
   B[k] = new Batch(GEO[k === 'decoy' ? 'pip' : k], n, { shadow: !['shard', 'rang', 'gem', 'nail', 'bit', 'glob', 'coin'].includes(k) });
 const disc = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), ring = new THREE.RingGeometry(.86, 1, 40).rotateX(-PI / 2);
 B.disc = new Batch(disc, 200, { fx: true }); B.ring = new Batch(ring, 80, { fx: true });
 B.beam = new Batch(new THREE.BoxGeometry(1, 1, 1), 260, { fx: true }); B.orb = new Batch(new THREE.SphereGeometry(1, 14, 10), 60, { fx: true });
 B.flame = new Batch(new THREE.ConeGeometry(.5, 1, 6).translate(0, .5, 0), 260, { fx: true });
-const col = Object.fromEntries(Object.entries({ white: '#fff', red: '#ff3b2f', orange: '#ff8a1f', yellow: '#ffd23e', blue: '#4bd5f0', deep: '#1f7bea', green: '#8ed04f', acid: '#c5e02c', violet: '#a98bff', goo: '#4c7a2c', pink: '#ff6d92', ink: '#2c1a33', plum: '#8a35d6', ice: '#6fc4ff', g1: '#35c6e8', g2: '#7be04b', g3: '#ffb51f' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const col = Object.fromEntries(Object.entries({ white: '#fff', red: '#ff3b2f', orange: '#ff8a1f', yellow: '#ffd23e', blue: '#4bd5f0', deep: '#1f7bea', green: '#8ed04f', acid: '#c5e02c', violet: '#a98bff', goo: '#4c7a2c', mad: '#ff8f80', pink: '#ff6d92', ink: '#2c1a33', plum: '#8a35d6', ice: '#6fc4ff', g1: '#35c6e8', g2: '#7be04b', g3: '#ffb51f' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const paint = ['#e35d4a', '#f3c14b', '#4e9bb8', '#f4ede4', '#7d6aa8', '#63ab86'].map(c => new THREE.Color(c));
 const tints = ['#ffffff', '#ffe3d2', '#d9ecff', '#f3ffd8'].map(c => new THREE.Color(c));
 
@@ -198,6 +201,7 @@ function newRun(lv) {
   G.tw = (lv && TWISTS[lv.twist]) || {}; G.st = stats();
 }
 function stats() {
+  G.com = {}; for (const k in COMBOS) if (G.inv[COMBOS[k].a] && G.inv[COMBOS[k].b]) G.com[k] = true;
   const s = { atk: (1 + owned('atk') * .06) * (1 + crowns() * .01), haste: 0, dur: 1, area: 1, pick: 1.9 * (1 + owned('pick') * .15), speed: 1, armor: owned('armor') * .04, regen: 0, crit: .1, critx: 2, xp: 1, pierce: 0, coin: 1 + owned('coin') * .15 }, base = s.pick;
   for (const k in G.pas) for (const [q, v] of Object.entries(PASSIVES[k].add)) s[q] += (q === 'pick' ? base * v : v) * G.pas[k];
   for (const [q, v] of Object.entries(HEROES[kit.hero].add)) s[q] += v;
@@ -258,9 +262,9 @@ function hit(e, d, src, kx = 0, kz = 0) {
   G.dealt[src] = (G.dealt[src] || 0) + min(d, e.hp); e.hp -= d; e.flash = 1;
   const k = e.boss || e.k === 'guard' ? 0 : e.elite ? .15 : e.k === 'brute' ? .4 : 1; e.kx += kx * k; e.kz += kz * k;
   if (!e.still) text(e.x, 1.7 * e.s, e.z, max(1, round(d)), crit);
-  if (e.hp <= 0) { if (src === 'barrel' && !e.still) track('barrel'); kill(e); } else Sound.play('hit');
+  if (e.hp <= 0) { if (src === 'barrel' && !e.still) track('barrel'); kill(e, false, src); } else Sound.play('hit');
 }
-function kill(e, quiet) {
+function kill(e, quiet, src) {
   if (e.dead) return; e.dead = true;
   if (e.k === 'crate') { bits(e.x, .5, e.z, col.orange, 8); Sound.play('glass'); return drop(pick(['meat', 'meat', 'coin', 'coin', 'magnet', 'bomb']), e.x, e.z); }
   if (e.k === 'barrel') { if (!quiet && !G.ending) blast(e.x, e.z, 3.3, 70 * hpScale(min(G.t, 210)), 'barrel'); return; }
@@ -270,6 +274,7 @@ function kill(e, quiet) {
   if (e.boss) G.slowmo = 1.1;
   bits(e.x, .8 * e.s, e.z, col.green, e.boss ? 60 : e.elite ? 24 : 3, e.boss ? 9 : 4, e.s);
   G.fx.push({ k: 'ring', x: e.x, z: e.z, r: e.r * 2.4, t: 0, life: .22, c: col.white, a: .5 });
+  if (G.com.hot && src === 'nail' && random() < .3 && G.fires.length < 24) G.fires.push({ x: e.x, z: e.z, r: 1.2 * G.st.area, dmg: lvOf('fire', 'dmg') * .8, t: 0, life: 1.8, tick: .1, combo: true });
   if (e.xp) gem(e.x, e.z, e.xp); if (!quiet && random() < .018) drop('coin', e.x, e.z);
   if (e.gold && !quiet) { for (let i = 0; i < 12; i++) drop('coin', e.x + rnd(-2, 2), e.z + rnd(-2, 2)); drop('magnet', e.x, e.z); banner('Jackpot'); Sound.play('evo'); }
   if (!e.boss && !quiet) { if (G.splats.length > 44) G.splats.shift(); G.splats.push({ x: e.x + rnd(-.3, .3), z: e.z + rnd(-.3, .3), r: rnd(.22, .42) * e.s, t: G.clock }); }
@@ -319,6 +324,7 @@ function weapons(dt) {
       Sound.play('nail');
     } else if (k === 'saw') {
       const on = 4 * S.dur, off = 2.6 * rate, c = w.a % (on + off); w.on = evo ? 1 : clamp(min(c * 5, (on - c) * 5), 0, 1);
+      if (G.com.dance && w.on > .5 && (w.throwT = (w.throwT || 0) - dt) <= 0) { w.throwT = 1.1 * rate; for (let i = 0; i < 2; i++) { const a = G.t0 * 3.1 + i * PI; G.shots.push({ k: 'rang', src: 'combo', x: p.x + cos(a) * r, y: .9, z: p.z + sin(a) * r, dx: cos(a), dz: sin(a), v: 13, life: 4, dmg: lvOf('rang', 'dmg') * .8, size: .95 }); } }
       if (w.on > .1) for (let i = 0; i < n; i++) { const a = G.t0 * 3.1 + i / n * TAU, R = r * w.on; near(p.x + cos(a) * R, p.z + sin(a) * R, .55 * S.area, (e, dx, dz) => { if (e.saw < G.t0) { e.saw = G.t0 + .33; hit(e, dmg, k, (e.x - p.x) * 1.6, (e.z - p.z) * 1.6); } }); }
     } else if (k === 'fire' && w.t <= 0) {
       w.t = cd; const off = random() * TAU;
@@ -328,6 +334,7 @@ function weapons(dt) {
       for (let i = 0; i < n; i++) {
         const e = pick(c); zap(e.x + rnd(-1, 1), 11, e.z - 2, e.x, .3, e.z, evo ? .2 : .13); G.fx.push({ k: 'boltHit', x: e.x, z: e.z, r: 1.1, t: 0, life: .2 });
         near(e.x, e.z, .8 * S.area, q => hit(q, dmg, k));
+        if (G.com.super) { e.frozen = max(e.frozen, 1.2); let m = 0; near(e.x, e.z, 4, q => { if (q !== e && !q.still && m++ < 2) { zap(e.x, .9, e.z, q.x, .9, q.z, .08); q.frozen = max(q.frozen, .7); hit(q, dmg * .4, 'combo'); } }); }
         if (evo) { let m = 0; near(e.x, e.z, 3.4, q => { if (q !== e && m++ < 4) { zap(e.x, .9, e.z, q.x, .9, q.z, .09); hit(q, dmg * .5, k); } }); }
       }
       Sound.play('zap');
@@ -340,6 +347,7 @@ function weapons(dt) {
     } else if (k === 'boom' && w.t <= 0) {
       w.t = .5 * rate; G.fx.push({ k: 'ring', x: p.x, z: p.z, r, t: 0, life: .42, c: col.pink, a: .75, follow: true });
       near(p.x, p.z, r, (e, dx, dz) => { const l = hypot(dx, dz) || 1; if (evo) e.slow = 1; hit(e, dmg, k, dx / l * 2.6, dz / l * 2.6); });
+      if (G.com.mosh && G.w.saw?.on > .3) { const m = lvOf('saw', 'n'), R = lvOf('saw', 'r') * S.area; for (let i = 0; i < m; i++) { const a = G.t0 * 3.1 + i / m * TAU, x = p.x + cos(a) * R, z = p.z + sin(a) * R; G.fx.push({ k: 'ring', x, z, r: 1.5, t: 0, life: .3, c: col.violet, a: .9 }); near(x, z, 1.5, (e, dx, dz) => { hit(e, dmg * .8, 'combo', dx * 3, dz * 3); }); } }
     } else if (k === 'shot' && w.t <= 0) {
       const e = nearest(p.x, p.z, 8.5); if (!e) continue; w.t = cd; const a = atan2(e.x - p.x, e.z - p.z); p.aim = a; p.aimT = .35; shake = max(shake, .1);
       for (let i = 0; i < n; i++) { const q = a + ((i + .5) / n - .5) * (evo ? 1.5 : 1) + rnd(-.05, .05), v = rnd(17, 22); G.shots.push({ k, x: p.x + sin(a) * .6, y: 1, z: p.z + cos(a) * .6, vx: sin(q) * v, vz: cos(q) * v, life: .36, dmg, pierce: 2 + S.pierce, hit: [], push: 3 }); }
@@ -360,6 +368,7 @@ function weapons(dt) {
     } else if (k === 'gas' && w.t <= 0) {
       w.t = cd; for (let i = 0; i < n; i++) { const a = random() * TAU; G.fires.push({ gas: true, x: p.x + cos(a) * 1.5, z: p.z + sin(a) * 1.5, r, dmg, t: 0, life: 5 * S.dur, tick: 0, a }); }
     } else if (k === 'drone') {
+      if (G.com.orbit && (w.sky = (w.sky ?? 1) - dt) <= 0) { let e = null; for (const q of G.foes) if (!q.dead && !q.still && seen(q) && (!e || q.hp > e.hp)) e = q; w.sky = e ? 2.6 * rate : .3; if (e) { G.fx.push({ k: 'sky', x: e.x, z: e.z, t: 0, life: .45 }); near(e.x, e.z, 1.7 * S.area, q => hit(q, lvOf('laser', 'dmg') * 5, 'combo')); shake = max(shake, .12); Sound.play('zap'); } }
       w.pos = (evo ? [0, 1] : [0]).map(i => { const a = G.t0 * 1.1 + i * PI; return [p.x + cos(a) * 1.7, p.z + sin(a) * 1.7]; });
       if (w.t <= 0) { w.t = cd; w.burst = n; w.bt = 0; }
       if (w.burst > 0 && (w.bt -= dt) <= 0) {
@@ -375,36 +384,39 @@ function zap(x, y, z, x2, y2, z2, w) {
   G.fx.push({ k: 'zap', pts, w, t: 0, life: .18 });
 }
 function shots(dt) {
-  const p = G.p;
+  const p = G.p, made = [];
   for (const s of G.shots) {
     s.life -= dt;
     if (s.hit) {
       s.x += s.vx * dt; s.z += s.vz * dt;
-      near(s.x, s.z, .22, e => { if (s.hit.includes(e)) return; s.hit.push(e); if (s.cold) { e.slow = 2; if (s.cold > 1) e.frozen = 1.2; } const h = .1 * (s.push || 1); hit(e, s.dmg, s.k, s.vx * h, s.vz * h); if (--s.pierce <= 0) { s.life = 0; return false; } });
+      near(s.x, s.z, .22, e => { if (s.hit.includes(e)) return; s.hit.push(e); if (s.cold) { e.slow = 2; if (s.cold > 1) e.frozen = 1.2; } const h = .1 * (s.push || 1); hit(e, s.dmg, s.k, s.vx * h, s.vz * h); if (s.k === 'shot' && G.com.shells && random() < .25) { let o = null; near(e.x, e.z, 4, q => { if (q !== e && !q.still && random() < .4) { o = q; return false; } }); if (o) { zap(e.x, .9, e.z, o.x, .9, o.z, .08); hit(o, lvOf('bolt', 'dmg') * .6, 'combo'); } } if (--s.pierce <= 0) { s.life = 0; return false; } });
     } else if (s.k === 'fire') {
       s.t += dt / .55; const t = min(1, s.t); s.x = s.x0 + (s.x1 - s.x0) * t; s.z = s.z0 + (s.z1 - s.z0) * t; s.y = 1 + sin(t * PI) * 2.4 - t;
       if (s.life <= 0) { G.fires.push({ x: s.x1, z: s.z1, r: s.r, dmg: s.dmg, t: 0, life: 3 * G.st.dur, tick: 0, evo: G.evo.fire }); Sound.play('glass'); }
     } else if (s.k === 'rocket') {
       s.sp += 26 * dt; const l = hypot(s.vx, s.vz); s.x += s.vx / l * s.sp * dt; s.z += s.vz / l * s.sp * dt;
       if (random() < dt * 60) G.bits.push({ x: s.x, y: 1, z: s.z, vx: 0, vy: 1, vz: 0, t: 0, life: .3, c: random() < .5 ? col.orange : col.white, s: 1.1, r: 0 });
-      let b = s.life <= 0; near(s.x, s.z, .4, () => { b = true; return false; }); if (b) { s.life = 0; blast(s.x, s.z, s.r, s.dmg, s.k); }
+      let b = s.life <= 0; near(s.x, s.z, .4, () => { b = true; return false; }); if (b) { s.life = 0; blast(s.x, s.z, s.r, s.dmg, s.k); if (G.com.chain) for (let i = 0; i < 2; i++) { const a = random() * TAU; made.push({ k: 'mine', src: 'combo', x: s.x + cos(a) * 1.3, z: s.z + sin(a) * 1.3, life: 6, arm: .35, dmg: lvOf('mine', 'dmg') * .7, r: lvOf('mine', 'r') * G.st.area * .85, size: .9 }); } }
     } else if (s.k === 'rang') {
       s.v -= 24 * dt; if (s.v < 0) { const dx = p.x - s.x, dz = p.z - s.z, d = hypot(dx, dz) || 1; if (d < .9) s.life = 0; s.x -= dx / d * s.v * dt; s.z -= dz / d * s.v * dt; } else { s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt; }
-      near(s.x, s.z, .5 * s.size * G.st.area, e => { if (e.rang < G.t0) { e.rang = G.t0 + .22; hit(e, s.dmg, s.k, s.dx * 2, s.dz * 2); } });
+      near(s.x, s.z, .5 * s.size * G.st.area, e => { if (e.rang < G.t0) { e.rang = G.t0 + .22; hit(e, s.dmg, s.src || s.k, s.dx * 2, s.dz * 2); } });
     } else if (s.k === 'mine') {
-      if ((s.arm -= dt) <= 0) near(s.x, s.z, .55, () => { s.life = 0; blast(s.x, s.z, s.r, s.dmg, s.k); return false; });
+      if ((s.arm -= dt) <= 0) near(s.x, s.z, .55, () => { s.life = 0; blast(s.x, s.z, s.r, s.dmg, s.src || s.k); return false; });
     } else if (s.k === 'bowl') {
       s.x += s.vx * dt; s.z += s.vz * dt; s.roll += dt * 20; const w = min(view.w, 13) - .6;
+      const vx0 = s.vx, vz0 = s.vz;
       if (abs(s.x - p.x) > w) { s.vx = -Math.sign(s.x - p.x) * abs(s.vx); s.x = p.x + Math.sign(s.x - p.x) * w; }
       const dz = s.z - p.z; if (dz < -view.top + 1 || dz > view.bot - .6) { s.vz = -Math.sign(dz) * abs(s.vz); s.z = p.z + clamp(dz, -view.top + 1, view.bot - .6); }
-      near(s.x, s.z, .6 * s.big * G.st.area, (e, dx, dz) => { if (e.ball < G.t0) { e.ball = G.t0 + .3; hit(e, s.dmg, s.k, dx * 5, dz * 5); } });
+      if (G.com.bass && (vx0 !== s.vx || vz0 !== s.vz) && (s.bassT || 0) < G.t0) { s.bassT = G.t0 + .3; G.fx.push({ k: 'ring', x: s.x, z: s.z, r: 4, t: 0, life: .45, c: col.pink, a: 1 }); near(s.x, s.z, 3.8, (e, dx, dz) => { const l = hypot(dx, dz) || 1; hit(e, lvOf('boom', 'dmg') * 2.5, 'combo', dx / l * 9, dz / l * 9); }); Sound.play('boom'); }
+      near(s.x, s.z, .6 * s.big * G.st.area, (e, dx, dz) => { if (e.ball < G.t0) { e.ball = G.t0 + .3; if (G.com.curl && !e.still) e.frozen = max(e.frozen, 1.3); hit(e, s.dmg, s.k, dx * 5, dz * 5); } });
     }
   }
-  G.shots = G.shots.filter(s => s.life > 0);
+  G.shots = G.shots.filter(s => s.life > 0); G.shots.push(...made);
   for (const f of G.fires) {
     f.t += dt; if (f.gas) { const e = nearest(f.x, f.z, 9); if (e) { const l = hypot(e.x - f.x, e.z - f.z) || 1; f.x += (e.x - f.x) / l * 2.4 * dt; f.z += (e.z - f.z) / l * 2.4 * dt; } }
-    if ((f.tick -= dt) <= 0) { f.tick = .4; near(f.x, f.z, f.r, e => { if (f.gas) e.slow = .6; hit(e, f.dmg, f.gas ? 'gas' : f.pet ? 'chick' : f.oil ? 'barrel' : 'fire'); }); }
+    if ((f.tick -= dt) <= 0) { f.tick = .4; near(f.x, f.z, f.r, e => { if (f.gas) e.slow = .6; hit(e, f.dmg, f.gas ? 'gas' : f.combo ? 'combo' : f.pet ? 'chick' : f.oil ? 'barrel' : 'fire'); }); }
   }
+  if (G.com.leak) for (const f of G.fires) if (f.gas && f.t > .4) for (const q of G.fires) if (!q.gas && hypot(f.x - q.x, f.z - q.z) < f.r + q.r * .7) { f.t = f.life; blast(f.x, f.z, f.r * 1.7, (f.dmg + q.dmg) * 4, 'combo'); break; }
   G.fires = G.fires.filter(f => f.t < f.life);
 }
 
@@ -412,13 +424,17 @@ function shots(dt) {
 function bossMove(e, dt) {
   if (e.frozen > 0) { e.frozen -= dt; dt *= .35; }
   const p = G.p, dx = p.x - e.x, dz = p.z - e.z, l = hypot(dx, dz) || 1; e.mt -= dt;
-  if (e.mode === 'walk') { e.dir = atan2(dx, dz); e.x += dx / l * e.sp * dt; e.z += dz / l * e.sp * dt; if (e.mt <= 0) { e.mode = e.boss.moves[e.mi++ % e.boss.moves.length]; e.mt = .85; e.dir = atan2(dx, dz); e.act = false; } }
+  if (!e.mad && e.hp < e.max / 2) { // second half of the fight
+    e.mad = true; e.sp *= 1.2; e.mode = 'walk'; e.mt = 1; e.tint = col.mad; banner(`${e.boss.name} is furious`); Sound.play('warn'); shake = .6; G.slowmo = .5;
+    G.fx.push({ k: 'ring', x: e.x, z: e.z, r: 9, t: 0, life: .6, c: col.red, a: 1 }); if (l < 4) { p.vx += dx / l * 16; p.vz += dz / l * 16; } if (G.p.hp < G.st.max * .6) drop('meat', G.arena?.x ?? p.x, G.arena?.z ?? p.z);
+  }
+  if (e.mode === 'walk') { e.dir = atan2(dx, dz); e.x += dx / l * e.sp * dt; e.z += dz / l * e.sp * dt; if (e.mt <= 0) { e.mode = e.boss.moves[e.mi++ % e.boss.moves.length]; e.mt = e.mad ? .7 : .85; e.again = e.mad && e.mode === 'charge' ? 2 : 0; e.dir = atan2(dx, dz); e.act = false; } }
   else if (e.mode === 'charge') { if (e.mt <= 0) { e.mode = 'dash'; e.mt = .62; Sound.play('boom'); } }
-  else if (e.mode === 'dash') { e.x += sin(e.dir) * 19 * dt; e.z += cos(e.dir) * 19 * dt; bits(e.x, .2, e.z, col.white, 1, 2); if (e.mt <= 0) { e.mode = 'walk'; e.mt = rnd(1.4, 2.2); shake = max(shake, .25); } }
+  else if (e.mode === 'dash') { e.x += sin(e.dir) * 19 * dt; e.z += cos(e.dir) * 19 * dt; bits(e.x, .2, e.z, col.white, 1, 2); if (e.mt <= 0) { if (e.again-- > 0) { e.mode = 'charge'; e.mt = .5; e.dir = atan2(dx, dz); } else { e.mode = 'walk'; e.mt = e.mad ? rnd(1.6, 2.2) : rnd(1.4, 2.2); } shake = max(shake, .25); } }
   else if (e.mode === 'spiral') { if (!e.act) { e.act = true; e.mt = 2; e.sa = random() * TAU; e.st = 0; } if ((e.st -= dt) <= 0) { e.st = .1; e.sa += .42; for (const q of [0, PI]) glob(e.x, e.z, e.sa + q, 5, e.dmg * .55); } if (e.mt <= 0) { e.mode = 'walk'; e.mt = rnd(1.4, 2.2); } }
   else if (e.mt <= 0) {
     if (e.mode === 'slam') for (let i = 0; i < 6; i++) { const a = random() * TAU, q = i ? rnd(1.5, 6) : 0; G.marks.push({ x: p.x + cos(a) * q, z: p.z + sin(a) * q, r: 2, t: 1.05 + i * .13, dmg: e.dmg }); }
-    else if (e.mode === 'burst') { const n = e.boss.big || e.final && e.boss === BOSSES[2] ? 18 : 13, o = random(); for (let i = 0; i < n; i++) glob(e.x, e.z, (i + o) / n * TAU, 5.4, e.dmg * .6); }
+    else if (e.mode === 'burst') { const n = e.boss.big || e.final && e.boss === BOSSES[2] ? 18 : 13, o = random(); for (let i = 0; i < n; i++) glob(e.x, e.z, (i + o) / n * TAU, 5.4, e.dmg * .6); if (e.mad) for (let i = 0; i < n; i++) glob(e.x, e.z, (i + o + .5) / n * TAU, 3.4, e.dmg * .6); }
     else for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; foe('runner', G.arena.x + cos(a) * 11.5, G.arena.z + sin(a) * 11.5); }
     e.mode = 'walk'; e.mt = rnd(1.4, 2.2); Sound.play('glass');
   }
@@ -665,7 +681,7 @@ function take(k) {
 // ---------- Upgrades ----------
 function options() {
   const o = [], full = q => Object.keys(q).length >= 6;
-  for (const k in WEAPONS) { const l = G.inv[k] || 0, w = WEAPONS[k]; if (G.evo[k] || (!l && !has(k))) continue; if (l === 5) { if (G.pas[w.pair]) o.push({ k, type: 'evo', w: 50 }); } else if (l || !full(G.inv)) o.push({ k, type: 'weapon', w: l ? 1.5 : 1 }); }
+  for (const k in WEAPONS) { const l = G.inv[k] || 0, w = WEAPONS[k]; if (G.evo[k] || (!l && !has(k))) continue; if (l === 5) { if (G.pas[w.pair]) o.push({ k, type: 'evo', w: 50 }); } else if (l || !full(G.inv)) o.push({ k, type: 'weapon', w: l ? 1.5 : combosWith(k).length ? 1.5 : 1 }); }
   for (const k in PASSIVES) { const l = G.pas[k] || 0; if (l < 5 && (l || !full(G.pas))) { const helps = Object.entries(WEAPONS).some(([w, d]) => d.pair === k && G.inv[w] && !l); o.push({ k, type: 'passive', w: helps ? 1.4 : .9 }); } }
   return o;
 }
@@ -675,8 +691,12 @@ function choose(n) {
   if (!r.length) r.push({ type: 'heal', k: 'meat' }, { type: 'cash', k: 'coin' });
   return r;
 }
+const combosWith = k => Object.keys(COMBOS).filter(q => { const c = COMBOS[q]; return (c.a === k && G.inv[c.b]) || (c.b === k && G.inv[c.a]); });
 function apply(o) {
-  if (o.type === 'weapon') G.inv[o.k] = (G.inv[o.k] || 0) + 1;
+  if (o.type === 'weapon') {
+    const c = G.inv[o.k] ? [] : combosWith(o.k); G.inv[o.k] = (G.inv[o.k] || 0) + 1;
+    if (c.length) { banner(`Combo: ${COMBOS[c[0]].name}`); Sound.play('evo'); G.fx.push({ k: 'ring', x: G.p.x, z: G.p.z, r: 5, t: 0, life: .6, c: col.violet, a: 1 }); for (const k of c) meta.combos[k] = 1; save(); }
+  }
   if (o.type === 'evo') { track('evolve'); G.evo[o.k] = true; G.w[o.k] = { t: 0, a: 0 }; G.shots = G.shots.filter(s => s.k !== o.k); Sound.play('evo'); }
   if (o.type === 'passive') G.pas[o.k] = (G.pas[o.k] || 0) + 1;
   if (o.type === 'heal') G.p.hp = min(G.st.max, G.p.hp + G.st.max * .4);
@@ -689,7 +709,8 @@ function cardHTML(o, tag = 'button', done = 0) {
   const W = WEAPONS[o.k], P = PASSIVES[o.k];
   if (o.type === 'evo') return `<${tag} class="card evo"><img alt="" src="${ICONS[o.k]}"><div><b>${W.evoName}</b><span>${W.evoText}</span><div class="pips">Evolves ${W.name.toLowerCase()}</div></div></${tag}>`;
   const l = (W ? G.inv : G.pas)[o.k] || 0, to = o.to || l + 1 - done, name = (W || P).name, pair = W ? PASSIVES[W.pair].name : Object.values(WEAPONS).filter(w => w.pair === o.k).map(w => w.name.toLowerCase()).join(' and ');
-  return `<${tag} class="card"><img alt="" src="${ICONS[o.k]}"><div><b>${name}</b><span>${W ? W.text[to - 1] : P.text}</span><div class="pips">${pips(to, 5)}<span>${to === 1 ? 'New' : ''}</span></div>${W ? `<span class="pips">Level 5 + ${pair} evolves it</span>` : `<span class="pips">Evolves ${pair}</span>`}</div></${tag}>`;
+  const com = W && l === 0 ? combosWith(o.k) : [];
+  return `<${tag} class="card ${com.length ? 'com' : ''}"><img alt="" src="${ICONS[o.k]}"><div><b>${name}</b><span>${W ? W.text[to - 1] : P.text}</span><div class="pips">${pips(to, 5)}<span>${to === 1 ? 'New' : ''}</span></div>${com.length ? `<span class="combo"><b>Combo: ${COMBOS[com[0]].name}</b>${COMBOS[com[0]].text}</span>` : W ? `<span class="pips">Level 5 + ${pair} evolves it</span>` : `<span class="pips">Evolves ${pair}</span>`}</div></${tag}>`;
 }
 const slots = () => `<div class="slots">${Object.keys(G.inv).map(k => `<div class="${G.evo[k] ? 'evo' : ''}"><img src="${ICONS[k]}" alt="${WEAPONS[k].name}"><em>${G.evo[k] ? 'Max' : G.inv[k]}</em></div>`).join('')}${'<div></div>'.repeat(6 - Object.keys(G.inv).length)}${Object.keys(G.pas).map(k => `<div><img src="${ICONS[k]}" alt="${PASSIVES[k].name}"><em>${G.pas[k]}</em></div>`).join('')}${'<div></div>'.repeat(6 - Object.keys(G.pas).length)}</div>`;
 function sheet(html, st) { stick.on = false; $('sheet').innerHTML = html; $('modal').hidden = false; $('modal').scrollTop = 0; state = st; }
@@ -718,11 +739,11 @@ const sndLabel = () => meta.sound ? 'Sound on' : 'Sound off';
 function toggleSound() { meta.sound = !meta.sound; Sound.set(meta.sound); save(); document.querySelectorAll('.snd').forEach(b => b.textContent = sndLabel()); }
 function pause() {
   if (G.ending) return; Sound.music(false);
-  sheet(`<h2>Paused</h2>${slots()}${damageHTML()}<button class="big" id="go">Continue</button><div class="row"><button class="snd">${sndLabel()}</button><button id="quit">End run</button></div>`, 'pause');
+  sheet(`<h2>Paused</h2>${slots()}${Object.keys(G.com).map(k => `<p class="note"><b>${COMBOS[k].name}</b><br>${COMBOS[k].text}</p>`).join('')}${damageHTML()}<button class="big" id="go">Continue</button><div class="row"><button class="snd">${sndLabel()}</button><button id="quit">End run</button></div>`, 'pause');
   $('go').onclick = resume; $('sheet').querySelector('.snd').onclick = toggleSound; $('quit').onclick = finish;
 }
 const short = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : round(n);
-const NAMED = { truck: 'Monster truck', friend: 'Rescued friends' };
+const NAMED = { truck: 'Monster truck', friend: 'Rescued friends', combo: 'Weapon combos' };
 function damageHTML() {
   const d = Object.entries(G.dealt).filter(([k]) => WEAPONS[k] || ABILITIES[k] || PETS[k] || NAMED[k]).sort((a, b) => b[1] - a[1]); if (!d.length) return '';
   return `<div class="dmg">${d.map(([k, v]) => `<p><span>${G.evo[k] ? WEAPONS[k].evoName : (WEAPONS[k] || ABILITIES[k] || PETS[k] || { name: NAMED[k] }).name}</span><i style="width:${max(2, v / d[0][1] * 100)}%"></i><em>${short(v)}</em></p>`).join('')}</div>`;
@@ -754,7 +775,7 @@ function finish() {
 const missionNote = () => ready() ? `<p class="note">${ready()} mission${ready() > 1 ? 's' : ''} ready to collect at home</p>` : '';
 function finishDaily() {
   const won = !!G.won, day = G.lv.daily, first = won && meta.daily.day !== day, total = G.coins + (first ? dailyPay() : 0);
-  if (first) meta.daily = { day, run: meta.daily.day === yesterday() ? meta.daily.run + 1 : 1 }; meta.coins += total; save();
+  if (first) meta.daily = { day, run: meta.daily.day === yesterday() ? meta.daily.run + 1 : 1 }; if (meta.daily.run >= HATS.halo.days) meta.hats.halo = 1; meta.coins += total; save();
   sheet(`<h2>${won ? 'Challenge won' : 'Overrun'}</h2><p>${first ? meta.daily.run > 1 ? `That makes ${meta.daily.run} days in a row.` : 'Come back tomorrow for a new one.' : won ? 'You already had the reward for this one.' : 'You can try again as often as you like today.'}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${missionNote()}<button class="big" id="again">${won ? 'Home' : 'Try again'}</button>${won ? '' : '<button id="home">Home</button>'}`, 'end');
   $('again').onclick = () => won ? home() : play('daily'); if (!won) $('home').onclick = home;
 }
@@ -856,10 +877,10 @@ function map(w = floor(meta.sel / 10)) {
   $('sheet').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { meta.sel = +b.dataset.l; save(); home(); });
 }
 function gear(tab) {
-  if (tab === 'p') return petsTab();
+  if (tab === 'p') return petsTab(); if (tab === 'c') return combosTab();
   $('menu').hidden = true; const W = tab === 'w', set = W ? WEAPONS : ABILITIES;
   const keys = Object.keys(set).sort((a, b) => (has(b) - has(a)) || lockOf(a) - lockOf(b));
-  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs"><button id="tw" class="${W ? 'sel' : ''}">Weapons</button><button id="ta" class="${W ? '' : 'sel'}">Abilities</button><button id="tp">Pets</button></div>
+  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs">${tabs(tab)}</div>
   <p>${W ? 'Pick the weapon you start with. Mastery adds 8% damage a level, forever.' : has('slot2') ? 'Pick two. Space or Q uses the first, E the second, or tap the buttons.' : 'Pick one. Clear level 5 for a second slot.'}</p>
   ${keys.map(k => {
     const o = set[k], ok = has(k), l = W ? meta.mastery[k] || 0 : meta.ability[k] || 1, m = W ? MASTERY : 5, c = W ? masteryCost(l) : abilityCost(l - 1), on = W ? meta.start === k : meta.equip.includes(k);
@@ -867,7 +888,7 @@ function gear(tab) {
     return `<div class="gear"><img alt="" src="${ICONS[k]}"><div><b>${o.name}</b><span>${W ? o.text[0] : `${o.text}. ${o.p[l - 1]} ${o.up}, ready every ${o.cd}s`}</span><div class="pips">${pips(l, m)}</div></div><div class="acts"><button data-e="${k}" class="${on ? 'sel' : ''}">${on ? W ? 'Starting' : 'Equipped' : W ? 'Start with' : 'Equip'}</button><button data-u="${k}" class="up" ${l >= m || meta.coins < c ? 'disabled' : ''}>${l >= m ? 'Max' : `${c} coins`}</button></div></div>`;
   }).join('')}<button id="home">Done</button>`, 'shop');
   const again = () => { const y = $('modal').scrollTop; save(); gear(tab); $('modal').scrollTop = y; };
-  $('home').onclick = home; $('tw').onclick = () => gear('w'); $('ta').onclick = () => gear('a'); $('tp').onclick = petsTab;
+  $('home').onclick = home; tabClicks();
   $('sheet').querySelectorAll('[data-e]').forEach(b => b.onclick = () => {
     const k = b.dataset.e; Sound.play('tap'); if (W) meta.start = k; else if (!has('slot2')) meta.equip = [k, null];
     else if (meta.equip.includes(k)) { if (meta.equip[1]) meta.equip = [meta.equip.find(q => q !== k), null]; } else meta.equip = meta.equip[1] ? [meta.equip[1], k] : [meta.equip[0], k]; again();
@@ -876,18 +897,31 @@ function gear(tab) {
 }
 function petsTab() {
   $('menu').hidden = true;
-  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs"><button id="tw">Weapons</button><button id="ta">Abilities</button><button class="sel">Pets</button></div><p>One pet comes along to every level.</p>${Object.entries(PETS).map(([k, o]) => {
+  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs">${tabs('p')}</div><p>One pet comes along to every level.</p>${Object.entries(PETS).map(([k, o]) => {
     if (!petOpen(k)) return `<div class="gear lock"><img alt="" src="${ICONS[k]}"><div><b>${o.name}</b><span>Clear level ${o.level} to meet this pet</span></div></div>`;
     const l = meta.pets[k] || 1, c = petCost(l - 1), on = meta.pet === k; return `<div class="gear"><img alt="" src="${ICONS[k]}"><div><b>${o.name}</b><span>${o.text}. ${o.p[l - 1]} ${o.up}</span><div class="pips">${pips(l, 5)}</div></div><div class="acts"><button data-e="${k}" class="${on ? 'sel' : ''}">${on ? 'With you' : 'Bring'}</button><button data-u="${k}" class="up" ${l >= 5 || meta.coins < c ? 'disabled' : ''}>${l >= 5 ? 'Max' : `${c} coins`}</button></div></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
-  $('home').onclick = home; $('tw').onclick = () => gear('w'); $('ta').onclick = () => gear('a');
+  $('home').onclick = home; tabClicks();
   const again = () => { save(); petsTab(); };
   $('sheet').querySelectorAll('[data-e]').forEach(b => b.onclick = () => { meta.pet = meta.pet === b.dataset.e ? null : b.dataset.e; Sound.play('tap'); again(); });
   $('sheet').querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const k = b.dataset.u; meta.coins -= petCost((meta.pets[k] || 1) - 1); meta.pets[k] = (meta.pets[k] || 1) + 1; Sound.play('coin'); again(); });
 }
+function hats() {
+  $('menu').hidden = true;
+  sheet(`<h2>Hats</h2><div class="row two"><button id="thero">Heroes</button><button class="sel">Hats</button></div><p>${meta.coins} coins to spend. Hats are just for looks and fit every hero.</p><div class="hats">${Object.entries(HATS).map(([k, h]) => { const ok = hatOpen(k), on = meta.hat === k; return `<button data-t="${k}" class="${on ? 'sel' : ''}" ${ok || (h.cost && meta.coins >= h.cost) ? '' : 'disabled'}><img alt="" src="${ICONS['hat_' + k]}"><b>${h.name}</b><span>${on ? 'Wearing' : ok ? 'Wear' : h.cost ? `${h.cost} coins` : h.text}</span></button>`; }).join('')}</div><button id="home">Done</button>`, 'shop');
+  $('home').onclick = home; $('thero').onclick = heroes;
+  $('sheet').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const k = b.dataset.t, y = $('modal').scrollTop; if (hatOpen(k)) { meta.hat = meta.hat === k ? null : k; Sound.play('tap'); } else { meta.coins -= HATS[k].cost; meta.hats[k] = 1; meta.hat = k; Sound.play('evo'); } save(); hats(); $('modal').scrollTop = y; });
+}
+function combosTab() {
+  $('menu').hidden = true; const n = Object.keys(meta.combos).length;
+  sheet(`<h2>Gear</h2><div class="row tabs">${tabs('c')}</div><p>${n} of ${Object.keys(COMBOS).length} combos found. Carry both weapons in one level to set one off.</p>${Object.entries(COMBOS).map(([k, c]) => { const f = meta.combos[k]; return `<div class="gear pair ${f ? '' : 'lock'}"><div class="duo"><img alt="" src="${ICONS[c.a]}">${f ? `<img alt="" src="${ICONS[c.b]}">` : '<i>?</i>'}</div><div><b>${f ? c.name : 'Not found yet'}</b><span>${f ? `${WEAPONS[c.a].name} and ${WEAPONS[c.b].name.toLowerCase()}. ${c.text}` : `${WEAPONS[c.a].name} and something else`}</span></div></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
+  $('home').onclick = home; tabClicks();
+}
+const tabs = on => [['w', 'Weapons'], ['a', 'Abilities'], ['p', 'Pets'], ['c', 'Combos']].map(([k, t]) => `<button data-tab="${k}" class="${k === on ? 'sel' : ''}">${t}</button>`).join('');
+const tabClicks = () => $('sheet').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => gear(b.dataset.tab));
 function heroes() {
   $('menu').hidden = true;
-  sheet(`<h2>Heroes</h2><p>You have ${totalStars()} stars. Earn up to 3 on every level.</p>${Object.entries(HEROES).map(([k, h]) => { const ok = heroOpen(k), on = meta.hero === k; return `<div class="gear ${ok ? '' : 'lock3'}"><img alt="" src="${ICONS[k]}"><div><b>${h.name}</b><span>${h.text}</span></div><div class="acts">${ok ? `<button data-h="${k}" class="${on ? 'sel' : ''}">${on ? 'Playing' : 'Choose'}</button>` : `<strong>${starSVG(1)} ${h.stars}</strong>`}</div></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
-  $('home').onclick = home; $('sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { meta.hero = b.dataset.h; save(); Sound.play('tap'); heroes(); });
+  sheet(`<h2>Heroes</h2><div class="row two"><button class="sel">Heroes</button><button id="thats">Hats</button></div><p>You have ${totalStars()} stars. Earn up to 3 on every level.</p>${Object.entries(HEROES).map(([k, h]) => { const ok = heroOpen(k), on = meta.hero === k; return `<div class="gear ${ok ? '' : 'lock3'}"><img alt="" src="${ICONS[k]}"><div><b>${h.name}</b><span>${h.text}</span></div><div class="acts">${ok ? `<button data-h="${k}" class="${on ? 'sel' : ''}">${on ? 'Playing' : 'Choose'}</button>` : `<strong>${starSVG(1)} ${h.stars}</strong>`}</div></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
+  $('thats').onclick = hats; $('home').onclick = home; $('sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { meta.hero = b.dataset.h; save(); Sound.play('tap'); heroes(); });
 }
 $('heroBtn').onclick = heroes;
 function shop() {
@@ -925,6 +959,10 @@ function weather(cx, cz, T, n = world === 2 ? 90 : 44) {
   const fall = [1.1, .5, 2.2, -1.3, 1.5][world], w = 34, h = 13, wrap = (v, s) => ((v % s) + s) % s;
   for (let i = 0; i < n; i++) { const a = i * 7.13, x = wrap(a * 5.3 + T * (.6 + i % 3 * .3) + sin(T + a) - cx, w) - w / 2, z = wrap(a * 9.7 + sin(T * .7 + a) - cz, w) - w / 2, y = wrap(a * 3.1 - T * fall * (.8 + i % 5 * .1), h); B.bit.add(cx + x, y, cz + z, a + T, world === 2 ? .42 : .5, { rx: T * 2 + a, c: air[i % air.length], sy: world === 2 ? .42 : .14, b: .15 }); }
 }
+function heroAt(k, x, y, z, ry, s, o) { // the hero with a hat that tilts along
+  B[k].add(x, y, z, ry, s, o); if (!meta.hat) return; const h = HEAD[k] * s, t = o.rx || 0;
+  B['hat_' + meta.hat].add(x + sin(ry) * h * sin(t), y + h * cos(t), z + cos(ry) * h * sin(t), ry, s * 1.05, { rx: t - .06, b: o.b || 0 });
+}
 function drawGame(dt) {
   const p = G.p, T = G.clock;
   cam.x = p.x; cam.z = p.z; shake = max(0, shake - dt * 1.6); const q = calm ? 0 : shake * shake * 2.2;
@@ -943,7 +981,7 @@ function drawGame(dt) {
   if (G.lost) { const s = G.lost; B[s.k].add(s.x, abs(sin(T * 7)) * .22, s.z, s.dir, .9, { a: T * 9 }); B.disc.add(s.x, .04, s.z, 0, 2.4 * s.got, { c: col.green, a: .5 }); B.ring.add(s.x, .06, s.z, 0, 2.4, { c: col.green, a: .7 + .3 * sin(T * 5) }); }
   for (const c of G.corpses) B[c.geo].add(c.x, c.y, c.z, c.dir, c.s * min(1, (.6 - c.t) * 5), { rx: -c.t * c.spin, c: c.tint, b: max(0, .7 - c.t * 5) });
   if (p.boost > 0) B.ring.add(p.x, .07, p.z, 0, .9 + (T * 4 % 1) * .5, { c: col.blue, a: 1 - T * 4 % 1 });
-  if (!(G.over && G.ending < .9)) { if (p.ride > 0) B.truck.add(p.x, abs(sin(p.walk * 1.5)) * .08, p.z, p.dir, 1.15, { b: p.ride < 1.5 ? .35 + .35 * sin(T * 25) : 0 }); B[kit.hero].add(p.x, p.ride > 0 ? 1.05 + abs(sin(p.walk * 1.5)) * .08 : p.jump ? sin(p.jump.t * PI) * 3.6 : abs(sin(p.walk)) * .07, p.z, p.dir, 1, { a: p.walk, b: p.safe ? .3 + .3 * sin(T * 20) : p.hurt * .7, rx: p.jump ? p.jump.t * TAU : p.ride > 0 ? 0 : hypot(p.vx, p.vz) * .018 }); }
+  if (!(G.over && G.ending < .9)) { if (p.ride > 0) B.truck.add(p.x, abs(sin(p.walk * 1.5)) * .08, p.z, p.dir, 1.15, { b: p.ride < 1.5 ? .35 + .35 * sin(T * 25) : 0 }); heroAt(kit.hero, p.x, p.ride > 0 ? 1.05 + abs(sin(p.walk * 1.5)) * .08 : p.jump ? sin(p.jump.t * PI) * 3.6 : abs(sin(p.walk)) * .07, p.z, p.dir, 1, { a: p.walk, b: p.safe ? .3 + .3 * sin(T * 20) : p.hurt * .7, rx: p.jump ? p.jump.t * TAU : p.ride > 0 ? 0 : hypot(p.vx, p.vz) * .018 }); }
   if (G.pet) { const q = G.pet; B[q.k].add(q.x, (q.k === 'owl' ? 1.1 : 0) + abs(sin(q.ph)) * .12, q.z, q.dir, 1.25, { a: q.ph, b: q.k === 'turtle' && q.cool > 0 ? 0 : q.flash || 0 }); if (q.k === 'turtle' && q.cool <= 0) B.ring.add(p.x, .06, p.z, 0, 1, { c: col.green, a: .7 }); }
   const A = G.ab;
   if (A.shield > 0) { B.orb.add(p.x, .9, p.z, 0, 1.75, { c: col.blue, a: .28 + (A.shield < 1 ? .15 * sin(T * 25) : 0) }); B.ring.add(p.x, .08, p.z, 0, 1.9, { c: col.white, a: .8 }); }
@@ -955,7 +993,7 @@ function drawGame(dt) {
   for (const e of G.foes) {
     if (!seen(e, 3)) continue; if (e.frozen > 0) { B[e.geo].add(e.x, 0, e.z, e.dir, e.s, { a: e.ph, b: e.flash * .6, c: col.ice }); continue; }
     const y = e.still ? 0 : abs(sin(e.ph)) * .06 * e.s, warn = e.boss && !['walk', 'dash'].includes(e.mode);
-    B[e.geo].add(e.x, y, e.z, e.dir, e.s, { a: e.ph, b: max(e.flash * (e.boss ? .22 : .8), warn ? .35 + .35 * sin(T * 30) : 0), c: e.tint, rx: e.boss && e.mode === 'dash' ? .3 : 0 });
+    B[e.geo].add(e.x, y, e.z, e.dir, e.s, { a: e.ph, b: max(e.flash * (e.boss ? .22 : .8), warn ? .2 + .2 * sin(T * 30) : 0), c: e.tint, rx: e.boss && e.mode === 'dash' ? .3 : 0 });
     if (e.elite) B.ring.add(e.x, .05, e.z, T * 2, e.r * 1.7, { c: col[AFFIXES[e.affix]?.c || 'red'], a: .9 });
     if (e.boss && e.mode === 'charge') B.beam.add(e.x + sin(e.dir) * 6.5, .05, e.z + cos(e.dir) * 6.5, e.dir, e.r * 2, { sy: .02, sz: 13, c: col.red, a: .2 + .4 * (1 - e.mt / .85) });
     if (e.boss && (e.mode === 'burst' || e.mode === 'summon')) B.ring.add(e.x, .06, e.z, 0, e.r * 3 * (1.2 - e.mt), { c: col.acid, a: .8 });
@@ -984,6 +1022,7 @@ function drawGame(dt) {
     const u = f.t / f.life, x = f.follow ? p.x : f.x, z = f.follow ? p.z : f.z;
     if (f.k === 'ring') B.ring.add(x, .09, z, 0, f.r * (.3 + .7 * sqrt(u)), { c: f.c, a: f.a * (1 - u) });
     if (f.k === 'boom') { const e = 1 - (1 - u) ** 3; B.orb.add(x, .2, z, 0, f.r * e * .8, { sy: min(2.6, f.r * e * .55), c: u < .25 ? col.white : col.orange, a: .8 * (1 - u) }); B.disc.add(x, .06, z, 0, f.r * e, { c: col.yellow, a: .7 * (1 - u) }); }
+    if (f.k === 'sky') { B.beam.line(x, 0, z, x, 16, z, 1.3 * (1 - u), col.red, .5); B.beam.line(x, 0, z, x, 16, z, .5 * (1 - u), col.white, 1); B.disc.add(x, .07, z, 0, 1.7 * (.5 + u), { c: col.red, a: .7 * (1 - u) }); }
     if (f.k === 'trace') B.beam.line(x, .95, z, f.x2, .8, f.z2, .1, col.yellow, 1 - u);
     if (f.k === 'boltHit') B.disc.add(x, .07, z, 0, f.r * (.4 + u), { c: col.blue, a: .8 * (1 - u) });
     if (f.k === 'zap') for (let i = 1; i < f.pts.length; i++) { B.beam.line(...f.pts[i - 1], ...f.pts[i], f.w * 2.6, col.deep, .45 * (1 - u)); B.beam.line(...f.pts[i - 1], ...f.pts[i], f.w, col.white, 1 - u * u); }
@@ -996,7 +1035,7 @@ function drawMenu(dt) {
   torch.visible = false; hemi.intensity = 1.7; sun.intensity = 2.6; scene.fog.near = 9; scene.fog.far = 62; sunAt(0, -5, 18); ground.position.set(0, 0, 0);
   weather(0, -3, T); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const k = STREETS[world].swap.tree || 'tree'; B[k].add(s * (8.8 + i % 2), 0, -2.5 - i * 5, i * 2, 1.5, { c: k === 'tree' ? leaf : null }); }
   if (meta.pet) B[meta.pet].add(-1, (meta.pet === 'owl' ? .9 : 0) + abs(sin(T * 3)) * .05, .75, .35, 1.15, { a: meta.pet === 'owl' ? T * 9 : sin(T * 4) * .2 });
-  B[meta.hero].add(0, abs(sin(T * 2.6)) * .025, .5, .3 + sin(T * .7) * .12, 1.12, { a: sin(T * 1.3) * .12 });
+  heroAt(meta.hero, 0, abs(sin(T * 2.6)) * .025, .5, .3 + sin(T * .7) * .12, meta.hat ? 2.12 / (HEAD[meta.hero] + .45) : 1.12, { a: sin(T * 1.3) * .12 });
   for (const e of crowd) B[e.k].add(e.x + sin(T + e.ph) * .06, abs(sin(T * 3 + e.ph)) * .05, e.z, atan2(-e.x, 3 - e.z), e.s * ENEMIES[e.k].s, { a: T * 3 + e.ph, c: e.c });
   for (let i = 0; i < 9; i++) for (const s of [-1, 1]) B.tower.add(s * (13 + (i * 37 % 5)), -((i * 53) % 4), -7 - i * 6, s > 0 ? -PI / 2 : PI / 2, 1.25, { c: paint[(i * 2 + (s > 0 ? 3 : 0)) % 6] });
   for (let i = 0; i < 9; i++) B.tower.add((i - 4) * 6.2, -((i * 53) % 5), -52, 0, 1.3, { c: paint[i % 6] });
@@ -1044,7 +1083,7 @@ function loop(now) {
 function shootIcons() {
   const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(30, 1, .1, 20), l = new THREE.DirectionalLight('#fff', 3.2); l.position.set(-2, 4, 4); s.add(new THREE.HemisphereLight('#fff', '#c9a3b0', 2.4), l);
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(144, 144); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const models = { ...Object.fromEntries(Object.entries(GEO.icons).filter(([, v]) => v).map(([k, v]) => [k, merge(v, false)])), meat: GEO.meat, coin: GEO.coin, ...Object.fromEntries([...Object.keys(HEROES), ...Object.keys(PETS)].map(k => [k, GEO[k]])) };
+  const models = { ...Object.fromEntries(Object.entries(GEO.icons).filter(([, v]) => v).map(([k, v]) => [k, merge(v, false)])), meat: GEO.meat, coin: GEO.coin, ...Object.fromEntries([...Object.keys(HEROES), ...Object.keys(PETS), ...Object.keys(HATS).map(k => 'hat_' + k)].map(k => [k, GEO[k]])) };
   for (const [k, g] of Object.entries(models)) { const q = g.clone(); q.center(); q.computeBoundingSphere(); const m = new THREE.Mesh(q, mat), R = q.boundingSphere.radius; m.rotation.set(HEROES[k] ? .1 : .35, HEROES[k] ? .35 : k === 'nail' || k === 'shoes' || k === 'rocket' ? 1.1 : -.5, 0); s.add(m); c.position.set(0, 0, R * (HEROES[k] ? 3.3 : 3.75)); c.lookAt(0, 0, 0); r.render(s, c); ICONS[k] = r.domElement.toDataURL(); s.remove(m); q.dispose(); }
   r.dispose(); r.forceContextLoss();
 }

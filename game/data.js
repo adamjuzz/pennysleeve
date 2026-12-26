@@ -211,3 +211,24 @@ function nightmare(L) {
   if (L < 20) { q.mix = { ...q.mix, spitter: q.mix.spitter || .1, brute: q.mix.brute || .06 }; }
   return q;
 }
+
+// Two weapons that do something extra together
+const COMBOS = {
+  hot:    { a: 'nail', b: 'fire', name: 'Hot nails', text: 'Zombies killed by nails can burst into flames' },
+  mosh:   { a: 'saw', b: 'boom', name: 'Mosh pit', text: 'Every beat also blasts out from each blade' },
+  shells: { a: 'shot', b: 'bolt', name: 'Shock shells', text: 'Pellets send sparks to another zombie' },
+  leak:   { a: 'fire', b: 'gas', name: 'Gas leak', text: 'Clouds that touch fire explode' },
+  chain:  { a: 'rocket', b: 'mine', name: 'Chain reaction', text: 'Every rocket leaves two mines where it lands' },
+  bass:   { a: 'boom', b: 'bowl', name: 'Drop the bass', text: 'Bowling balls send out a shockwave when they bounce' },
+  dance:  { a: 'saw', b: 'rang', name: 'Blade dance', text: 'Your blades throw boomerangs outwards' },
+  curl:   { a: 'bowl', b: 'ice', name: 'Curling', text: 'Bowling balls freeze whatever they hit' },
+  super:  { a: 'bolt', b: 'ice', name: 'Superconductor', text: 'Lightning freezes its target and jumps to two more' },
+  orbit:  { a: 'drone', b: 'laser', name: 'Satellite', text: 'A beam from the sky hits the strongest zombie around' },
+};
+const HATS = {
+  cone:   { name: 'Traffic cone', cost: 100 }, party: { name: 'Party hat', cost: 200 }, cap: { name: 'Propeller cap', cost: 350 }, cowboy: { name: 'Cowboy hat', cost: 500 },
+  duck:   { name: 'Rubber duck', cost: 700 }, viking: { name: 'Viking helmet', cost: 1000 }, top: { name: 'Top hat', cost: 1500 }, pumpkin: { name: 'Pumpkin', cost: 2000 },
+  halo:   { name: 'Halo', days: 3, text: 'Win the daily challenge 3 days in a row' }, crown: { name: 'Golden crown', level: 50, text: 'Clear level 50' },
+};
+// How high the top of each hero's head is
+const HEAD = { pip: 1.8, chef: 2.28, zip: 1.88, chief: 1.9, nova: 1.88, box: 1.98 };
