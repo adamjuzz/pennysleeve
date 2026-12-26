@@ -1,4 +1,4 @@
-// Numbers to tune live here. Level arrays read left to right, level 1 to 5; `evo` is the evolved form.
+// Numbers to tune live here. Level arrays read left to right, level 1 to 5; `evo` holds the two final forms.
 const CHAPTERS = [
   { name: 'Sunset Avenue', hp: 1, dmg: 1, sky: ['#ff8a5c', '#ffd08a'], fog: '#f7ab78', sun: '#ffe0b0', road: '#6d5a72', line: '#ffe2a8', walk: '#e0a584', slab: '#d29474', lawn: '#c9864f', leaf: '#ff9a3d' },
   { name: 'Palm Boardwalk', hp: 1.6, dmg: 1.35, sky: ['#3fb9c4', '#fbeec2'], fog: '#b6e0d4', sun: '#fff3cf', road: '#4e93a0', line: '#fff3cf', walk: '#f1dcae', slab: '#e4c98f', lawn: '#e9b96c', leaf: '#2fa58c' },
@@ -8,34 +8,48 @@ const CHAPTERS = [
 ];
 
 const WEAPONS = {
-  nail:   { name: 'Nail gun', pair: 'coffee', evoName: 'Nail storm', icon: 'nail', dmg: [12, 12, 15, 17, 21], n: [1, 2, 2, 3, 4], cd: [.42, .46, .44, .42, .4], pierce: [1, 1, 2, 2, 3], evo: { dmg: 24, n: 3, cd: .13, pierce: 4 },
-    text: ['Fires at the nearest enemy', 'Two nails per shot', 'More damage, nails go through one more', 'Three nails per shot', 'Four nails, more piercing'], evoText: 'Never stops firing' },
-  saw:    { name: 'Buzz saws', pair: 'battery', evoName: 'Ring of teeth', icon: 'saw', dmg: [12, 13, 17, 19, 24], n: [2, 3, 3, 4, 5], r: [2.3, 2.4, 2.7, 2.8, 3], evo: { dmg: 30, n: 8, r: 3.4 },
-    text: ['Blades circle you for a few seconds', 'Three blades', 'Wider and sharper', 'Four blades', 'Five blades, more damage'], evoText: 'Eight blades that never switch off' },
-  fire:   { name: 'Firebomb', pair: 'fuel', evoName: 'Inferno', icon: 'fire', dmg: [7, 8, 10, 11, 14], n: [1, 2, 2, 3, 4], cd: [4, 3.9, 3.7, 3.5, 3.3], r: [1.7, 1.75, 2, 2.1, 2.3], evo: { dmg: 19, n: 6, cd: 2.9, r: 2.8 },
-    text: ['Throws a bottle that leaves burning ground', 'Two bottles', 'Bigger, hotter fires', 'Three bottles', 'Four bottles'], evoText: 'Surrounds you with violet flame' },
-  bolt:   { name: 'Tesla coil', pair: 'magnet', evoName: 'Thunderhead', icon: 'bolt', dmg: [24, 26, 31, 34, 42], n: [2, 3, 4, 5, 6], cd: [2.4, 2.3, 2.2, 2.05, 1.9], evo: { dmg: 56, n: 9, cd: 1.1 },
-    text: ['Lightning strikes two random enemies', 'Three strikes', 'Four stronger strikes', 'Five strikes', 'Six strikes'], evoText: 'Every strike jumps to the enemies around it' },
-  rocket: { name: 'Rockets', pair: 'powder', evoName: 'The big one', icon: 'rocket', dmg: [30, 34, 38, 44, 54], n: [1, 1, 2, 2, 3], cd: [2.7, 2.4, 2.4, 2.1, 2], r: [2, 2.3, 2.4, 2.7, 2.9], evo: { dmg: 130, n: 2, cd: 1.7, r: 5 },
-    text: ['Launches a rocket that explodes', 'Bigger blast, faster reload', 'Two rockets', 'Bigger blast, faster reload', 'Three rockets'], evoText: 'Giant rockets that clear the street' },
-  bowl:   { name: 'Bowling ball', pair: 'shoes', evoName: 'Perfect strike', icon: 'bowl', dmg: [18, 21, 23, 27, 33], n: [1, 1, 2, 2, 3], cd: [5, 5, 5, 4.8, 4.6], evo: { dmg: 52, n: 4, cd: 4.4 },
-    text: ['Rolls through crowds and bounces off the screen edge', 'Hits harder', 'Two balls', 'Hits harder', 'Three balls'], evoText: 'Four heavy balls that never leave' },
-  boom:   { name: 'Boombox', pair: 'vest', evoName: 'Subwoofer', icon: 'boom', dmg: [6, 7, 9, 11, 14], r: [2, 2.3, 2.6, 2.9, 3.2], evo: { dmg: 24, r: 4.3 },
-    text: ['A beat that hurts and pushes back anything close', 'Louder', 'Louder and stronger', 'Louder and stronger', 'Louder and stronger'], evoText: 'A huge beat that also slows enemies' },
-  drone:  { name: 'Drone', pair: 'kit', evoName: 'Gunship pair', icon: 'drone', dmg: [7, 8, 9, 11, 13], n: [3, 4, 5, 6, 8], cd: [1.7, 1.6, 1.5, 1.4, 1.3], evo: { dmg: 17, n: 10, cd: .9 },
-    text: ['Follows you and sprays short bursts', 'Longer bursts', 'Longer bursts, more damage', 'Longer bursts, more damage', 'Longer bursts, more damage'], evoText: 'Two drones with heavy guns' },
-  shot:   { name: 'Scatter gun', pair: 'clover', evoName: 'Street sweeper', icon: 'shot', dmg: [9, 10, 12, 14, 17], n: [5, 6, 7, 8, 10], cd: [1.1, 1.05, 1, .95, .9], evo: { dmg: 24, n: 16, cd: .55 },
-    text: ['A wide blast at close range that knocks enemies back', 'More pellets', 'More pellets, more damage', 'More pellets, more damage', 'Ten pellets'], evoText: 'A wall of pellets, twice as often' },
-  rang:   { name: 'Boomerang', pair: 'mitt', evoName: 'Whirlwind', icon: 'rang', dmg: [16, 18, 21, 24, 29], n: [1, 2, 2, 3, 4], cd: [2.2, 2.2, 2, 2, 1.9], evo: { dmg: 40, n: 8, cd: 1.6 },
-    text: ['Cuts through everything on the way out and back', 'Two boomerangs', 'Faster and sharper', 'Three boomerangs', 'Four boomerangs'], evoText: 'Eight at once, in every direction' },
-  mine:   { name: 'Street mines', pair: 'powder', evoName: 'Minefield', icon: 'mine', dmg: [34, 38, 44, 50, 60], n: [1, 1, 2, 2, 3], cd: [1.9, 1.7, 1.8, 1.6, 1.6], r: [1.8, 2, 2.1, 2.3, 2.5], evo: { dmg: 95, n: 4, cd: 1, r: 3.2 },
-    text: ['Drops a mine where you walk', 'Faster, bigger blast', 'Two mines', 'Faster, bigger blast', 'Three mines'], evoText: 'Covers the street with big mines' },
-  laser:  { name: 'Laser pointer', pair: 'scope', evoName: 'Lighthouse', icon: 'laser', dmg: [9, 11, 13, 16, 20], n: [1, 1, 1, 2, 2], cd: [3.4, 3.2, 3, 3, 2.7], evo: { dmg: 26, n: 4, cd: 0 },
-    text: ['A long beam that burns everything in line', 'Hotter', 'Hotter, recharges faster', 'A second beam behind you', 'Hotter, recharges faster'], evoText: 'Four beams that never stop turning' },
-  ice:    { name: 'Snow machine', pair: 'battery', evoName: 'Deep freeze', icon: 'ice', dmg: [10, 11, 13, 15, 18], n: [8, 9, 11, 13, 16], cd: [2.6, 2.5, 2.4, 2.2, 2], evo: { dmg: 28, n: 24, cd: 1.5 },
-    text: ['A ring of ice shards that slows enemies', 'More shards', 'More shards, more damage', 'More shards, more damage', 'Sixteen shards'], evoText: 'Freezes enemies solid' },
-  gas:    { name: 'Stink cloud', pair: 'book', evoName: 'Evacuation', icon: 'gas', dmg: [6, 7, 9, 11, 13], n: [1, 2, 2, 3, 3], cd: [4.5, 4.4, 4.2, 4, 3.7], r: [1.6, 1.7, 1.9, 2, 2.2], evo: { dmg: 20, n: 5, cd: 3.2, r: 3 },
-    text: ['A cloud that drifts after enemies and slows them', 'Two clouds', 'Bigger and smellier', 'Three clouds', 'Bigger and smellier'], evoText: 'Five giant clouds' },
+  nail:   { name: 'Nail gun', icon: 'nail', dmg: [13, 13, 15, 17, 20], n: [1, 2, 2, 3, 4], cd: [.42, .46, .44, .42, .4], pierce: [1, 1, 2, 2, 3],
+    text: ['Nails stay stuck in zombies. The fourth one makes them all fly out again', 'Two nails per shot', 'More damage, nails go through one more', 'Three nails per shot', 'Four nails, more piercing'],
+    evo: [{ name: 'Nail storm', text: 'Never stops firing', dmg: 21, n: 3, cd: .13, pierce: 3 }, { name: 'Pin cushion', text: 'Every stuck zombie bursts into a huge ring of nails', dmg: 30, n: 4, cd: .34, pierce: 3 }] },
+  saw:    { name: 'Lawnmower', icon: 'saw', dmg: [24, 28, 33, 38, 46], n: [1, 1, 2, 2, 3], r: [.95, 1.1, 1.1, 1.25, 1.25],
+    text: ['Drives itself up and down the street, one row at a time', 'Wider and sharper', 'A second mower', 'Wider and sharper', 'A third mower'],
+    evo: [{ name: 'Ride-on mower', text: 'Two enormous mowers that throw zombies aside', dmg: 105, n: 2, r: 2.1 }, { name: 'Robot mowers', text: 'Seven small ones that go looking for zombies', dmg: 62, n: 7, r: .95 }] },
+  fire:   { name: 'Burning fuse', icon: 'fire', dmg: [7, 8, 10, 12, 15], n: [3.2, 3.6, 4, 4.4, 5], r: [70, 85, 105, 130, 165],
+    text: ['Leaves a fuse where you walk. Close a loop and everything inside goes up', 'A longer fuse, bigger bangs', 'A longer fuse, bigger bangs', 'A longer fuse, bigger bangs', 'A longer fuse, bigger bangs'],
+    evo: [{ name: 'Ring of fire', text: 'Loops do triple damage and keep burning', dmg: 22, n: 5.5, r: 480 }, { name: 'Slow burn', text: 'A very long fuse that burns far hotter to touch', dmg: 44, n: 11, r: 230 }] },
+  bolt:   { name: 'Live cable', icon: 'bolt', dmg: [9, 10, 12, 15, 18], n: [1, 2, 2, 3, 4], cd: [3, 2.8, 2.6, 2.4, 2.2],
+    text: ['Plants a pole. The cable between you and the pole shocks whoever touches it', 'A second pole', 'Stronger current', 'A third pole', 'A fourth pole'],
+    evo: [{ name: 'Power grid', text: 'Every pole is wired to every other one', dmg: 27, n: 5, cd: 1.8 }, { name: 'Loose wires', text: 'Poles also strike anyone who comes near them', dmg: 30, n: 4, cd: 1.8 }] },
+  rocket: { name: 'Shopping trolley', icon: 'rocket', dmg: [30, 35, 38, 44, 52], n: [1, 1, 2, 2, 3], cd: [3, 2.7, 2.7, 2.5, 2.4], r: [2, 2.3, 2.4, 2.6, 2.8],
+    text: ['Rolls into the crowd, scoops zombies up and crashes. A full trolley hits harder', 'Bigger crash, comes more often', 'Two trolleys', 'Bigger crash, comes more often', 'Three trolleys'],
+    evo: [{ name: 'Trolley park', text: 'Eight at once, in every direction', dmg: 78, n: 8, cd: 2.2, r: 3 }, { name: 'Runaway trolley', text: 'A giant one that turns round and comes back for more', dmg: 240, n: 1, cd: 2.4, r: 5 }] },
+  bowl:   { name: 'Bowling ball', icon: 'bowl', dmg: [24, 28, 31, 36, 44], n: [1, 1, 2, 2, 3], cd: [3.2, 3, 3, 2.8, 2.7],
+    text: ['Zombies are the pins. Everyone it hits flies into the ones behind', 'Hits harder', 'Two balls', 'Hits harder', 'Three balls'],
+    evo: [{ name: 'Perfect strike', text: 'A huge ball. Knock down ten and you get another at once', dmg: 120, n: 1, cd: 2.2 }, { name: 'League night', text: 'Eight balls, one down every lane', dmg: 70, n: 8, cd: 2.7 }] },
+  boom:   { name: 'Boombox', icon: 'boom', dmg: [10, 12, 15, 18, 23], n: [1, 1, 1, 1, 2], cd: [7, 6.8, 6.5, 6.2, 6], r: [2.6, 2.9, 3.2, 3.5, 3.6],
+    text: ['Put it down and zombies near it have to dance. Dancers cannot bite', 'Louder', 'Louder and stronger', 'Louder and stronger', 'A second boombox'],
+    evo: [{ name: 'Street party', text: 'Three boomboxes, and the music never stops', dmg: 34, n: 3, cd: 4.6, r: 3.9 }, { name: 'Bass drop', text: 'The last beat throws every dancer across the street', dmg: 34, n: 1, cd: 4.6, r: 5.2 }] },
+  drone:  { name: 'Pigeons', icon: 'drone', dmg: [12, 12, 13, 14, 16], n: [2, 3, 4, 5, 6], cd: [.3, .3, .28, .27, .25],
+    text: ['Land on zombies and peck until they drop', 'Three pigeons', 'Four pigeons', 'Five pigeons', 'Six pigeons'],
+    evo: [{ name: 'Seagulls', text: 'Big, bad-tempered, and they fetch gems for you', dmg: 40, n: 7, cd: .24 }, { name: 'The whole flock', text: 'Sixteen pigeons', dmg: 17, n: 16, cd: .24 }] },
+  shot:   { name: 'Paint cannon', icon: 'shot', dmg: [8, 9, 11, 13, 16], n: [5, 6, 7, 8, 10], cd: [1.1, 1.05, 1, .95, .9],
+    text: ['Splashes the crowd. Painted zombies take 25% more damage from everything, and it spreads', 'More paint', 'More paint, more damage', 'More paint, more damage', 'Ten splashes'],
+    evo: [{ name: 'Whole tin', text: 'A wall of paint, twice as often', dmg: 22, n: 16, cd: .55 }, { name: 'Wet paint', text: 'Painted zombies take 60% more, and burst when they drop', dmg: 26, n: 10, cd: .8 }] },
+  rang:   { name: 'Fishing rod', icon: 'rang', dmg: [32, 35, 39, 44, 52], n: [1, 2, 2, 3, 4], cd: [2.2, 2.2, 2, 2, 1.9],
+    text: ['Hooks a zombie, drags it through the crowd and throws it over your shoulder', 'Two hooks', 'Faster and sharper', 'Three hooks', 'Four hooks'],
+    evo: [{ name: 'Trawler', text: 'Every hook brings back a whole net of zombies', dmg: 62, n: 4, cd: 1.6 }, { name: 'Catch of the day', text: 'Whatever you throw back explodes where it lands', dmg: 66, n: 4, cd: 1.6 }] },
+  mine:   { name: 'Banana skins', icon: 'mine', dmg: [26, 30, 34, 40, 48], n: [1, 1, 2, 2, 3], cd: [1.3, 1.1, 1.3, 1.1, 1.2],
+    text: ['Dropped where you walk. Zombies slip and skid into each other', 'Dropped more often', 'Two at a time', 'Dropped more often', 'Three at a time'],
+    evo: [{ name: 'The whole bunch', text: 'Five at a time, and each one trips four zombies', dmg: 72, n: 5, cd: 1 }, { name: 'Banana split', text: 'Every slip ends in a big, sticky splash', dmg: 95, n: 4, cd: 1, r: 2.6 }] },
+  laser:  { name: 'Magnifying glass', icon: 'laser', dmg: [4, 5, 6, 7, 8], n: [1, 1, 1, 2, 2], r: [.8, .9, 1, 1, 1.1],
+    text: ['A hot spot that hunts the toughest zombie. The longer it burns, the hotter it gets', 'Hotter', 'Hotter and wider', 'A second spot', 'Hotter and wider'],
+    evo: [{ name: 'Heatwave', text: 'Two spots that can get four times as hot', dmg: 11, n: 2, r: 1.5 }, { name: 'Mirror ball', text: 'Seven spots, all over the street', dmg: 11, n: 7, r: 1.1 }] },
+  ice:    { name: 'Snowball', icon: 'ice', dmg: [14, 16, 20, 24, 30], n: [1, 2, 2, 3, 4], cd: [2.6, 2.6, 2.4, 2.4, 2.2],
+    text: ['Grows as it rolls and slows everyone it touches', 'Two snowballs', 'More damage', 'Three snowballs', 'Four snowballs'],
+    evo: [{ name: 'Avalanche', text: 'Three snowballs that grow as big as a car', dmg: 58, n: 3, cd: 2 }, { name: 'Snow day', text: 'Eight at once, and they freeze zombies solid', dmg: 48, n: 8, cd: 2 }] },
+  gas:    { name: 'Stink cloud', icon: 'gas', dmg: [6, 7, 9, 11, 13], n: [1, 2, 2, 3, 3], cd: [4.5, 4.4, 4.2, 4, 3.7], r: [1.6, 1.7, 1.9, 2, 2.2],
+    text: ['A cloud that drifts after enemies and slows them', 'Two clouds', 'Bigger and smellier', 'Three clouds', 'Bigger and smellier'],
+    evo: [{ name: 'Evacuation', text: 'Five giant clouds', dmg: 20, n: 5, cd: 3.2, r: 3 }, { name: 'It spreads', text: 'Zombies it finishes off leave a cloud of their own', dmg: 25, n: 3, cd: 3.2, r: 2.4 }] },
 };
 const PASSIVES = {
   coffee:  { name: 'Espresso', text: 'Weapons reload 8% faster', add: { haste: .08 } },
@@ -153,14 +167,14 @@ function levelInfo(L, goal = GOALS[L % 10]) {
 const UNLOCKS = { 1: 'shot', 2: 'freeze', 3: 'bolt', 4: 'strike', 5: 'slot2', 6: 'rocket', 8: 'shield', 10: 'bowl', 12: 'rang', 14: 'decoy', 16: 'drone', 18: 'rage', 20: 'mine', 23: 'heal', 26: 'laser', 29: 'hole', 32: 'ice', 36: 'gas' };
 // Abilities you trigger yourself. `p` is power at ability level 1 to 5.
 const ABILITIES = {
-  dash:   { name: 'Dash', cd: 5, p: [60, 90, 130, 180, 250], text: 'Rush forward and hit everything in your path', up: 'damage' },
-  freeze: { name: 'Cold snap', cd: 22, p: [3, 3.6, 4.2, 4.8, 5.5], text: 'Freeze everyone on screen', up: 'seconds' },
-  strike: { name: 'Air strike', cd: 24, p: [120, 180, 260, 370, 520], text: 'Bombs fall across the whole street', up: 'damage' },
-  shield: { name: 'Bubble', cd: 22, p: [4, 4.7, 5.4, 6.1, 7], text: 'Nothing can hurt you, and enemies bounce off', up: 'seconds' },
+  dash:   { name: 'Dash', cd: 5, p: [60, 90, 130, 180, 250], text: 'Barge forward and send zombies flying into each other', up: 'damage' },
+  freeze: { name: 'Red light', cd: 22, p: [3, 3.6, 4.2, 4.8, 5.5], text: 'Everyone has to stop. Zombies that are stopped take 40% more damage', up: 'seconds' },
+  strike: { name: 'Moving day', cd: 24, p: [140, 210, 300, 430, 600], text: 'Sofas, fridges and pianos drop on the crowd', up: 'damage' },
+  shield: { name: 'Bouncy castle', cd: 22, p: [4, 4.7, 5.4, 6.1, 7], text: 'Nothing can hurt you, and zombies bounce off into each other', up: 'seconds' },
   decoy:  { name: 'Decoy', cd: 20, p: [150, 230, 330, 460, 640], text: 'Zombies chase a balloon, then it explodes', up: 'damage' },
-  rage:   { name: 'Hot sauce', cd: 25, p: [5, 5.8, 6.6, 7.4, 8.5], text: 'Weapons fire twice as fast and you run faster', up: 'seconds' },
-  heal:   { name: 'Big lunch', cd: 34, p: [30, 37, 44, 52, 60], text: 'Get back some health', up: 'percent' },
-  hole:   { name: 'Black hole', cd: 26, p: [22, 33, 48, 68, 95], text: 'Pulls zombies in and crushes them', up: 'damage' },
+  rage:   { name: 'Hot sauce', cd: 25, p: [5, 5.8, 6.6, 7.4, 8.5], text: 'Weapons fire twice as fast, and you leave flames where you run', up: 'seconds' },
+  heal:   { name: 'Picnic', cd: 30, p: [36, 44, 52, 62, 72], text: 'Puts down a blanket. Stand on it to get your health back', up: 'percent' },
+  hole:   { name: 'Open manhole', cd: 26, p: [22, 33, 48, 68, 95], text: 'Zombies get washed down the drain. Weak ones never come back up', up: 'damage' },
 };
 const MASTERY = 10, masteryCost = l => 60 + l * 45, abilityCost = l => 150 + l * 150;
 const SHOP = {
@@ -181,7 +195,7 @@ const HEROES = {
   pip:   { name: 'Pip', stars: 0, text: 'Learns 10% faster', add: { xp: .1 } },
   chef:  { name: 'Chef Bo', stars: 12, text: 'Food heals twice as much, areas are 12% bigger', add: { area: .12 }, food: 2 },
   zip:   { name: 'Zip', stars: 28, text: '18% faster, but 15% less health', add: { speed: .18 }, hp: .85 },
-  chief: { name: 'Chief Ember', stars: 48, text: 'Takes 12% less damage, and fire and explosions do 25% more', add: { armor: .12 }, boost: { fire: 1.25, rocket: 1.25, mine: 1.25, barrel: 1.25, strike: 1.25 } },
+  chief: { name: 'Chief Ember', stars: 48, text: 'Takes 12% less damage, and fire, crashes and explosions do 25% more', add: { armor: .12 }, boost: { fire: 1.25, rocket: 1.25, barrel: 1.25, strike: 1.25, rage: 1.25 } },
   nova:  { name: 'Nova', stars: 75, text: 'Abilities recharge 30% faster', add: {}, cool: .7 },
   box:   { name: 'Sir Cardboard', stars: 105, text: '30% more damage, but 20% less health', add: { atk: .3 }, hp: .8 },
 };
@@ -207,7 +221,7 @@ const MOODS = [
 const MISSIONS = {
   kill:    ['Defeat # zombies', 800, 1],
   elite:   ['Defeat # elites', 5, 1.1],
-  evolve:  ['Evolve # weapons', 2, 1.3],
+  evolve:  ['Bring # weapons to a final form', 2, 1.3],
   chest:   ['Open # chests', 5, 1],
   star:    ['Find # hidden stars', 3, 1.1],
   barrel:  ['Defeat # zombies with barrels', 40, 1],
@@ -248,15 +262,15 @@ function nightmare(L) {
 // Two weapons that do something extra together
 const COMBOS = {
   hot:    { a: 'nail', b: 'fire', name: 'Hot nails', text: 'Zombies killed by nails can burst into flames' },
-  mosh:   { a: 'saw', b: 'boom', name: 'Mosh pit', text: 'Every beat also blasts out from each blade' },
-  shells: { a: 'shot', b: 'bolt', name: 'Shock shells', text: 'Pellets send sparks to another zombie' },
-  leak:   { a: 'fire', b: 'gas', name: 'Gas leak', text: 'Clouds that touch fire explode' },
-  chain:  { a: 'rocket', b: 'mine', name: 'Chain reaction', text: 'Every rocket leaves two mines where it lands' },
-  bass:   { a: 'boom', b: 'bowl', name: 'Drop the bass', text: 'Bowling balls send out a shockwave when they bounce' },
-  dance:  { a: 'saw', b: 'rang', name: 'Blade dance', text: 'Your blades throw boomerangs outwards' },
+  mosh:   { a: 'saw', b: 'boom', name: 'Mosh pit', text: 'Every beat also blasts out from each mower' },
+  shells: { a: 'shot', b: 'bolt', name: 'Shock paint', text: 'Paint passes sparks from one zombie to another' },
+  leak:   { a: 'fire', b: 'gas', name: 'Gas leak', text: 'Clouds that touch your fuse or fires explode' },
+  chain:  { a: 'rocket', b: 'mine', name: 'Spilt shopping', text: 'Every trolley spills three banana skins where it crashes' },
+  bass:   { a: 'boom', b: 'bowl', name: 'Drop the bass', text: 'Bowling balls send out a shockwave every fourth pin' },
+  dance:  { a: 'saw', b: 'rang', name: 'Fly fishing', text: 'Your mowers cast hooks too' },
   curl:   { a: 'bowl', b: 'ice', name: 'Curling', text: 'Bowling balls freeze whatever they hit' },
-  super:  { a: 'bolt', b: 'ice', name: 'Superconductor', text: 'Lightning freezes its target and jumps to two more' },
-  orbit:  { a: 'drone', b: 'laser', name: 'Satellite', text: 'A beam from the sky hits the strongest zombie around' },
+  super:  { a: 'bolt', b: 'ice', name: 'Superconductor', text: 'Your cable freezes whoever touches it' },
+  orbit:  { a: 'drone', b: 'laser', name: 'Bird watching', text: 'The birds point out the strongest zombie, and the sun does the rest' },
 };
 const HATS = {
   cone:   { name: 'Traffic cone', cost: 100 }, party: { name: 'Party hat', cost: 200 }, cap: { name: 'Propeller cap', cost: 350 }, cowboy: { name: 'Cowboy hat', cost: 500 },
@@ -269,14 +283,14 @@ const SHOP_PIC = { atk: 'powder', hp: 'meat', armor: 'vest', pick: 'magnet', coi
 
 // ---------- Things from the shed: four more weapons, two abilities, six combos ----------
 Object.assign(WEAPONS, {
-  hose:   { name: 'Garden hose', pair: 'mitt', evoName: 'Burst main', icon: 'hose', dmg: [4, 5, 6, 7, 9], n: [1, 1, 1, 1, 2], r: [6, 6.6, 7.2, 7.8, 8], evo: { dmg: 13, n: 3, r: 9.5 },
-    text: ['A jet of water that shoves crowds away', 'More pressure, longer reach', 'More pressure, longer reach', 'More pressure, longer reach', 'A second jet behind you'], evoText: 'Three wide jets that also slow enemies' },
-  wreck:  { name: 'Wrecking ball', pair: 'shoes', evoName: 'Demolition day', icon: 'wreck', dmg: [22, 27, 33, 38, 46], n: [1, 1, 1, 1, 1], r: [.75, .8, .9, .95, 1.05], evo: { dmg: 52, n: 2, r: 1.2 },
-    text: ['Swings on a chain as you move. Faster hits harder', 'Heavier', 'Bigger and heavier', 'Heavier', 'Bigger and heavier'], evoText: 'Two balls, and every big hit shakes the ground' },
-  pop:    { name: 'Fireworks', pair: 'fuel', evoName: 'Grand finale', icon: 'pop', dmg: [18, 20, 23, 28, 35], n: [1, 2, 2, 3, 4], cd: [2.4, 2.5, 2.3, 2.3, 2.2], r: [2.1, 2.2, 2.4, 2.5, 2.7], evo: { dmg: 40, n: 4, cd: 1.7, r: 2.9 },
-    text: ['Bursts over the crowd and rains sparks', 'Two at a time', 'Bigger bursts', 'Three at a time', 'Four at a time'], evoText: 'Every burst splits into three more' },
-  gnome:  { name: 'Garden gnome', pair: 'clover', evoName: 'Gnome uprising', icon: 'gnome', dmg: [17, 19, 23, 27, 33], n: [1, 1, 2, 2, 3], cd: [4, 3.4, 4, 3.6, 4], r: [1.1, 1.15, 1.2, 1.3, 1.4], evo: { dmg: 40, n: 4, cd: 3.6, r: 1.6 },
-    text: ['Stands where you leave him and throws flower pots', 'Arrives more often', 'Two gnomes', 'Arrives more often, bigger pots', 'Three gnomes'], evoText: 'Four at a time, and they go out with a bang' },
+  hose:   { name: 'Garden hose', icon: 'hose', dmg: [4, 5, 6, 7, 9], n: [1, 1, 1, 1, 2], r: [6, 6.6, 7.2, 7.8, 8],
+    text: ['A jet of water that shoves crowds away', 'More pressure, longer reach', 'More pressure, longer reach', 'More pressure, longer reach', 'A second jet behind you'], evo: [{ name: 'Burst main', text: 'Three wide jets that also slow enemies', dmg: 13, n: 3, r: 9.5 }, { name: 'Pressure washer', text: 'One jet that blasts zombies clean off their feet', dmg: 34, n: 1, r: 12 }] },
+  wreck:  { name: 'Wrecking ball', icon: 'wreck', dmg: [22, 27, 33, 38, 46], n: [1, 1, 1, 1, 1], r: [.75, .8, .9, .95, 1.05],
+    text: ['Swings on a chain as you move. Faster hits harder', 'Heavier', 'Bigger and heavier', 'Heavier', 'Bigger and heavier'], evo: [{ name: 'Demolition day', text: 'Two balls, and every big hit shakes the ground', dmg: 52, n: 2, r: 1.2 }, { name: 'Full swing', text: 'Four balls, all the way round you', dmg: 40, n: 4, r: 1 }] },
+  pop:    { name: 'Fireworks', icon: 'pop', dmg: [18, 20, 23, 28, 35], n: [1, 2, 2, 3, 4], cd: [2.4, 2.5, 2.3, 2.3, 2.2], r: [2.1, 2.2, 2.4, 2.5, 2.7],
+    text: ['Bursts over the crowd and rains sparks', 'Two at a time', 'Bigger bursts', 'Three at a time', 'Four at a time'], evo: [{ name: 'Grand finale', text: 'Every burst splits into three more', dmg: 40, n: 4, cd: 1.7, r: 2.9 }, { name: 'Light show', text: 'Nine at a time, all over the sky', dmg: 42, n: 9, cd: 1.7, r: 2.7 }] },
+  gnome:  { name: 'Garden gnome', icon: 'gnome', dmg: [17, 19, 23, 27, 33], n: [1, 1, 2, 2, 3], cd: [4, 3.4, 4, 3.6, 4], r: [1.1, 1.15, 1.2, 1.3, 1.4],
+    text: ['Stands where you leave him and throws flower pots', 'Arrives more often', 'Two gnomes', 'Arrives more often, bigger pots', 'Three gnomes'], evo: [{ name: 'Gnome uprising', text: 'Four at a time, and they go out with a bang', dmg: 40, n: 4, cd: 3.6, r: 1.6 }, { name: 'Head gnome', text: 'One enormous gnome with enormous pots', dmg: 190, n: 1, cd: 4, r: 3 }] },
 });
 Object.assign(ABILITIES, {
   flop:  { name: 'Belly flop', cd: 15, p: [90, 135, 195, 275, 385], text: 'Leap over the crowd and land hard', up: 'damage' },
@@ -284,11 +298,11 @@ Object.assign(ABILITIES, {
 });
 Object.assign(UNLOCKS, { 7: 'hose', 17: 'wreck', 22: 'flop', 28: 'pop', 34: 'ducks', 41: 'gnome' });
 Object.assign(COMBOS, {
-  steam:  { a: 'hose', b: 'fire', name: 'Steam bath', text: 'Water that touches your fires bursts into steam' },
+  steam:  { a: 'hose', b: 'fire', name: 'Steam bath', text: 'Water that touches your fuse or fires bursts into steam' },
   live:   { a: 'hose', b: 'bolt', name: 'Live wire', text: 'Wet zombies pass electric shocks around' },
-  opener: { a: 'wreck', b: 'saw', name: 'Can opener', text: 'Two extra blades circle the wrecking ball' },
-  party:  { a: 'pop', b: 'rocket', name: 'Big night out', text: 'Every rocket sets off a firework where it lands' },
-  lawn:   { a: 'gnome', b: 'mine', name: 'Keep off the grass', text: 'Each gnome arrives with three mines around him' },
+  opener: { a: 'wreck', b: 'saw', name: 'Can opener', text: 'Two mower blades circle the wrecking ball' },
+  party:  { a: 'pop', b: 'rocket', name: 'Big night out', text: 'Every trolley sets off a firework where it crashes' },
+  lawn:   { a: 'gnome', b: 'mine', name: 'Keep off the grass', text: 'Each gnome arrives with three banana skins around him' },
   garden: { a: 'gnome', b: 'hose', name: 'Water feature', text: 'Gnomes spray everyone who comes too close' },
 });
 HEROES.chief.boost.pop = 1.25;
@@ -313,8 +327,8 @@ const TROPHIES = {
     gold2:  { name: 'Gold rush', text: 'Catch 20 golden zombies', of: 'gold', need: 20, pay: 350, pic: 'gold' },
   },
   Arsenal: {
-    evo1:   { name: 'Bright idea', text: 'Evolve a weapon', of: 'evolve', need: 1, pay: 80, pic: 'nail' },
-    evo2:   { name: 'Mad scientist', text: 'Evolve 40 weapons', of: 'evolve', need: 40, pay: 400, pic: 'bolt' },
+    evo1:   { name: 'Bright idea', text: 'Bring a weapon to a final form', of: 'evolve', need: 1, pay: 80, pic: 'nail' },
+    evo2:   { name: 'Mad scientist', text: 'Bring 40 weapons to a final form', of: 'evolve', need: 40, pay: 400, pic: 'bolt' },
     combo1: { name: 'Better together', text: 'Find 3 weapon combos', of: 'combos', need: 3, pay: 120, pic: 'saw' },
     combo2: { name: 'Full cookbook', text: 'Find every weapon combo', of: 'combos', pay: 500, pic: 'book' },
     button: { name: 'Button masher', text: 'Use abilities 300 times', of: 'ability', need: 300, pay: 200, pic: 'dash' },

@@ -109,13 +109,13 @@ class Batch {
   }
 }
 const B = {};
-for (const [k, n] of Object.entries({ dare: 1, leaper: 160, drummer: 90, digger: 120, thrower: 120, tyre: 8, jam: 24, pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, bus: 1, van: 1, ...Object.fromEntries(Object.keys(HATS).map(k => ['hat_' + k, 1])), dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, rang: 30, mine: 60, shard: 160, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 260, saw: 10, bottle: 10, rocket: 12, bowl: 6, drone: 2, glob: 160, bit: 520 }))
-  B[k] = new Batch(GEO[k === 'decoy' ? 'pip' : k], n, { shadow: !['shard', 'rang', 'gem', 'nail', 'bit', 'glob', 'coin'].includes(k) });
+for (const [k, n] of Object.entries({ dare: 1, leaper: 160, drummer: 90, digger: 120, thrower: 120, tyre: 8, jam: 24, pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, bus: 1, van: 1, ...Object.fromEntries(Object.keys(HATS).map(k => ['hat_' + k, 1])), dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, mower: 8, pole: 6, trolley: 20, pigeon: 16, gull: 8, hook: 14, skin: 60, lens: 8, snowball: 16, boombox: 6, sofa: 6, fridge: 6, piano: 6, lights: 1, castle: 1, blanket: 1, basket: 1, drain: 1, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 300, saw: 10, bowl: 24, glob: 160, bit: 520 }))
+  B[k] = new Batch(GEO[k === 'decoy' ? 'pip' : k], n, { shadow: !['skin', 'hook', 'pigeon', 'gull', 'drain', 'blanket', 'gem', 'nail', 'bit', 'glob', 'coin'].includes(k) });
 const disc = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), ring = new THREE.RingGeometry(.86, 1, 40).rotateX(-PI / 2);
 B.disc = new Batch(disc, 200, { fx: true }); B.ring = new Batch(ring, 80, { fx: true });
 B.beam = new Batch(new THREE.BoxGeometry(1, 1, 1), 260, { fx: true }); B.orb = new Batch(new THREE.SphereGeometry(1, 14, 10), 60, { fx: true });
 B.flame = new Batch(new THREE.ConeGeometry(.5, 1, 6).translate(0, .5, 0), 260, { fx: true });
-for (const [k, n] of Object.entries({ wreck: 2, link: 40, pop: 40, gnome: 12, pot: 50 })) B[k] = new Batch(GEO[k], n, { shadow: k === 'wreck' || k === 'gnome' });
+for (const [k, n] of Object.entries({ wreck: 4, link: 60, pop: 40, gnome: 12, pot: 50 })) B[k] = new Batch(GEO[k], n, { shadow: k === 'wreck' || k === 'gnome' });
 B.duck = new Batch(GEO.hat_duck, 9, { shadow: true }); B.spark = new Batch(new THREE.OctahedronGeometry(1), 420, { fx: true });
 // Street dressing. `glow` is a soft additive pool of light: every lamp, burst and landmark shares this one draw call.
 for (const [k, n] of Object.entries({ shopMark0: 6, shopMark1: 6, shopMark2: 6, shopMark3: 6, shopMark4: 6, jib: 6, wheel: 6, cabin: 48, bulbs: 24, bird: 60 })) B[k] = new Batch(GEO[k], n, { shadow: !['cabin', 'bulbs'].includes(k) });
@@ -449,7 +449,8 @@ function hurtText(e, d, crit) {
 function bits(x, y, z, c, n, v = 4, s = 1) { for (let i = 0; i < n && G.bits.length < 400; i++) { const a = random() * TAU, q = rnd(.3, 1) * v; G.bits.push({ x, y, z, vx: cos(a) * q, vy: rnd(2, 6), vz: sin(a) * q, t: 0, life: rnd(.35, .7), c, s: rnd(.5, 1.2) * s, r: random() * 6 }); } }
 function hit(e, d, src, kx = 0, kz = 0) {
   if (e.under > 0) return; if (e.bubble > 0) d *= .15;
-  if (e.dead) return; const crit = random() < G.st.crit; d *= (HEROES[kit.hero].boost?.[src] || 1) * G.st.atk * (1 + (meta.mastery[src] || 0) * .08) * rnd(.9, 1.1) * (crit ? G.st.critx : 1);
+  if (e.dead) return; if (e.paint > G.t0) d *= G.evo.shot === 2 ? 1.6 : 1.25; if (G.ab.red > 0 && e.frozen > 0) d *= 1.4;
+  const crit = random() < G.st.crit; d *= (HEROES[kit.hero].boost?.[src] || 1) * G.st.atk * (1 + (meta.mastery[src] || 0) * .08) * rnd(.9, 1.1) * (crit ? G.st.critx : 1);
   G.dealt[src] = (G.dealt[src] || 0) + min(d, e.hp); e.hp -= d; e.flash = 1;
   const k = e.boss || e.k === 'guard' ? 0 : e.elite ? .15 : e.k === 'brute' ? .4 : 1; e.kx += kx * k; e.kz += kz * k;
   if (!e.still) hurtText(e, d, crit);
@@ -468,6 +469,8 @@ function kill(e, quiet, src) {
   bits(e.x, .8 * e.s, e.z, col.green, e.boss ? 60 : e.elite ? 24 : 3, e.boss ? 9 : 4, e.s);
   G.fx.push({ k: 'ring', x: e.x, z: e.z, r: e.r * 2.4, t: 0, life: .22, c: col.white, a: .5 });
   if (G.com.hot && src === 'nail' && random() < .3 && G.fires.length < 24) G.fires.push({ x: e.x, z: e.z, r: 1.2 * G.st.area, dmg: lvOf('fire', 'dmg') * .8, t: 0, life: 1.8, tick: .1, combo: true });
+  if (e.paint > G.t0 && G.inv.shot) { near(e.x, e.z, 1.3 * G.st.area, q => { if (!q.still && !(q.paint > G.t0 + 1) && random() < .5) { q.paint = G.t0 + 3; q.paintC = e.paintC; } }); if (G.evo.shot === 2 && src !== 'burst' && G.shots.length < 240) { G.shots.push({ k: 'glow', src: 'shot', x: e.x, z: e.z, r: 1.6 * G.st.area, dmg: lvOf('shot', 'dmg') * .8, life: .06, tick: 0 }); G.fx.push({ k: 'ring', x: e.x, z: e.z, r: 1.8, t: 0, life: .25, c: e.paintC, a: 1 }); } bits(e.x, .8, e.z, e.paintC, 4, 4); }
+  if (src === 'gas' && G.evo.gas === 2 && G.fires.length < 14) G.fires.push({ gas: true, x: e.x, z: e.z, r: 1.7 * G.st.area, dmg: lvOf('gas', 'dmg'), t: 0, life: 2.6, tick: .3, a: random() * TAU });
   if (e.xp) gem(e.x, e.z, e.xp); if (!quiet && random() < .018) drop('coin', e.x, e.z);
   if (e.gold && !quiet) { for (let i = 0; i < 12; i++) drop('coin', e.x + rnd(-2, 2), e.z + rnd(-2, 2)); drop('magnet', e.x, e.z); banner('Jackpot'); Sound.play('evo'); }
   if (!e.boss && !quiet) { if (G.splats.length > 44) G.splats.shift(); G.splats.push({ x: e.x + rnd(-.3, .3), z: e.z + rnd(-.3, .3), r: rnd(.22, .42) * e.s, t: G.clock }); }
@@ -519,111 +522,169 @@ function blast(x, z, r, d, src) {
 }
 
 // ---------- Weapons ----------
-const lvOf = (k, f) => { const w = WEAPONS[k], l = G.inv[k] - 1; return G.evo[k] ? w.evo[f] : w[f]?.[l]; };
+const form = k => WEAPONS[k].evo[G.evo[k] === 2 ? 1 : 0]; // at level 5 a weapon splits into one of two final forms
+const lvOf = (k, f) => G.evo[k] ? form(k)[f] : WEAPONS[k][f]?.[G.inv[k] - 1];
 function weapons(dt) {
-  const p = G.p, S = G.st, rate = 1 / (1 + S.haste + (G.ab.rage > 0 ? 1 : 0));
+  const S = G.st, rate = 1 / (1 + S.haste + (G.ab.rage > 0 ? 1 : 0));
   for (const k in G.inv) {
-    const w = G.w[k] || (G.w[k] = { t: .3, a: 0 }), evo = G.evo[k], dmg = lvOf(k, 'dmg'), n = lvOf(k, 'n'), cd = lvOf(k, 'cd') * rate, r = (lvOf(k, 'r') || 0) * S.area;
+    const w = G.w[k] || (G.w[k] = { t: .3, a: 0 });
     if (w.was <= 0 && w.t > 0) w.t += max(w.was, -dt); // carry the overshoot over, or fast weapons fire less on slow screens
-    w.t -= dt; w.a += dt;
-    w.was = w.t;
-    if (SHED[k]) { SHED[k](w, dt, dmg, n, cd, r, evo); continue; }
-    if (k === 'nail' && w.t <= 0) {
-      const e = nearest(p.x, p.z); if (!e) continue; w.t = cd; const a = atan2(e.x - p.x, e.z - p.z); p.aim = a; p.aimT = .35;
-      for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * .13 + (evo ? rnd(-.06, .06) : 0); G.shots.push({ k, x: p.x + sin(a) * .8, y: 1, z: p.z + cos(a) * .8, vx: sin(q) * 19, vz: cos(q) * 19, life: 1.1, dmg, pierce: lvOf(k, 'pierce') + S.pierce, hit: [] }); }
-      Sound.play('nail');
-    } else if (k === 'saw') {
-      const on = 4 * S.dur, off = 2.6 * rate, c = w.a % (on + off); w.on = evo ? 1 : clamp(min(c * 5, (on - c) * 5), 0, 1);
-      if (G.com.dance && w.on > .5 && (w.throwT = (w.throwT || 0) - dt) <= 0) { w.throwT = 1.1 * rate; for (let i = 0; i < 2; i++) { const a = G.t0 * 3.1 + i * PI; G.shots.push({ k: 'rang', src: 'combo', x: p.x + cos(a) * r, y: .9, z: p.z + sin(a) * r, dx: cos(a), dz: sin(a), v: 13, life: 4, dmg: lvOf('rang', 'dmg') * .8, size: .95 }); } }
-      if (w.on > .1) for (let i = 0; i < n; i++) { const a = G.t0 * 3.1 + i / n * TAU, R = r * w.on; near(p.x + cos(a) * R, p.z + sin(a) * R, .55 * S.area, (e, dx, dz) => { if (e.saw < G.t0) { e.saw = G.t0 + .33; hit(e, dmg, k, (e.x - p.x) * 1.6, (e.z - p.z) * 1.6); } }); }
-    } else if (k === 'fire' && w.t <= 0) {
-      w.t = cd; const off = random() * TAU;
-      for (let i = 0; i < n; i++) { const a = off + i / n * TAU, d = evo ? 4 : rnd(2.5, 5); G.shots.push({ k, x: p.x, y: 1, z: p.z, x0: p.x, z0: p.z, x1: p.x + cos(a) * d, z1: p.z + sin(a) * d, t: 0, life: .55, dmg, r }); }
-      Sound.play('toss');
-    } else if (k === 'bolt' && w.t <= 0) {
-      const c = G.foes.filter(e => !e.dead && seen(e)); if (!c.length) continue; w.t = cd;
-      for (let i = 0; i < n; i++) {
-        const e = pick(c); zap(e.x + rnd(-1, 1), 11, e.z - 2, e.x, .3, e.z, evo ? .2 : .13); G.fx.push({ k: 'boltHit', x: e.x, z: e.z, r: 1.1, t: 0, life: .2 });
-        near(e.x, e.z, .8 * S.area, q => hit(q, dmg, k));
-        if (G.com.super) { e.frozen = max(e.frozen, 1.2); let m = 0; near(e.x, e.z, 4, q => { if (q !== e && !q.still && m++ < 2) { zap(e.x, .9, e.z, q.x, .9, q.z, .08); q.frozen = max(q.frozen, .7); hit(q, dmg * .4, 'combo'); } }); }
-        if (evo) { let m = 0; near(e.x, e.z, 3.4, q => { if (q !== e && m++ < 4) { zap(e.x, .9, e.z, q.x, .9, q.z, .09); hit(q, dmg * .5, k); } }); }
-      }
-      Sound.play('bolt');
-    } else if (k === 'rocket' && w.t <= 0) {
-      const c = G.foes.filter(e => !e.dead && !e.still && seen(e)); if (!c.length) continue; w.t = cd;
-      for (let i = 0; i < n; i++) { const e = i ? pick(c) : nearest(p.x, p.z) || pick(c), a = atan2(e.x - p.x, e.z - p.z); G.shots.push({ k, x: p.x, y: 1, z: p.z, vx: sin(a) * 8, vz: cos(a) * 8, sp: 8, life: 2, dmg, r, big: evo ? 2 : 1 }); }
-      Sound.play('rocket');
-    } else if (k === 'bowl') {
-      const live = G.shots.filter(s => s.k === k).length;
-      if (w.t <= 0 && (!evo || live < n)) { w.t = cd; for (let i = evo ? live : 0; i < n; i++) { const a = random() * TAU; G.shots.push({ k, x: p.x, y: .55, z: p.z, vx: sin(a) * 11, vz: cos(a) * 11, life: evo ? 1e9 : 3.6 * S.dur, dmg, roll: 0, big: evo ? 1.45 : 1 }); } }
-    } else if (k === 'boom' && w.t <= 0) {
-      w.t = .5 * rate; G.fx.push({ k: 'ring', x: p.x, z: p.z, r, t: 0, life: .42, c: col.pink, a: .75, follow: true });
-      Sound.play('thump');
-      near(p.x, p.z, r, (e, dx, dz) => { const l = hypot(dx, dz) || 1; if (evo) e.slow = 1; hit(e, dmg, k, dx / l * 2.6, dz / l * 2.6); });
-      if (G.com.mosh && G.w.saw?.on > .3) { const m = lvOf('saw', 'n'), R = lvOf('saw', 'r') * S.area; for (let i = 0; i < m; i++) { const a = G.t0 * 3.1 + i / m * TAU, x = p.x + cos(a) * R, z = p.z + sin(a) * R; G.fx.push({ k: 'ring', x, z, r: 1.5, t: 0, life: .3, c: col.violet, a: .9 }); near(x, z, 1.5, (e, dx, dz) => { hit(e, dmg * .8, 'combo', dx * 3, dz * 3); }); } }
-    } else if (k === 'shot' && w.t <= 0) {
-      const e = nearest(p.x, p.z, 8.5); if (!e) continue; w.t = cd; const a = atan2(e.x - p.x, e.z - p.z); p.aim = a; p.aimT = .35; shake = max(shake, .1);
-      for (let i = 0; i < n; i++) { const q = a + ((i + .5) / n - .5) * (evo ? 1.5 : 1) + rnd(-.05, .05), v = rnd(17, 22); G.shots.push({ k, x: p.x + sin(a) * .6, y: 1, z: p.z + cos(a) * .6, vx: sin(q) * v, vz: cos(q) * v, life: .36, dmg, pierce: 2 + S.pierce, hit: [], push: 3 }); }
-      Sound.play('shot');
-    } else if (k === 'rang' && w.t <= 0) {
-      const e = nearest(p.x, p.z), o = e ? atan2(e.x - p.x, e.z - p.z) : p.dir; w.t = cd;
-      for (let i = 0; i < n; i++) { const a = o + (evo ? i / n * TAU : (i - (n - 1) / 2) * .5); G.shots.push({ k, x: p.x, y: .9, z: p.z, dx: sin(a), dz: cos(a), v: 17, life: 4, dmg, size: evo ? 1.5 : 1.1 }); }
-      Sound.play('rang');
-    } else if (k === 'mine' && w.t <= 0) {
-      w.t = cd; for (let i = 0; i < n; i++) { const q = n > 1 ? rnd(.6, 2.2) : 0, a = random() * TAU; G.shots.push({ k, x: p.x + cos(a) * q, z: p.z + sin(a) * q, life: 15, arm: .3, dmg, r, size: evo ? 1.3 : 1 }); }
-      Sound.play('mine');
-    } else if (k === 'laser') {
-      if (evo) w.beam = 1; else if (w.t <= 0) { const e = nearest(p.x, p.z); if (!e) continue; w.dir = atan2(e.x - p.x, e.z - p.z); w.beam = 1.1 * S.dur; w.t = cd + w.beam; Sound.play('zap'); }
-      if (w.beam > 0) {
-        Sound.play('laser');
-        if (evo) w.dir = G.t0 * 1.1; else { w.beam -= dt; const e = nearest(p.x, p.z); if (e) { const q = atan2(e.x - p.x, e.z - p.z) - w.dir; w.dir += clamp(atan2(sin(q), cos(q)), -dt * 1.8, dt * 1.8); } }
-        if ((w.tick = (w.tick || 0) - dt) <= 0) { w.tick = .16; for (let i = 0; i < n; i++) { const a = w.dir + i / n * TAU, sx = sin(a), cz = cos(a); for (const e of G.foes) { if (e.dead) continue; const ex = e.x - p.x, ez = e.z - p.z, f = ex * sx + ez * cz; if (f > 0 && f < 15 && abs(ex * cz - ez * sx) < e.r + .3 * S.area) hit(e, dmg, k); } } }
-      }
-    } else if (k === 'ice' && w.t <= 0) {
-      w.t = cd; const o = random(); for (let i = 0; i < n; i++) { const a = (i + o) / n * TAU; G.shots.push({ k, x: p.x, y: .9, z: p.z, vx: sin(a) * 12, vz: cos(a) * 12, life: .75, dmg, pierce: 2 + S.pierce, hit: [], cold: evo ? 2 : 1 }); } Sound.play('glass');
-    } else if (k === 'gas' && w.t <= 0) {
-      w.t = cd; for (let i = 0; i < n; i++) { const a = random() * TAU; G.fires.push({ gas: true, x: p.x + cos(a) * 1.5, z: p.z + sin(a) * 1.5, r, dmg, t: 0, life: 5 * S.dur, tick: 0, a }); }
-      Sound.play('gas');
-    } else if (k === 'drone') {
-      if (G.com.orbit && (w.sky = (w.sky ?? 1) - dt) <= 0) { let e = null; for (const q of G.foes) if (!q.dead && !q.still && seen(q) && (!e || q.hp > e.hp)) e = q; w.sky = e ? 2.6 * rate : .3; if (e) { G.fx.push({ k: 'sky', x: e.x, z: e.z, t: 0, life: .45 }); near(e.x, e.z, 1.7 * S.area, q => hit(q, lvOf('laser', 'dmg') * 5, 'combo')); shake = max(shake, .12); Sound.play('zap'); } }
-      w.pos = (evo ? [0, 1] : [0]).map(i => { const a = G.t0 * 1.1 + i * PI; return [p.x + cos(a) * 1.7, p.z + sin(a) * 1.7]; });
-      if (w.t <= 0) { w.t = cd; w.burst = n; w.bt = 0; }
-      if (w.burst > 0 && (w.bt -= dt) <= 0) {
-        w.burst--; w.bt += .07; w.dir = [];
-        w.pos.forEach(([x, z], i) => { const e = nearest(x, z); if (!e) return; const a = atan2(e.x - x, e.z - z) + rnd(-.16, .16); w.dir[i] = a; G.shots.push({ k, x, y: 1.6, z, vx: sin(a) * 21, vz: cos(a) * 21, life: .8, dmg, pierce: (evo ? 3 : 1) + S.pierce, hit: [] }); });
-        Sound.play('drone');
-      }
-    }
+    w.t -= dt; w.a += dt; w.was = w.t;
+    SHED[k](w, dt, lvOf(k, 'dmg'), lvOf(k, 'n'), lvOf(k, 'cd') * rate, (lvOf(k, 'r') || 0) * S.area, G.evo[k] ? G.evo[k] === 2 ? 2 : 1 : 0, rate);
   }
 }
-// ---------- Weapons from the shed ----------
+// The direction with the most zombies in it
+function thick(p, reach = 12) {
+  const c = new Float32Array(16); let any = false, b = 0; for (const e of G.foes) { if (e.dead || e.still || e.under > 0) continue; const dx = e.x - p.x, dz = e.z - p.z; if (dx * dx + dz * dz > reach * reach) continue; any = true; c[floor((atan2(dx, dz) + PI) / TAU * 16) % 16]++; }
+  if (!any) return null; const v = i => c[i] + .6 * (c[(i + 1) % 16] + c[(i + 15) % 16]); for (let i = 1; i < 16; i++) if (v(i) > v(b)) b = i; return (b + .5) / 16 * TAU - PI;
+}
+const crowdNow = () => G.foes.filter(e => !e.dead && !e.still && !(e.under > 0) && seen(e));
+// Sends a zombie flying. It hurts everyone it lands on, dead or alive
+function fling(e, vx, vz, d, src, pop) {
+  if (e.boss || e.still || e.gold || e.under > 0) return;
+  if (e.dead) { const c = G.corpses.at(-1); if (c && c.x === e.x && c.z === e.z) { c.vx = vx; c.vz = vz; } if (G.shots.length < 280) G.shots.push({ k: 'body', x: e.x, z: e.z, vx, vz, life: .42, dmg: d, src, pop }); return; }
+  const m = e.elite || e.k === 'brute' || e.k === 'guard' ? .45 : 1; e.fly = { t: .42, vx: vx * m, vz: vz * m, d, src, pop };
+}
+function bump(o, x, z, vx, vz, d, src) { near(x, z, .35, q => { if (q === o || q.bumped > G.t0) return; q.bumped = G.t0 + .35; hit(q, d, src, vx * .35, vz * .35); }); }
+// A closed fuse: everything inside goes up
+function ignite(P, dmg, bang, evo) {
+  let area = 0, cx = 0, cz = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; area += a.x * b.z - b.x * a.z; cx += a.x / P.length; cz += a.z / P.length; } area = abs(area) / 2; if (area < 2.4) return false;
+  const inside = (x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i].z > z) !== (P[j].z > z) && x < (P[j].x - P[i].x) * (z - P[i].z) / (P[j].z - P[i].z) + P[i].x) c = !c; return c; };
+  let R = 0; for (const q of P) R = max(R, hypot(q.x - cx, q.z - cz)); near(cx, cz, R, e => { if (inside(e.x, e.z)) hit(e, bang, 'fire', (e.x - cx) * 2, (e.z - cz) * 2); });
+  const pts = []; for (let i = 0; i < 90 && pts.length < min(26, 8 + area * 1.5); i++) { const x = cx + rnd(-R, R), z = cz + rnd(-R, R); if (inside(x, z)) pts.push([x, z]); }
+  G.fx.push({ k: 'loop', x: cx, z: cz, pts, r: sqrt(area / PI), evo, t: 0, life: .7 }); if (G.fires.length < 30) G.fires.push({ x: cx, z: cz, r: sqrt(area / PI) * .85, dmg, t: 0, life: (evo === 1 ? 5 : 2) * G.st.dur, tick: .4, evo: evo === 1 });
+  shake = max(shake, .22); Sound.play('boom'); return true;
+}
+const SPARK = [col.pink, col.blue, col.yellow, col.green, col.violet];
+const WET = new Map([['#ff3d8b', 0], ['#18b8ff', 1], ['#ffd000', 2], ['#ff7a00', 3], ['#a45cff', 4]].map(([c, i]) => [SPARK[i], new THREE.Color(c).multiplyScalar(2.6)])); // strong enough to cover green skin
+
+// Each weapon is a function called every frame: (its own state, dt, damage, count, reload, radius, final form 0 to 2, reload speed)
 const FESTIVE = [col.yellow, col.pink, col.blue, col.green, col.orange, col.violet], JET = 12;
 const SHED = {
+  nail(w, dt, dmg, n, cd, r, evo) {
+    if (w.t > 0) return; const p = G.p, e = nearest(p.x, p.z); if (!e) return; w.t = cd; const a = atan2(e.x - p.x, e.z - p.z); p.aim = a; p.aimT = .35;
+    for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * .13 + (evo === 1 ? rnd(-.06, .06) : 0); G.shots.push({ k: 'nail', x: p.x + sin(a) * .8, y: 1, z: p.z + cos(a) * .8, vx: sin(q) * 19, vz: cos(q) * 19, life: 1.1, dmg, pierce: lvOf('nail', 'pierce') + G.st.pierce, hit: [] }); }
+    Sound.play('nail');
+  },
+  shot(w, dt, dmg, n, cd, r, evo) { // paint
+    if (w.t > 0) return; const p = G.p, e = nearest(p.x, p.z, 8.5); if (!e) return; w.t = cd; const a = atan2(e.x - p.x, e.z - p.z); p.aim = a; p.aimT = .35;
+    for (let i = 0; i < n; i++) { const q = a + ((i + .5) / n - .5) * (evo === 1 ? 1.6 : 1) + rnd(-.05, .05), v = rnd(15, 21); G.shots.push({ k: 'shot', c: SPARK[floor(random() * 5)], x: p.x + sin(a) * .6, y: 1, z: p.z + cos(a) * .6, vx: sin(q) * v, vz: cos(q) * v, life: .38, dmg, pierce: 2 + G.st.pierce, hit: [], push: 2 }); }
+    Sound.play('splat');
+  },
+  saw(w, dt, dmg, n, cd, r, evo, rate) {
+    const p = G.p, W = min(view.w, 10) + 1.5, top = min(5.5, view.top - 1), bot = min(5, view.bot - 1); if (!w.m || w.m.length !== n) w.m = Array.from({ length: n }, (_, i) => ({ x: p.x + (i % 2 ? W : -W), z: p.z, to: p.z + (i - (n - 1) / 2) * 1.6 + (n === 1 ? .6 : 0), d: i % 2 ? -1 : 1, s: i % 2 ? -1 : 1 }));
+    Sound.play('mow'); if (G.com.dance && (w.cast = (w.cast ?? 1) - dt) <= 0) { w.cast = 2.4 * rate; const c = crowdNow(); if (c.length) G.shots.push({ k: 'hook', src: 'combo', x: w.m[0].x, z: w.m[0].z, e: pick(c), out: true, dmg: lvOf('rang', 'dmg') * .8, life: 4, load: [] }); }
+    for (const m of w.m) {
+      m.x += m.d * 7 / rate * dt;
+      if ((m.x - p.x) * m.d > W) { m.d *= -1; m.x = clamp(m.x, p.x - W, p.x + W); const c = evo === 2 && crowdNow(); if (c && c.length) m.to = pick(c).z; else { m.to = m.z + m.s * r * 1.8; if (m.to > p.z + bot || m.to < p.z - top) m.s *= -1; } } // next row
+      m.to = clamp(m.to, p.z - top, p.z + bot); m.z += clamp(m.to - m.z, -dt * 9, dt * 9);
+      near(m.x, m.z, r, (e, dx, dz) => { if (e.mow > G.t0) return; e.mow = G.t0 + .35; hit(e, dmg, 'saw', m.d * 3, dz * 4); if (evo === 1) fling(e, m.d * 6, (dz < 0 ? -1 : 1) * 14, dmg * .4, 'saw'); });
+      if (random() < dt * 14) bits(m.x - m.d * .6, .3, m.z, col.green, 1, 2.5, .8);
+    }
+  },
+  fire(w, dt, dmg, n, cd, r, evo) {
+    const p = G.p, P = w.pts || (w.pts = []), life = n * G.st.dur; while (P.length && G.t0 - P[0].t > life) P.shift();
+    const q = P.at(-1), d = q ? hypot(p.x - q.x, p.z - q.z) : 9; if (q && d > 5) P.length = 0;
+    if (w.a > 1.5) tip('fuse', 'Walk in a loop. When the fuse meets itself, everything inside goes up');
+    if (d > .4) {
+      for (let i = 0; i < P.length - 8; i++) if (hypot(P[i].x - p.x, P[i].z - p.z) < .75 && ignite(P.slice(i), dmg, r, evo)) { P.length = 0; break; }
+      P.push({ x: p.x, z: p.z, t: G.t0 });
+    }
+    if (G.com.leak) for (const f of G.fires) if (f.gas && f.t > .4) for (let i = 0; i < P.length; i += 3) if (hypot(f.x - P[i].x, f.z - P[i].z) < f.r) { f.t = f.life; blast(f.x, f.z, f.r * 1.7, (f.dmg + dmg) * 4, 'combo'); break; }
+    if ((w.tick = (w.tick || 0) - dt) <= 0) { w.tick = .12; for (let i = 0; i < P.length; i += 2) near(P[i].x, P[i].z, .5 * G.st.area, e => { if (e.lit > G.t0) return; e.lit = G.t0 + .3; hit(e, dmg, 'fire'); }); }
+  },
+  bolt(w, dt, dmg, n, cd, r, evo, rate) {
+    const p = G.p, Q = w.poles || (w.poles = []), l = Q.at(-1); w.zap = (w.zap || 0) - dt;
+    if (w.a > 4) tip('cable', 'Keep zombies between you and the pole. The cable shocks them');
+    if (w.t <= 0 && (!l || hypot(l.x - p.x, l.z - p.z) > 2)) { w.t = cd; Q.push({ x: p.x, z: p.z, born: G.t0, t: .5 }); if (Q.length > n) Q.shift(); Sound.play('mine'); }
+    w.poles = Q.filter(q => hypot(q.x - p.x, q.z - p.z) < 14); const all = [...w.poles, p], L = w.lines = [];
+    if (evo === 1) for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) L.push([all[j], all[i]]); else for (let i = 1; i < all.length; i++) L.push([all[i - 1], all[i]]);
+    if (w.zap <= 0 && L.length) {
+      w.zap = .24 * rate; let any = false; const wide = .4 * G.st.area;
+      for (const e of G.foes) { if (e.dead || e.under > 0) continue; for (const [a, b] of L) { const x = b.x - a.x, z = b.z - a.z, u = clamp(((e.x - a.x) * x + (e.z - a.z) * z) / (x * x + z * z || 1), 0, 1), X = a.x + x * u - e.x, Z = a.z + z * u - e.z; if (X * X + Z * Z < (wide + e.r) ** 2) { any = true; e.slow = max(e.slow || 0, .45); if (G.com.super && !e.still && !(e.frozen > 0) && random() < .3) e.frozen = 1.1; hit(e, dmg, 'bolt'); break; } } }
+      if (any) Sound.play('bolt');
+    }
+    if (evo === 2) for (const q of w.poles) if ((q.t -= dt) <= 0) { q.t = .55 * rate; let m = 0; near(q.x, q.z, 4.2 * G.st.area, e => { if (e.still) return; zap(q.x, 1.9, q.z, e.x, .8, e.z, .1); hit(e, dmg * 1.5, 'bolt'); if (++m > 3) return false; }); if (m) Sound.play('zap'); }
+  },
+  rocket(w, dt, dmg, n, cd, r, evo) { // the trolley
+    if (w.t > 0) return; const p = G.p, a = thick(p, 13); if (a === null) return; w.t = cd;
+    for (let i = 0; i < n; i++) { const q = a + (evo === 1 ? i / n * TAU : (i - (n - 1) / 2) * .55), v = evo === 2 ? 10 : 11; G.shots.push({ k: 'cart', x: p.x + sin(q) * .6, z: p.z + cos(q) * .6, vx: sin(q) * v, vz: cos(q) * v, t: 0, life: evo === 2 ? 2.7 : 1.15, dmg, r, big: evo === 2 ? 1.9 : 1, load: [] }); }
+    Sound.play('cart');
+  },
+  bowl(w, dt, dmg, n, cd, r, evo) {
+    if (w.t > 0) return; const p = G.p, a = thick(p, 13); if (a === null) return; w.t = cd;
+    for (let i = 0; i < n; i++) { const q = a + (evo === 2 ? i / n * TAU : (i - (n - 1) / 2) * .4); G.shots.push({ k: 'bowl', x: p.x, z: p.z, vx: sin(q) * 13, vz: cos(q) * 13, life: 1.25, dmg, roll: 0, pins: 0, big: evo === 1 ? 2.1 : 1, strike: evo === 1 }); }
+    Sound.play('rang');
+  },
+  boom(w, dt, dmg, n, cd, r, evo) {
+    if (w.t > 0) return; w.t = cd; const p = G.p, o = random() * TAU;
+    for (let i = 0; i < n; i++) { const a = o + i / n * TAU, d = n > 1 ? r * .9 : 0; G.shots.push({ k: 'box', x: p.x + sin(a) * d, z: p.z + cos(a) * d, t: 0, beat: .25, life: 4.4 * G.st.dur, dmg, r, drop: evo === 2 }); }
+    Sound.play('jump');
+  },
+  drone(w, dt, dmg, n, cd, r, evo, rate) { // birds
+    const p = G.p, A = w.birds || (w.birds = []); while (A.length > n) A.pop(); while (A.length < n) A.push({ x: p.x + rnd(-9, 9), y: 7, z: p.z - 9, t: 0, stay: 0, dir: 0, i: A.length });
+    if (G.com.orbit && (w.sky = (w.sky ?? 1) - dt) <= 0) { let e = null; for (const q of crowdNow()) if (!e || q.hp > e.hp) e = q; w.sky = e ? 2.6 * rate : .3; if (e) { G.fx.push({ k: 'sky', x: e.x, z: e.z, t: 0, life: .45 }); near(e.x, e.z, 1.7 * G.st.area, q => hit(q, lvOf('laser', 'dmg') * 11, 'combo')); shake = max(shake, .12); Sound.play('zap'); } }
+    const c = A.some(b => !b.e) || random() < dt * 4 ? crowdNow() : [];
+    for (const b of A) {
+      if (b.e && (b.e.dead || b.e.under > 0 || b.stay <= 0 || !seen(b.e, 2))) b.e = null;
+      if (!b.e && c.length) { let m = 1e9; for (let j = 0; j < 7; j++) { const e = pick(c), q = hypot(e.x - b.x, e.z - b.z) + (A.some(o => o.e === e) ? 5 : 0); if (q < m) { m = q; b.e = e; } } b.stay = 2.4; b.on = false; }
+      const e = b.e, a = G.t0 * .9 + b.i / n * TAU, x = e ? e.x : p.x + sin(a) * 2.6, z = e ? e.z : p.z + cos(a) * 2.6, y = e ? 1.35 * e.s : 2.6, dx = x - b.x, dy = y - b.y, dz = z - b.z, d = hypot(dx, dy, dz), v = 15 * dt;
+      if (d <= max(v, .3)) { b.x = x; b.y = y; b.z = z; if (e) { b.on = true; b.stay -= dt; if ((b.t -= dt) <= 0) { b.t = cd; hit(e, dmg, 'drone'); Sound.play('coo'); } } } else { b.x += dx / d * v; b.y += dy / d * v; b.z += dz / d * v; b.on = false; b.dir = atan2(dx, dz); }
+      if (evo === 1) for (const g of G.gems) if (!(g.fly > 0) && abs(g.x - b.x) < 1.6 && abs(g.z - b.z) < 1.6) g.fly = 9;
+    }
+  },
+  rang(w, dt, dmg, n, cd, r, evo) { // hooks
+    if (w.t > 0) return; const p = G.p, c = crowdNow().filter(e => hypot(e.x - p.x, e.z - p.z) < 12); if (!c.length) return; w.t = cd;
+    for (let i = 0; i < n; i++) { let e = pick(c); for (let j = 0; j < 4; j++) { const q = pick(c); if (hypot(q.x - p.x, q.z - p.z) > hypot(e.x - p.x, e.z - p.z)) e = q; } G.shots.push({ k: 'hook', x: p.x, z: p.z, e, out: true, dmg, life: 4, load: [], net: evo === 1, pop: evo === 2 }); if (!i) { p.aim = atan2(e.x - p.x, e.z - p.z); p.aimT = .35; } }
+    Sound.play('rang');
+  },
+  mine(w, dt, dmg, n, cd, r, evo) { // banana skins
+    if (w.t > 0) return; w.t = cd; const p = G.p, on = G.shots.filter(s => s.k === 'skin'); for (let i = 0; i < on.length + n - 48; i++) on[i].life = 0;
+    for (let i = 0; i < n; i++) { const q = n > 1 ? rnd(.7, 2.3) : 0, a = random() * TAU; G.shots.push({ k: 'skin', x: p.x + cos(a) * q, z: p.z + sin(a) * q, a, life: 14, arm: .3, uses: evo === 1 ? 4 : 1, dmg, r: evo === 2 ? r : 0 }); }
+    Sound.play('mine');
+  },
+  laser(w, dt, dmg, n, cd, r, evo) { // the magnifying glass
+    const p = G.p, A = w.spots || (w.spots = []); while (A.length > n) A.pop(); while (A.length < n) A.push({ x: p.x, z: p.z, heat: 0, wait: 0, tick: 0, i: A.length }); const c = A.some(s => !s.e || s.e.dead || s.wait <= 0) ? crowdNow() : [];
+    for (const s of A) {
+      s.wait -= dt; if (!s.e || s.e.dead || s.e.under > 0 || s.wait <= 0) { let e = null; if (c.length) if (evo === 2) e = pick(c); else for (const q of c) if (!A.some(o => o !== s && o.e === q) && (!e || q.hp - hypot(q.x - s.x, q.z - s.z) * 3 > e.hp - hypot(e.x - s.x, e.z - s.z) * 3)) e = q; if (e !== s.e) s.heat *= .75; s.e = e; s.wait = e ? 3 : .2; }
+      const e = s.e; if (e) { const dx = e.x - s.x, dz = e.z - s.z, d = hypot(dx, dz) || 1, v = min(d, (d > 12 ? 60 : 8.5) * dt); s.x += dx / d * v; s.z += dz / d * v; }
+      if ((s.tick -= dt) <= 0) { s.tick = .15; let any = false; near(s.x, s.z, r, q => { any = true; hit(q, dmg * (1 + s.heat), 'laser'); }); s.heat = clamp(s.heat + (any ? .14 : -.1), 0, evo === 1 ? 10 : 2.6); if (any && random() < .3) Sound.play('laser'); }
+    }
+  },
+  ice(w, dt, dmg, n, cd, r, evo) {
+    if (w.t > 0) return; const p = G.p, a = thick(p, 13); if (a === null) return; w.t = cd;
+    for (let i = 0; i < n; i++) { const q = a + i / n * TAU; G.shots.push({ k: 'snow', x: p.x, z: p.z, vx: sin(q) * 6.5, vz: cos(q) * 6.5, life: evo === 1 ? 2.4 : 1.8, size: .32, grow: evo === 1 ? .95 : .4, dmg, roll: 0, cold: evo === 2 }); }
+    Sound.play('toss');
+  },
+  gas(w, dt, dmg, n, cd, r) {
+    if (w.t > 0) return; w.t = cd; const p = G.p; for (let i = 0; i < n; i++) { const a = random() * TAU; G.fires.push({ gas: true, x: p.x + cos(a) * 1.5, z: p.z + sin(a) * 1.5, r, dmg, t: 0, life: 5 * G.st.dur, tick: 0, a }); }
+    Sound.play('gas');
+  },
   hose(w, dt, dmg, n, cd, r, evo) { // the jet bends because each stretch of it left the nozzle a little earlier
     const p = G.p, S = G.st, R = r, e = nearest(p.x, p.z, R + 1), want = e ? 1 : 0, first = !w.trail;
     if (first) { w.trail = new Float32Array(JET); w.dir = p.dir; w.on = 0; w.st = w.tick = 0; }
     if (e) { const q = atan2(e.x - p.x, e.z - p.z) - w.dir; w.dir += w.on < .05 ? q : clamp(atan2(sin(q), cos(q)), -dt * 2.8, dt * 2.8); if (w.on < .05) w.trail.fill(w.dir); p.aim = w.dir; p.aimT = .2; }
     w.on = clamp(w.on + (want ? dt * 5 : -dt * 4), 0, 1);
     for (w.st += dt; w.st > .025; w.st -= .025) { w.trail.copyWithin(1, 0, JET - 1); w.trail[0] = w.dir + sin(w.a * 5) * .3; }
-    w.len = R * w.on; w.n = n; w.wide = (evo ? .5 : .34) * S.area; if (w.on < .2 || (w.tick -= dt) > 0) return;
+    w.len = R * w.on; w.n = n; w.wide = (evo === 1 ? .5 : evo ? .62 : .34) * S.area; if (w.on < .2 || (w.tick -= dt) > 0) return;
     w.tick = .15 / (1 + S.haste + (G.ab.rage > 0 ? 1 : 0));
     for (const e of G.foes) {
       if (e.dead) continue; const dx = e.x - p.x, dz = e.z - p.z, d = hypot(dx, dz); if (d > w.len + e.r) continue; const a = w.trail[min(JET - 1, floor(d / R * JET))];
       for (let i = 0; i < n; i++) {
         const b = a + jetAngle(i, n), sx = sin(b), cz = cos(b), f = dx * sx + dz * cz; if (f < 0 || abs(dx * cz - dz * sx) > e.r + w.wide) continue;
-        if (evo) e.slow = max(e.slow, .6); hit(e, dmg, 'hose', sx * 2.1, cz * 2.1);
-        if (G.com.live && !e.still && random() < .1) { let m = 0; near(e.x, e.z, 3.6, q => { if (q !== e && !q.still && m++ < 3) { zap(e.x, .9, e.z, q.x, .9, q.z, .08); hit(q, lvOf('bolt', 'dmg') * .45, 'combo'); } }); if (m) Sound.play('zap'); }
+        if (evo === 1) e.slow = max(e.slow, .6); hit(e, dmg, 'hose', sx * 2.1, cz * 2.1); if (evo === 2 && !(e.washed > G.t0)) { e.washed = G.t0 + 1.2; fling(e, sx * 15, cz * 15, dmg, 'hose'); }
+        if (G.com.live && !e.still && random() < .1) { let m = 0; near(e.x, e.z, 3.6, q => { if (q !== e && !q.still && m++ < 3) { zap(e.x, .9, e.z, q.x, .9, q.z, .08); hit(q, lvOf('bolt', 'dmg') * 1.1, 'combo'); } }); if (m) Sound.play('zap'); }
         break;
       }
     }
-    if (G.com.steam) for (const f of G.fires) {
+    if (G.com.steam) for (const f of [...G.fires, ...(G.w.fire?.pts || []).filter((q, i) => i % 4 === 0 && G.t0 - q.t > .5).map(q => (q.r = .9, q.dmg = lvOf('fire', 'dmg'), q))]) {
       if (f.gas || (f.wet || 0) > G.t0) continue; const dx = f.x - p.x, dz = f.z - p.z, d = hypot(dx, dz); if (d > w.len + f.r) continue; const b = w.trail[min(JET - 1, floor(d / R * JET))];
       if (d > 1 && (dx * sin(b) + dz * cos(b) < 0 || abs(dx * cos(b) - dz * sin(b)) > f.r + .3)) continue;
       f.wet = G.t0 + .9; G.fx.push({ k: 'steam', x: f.x, z: f.z, r: f.r * 1.5, t: 0, life: .7 }); near(f.x, f.z, f.r * 1.5, (e, x, z) => { const l = hypot(x, z) || 1; hit(e, f.dmg * 2, 'combo', x / l * 5, z / l * 5); }); Sound.play('glass');
     }
   },
   wreck(w, dt, dmg, n, cd, r, evo) {
-    const p = G.p, L = evo ? 3.5 : 3; if (!w.balls || w.balls.length !== n) w.balls = Array.from({ length: n }, (_, i) => ({ x: p.x + (i ? L : -L), z: p.z, vx: 0, vz: 0, shook: 0 }));
+    const p = G.p, L = evo ? 3.5 : 3, shaky = evo === 1; if (!w.balls || w.balls.length !== n) w.balls = Array.from({ length: n }, (_, i) => ({ x: p.x - cos(i / n * TAU) * L, z: p.z + sin(i / n * TAU) * L, vx: 0, vz: 0, shook: 0 }));
     for (const b of w.balls) {
       let dx = b.x - p.x, dz = b.z - p.z, d = hypot(dx, dz) || .01; if (d > 25) { b.x = p.x - L; b.z = p.z; b.vx = b.vz = 0; continue; }
       dx /= d; dz /= d; const spin = dx * (b.vz - p.vz) - dz * (b.vx - p.vx), way = spin < 0 ? -1 : 1, least = evo ? 9 : 7.5; // it never quite stops swinging, and always the way it was going
@@ -632,9 +693,9 @@ const SHED = {
       b.x += b.vx * dt; b.z += b.vz * dt; dx = b.x - p.x; dz = b.z - p.z; d = hypot(dx, dz) || .01;
       if (d > L) { dx /= d; dz /= d; b.x = p.x + dx * L; b.z = p.z + dz * L; const o = (b.vx - p.vx) * dx + (b.vz - p.vz) * dz; if (o > 0) { b.vx -= dx * o; b.vz -= dz * o; } }
       const v = b.v = min(18, hypot(b.vx, b.vz)), D = dmg * (.5 + v / 12);
-      near(b.x, b.z, r, (e, x, z) => { if (e.wreck > G.t0) return; e.wreck = G.t0 + .32; hit(e, D, 'wreck', b.vx * .7 + x * 3, b.vz * .7 + z * 3); if (evo && v > 6 && b.shook < G.t0) b.boom = true; });
+      near(b.x, b.z, r, (e, x, z) => { if (e.wreck > G.t0) return; e.wreck = G.t0 + .32; hit(e, D, 'wreck', b.vx * .7 + x * 3, b.vz * .7 + z * 3); if (shaky && v > 6 && b.shook < G.t0) b.boom = true; });
       if (b.boom) { b.boom = false; b.shook = G.t0 + .7; G.fx.push({ k: 'ring', x: b.x, z: b.z, r: 3.2, t: 0, life: .4, c: col.yellow, a: 1 }); near(b.x, b.z, 3, (e, x, z) => { const l = hypot(x, z) || 1; hit(e, dmg * .5, 'wreck', x / l * 5, z / l * 5); }); shake = max(shake, .14); Sound.play('boom'); }
-      if (G.com.opener) for (let i = 0; i < 2; i++) { const a = G.t0 * 7 + i * PI, R = r + .75; near(b.x + cos(a) * R, b.z + sin(a) * R, .5, e => { if (e.can > G.t0) return; e.can = G.t0 + .3; hit(e, lvOf('saw', 'dmg') * .9, 'combo'); }); }
+      if (G.com.opener) for (let i = 0; i < 2; i++) { const a = G.t0 * 7 + i * PI, R = r + .75; near(b.x + cos(a) * R, b.z + sin(a) * R, .5, e => { if (e.can > G.t0) return; e.can = G.t0 + .3; hit(e, lvOf('saw', 'dmg') * .6, 'combo'); }); }
     }
   },
   pop(w, dt, dmg, n, cd, r) {
@@ -645,8 +706,8 @@ const SHED = {
   gnome(w, dt, dmg, n, cd, r, evo) {
     if (w.t > 0) return; w.t = cd; const p = G.p, on = G.shots.filter(s => s.k === 'gnome'); for (let i = 0; i < on.length + n - 10; i++) on[i].life = 0;
     for (let i = 0; i < n; i++) {
-      const a = p.dir + PI + (i - (n - 1) / 2) * 1.1, d = n > 1 ? 1.5 : .8, x = p.x + sin(a) * d, z = p.z + cos(a) * d; G.shots.push({ k: 'gnome', x, z, dir: a, t: 0, cool: .3 + i * .15, life: 8 * G.st.dur, dmg, r, evo });
-      if (G.com.lawn) for (let j = 0; j < 3; j++) { const q = a + j * TAU / 3; G.shots.push({ k: 'mine', src: 'combo', x: x + sin(q) * 1.3, z: z + cos(q) * 1.3, life: 8, arm: .4, dmg: lvOf('mine', 'dmg') * .5, r: lvOf('mine', 'r') * G.st.area * .8, size: .8 }); }
+      const a = p.dir + PI + (i - (n - 1) / 2) * 1.1, d = n > 1 ? 1.5 : .8, x = p.x + sin(a) * d, z = p.z + cos(a) * d; G.shots.push({ k: 'gnome', x, z, dir: a, t: 0, cool: .3 + i * .15, life: 8 * G.st.dur, dmg, r, evo: evo === 1, big: evo === 2 ? 2.3 : 1 });
+      if (G.com.lawn) for (let j = 0; j < 3; j++) { const q = a + j * TAU / 3; G.shots.push({ k: 'skin', src: 'combo', x: x + sin(q) * 1.3, z: z + cos(q) * 1.3, a: q, life: 8, arm: .4, uses: 1, dmg: lvOf('mine', 'dmg') * .7, r: 0 }); }
       bits(x, .3, z, col.green, 6, 2);
     }
     Sound.play('jump');
@@ -663,16 +724,65 @@ function shedShot(s, dt, made) { // true when the shot was one of these
     if (!s.mini && random() < dt * 40) G.bits.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 1, vz: 0, t: 0, life: .35, c: s.c, s: .8, r: 0 });
     if (s.t >= 1) {
       s.life = 0; popBurst(s.x, s.z, s.r, s.dmg, 'pop', made, s.mini);
-      if (G.evo.pop && !s.mini) { const o = random() * TAU; for (let i = 0; i < 3; i++) { const a = o + i * TAU / 3; made.push({ k: 'pop', mini: true, x: s.x, y: 3, z: s.z, x0: s.x, z0: s.z, x1: s.x + cos(a) * s.r * 1.1, z1: s.z + sin(a) * s.r * 1.1, t: 0, life: 9, dmg: s.dmg * .4, r: s.r * .6, c: FESTIVE[i] }); } }
+      if (G.evo.pop && G.evo.pop !== 2 && !s.mini) { const o = random() * TAU; for (let i = 0; i < 3; i++) { const a = o + i * TAU / 3; made.push({ k: 'pop', mini: true, x: s.x, y: 3, z: s.z, x0: s.x, z0: s.z, x1: s.x + cos(a) * s.r * 1.1, z1: s.z + sin(a) * s.r * 1.1, t: 0, life: 9, dmg: s.dmg * .4, r: s.r * .6, c: FESTIVE[i] }); } }
     }
   } else if (s.k === 'glow') { if ((s.tick -= dt) <= 0) { s.tick = .25; near(s.x, s.z, s.r, e => hit(e, s.dmg, s.src)); }
   } else if (s.k === 'gnome') {
-    s.t += dt; if ((s.cool -= dt) <= 0) { const e = nearest(s.x, s.z, 8); s.cool = e ? .75 / (1 + G.st.haste + (G.ab.rage > 0 ? 1 : 0)) : .25; if (e) { s.dir = atan2(e.x - s.x, e.z - s.z); s.throwT = s.t; made.push({ k: 'pot', x: s.x, z: s.z, x0: s.x, z0: s.z, x1: e.x, z1: e.z, t: 0, life: 9, dmg: s.dmg, r: s.r }); } }
+    s.t += dt; if ((s.cool -= dt) <= 0) { const e = nearest(s.x, s.z, 8); s.cool = e ? .75 / (1 + G.st.haste + (G.ab.rage > 0 ? 1 : 0)) : .25; if (e) { s.dir = atan2(e.x - s.x, e.z - s.z); s.throwT = s.t; made.push({ k: 'pot', x: s.x, z: s.z, x0: s.x, z0: s.z, x1: e.x, z1: e.z, t: 0, life: 9, dmg: s.dmg, r: s.r, big: s.big }); } }
     if (G.com.garden && (s.spray = (s.spray ?? .5) - dt) <= 0) { s.spray = 1.1; let m = 0; near(s.x, s.z, 2.3, (e, dx, dz) => { const l = hypot(dx, dz) || 1; m++; hit(e, lvOf('hose', 'dmg') * 2, 'combo', dx / l * 9, dz / l * 9); }); if (m) G.fx.push({ k: 'steam', wet: true, x: s.x, z: s.z, r: 2.4, t: 0, life: .5 }); }
     if (s.life <= 0) { if (s.evo && s.t > 2) blast(s.x, s.z, 2.6, s.dmg * 1.6, 'gnome'); else bits(s.x, .5, s.z, col.red, 8, 3); }
   } else if (s.k === 'pot') {
     s.t += dt / .42; const t = min(1, s.t); s.x = s.x0 + (s.x1 - s.x0) * t; s.z = s.z0 + (s.z1 - s.z0) * t; s.y = .9 + sin(t * PI) * 1.7 - t * .6;
     if (t >= 1) { s.life = 0; near(s.x, s.z, s.r, (e, dx, dz) => hit(e, s.dmg, 'gnome', dx * 2, dz * 2)); bits(s.x, .3, s.z, col.orange, 5, 3, .8); bits(s.x, .4, s.z, col.pink, 2, 2); G.fx.push({ k: 'ring', x: s.x, z: s.z, r: s.r, t: 0, life: .25, c: col.orange, a: .8 }); }
+  } else if (s.k === 'body') { s.x += s.vx * dt; s.z += s.vz * dt; bump(null, s.x, s.z, s.vx, s.vz, s.dmg, s.src); if (s.life <= 0 && s.pop) blast(s.x, s.z, 2.3 * G.st.area, s.pop, s.src);
+  } else if (s.k === 'cart') {
+    s.t += dt; if (s.big > 1 && !s.back && s.life < 1.7) { s.back = true; const a = atan2(G.p.x - s.x, G.p.z - s.z), t = thick(s, 9) ?? a, v = 12; s.vx = sin(t) * v; s.vz = cos(t) * v; Sound.play('cart'); }
+    s.x += s.vx * dt; s.z += s.vz * dt; const room = s.big > 1 ? 16 : 6, l = hypot(s.vx, s.vz) || 1; let stop = s.life <= 0;
+    near(s.x, s.z, .72 * s.big, e => {
+      if (s.load.includes(e)) return; if (e.boss || e.still) { if (s.big === 1 || e.boss) stop = true; else hit(e, s.dmg, 'rocket'); return; }
+      if (s.load.length < room && e.r < .8 && !e.gold) { s.load.push(e); hit(e, s.dmg * .3, 'rocket'); } else if (!(e.cart > G.t0)) { e.cart = G.t0 + .4; hit(e, s.dmg * .3, 'rocket', s.vz * .5, -s.vx * .5); }
+    });
+    s.load.forEach((e, i) => { if (e.dead) return; const q = s.big * .3; e.x = s.x + s.vx / l * (i % 3 - 1) * q + s.vz / l * ((i % 2) - .5) * q; e.z = s.z + s.vz / l * (i % 3 - 1) * q - s.vx / l * ((i % 2) - .5) * q; e.held = .1; e.up = .45 * s.big + floor(i / 3) * .3; });
+    if (stop) {
+      s.life = 0; for (const e of s.load) { e.held = 0; e.up = 0; } blast(s.x, s.z, s.r, s.dmg * (1 + .15 * s.load.length), 'rocket'); for (const e of s.load) if (!e.dead) fling(e, s.vx * 1.2 + rnd(-4, 4), s.vz * 1.2 + rnd(-4, 4), s.dmg * .4, 'rocket');
+      if (G.com.party) popBurst(s.x, s.z, lvOf('pop', 'r') * G.st.area, lvOf('pop', 'dmg') * .8, 'combo', made); if (G.com.chain) for (let i = 0; i < 3; i++) { const a = random() * TAU; made.push({ k: 'skin', src: 'combo', x: s.x + cos(a) * 1.5, z: s.z + sin(a) * 1.5, a, life: 8, arm: .35, uses: 1, dmg: lvOf('mine', 'dmg') * .8, r: 0 }); }
+    }
+  } else if (s.k === 'bowl') {
+    s.x += s.vx * dt; s.z += s.vz * dt; s.roll += dt * 22;
+    near(s.x, s.z, .6 * s.big * G.st.area, (e, dx, dz) => {
+      if (e.ball > G.t0) return; e.ball = G.t0 + .5; if (G.com.curl && !e.still) e.frozen = max(e.frozen, 1.3); hit(e, s.dmg, 'bowl', dx * 5, dz * 5); if (e.still) return;
+      const l = hypot(s.vx, s.vz), side = (dx * s.vz - dz * s.vx) / l; if (!(G.com.curl && !e.dead)) fling(e, s.vx * 1.15 + s.vz / l * side * 9, s.vz * 1.15 - s.vx / l * side * 9, s.dmg * .7, 'bowl'); s.pins++; Sound.play('pin');
+      if (G.com.bass && s.pins % 4 === 0) { G.fx.push({ k: 'ring', x: s.x, z: s.z, r: 4, t: 0, life: .45, c: col.pink, a: 1 }); near(s.x, s.z, 3.8, (e, dx, dz) => { const l = hypot(dx, dz) || 1; hit(e, lvOf('boom', 'dmg') * 2, 'combo', dx / l * 9, dz / l * 9); }); Sound.play('boom'); }
+      if (s.pins === 10) { text(s.x, 2.4, s.z, 10, true); G.fx.push({ k: 'ring', x: s.x, z: s.z, r: 3.4, t: 0, life: .4, c: col.yellow, a: 1 }); if (s.strike) G.w.bowl.t = 0; }
+    });
+  } else if (s.k === 'box') {
+    s.t += dt; near(s.x, s.z, s.r, e => { if (!e.boss && !e.still && !e.gold) e.dance = .12; });
+    if ((s.beat -= dt) <= 0) {
+      s.beat = .5 / (1 + G.st.haste + (G.ab.rage > 0 ? 1 : 0)); s.kick = s.t; G.fx.push({ k: 'ring', x: s.x, z: s.z, r: s.r, t: 0, life: .42, c: col.pink, a: .8 }); Sound.play('thump'); near(s.x, s.z, s.r, e => hit(e, s.dmg, 'boom'));
+      if (G.com.mosh && G.w.saw?.m) for (const m of G.w.saw.m) { G.fx.push({ k: 'ring', x: m.x, z: m.z, r: 2.2, t: 0, life: .3, c: col.violet, a: .9 }); near(m.x, m.z, 2.2, (e, dx, dz) => hit(e, s.dmg * .8, 'combo', dx * 3, dz * 3)); }
+    }
+    if (s.life <= 0) { if (s.drop) { G.fx.push({ k: 'ring', x: s.x, z: s.z, r: s.r * 1.4, t: 0, life: .5, c: col.pink, a: 1 }, { k: 'boom', x: s.x, z: s.z, r: s.r, t: 0, life: .35 }); near(s.x, s.z, s.r, (e, dx, dz) => { const l = hypot(dx, dz) || 1; hit(e, s.dmg * 9, 'boom'); fling(e, dx / l * 19, dz / l * 19, s.dmg * 2, 'boom'); }); shake = max(shake, .3); Sound.play('boom'); } else bits(s.x, .5, s.z, col.pink, 8, 3); }
+  } else if (s.k === 'hook') {
+    const p = G.p, e = s.e, d0 = s.dmg, src = s.src || 'rang'; if (s.out && (e.dead || e.under > 0)) s.out = false;
+    const gx = s.out ? e.x : p.x, gz = s.out ? e.z : p.z, dx = gx - s.x, dz = gz - s.z, d = hypot(dx, dz) || .01, v = min(d, (s.out ? 25 : 16) * dt); s.x += dx / d * v; s.z += dz / d * v;
+    if (s.out && d < .7) { s.out = false; hit(e, d0, src); const take = q => { if (!q.boss && !q.still && !q.gold && !q.dead && q.r < .9 && !(q.held > 0)) s.load.push(q); }; take(e); if (s.net) near(s.x, s.z, 2.3 * G.st.area, q => { if (q !== e) { hit(q, d0 * .5, src); if (s.load.length < 7) take(q); } }); }
+    if (!s.out) {
+      s.load.forEach((q, i) => { if (q.dead) return; q.held = .1; const a = i * 2.4, o = i ? .55 : 0; q.x = s.x + sin(a) * o; q.z = s.z + cos(a) * o; }); near(s.x, s.z, (s.load.length ? .75 : .4) * G.st.area, q => { if (s.load.includes(q) || q.reel > G.t0) return; q.reel = G.t0 + .3; hit(q, d0 * .75, src, dz / d * 5, -dx / d * 5); });
+      if (d < 1.5) { s.life = 0; for (const q of s.load) { q.held = 0; if (!q.dead) { hit(q, d0 * .6, src); fling(q, dx / d * 17 + rnd(-4, 4), dz / d * 17 + rnd(-4, 4), d0 * .9, src, s.pop ? d0 * 1.5 : 0); } } if (s.load.length) Sound.play('toss'); }
+    }
+  } else if (s.k === 'skin') {
+    if ((s.arm -= dt) > 0) return true;
+    near(s.x, s.z, .3, e => {
+      if (e.slipped > G.t0 || e.still) return; e.slipped = G.t0 + 1; s.uses--; const src = s.src || 'mine', a = atan2(e.x - G.p.x, e.z - G.p.z) + rnd(-.9, .9), v = rnd(13, 18); hit(e, s.dmg * (e.boss ? 2 : 1), src); fling(e, sin(a) * v, cos(a) * v, s.dmg * .8, src); Sound.play('slip'); bits(e.x, .3, e.z, col.yellow, 4, 3);
+      if (s.r) { G.fx.push({ k: 'ring', x: s.x, z: s.z, r: s.r, t: 0, life: .4, c: col.white, a: 1 }, { k: 'steam', x: s.x, z: s.z, r: s.r, t: 0, life: .5 }); near(s.x, s.z, s.r, q => { q.slow = 2; hit(q, s.dmg * .8, src); }); Sound.play('splat'); }
+      if (s.uses <= 0) { s.life = 0; return false; }
+    });
+  } else if (s.k === 'snow') {
+    s.size += s.grow * dt; s.x += s.vx * dt; s.z += s.vz * dt; s.roll += dt * 7 / s.size; const R = s.size * G.st.area;
+    near(s.x, s.z, R, (e, dx, dz) => { if (e.snow > G.t0) return; e.snow = G.t0 + .4; s.size = min(s.grow > .5 ? 2.6 : 1.5, s.size + .035); e.slow = 2; if (s.cold) e.frozen = max(e.frozen, 1.4); hit(e, s.dmg * (.6 + s.size), 'ice', dx * 4, dz * 4); });
+    if (s.life <= 0) { G.fx.push({ k: 'steam', x: s.x, z: s.z, r: R * 2, t: 0, life: .5 }, { k: 'ring', x: s.x, z: s.z, r: R * 2.4, t: 0, life: .4, c: col.ice, a: 1 }); near(s.x, s.z, R * 2, (e, dx, dz) => { e.slow = 2; hit(e, s.dmg * (.6 + s.size), 'ice', dx * 4, dz * 4); }); bits(s.x, .5, s.z, col.white, 10, 4, 1.2); Sound.play('glass'); }
+  } else if (s.k === 'drop') {
+    s.t += dt; if (s.t >= .55) { s.life = 0; blast(s.x, s.z, 2.8, s.dmg, 'strike'); }
   } else return false;
   return true;
 }
@@ -703,15 +813,31 @@ function drawShed(p, T) {
   } }
   for (const s of G.shots) {
     if (s.k === 'pop' && s.t >= 0) B.pop.add(s.x, s.y, s.z, atan2(s.x1 - s.x0, s.z1 - s.z0), s.mini ? .55 : 1.15, { rx: min(1, s.t) * 1.9, b: .25 });
-    else if (s.k === 'pot') B.pot.add(s.x, s.y, s.z, s.t * 5, 1.15, { rx: s.t * 7 });
-    else if (s.k === 'gnome') { const k = min(1, s.t * 5, s.life * 4), t = s.t - (s.throwT ?? -9), hop = t < .25 ? sin(t / .25 * PI) : 0; B.gnome.add(s.x, hop * .3, s.z, s.dir, 1.25 * k, { rx: hop * .25, b: s.evo && s.life < 1 ? .5 + .5 * sin(T * 30) : 0 }); B.ring.add(s.x, .05, s.z, 0, .62 * k, { c: col.green, a: .7 }); }
+    else if (s.k === 'pot') B.pot.add(s.x, s.y, s.z, s.t * 5, 1.15 * (s.big || 1), { rx: s.t * 7 });
+    else if (s.k === 'gnome') { const k = min(1, s.t * 5, s.life * 4), t = s.t - (s.throwT ?? -9), hop = t < .25 ? sin(t / .25 * PI) : 0; B.gnome.add(s.x, hop * .3, s.z, s.dir, 1.25 * k * s.big, { rx: hop * .25, b: s.evo && s.life < 1 ? .5 + .5 * sin(T * 30) : 0 }); B.ring.add(s.x, .05, s.z, 0, .62 * k, { c: col.green, a: .7 }); }
+    else if (s.k === 'cart') { B.trolley.add(s.x, abs(sin(s.t * 30)) * .05, s.z, atan2(s.vx, s.vz), 1.25 * s.big); }
+    else if (s.k === 'bowl') { B.bowl.add(s.x, .55 * s.big, s.z, atan2(s.vx, s.vz), 1.15 * s.big, { rx: s.roll }); for (let i = 1; i < 4; i++) B.disc.add(s.x - s.vx * i * .04, .05 + i * .002, s.z - s.vz * i * .04, 0, .5 * s.big * (1 - i * .15), { c: col.violet, a: .3 - i * .06 }); }
+    else if (s.k === 'box') { const k = min(1, s.t * 6, s.life * 5), q = 1 + .25 * max(0, 1 - (s.t - (s.kick || 0)) * 6); B.boombox.add(s.x, 0, s.z, 0, 1.15 * k, { sy: 1.15 * k * q }); B.disc.add(s.x, .035, s.z, 0, s.r * k, { c: SPARK[floor(T * 4) % 5], a: .2 }); for (let i = 0; i < 6; i++) { const a = T * 1.3 + i * TAU / 6; B.disc.add(s.x + sin(a) * s.r * .66, .04, s.z + cos(a) * s.r * .66, 0, s.r * .2 * k, { c: SPARK[(i + floor(T * 4)) % 5], a: .55 }); } }
+    else if (s.k === 'hook') { B.hook.add(s.x, .9, s.z, atan2(s.x - p.x, s.z - p.z), 1.4); if (s.net && !s.out) { B.disc.add(s.x, .06, s.z, 0, 1.3, { c: col.white, a: .3 }); B.ring.add(s.x, .07, s.z, 0, 1.3, { c: col.white, a: .8 }); } let x0 = p.x, y0 = 1.5, z0 = p.z; for (let i = 1; i <= 4; i++) { const u = i / 4, x = p.x + (s.x - p.x) * u, y = 1.5 - .1 * u + sin(u * PI) * .5, z = p.z + (s.z - p.z) * u; B.beam.line(x0, y0, z0, x, y, z, .05, col.white, .95); x0 = x; y0 = y; z0 = z; } }
+    else if (s.k === 'skin') B.skin.add(s.x, 0, s.z, s.a, 1.15 * min(1, (.3 - s.arm) * 5 + .2, s.life * 3));
+    else if (s.k === 'snow') B.snowball.add(s.x, s.size, s.z, atan2(s.vx, s.vz), s.size * 2 * G.st.area, { rx: s.roll });
+    else if (s.k === 'drop') { const u = s.t / .55; B[['sofa', 'fridge', 'piano'][s.m]].add(s.x, 13 * (1 - u * u), s.z, s.a, 1.5, { rx: (1 - u) * .7 }); B.disc.add(s.x, .06, s.z, 0, 1.5 * u, { c: col.ink, a: .45 }); }
   }
+  if (G.inv.saw && G.w.saw?.m) { const r = lvOf('saw', 'r') * G.st.area; for (const m of G.w.saw.m) B.mower.add(m.x, abs(sin(T * 24)) * .03, m.z, m.d * PI / 2 - clamp(m.to - m.z, -.7, .7) * m.d, r * 1.35); }
+  if (G.inv.fire && G.w.fire?.pts) { const P = G.w.fire.pts, hot = G.evo.fire, life = lvOf('fire', 'n') * G.st.dur; for (let i = 0; i < P.length; i++) { const q = P[i], u = 1 - (T - q.t) / life; if (i) B.beam.line(P[i - 1].x, .05, P[i - 1].z, q.x, .05, q.z, .16, i > P.length - 4 ? col.yellow : col.dirt, .9); B.flame.add(q.x, .03, q.z, i, .34 * min(1, u * 5 + .1), { sy: (.55 + .22 * sin(T * 13 + i * 2)) * min(1, u * 5 + .1), rx: -.3, c: i % 3 ? hot === 1 ? col.pink : col.orange : hot === 2 ? col.red : col.yellow, a: .9 }); } }
+  if (G.inv.bolt && G.w.bolt?.poles) {
+    for (const q of G.w.bolt.poles) { const k = min(1, (T - q.born) * 6); B.pole.add(q.x, 0, q.z, 0, 1.1 * k); if (G.evo.bolt === 2) B.ring.add(q.x, .06, q.z, 0, 4.2 * G.st.area, { c: col.blue, a: .35 }); }
+    for (const [a, b] of G.w.bolt.lines || []) { const n = 5, y0 = a === p ? 1.1 : 2, y1 = b === p ? 1.1 : 2; let l = [a.x, y0, a.z]; for (let i = 1; i <= n && B.beam.n < 230; i++) { const u = i / n, j = i < n ? .16 : 0, q = [a.x + (b.x - a.x) * u + sin(T * 40 + i * 5) * j, y0 + (y1 - y0) * u - sin(u * PI) * .9 + cos(T * 33 + i * 3) * j, a.z + (b.z - a.z) * u]; B.beam.line(...l, ...q, .24, col.deep, .45); B.beam.line(...l, ...q, .09, col.white, 1); l = q; } }
+  }
+  if (G.inv.drone && G.w.drone?.birds) { const K = G.evo.drone === 1 ? B.gull : B.pigeon, s = G.evo.drone === 1 ? 1.9 : 1.35; for (const b of G.w.drone.birds) K.add(b.x, b.y + (b.on ? .1 : 0), b.z, b.dir - PI / 2, s, { a: b.on ? T * 9 + b.i : T * 26 + b.i, rx: 0, sy: s * (b.on ? 1 + .25 * sin(T * 22 + b.i) : 1) }); }
+  if (G.inv.laser && G.w.laser?.spots) { const r = lvOf('laser', 'r') * G.st.area; for (const s of G.w.laser.spots) { const h = min(1, s.heat / 3), c = h > .6 ? col.white : col.yellow; B.lens.add(s.x, 3.1 + sin(T * 3 + s.i) * .1, s.z + .3, 0, 1.3); B.beam.line(s.x, .05, s.z, s.x, 3.1, s.z + .3, r * .45, col.yellow, .22 + h * .2); B.disc.add(s.x, .06, s.z, 0, r, { c: col.orange, a: .35 + h * .3 }); B.disc.add(s.x, .07, s.z, 0, r * (.35 + h * .3), { c, a: .9 }); B.glow.add(s.x, .08, s.z, 0, r * 2.4, { c: col.orange, a: .35 + h * .35 }); } }
   for (const f of G.fx) {
     const u = f.t / f.life;
     if (f.k === 'pop') {
       const e = 1 - (1 - u) ** 4, fall = u * u * 2.6; if (u < .14) B.orb.add(f.x, 2.4, f.z, 0, f.r * (.25 + u), { c: f.c, a: .55 * (1 - u * 7) }); B.disc.add(f.x, .05, f.z, 0, f.r, { c: f.c, a: .32 * (1 - u) });
       for (let i = 0; i < f.n; i++) { const a = i * 2.39996, q = sqrt((i + .5) / f.n), y = 2.6 + (1 - q) * 1.6 * e - fall, x = f.x + cos(a) * q * f.r * e * 1.1, z = f.z + sin(a) * q * f.r * e * 1.1; B.spark.add(x, max(.1, y), z, a, .2 * (1.15 - u), { sy: .42 * (1.15 - u), c: i % 3 ? i % 2 ? f.c : f.c2 : col.white, a: 1 }); }
     }
+    if (f.k === 'loop') { B.disc.add(f.x, .05, f.z, 0, f.r * 1.1, { c: col.yellow, a: .6 * (1 - u) }); f.pts.forEach(([x, z], i) => { const g = clamp(u * 1.4 - (i % 5) * .05, 0, 1); B.flame.add(x, .02, z, i, .75 * (1 - g), { sy: 3.4 * sin(g * PI), rx: -.2, c: i % 3 ? f.evo === 1 ? col.pink : col.orange : col.yellow, a: .95 }); }); }
     if (f.k === 'steam') { B.disc.add(f.x, .06, f.z, 0, f.r * sqrt(u), { c: f.wet ? col.blue : col.white, a: .6 * (1 - u) }); for (let i = 0; i < 5 && B.orb.n < 50; i++) { const a = i * 1.257; B.orb.add(f.x + cos(a) * f.r * .6 * sqrt(u), .3 + u * (f.wet ? .5 : 2), f.z + sin(a) * f.r * .6 * sqrt(u), 0, f.r * .32 * (.4 + u), { c: f.wet ? col.blue : col.white, a: .5 * (1 - u) }); } }
   }
   const D = G.ab.ducks; if (D) for (let i = 0; i < 9; i++) { const x = D.x - D.d * (i % 2) * 1.4, z = duckZ(D, i), q = sin(T * 13 + i * 2); B.duck.add(x, abs(q) * .35, z, D.d * PI / 2, 3.4, { rx: q * .12 }); B.ring.add(x - D.d, .06, z, 0, 1.2 + abs(q) * .5, { c: col.blue, a: .5 }); }
@@ -720,6 +846,10 @@ function zap(x, y, z, x2, y2, z2, w) {
   const pts = [[x, y, z]], n = 6; for (let i = 1; i < n; i++) { const t = i / n; pts.push([x + (x2 - x) * t + rnd(-.5, .5), y + (y2 - y) * t, z + (z2 - z) * t + rnd(-.3, .3)]); } pts.push([x2, y2, z2]);
   G.fx.push({ k: 'zap', pts, w, t: 0, life: .18 });
 }
+function spill(e, dmg, made) { // the nails stuck in it fly out again
+  const m = min(14, e.nails * (G.evo.nail === 2 ? 3 : 1) + 1), o = random() * TAU; e.nails = 0; if (G.shots.length > 260) return;
+  for (let i = 0; i < m; i++) { const a = o + i / m * TAU; made.push({ k: 'nail', spill: true, x: e.x, y: .9, z: e.z, vx: sin(a) * 17, vz: cos(a) * 17, life: .24, dmg: dmg * (G.evo.nail === 2 ? .8 : .6), pierce: 1, hit: [e] }); }
+}
 function shots(dt) {
   const p = G.p, made = [];
   for (const s of G.shots) {
@@ -727,32 +857,13 @@ function shots(dt) {
     if (shedShot(s, dt, made)) continue;
     if (s.hit) {
       s.x += s.vx * dt; s.z += s.vz * dt;
-      near(s.x, s.z, .22, e => { if (s.hit.includes(e)) return; s.hit.push(e); if (s.cold) { e.slow = 2; if (s.cold > 1) e.frozen = max(e.frozen, 1.2); } const h = .1 * (s.push || 1); hit(e, s.dmg, s.k, s.vx * h, s.vz * h); if (s.k === 'shot' && G.com.shells && random() < .25) { let o = null; near(e.x, e.z, 4, q => { if (q !== e && !q.still && random() < .4) { o = q; return false; } }); if (o) { zap(e.x, .9, e.z, o.x, .9, o.z, .08); hit(o, lvOf('bolt', 'dmg') * .6, 'combo'); } } if (--s.pierce <= 0) { s.life = 0; return false; } });
-    } else if (s.k === 'fire') {
-      s.t += dt / .55; const t = min(1, s.t); s.x = s.x0 + (s.x1 - s.x0) * t; s.z = s.z0 + (s.z1 - s.z0) * t; s.y = 1 + sin(t * PI) * 2.4 - t;
-      if (s.life <= 0) { G.fires.push({ x: s.x1, z: s.z1, r: s.r, dmg: s.dmg, t: 0, life: 3 * G.st.dur, tick: 0, evo: G.evo.fire }); Sound.play('glass'); }
-    } else if (s.k === 'rocket') {
-      s.sp += 26 * dt; const l = hypot(s.vx, s.vz); s.x += s.vx / l * s.sp * dt; s.z += s.vz / l * s.sp * dt;
-      if (random() < dt * 60) G.bits.push({ x: s.x, y: 1, z: s.z, vx: 0, vy: 1, vz: 0, t: 0, life: .3, c: random() < .5 ? col.orange : col.white, s: 1.1, r: 0 });
-      let b = s.life <= 0; near(s.x, s.z, .4, () => { b = true; return false; }); if (b) { s.life = 0; blast(s.x, s.z, s.r, s.dmg, s.k); if (G.com.party) popBurst(s.x, s.z, lvOf('pop', 'r') * G.st.area, lvOf('pop', 'dmg') * .8, 'combo', made); if (G.com.chain) for (let i = 0; i < 2; i++) { const a = random() * TAU; made.push({ k: 'mine', src: 'combo', x: s.x + cos(a) * 1.3, z: s.z + sin(a) * 1.3, life: 6, arm: .35, dmg: lvOf('mine', 'dmg') * .7, r: lvOf('mine', 'r') * G.st.area * .85, size: .9 }); } }
-    } else if (s.k === 'rang') {
-      s.v -= 24 * dt; if (s.v < 0) { const dx = p.x - s.x, dz = p.z - s.z, d = hypot(dx, dz) || 1; if (d < .9) s.life = 0; s.x -= dx / d * s.v * dt; s.z -= dz / d * s.v * dt; } else { s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt; }
-      near(s.x, s.z, .5 * s.size * G.st.area, e => { if (e.rang < G.t0) { e.rang = G.t0 + .22; hit(e, s.dmg, s.src || s.k, s.dx * 2, s.dz * 2); } });
-    } else if (s.k === 'mine') {
-      if ((s.arm -= dt) <= 0) near(s.x, s.z, .55, () => { s.life = 0; blast(s.x, s.z, s.r, s.dmg, s.src || s.k); return false; });
-    } else if (s.k === 'bowl') {
-      s.x += s.vx * dt; s.z += s.vz * dt; s.roll += dt * 20; const w = min(view.w, 13) - .6;
-      const vx0 = s.vx, vz0 = s.vz;
-      if (abs(s.x - p.x) > w) { s.vx = -Math.sign(s.x - p.x) * abs(s.vx); s.x = p.x + Math.sign(s.x - p.x) * w; }
-      const dz = s.z - p.z; if (dz < -view.top + 1 || dz > view.bot - .6) { s.vz = -Math.sign(dz) * abs(s.vz); s.z = p.z + clamp(dz, -view.top + 1, view.bot - .6); }
-      if (G.com.bass && (vx0 !== s.vx || vz0 !== s.vz) && (s.bassT || 0) < G.t0) { s.bassT = G.t0 + .3; G.fx.push({ k: 'ring', x: s.x, z: s.z, r: 4, t: 0, life: .45, c: col.pink, a: 1 }); near(s.x, s.z, 3.8, (e, dx, dz) => { const l = hypot(dx, dz) || 1; hit(e, lvOf('boom', 'dmg') * 2.5, 'combo', dx / l * 9, dz / l * 9); }); Sound.play('boom'); }
-      near(s.x, s.z, .6 * s.big * G.st.area, (e, dx, dz) => { if (e.ball < G.t0) { e.ball = G.t0 + .3; if (G.com.curl && !e.still) e.frozen = max(e.frozen, 1.3); hit(e, s.dmg, s.k, dx * 5, dz * 5); } });
+      near(s.x, s.z, .22, e => { if (s.hit.includes(e)) return; s.hit.push(e); if (s.k === 'shot') { e.paint = G.t0 + 5; e.paintC = s.c; } const h = .1 * (s.push || 1); hit(e, s.dmg, s.k, s.vx * h, s.vz * h); if (s.k === 'nail' && !s.spill && !e.still) { e.nails = (e.nails || 0) + 1; if (e.dead || e.nails > 3) spill(e, s.dmg, made); } if (s.k === 'shot' && G.com.shells && random() < .25) { let o = null; near(e.x, e.z, 4, q => { if (q !== e && !q.still && random() < .4) { o = q; return false; } }); if (o) { zap(e.x, .9, e.z, o.x, .9, o.z, .08); hit(o, lvOf('bolt', 'dmg') * 1.4, 'combo'); } } if (--s.pierce <= 0) { s.life = 0; return false; } });
     }
   }
   G.shots = G.shots.filter(s => s.life > 0); G.shots.push(...made);
   for (const f of G.fires) {
     f.t += dt; if (f.gas) { const e = nearest(f.x, f.z, 9); if (e) { const l = hypot(e.x - f.x, e.z - f.z) || 1; f.x += (e.x - f.x) / l * 2.4 * dt; f.z += (e.z - f.z) / l * 2.4 * dt; } }
-    if ((f.tick -= dt) <= 0) { f.tick = .4; near(f.x, f.z, f.r, e => { if (f.gas) e.slow = .6; hit(e, f.dmg, f.gas ? 'gas' : f.combo ? 'combo' : f.pet ? 'chick' : f.oil ? 'barrel' : 'fire'); }); }
+    if ((f.tick -= dt) <= 0) { f.tick = .4; near(f.x, f.z, f.r, e => { if (f.gas) e.slow = .6; hit(e, f.dmg, f.src ? f.src : f.gas ? 'gas' : f.combo ? 'combo' : f.pet ? 'chick' : f.oil ? 'barrel' : 'fire'); }); }
   }
   if (G.com.leak) for (const f of G.fires) if (f.gas && f.t > .4) for (const q of G.fires) if (!q.gas && hypot(f.x - q.x, f.z - q.z) < f.r + q.r * .7) { f.t = f.life; blast(f.x, f.z, f.r * 1.7, (f.dmg + q.dmg) * 4, 'combo'); break; }
   G.fires = G.fires.filter(f => f.t < f.life);
@@ -787,6 +898,9 @@ function foes(dt) {
     const e = F[i]; if (e.dead) continue; e.flash = max(0, e.flash - dt * 9);
     const van = G.van && !G.ab.decoy && e.ph0 < .5 && !e.gold && !e.still ? G.van : null, goal = van || (G.ab.decoy && !e.boss ? G.ab.decoy : p); let dx = goal.x - e.x, dz = goal.z - e.z, d = hypot(dx, dz) || .001;
     if (e.still) { if (e.k === 'crate' && hypot(p.x - e.x, p.z - e.z) < 1.1) kill(e); else if (d > 45) e.dead = true; continue; }
+    if (e.held > 0) { e.held -= dt; e.kx = e.kz = 0; e.fly = null; continue; }
+    if (e.fly) { const f = e.fly; f.t -= dt; e.x += f.vx * dt; e.z += f.vz * dt; e.dir += dt * 15; e.kx = e.kz = 0; bump(e, e.x, e.z, f.vx, f.vz, f.d, f.src); const wall = collide(e, e.r * .8); if (wall || f.t <= 0) { e.fly = null; if (f.pop) blast(e.x, e.z, 2.3 * G.st.area, f.pop, f.src); else if (wall) hit(e, f.d * 1.5, f.src); } continue; }
+    if (e.dance > 0) { e.dance -= dt; e.kx = e.kz = 0; e.dir = sin(G.t0 * 6 + e.ph0 * 9) * 1.3; e.ph += dt * 13; continue; }
     if (e.frozen > 0 && !e.boss) { e.frozen -= dt; e.kx = e.kz = 0; continue; }
     if (e.k === 'bomber') { if (e.fuse) { e.flash = .5 + .5 * sin(e.fuse * 40); if ((e.fuse -= dt) <= 0) { if (hypot(p.x - e.x, p.z - e.z) < 2.3) hurtHero(e.dmg); G.fx.push({ k: 'boom', x: e.x, z: e.z, r: 2.3, t: 0, life: .34 }); Sound.play('boom'); kill(e, true); continue; } } else if (d < 1.7) e.fuse = .65; }
     if (e.gold) { // runs away, dropping coins
@@ -822,7 +936,7 @@ function foes(dt) {
     }
     if (e.boss) e.ph += dt * (e.mode === 'dash' ? 22 : 7);
     dx = p.x - e.x; dz = p.z - e.z; const q = e.r + .36; if ((e.bite -= dt) <= 0 && dx * dx + dz * dz < q * q && e.k !== 'bomber') { e.bite = .7; hurtHero(e.dmg); }
-    if (G.ab.shield > 0 && !e.boss && hypot(dx, dz) < 1.9 + e.r) { const l = hypot(dx, dz) || 1; e.kx = -dx / l * 9; e.kz = -dz / l * 9; }
+    if (G.ab.shield > 0 && !e.boss && hypot(dx, dz) < 1.9 + e.r) { const l = hypot(dx, dz) || 1; if (e.k === 'brute' || e.elite) { e.kx = -dx / l * 9; e.kz = -dz / l * 9; } else fling(e, -dx / l * 16, -dz / l * 16, 9 * hpScale(min(G.t, 210)), 'shield'); Sound.play('slip'); }
   }
   G.foes = F.filter(e => !e.dead);
   regrid(); // the list just moved up, so the old grid would point weapons at the wrong zombies
@@ -1007,12 +1121,12 @@ function useAbility(i) {
   const k = kit.equip[i]; if (state !== 'play' || !k || G.cds[i] > 0 || G.over || G.ending) return; track('ability');
   const A = ABILITIES[k], p = G.p, v = A.p[meta.ability[k] - 1], pow = v * hpScale(G.t); G.cds[i] = A.cd * (HEROES[kit.hero].cool || 1);
   if (k === 'dash') { const [x, z] = moveVec(), a = hypot(x, z) > .1 ? atan2(x, z) : p.dir; G.ab.dash = { t: .24, x: sin(a), z: cos(a), pow, hit: [] }; p.safe = max(p.safe, .5); Sound.play('zap'); }
-  if (k === 'freeze') { for (const e of G.foes) if (seen(e, 2)) e.frozen = v; G.fx.push({ k: 'ring', x: p.x, z: p.z, r: view.far, t: 0, life: .6, c: col.blue, a: 1 }, { k: 'ring', x: p.x, z: p.z, r: view.far * .7, t: 0, life: .5, c: col.white, a: 1 }); Sound.play('glass'); }
-  if (k === 'strike') { G.ab.strike = { n: 14, t: 0, pow }; Sound.play('warn'); }
+  if (k === 'freeze') { G.ab.red = v; G.fx.push({ k: 'ring', x: p.x, z: p.z, r: view.far, t: 0, life: .6, c: col.red, a: 1 }, { k: 'ring', x: p.x, z: p.z, r: view.far * .7, t: 0, life: .5, c: col.white, a: 1 }); Sound.play('warn'); }
+  if (k === 'strike') { G.ab.strike = { n: 12, t: 0, pow }; Sound.play('warn'); }
   if (k === 'shield') { G.ab.shield = v; Sound.play('level'); }
   if (k === 'decoy') { G.ab.decoy = { x: p.x, z: p.z, t: 4.5, pow }; Sound.play('coin'); }
   if (k === 'rage') { G.ab.rage = v; Sound.play('evo'); }
-  if (k === 'heal') { p.hp = min(G.st.max, p.hp + G.st.max * v / 100 * (HEROES[kit.hero].food || 1)); bits(p.x, 1, p.z, col.green, 24, 4); Sound.play('level'); }
+  if (k === 'heal') { G.ab.picnic = { x: p.x, z: p.z, t: 6, life: 6, left: v / 100 * (HEROES[kit.hero].food || 1), rate: v / 300 * (HEROES[kit.hero].food || 1) }; Sound.play('level'); }
   if (k === 'flop') { const [x, z] = moveVec(), a = hypot(x, z) > .1 ? atan2(x, z) : p.dir; if (!(p.ride > 0)) p.jump = { t: 0, x: sin(a), z: cos(a) }; G.ab.flop = { pow }; Sound.play('jump'); }
   if (k === 'ducks') { const d = sin(p.dir) < 0 ? -1 : 1, w = view.w + 3; G.ab.ducks = { d, x: p.x - d * w, end: p.x + d * w, z: p.z, pow, id: G.t0 }; Sound.play('engine'); Sound.play('jump'); }
   if (k === 'hole') { const e = nearest(p.x, p.z, 9); G.ab.hole = { x: e ? e.x : p.x, z: e ? e.z : p.z, t: 3.2, tick: 0, pow }; Sound.play('boom'); }
@@ -1020,11 +1134,14 @@ function useAbility(i) {
 function abilities(dt) {
   const A = G.ab, p = G.p; for (const i of [0, 1]) G.cds[i] = max(0, G.cds[i] - dt);
   shedAbilities(A, p, dt);
+  if (A.red > 0) { A.red -= dt; for (const e of G.foes) if (!e.still && seen(e, 2)) e.frozen = max(e.frozen, min(A.red, .15)); }
+  if (A.picnic) { const q = A.picnic; q.t -= dt; if (hypot(p.x - q.x, p.z - q.z) < 2.3 && q.left > 0 && !G.over) { const m = min(q.left, q.rate * dt); q.left -= m; p.hp = min(G.st.max, p.hp + G.st.max * m); if (random() < dt * 14) bits(p.x, .8, p.z, col.green, 1, 2.5); } if (q.t <= 0) A.picnic = null; }
+  if (A.rage > 0 && (A.lick = (A.lick || 0) - dt) <= 0 && G.fires.length < 30) { A.lick = .22; G.fires.push({ x: p.x, z: p.z, r: .85, dmg: 5 * hpScale(min(G.t, 210)), t: 0, life: 1.5, tick: 0, src: 'rage' }); }
   A.shield = max(0, (A.shield || 0) - dt); A.rage = max(0, (A.rage || 0) - dt);
-  if (A.dash) { const d = A.dash; p.x += d.x * 27 * dt; p.z += d.z * 27 * dt; near(p.x, p.z, 1.3, e => { if (d.hit.includes(e)) return; d.hit.push(e); hit(e, d.pow, 'dash', d.x * 9, d.z * 9); }); bits(p.x, .5, p.z, col.yellow, 2, 1.5); if ((d.t -= dt) <= 0) A.dash = null; }
-  if (A.strike && (A.strike.t -= dt) <= 0) { const s = A.strike; s.t = .11; const c = G.foes.filter(e => !e.dead && seen(e)), e = c.length && random() < .7 ? pick(c) : null, x = e ? e.x : p.x + rnd(-1, 1) * min(view.w, 12), z = e ? e.z : p.z + rnd(-view.top, view.bot) * .85; blast(x, z, 2.8, s.pow, 'strike'); if (--s.n <= 0) A.strike = null; }
+  if (A.dash) { const d = A.dash; p.x += d.x * 27 * dt; p.z += d.z * 27 * dt; near(p.x, p.z, 1.3, e => { if (d.hit.includes(e)) return; d.hit.push(e); hit(e, d.pow, 'dash', d.x * 9, d.z * 9); fling(e, d.x * 18 + rnd(-6, 6), d.z * 18 + rnd(-6, 6), d.pow * .4, 'dash'); }); bits(p.x, .5, p.z, col.yellow, 2, 1.5); if ((d.t -= dt) <= 0) A.dash = null; }
+  if (A.strike && (A.strike.t -= dt) <= 0) { const s = A.strike; s.t = .14; const c = G.foes.filter(e => !e.dead && seen(e)), e = c.length && random() < .7 ? pick(c) : null, x = e ? e.x : p.x + rnd(-1, 1) * min(view.w, 12), z = e ? e.z : p.z + rnd(-view.top, view.bot) * .85; if (G.shots.length < 300) G.shots.push({ k: 'drop', m: s.n % 3, a: random() * TAU, x, z, t: 0, life: 9, dmg: s.pow }); if (--s.n <= 0) A.strike = null; }
   if (A.decoy && (A.decoy.t -= dt) <= 0) { blast(A.decoy.x, A.decoy.z, 4.2, A.decoy.pow, 'decoy'); A.decoy = null; }
-  if (A.hole) { const h = A.hole; near(h.x, h.z, 7, (e, dx, dz) => { if (e.boss) return; const l = hypot(dx, dz) || 1, m = min(l, 7 * dt); e.x -= dx / l * m; e.z -= dz / l * m; }); if ((h.tick -= dt) <= 0) { h.tick = .3; near(h.x, h.z, 2.6, e => hit(e, h.pow, 'hole')); } if ((h.t -= dt) <= 0) A.hole = null; }
+  if (A.hole) { const h = A.hole; near(h.x, h.z, 7, (e, dx, dz) => { if (e.boss) return; const l = hypot(dx, dz) || 1, m = min(l, 7 * dt); e.x -= dx / l * m; e.z -= dz / l * m; }); if ((h.tick -= dt) <= 0) { h.tick = .3; near(h.x, h.z, 2.6, (e, dx, dz) => { hit(e, h.pow, 'hole'); if (!e.dead && !e.boss && !e.elite && !e.still && !e.gold && e.hp < e.max * .5 && hypot(dx, dz) < 1.3) hit(e, e.hp * 9, 'hole'); }); } if ((h.t -= dt) <= 0) A.hole = null; }
   for (const m of G.marks) if ((m.t -= dt) <= 0) { m.t = -1; if (hypot(p.x - m.x, p.z - m.z) < m.r + .2) hurtHero(m.dmg); G.fx.push({ k: 'boom', x: m.x, z: m.z, r: m.r, t: 0, life: .3 }); Sound.play('boom'); } G.marks = G.marks.filter(m => m.t > 0);
 }
 
@@ -1270,12 +1387,13 @@ function take(k) {
 // ---------- Upgrades ----------
 function options() {
   const o = [], full = q => Object.keys(q).length >= 6;
-  for (const k in WEAPONS) { const l = G.inv[k] || 0, w = WEAPONS[k]; if (G.evo[k] || (!l && !has(k))) continue; if (l === 5) { if (G.pas[w.pair]) o.push({ k, type: 'evo', w: 50 }); } else if (l || !full(G.inv)) o.push({ k, type: 'weapon', w: l ? 1.5 : combosWith(k).length ? 1.5 : 1 }); }
-  for (const k in PASSIVES) { const l = G.pas[k] || 0; if (l < 5 && (l || !full(G.pas))) { const helps = Object.entries(WEAPONS).some(([w, d]) => d.pair === k && G.inv[w] && !l); o.push({ k, type: 'passive', w: helps ? 1.4 : .9 }); } }
+  for (const k in WEAPONS) { const l = G.inv[k] || 0; if (G.evo[k] || (!l && !has(k))) continue; if (l === 5) o.push({ k, type: 'evo', path: 1, w: 1 }, { k, type: 'evo', path: 2, w: 1 }); else if (l || !full(G.inv)) o.push({ k, type: 'weapon', w: l ? 1.5 : combosWith(k).length ? 1.5 : 1 }); }
+  for (const k in PASSIVES) { const l = G.pas[k] || 0; if (l < 5 && (l || !full(G.pas))) o.push({ k, type: 'passive', w: .95 }); }
   return o;
 }
 function choose(n) {
-  const all = options(), r = [];
+  let all = options(); const r = [], end = all.filter(o => o.type === 'evo'); all = all.filter(o => o.type !== 'evo');
+  if (end.length) { const k = pick(end).k; r.push(...end.filter(o => o.k === k)); } // both final forms of one weapon, side by side
   while (r.length < n && all.length) { let q = random() * all.reduce((s, o) => s + o.w, 0), i = 0; while ((q -= all[i].w) > 0 && i < all.length - 1) i++; r.push(all.splice(i, 1)[0]); }
   if (!r.length) r.push({ type: 'heal', k: 'meat' }, { type: 'cash', k: 'coin' });
   return r;
@@ -1287,7 +1405,7 @@ function apply(o) {
     const c = G.inv[o.k] ? [] : combosWith(o.k); G.inv[o.k] = (G.inv[o.k] || 0) + 1;
     if (c.length) { banner(`Combo: ${COMBOS[c[0]].name}`); Sound.play('evo'); G.fx.push({ k: 'ring', x: G.p.x, z: G.p.z, r: 5, t: 0, life: .6, c: col.violet, a: 1 }); for (const k of c) meta.combos[k] = 1; save(); }
   }
-  if (o.type === 'evo') { track('evolve'); G.evo[o.k] = true; G.w[o.k] = { t: 0, a: 0 }; G.shots = G.shots.filter(s => s.k !== o.k); Sound.play('evo'); }
+  if (o.type === 'evo') { track('evolve'); G.evo[o.k] = o.path || 1; G.w[o.k] = { t: 0, a: 0 }; Sound.play('evo'); }
   if (o.type === 'passive') G.pas[o.k] = (G.pas[o.k] || 0) + 1;
   if (o.type === 'heal') G.p.hp = min(G.st.max, G.p.hp + G.st.max * .4);
   if (o.type === 'cash') G.coins += 25;
@@ -1297,10 +1415,10 @@ const pips = (l, m) => Array.from({ length: m }, (_, i) => `<u class="${i < l ? 
 function cardHTML(o, tag = 'button', done = 0) {
   if (o.type === 'heal' || o.type === 'cash') return `<${tag} class="card"><img alt="" src="${ICONS[o.k]}"><div><b>${o.type === 'heal' ? 'Hot meal' : 'Loose change'}</b><span>${o.type === 'heal' ? 'Heal 40% of your health' : '25 coins'}</span></div></${tag}>`;
   const W = WEAPONS[o.k], P = PASSIVES[o.k];
-  if (o.type === 'evo') return `<${tag} class="card evo"><img alt="" src="${ICONS[o.k]}"><div><b>${W.evoName}</b><span>${W.evoText}</span><div class="pips">Evolves ${W.name.toLowerCase()}</div></div></${tag}>`;
-  const l = (W ? G.inv : G.pas)[o.k] || 0, to = o.to || l + (o.n || 1) - done, name = (W || P).name, pair = W ? PASSIVES[W.pair].name : Object.values(WEAPONS).filter(w => w.pair === o.k).map(w => w.name.toLowerCase()).join(' and ');
+  if (o.type === 'evo') return `<${tag} class="card evo"><img alt="" src="${ICONS[o.k]}"><div><b>${W.evo[o.path - 1].name}</b><span>${W.evo[o.path - 1].text}</span><div class="pips">Final form of your ${W.name.toLowerCase()}</div></div></${tag}>`;
+  const l = (W ? G.inv : G.pas)[o.k] || 0, to = o.to || l + (o.n || 1) - done, name = (W || P).name;
   const com = W && l === 0 ? combosWith(o.k) : [];
-  return `<${tag} class="card ${com.length ? 'com' : ''} ${o.n ? 'shiny' : ''}"><img alt="" src="${ICONS[o.k]}"><div><b>${name}</b><span>${W ? W.text[o.n ? l : to - 1] : P.text}</span><div class="pips">${pips(to, 5)}<span>${to === 1 || o.n && !l ? 'New' : ''}</span>${o.n ? '<em>Shiny: 2 levels</em>' : ''}</div>${com.length ? `<span class="combo"><b>Combo: ${COMBOS[com[0]].name}</b>${COMBOS[com[0]].text}</span>` : W ? `<span class="pips">Level 5 + ${pair} evolves it</span>` : `<span class="pips">Evolves ${pair}</span>`}</div></${tag}>`;
+  return `<${tag} class="card ${com.length ? 'com' : ''} ${o.n ? 'shiny' : ''}"><img alt="" src="${ICONS[o.k]}"><div><b>${name}</b><span>${W ? W.text[o.n ? l : to - 1] : P.text}</span><div class="pips">${pips(to, 5)}<span>${to === 1 || o.n && !l ? 'New' : ''}</span>${o.n ? '<em>Shiny: 2 levels</em>' : ''}</div>${com.length ? `<span class="combo"><b>Combo: ${COMBOS[com[0]].name}</b>${COMBOS[com[0]].text}</span>` : W && to === 5 ? '<span class="pips">Next you choose its final form</span>' : ''}</div></${tag}>`;
 }
 const slots = () => `<div class="slots">${Object.keys(G.inv).map(k => `<div class="${G.evo[k] ? 'evo' : ''}"><img src="${ICONS[k]}" alt="${WEAPONS[k].name}"><em>${G.evo[k] ? 'Max' : G.inv[k]}</em></div>`).join('')}${'<div></div>'.repeat(6 - Object.keys(G.inv).length)}${Object.keys(G.pas).map(k => `<div><img src="${ICONS[k]}" alt="${PASSIVES[k].name}"><em>${G.pas[k]}</em></div>`).join('')}${'<div></div>'.repeat(6 - Object.keys(G.pas).length)}</div>`;
 function sheet(html, st) { const was = focusKey(); $('sheet').innerHTML = html; $('modal').hidden = false; $('modal').scrollTop = 0; state = st; focusIn(was); }
@@ -1331,7 +1449,7 @@ let armed = 0; // ignore a tap that lands the instant the cards appear
 function makeShiny(o, sure) { for (const c of o) if ((c.type === 'weapon' || c.type === 'passive') && ((WEAPONS[c.k] ? G.inv : G.pas)[c.k] || 0) < 4 && (sure || random() < .09)) c.n = 2; return o; }
 function levelUp(prize) {
   const o = makeShiny(choose(3), prize); Sound.play(o.some(c => c.n) ? 'evo' : 'level');
-  sheet(`<h2>${prize ? 'Dare won' : `Level ${G.lvl - G.pending}`}</h2><p>${prize ? 'Pick your prize' : 'Pick one'}</p>${o.map(c => cardHTML(c)).join('')}<button id="roll" ${G.rolls ? '' : 'disabled'}>Reroll (${G.rolls} left)</button>${slots()}`, 'pick');
+  sheet(`<h2>${prize ? 'Dare won' : `Level ${G.lvl - G.pending}`}</h2><p>${o[0].type === 'evo' ? `Choose a final form for your ${WEAPONS[o[0].k].name.toLowerCase()}` : prize ? 'Pick your prize' : 'Pick one'}</p>${o.map(c => cardHTML(c)).join('')}<button id="roll" ${G.rolls ? '' : 'disabled'}>Reroll (${G.rolls} left)</button>${slots()}`, 'pick');
   armed = performance.now() + (window.__bot ? 0 : 280);
   $('sheet').querySelectorAll('.card').forEach((b, i) => b.onclick = () => { if (performance.now() < armed) return; if (o[i].type !== 'evo') Sound.play('tap'); apply(o[i]); if (o[i].n) apply(o[i]); resume(); });
   $('roll').onclick = () => { G.rolls--; levelUp(prize); };
@@ -1341,7 +1459,7 @@ function openChest() {
   track('chest');
   const n = pick([1, 1, 1, 3, 3, 5]), got = [];
   for (let i = 0; i < n; i++) {
-    const c = options().filter(o => o.type === 'evo' || (WEAPONS[o.k] ? G.inv[o.k] : G.pas[o.k])), o = c.find(q => q.type === 'evo') || pick(c) || { type: 'cash', k: 'coin' };
+    const c = options().filter(o => o.type !== 'evo' && (WEAPONS[o.k] ? G.inv[o.k] : G.pas[o.k])), o = pick(c) || { type: 'cash', k: 'coin' };
     apply(o); got.push({ ...o, to: (G.inv[o.k] || G.pas[o.k]) });
   }
   const cash = round(rnd(20, 45) * G.st.coin); G.coins += cash; Sound.play('evo');
@@ -1369,7 +1487,7 @@ const short = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? round(n / 
 const NAMED = { truck: 'Monster truck', friend: 'Rescued friends', combo: 'Weapon combos' };
 function damageHTML() {
   const d = Object.entries(G.dealt).filter(([k]) => WEAPONS[k] || ABILITIES[k] || PETS[k] || NAMED[k]).sort((a, b) => b[1] - a[1]); if (!d.length) return '';
-  return `<div class="dmg">${d.map(([k, v]) => `<p><span>${G.evo[k] ? WEAPONS[k].evoName : (WEAPONS[k] || ABILITIES[k] || PETS[k] || { name: NAMED[k] }).name}</span><i style="width:${max(2, v / d[0][1] * 100)}%"></i><em>${short(v)}</em></p>`).join('')}</div>`;
+  return `<div class="dmg">${d.map(([k, v]) => `<p><span>${G.evo[k] ? form(k).name : (WEAPONS[k] || ABILITIES[k] || PETS[k] || { name: NAMED[k] }).name}</span><i style="width:${max(2, v / d[0][1] * 100)}%"></i><em>${short(v)}</em></p>`).join('')}</div>`;
 }
 const crownSVG = on => `<svg viewBox="0 0 24 24" class="st ${on ? 'on' : ''}"><path d="M2 6l5 5 5-8 5 8 5-5-2.4 14H4.4z"/></svg>`;
 const starSVG = on => `<svg viewBox="0 0 24 24" class="st ${on ? 'on' : ''}"><path d="M12 1.6l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.7l-6.4 3.5L7 14.1l-5.3-5 7.2-.9z"/></svg>`;
@@ -1631,6 +1749,7 @@ function checkpoint() {
 }
 function restore(s) {
   for (const k of KEEP) if (s[k] != null && typeof s[k] === typeof G[k] && Array.isArray(s[k]) === Array.isArray(G[k])) G[k] = s[k];
+  for (const k in G.evo) if (!WEAPONS[k]) delete G.evo[k]; else G.evo[k] = G.evo[k] === 2 ? 2 : 1;
   for (const q of [G.inv, G.pas]) for (const k in q) q[k] = clamp(floor(+q[k] || 1), 1, 5);
   G.cds = [0, 1].map(i => +G.cds[i] || 0); G.p.ride = clamp(+s.ride || 0, 0, 8);
   G.st = stats(); Object.assign(G.p, { hp: clamp(+s.hp || 1, 1, G.st.max), x: +s.x || 0, z: +s.z || 0, safe: 3 }); G.pending = s.pending; G.chests = s.chests; G.elites = G.count; G.starOut = !!G.gotStar; G.bossLeft = s.boss; G.helpT = rnd(10, 20); for (const k of [].concat(s.pals || []).slice(0, 3)) if (HEROES[k] && k !== kit.hero && !G.friends.some(f => f.k === k)) addFriend(k, G.p.x - 1, G.p.z + 1); if (s.boss && !G.lv) G.ev = max(0, G.ev - 1);
@@ -1798,17 +1917,19 @@ function drawGame(dt) {
   if (!(G.over && G.ending < .9)) { if (p.ride > 0) B.truck.add(p.x, abs(sin(p.walk * 1.5)) * .08, p.z, p.dir, 1.15, { b: p.ride < 1.5 ? .35 + .35 * sin(T * 25) : 0 }); heroAt(kit.hero, p.x, p.ride > 0 ? 1.05 + abs(sin(p.walk * 1.5)) * .08 : p.jump ? sin(p.jump.t * PI) * 3.6 : abs(sin(p.walk)) * .07, p.z, p.dir, 1, { a: p.walk, b: p.safe ? .3 + .3 * sin(T * 20) : p.hurt * .7, rx: p.jump ? p.jump.t * TAU : p.ride > 0 ? 0 : hypot(p.vx, p.vz) * .018 }); }
   if (G.pet) { const q = G.pet; B[q.k].add(q.x, (q.k === 'owl' ? 1.1 : 0) + abs(sin(q.ph)) * .12, q.z, q.dir, 1.25, { a: q.ph, b: q.k === 'turtle' && q.cool > 0 ? 0 : q.flash || 0 }); if (q.k === 'turtle' && q.cool <= 0) B.ring.add(p.x, .06, p.z, 0, 1, { c: col.green, a: .7 }); }
   const A = G.ab;
-  if (A.shield > 0) { B.orb.add(p.x, .9, p.z, 0, 1.75, { c: col.blue, a: .28 + (A.shield < 1 ? .15 * sin(T * 25) : 0) }); B.ring.add(p.x, .08, p.z, 0, 1.9, { c: col.white, a: .8 }); }
+  if (A.shield > 0) { const q = 1.12 * min(1, A.shield * 4); B.castle.add(p.x, 0, p.z, 0, q, { sy: q * (1 + .07 * sin(T * 11)), b: A.shield < 1 ? .3 + .3 * sin(T * 25) : 0 }); }
+  if (A.red > 0) { const y = 2.5 + sin(T * 3) * .05; B.lights.add(p.x, y, p.z, 0, 1.4 * min(1, A.red * 4)); B.glow.add(p.x, .08, p.z, 0, 5, { c: col.red, a: .35 }); }
+  if (A.picnic) { const q = A.picnic, k = min(1, q.t * 3, (q.life - q.t) * 6); B.blanket.add(q.x, .02, q.z, .3, k); B.basket.add(q.x + 1.2, .06, q.z - 1.1, -.4, k * .9); B.ring.add(q.x, .1, q.z, 0, 2.3, { c: col.green, a: q.left > 0 ? .8 : .2 }); }
   if (A.rage > 0) for (let i = 0; i < 6; i++) { const a = T * 6 + i; B.flame.add(p.x + cos(a) * .6, .1, p.z + sin(a) * .6, i, .35, { sy: .9 + .3 * sin(T * 13 + i), c: i % 2 ? col.orange : col.red, a: .8 }); }
   if (A.decoy) { const s = 1.25 + .08 * sin(T * 9); B.decoy.add(A.decoy.x, .15 + abs(sin(T * 5)) * .25, A.decoy.z, T * 2, s, { b: A.decoy.t < 1 ? .5 + .5 * sin(T * 30) : 0, c: col.pink }); B.ring.add(A.decoy.x, .06, A.decoy.z, 0, 1 + (T * 1.2 % 1) * 2.4, { c: col.pink, a: 1 - T * 1.2 % 1 }); }
-  if (A.hole) { const h = A.hole, k = min(1, h.t * 3, (3.2 - h.t) * 5); B.orb.add(h.x, .9, h.z, 0, 1.05 * k, { c: col.ink, a: 1 }); for (let i = 0; i < 4; i++) { const u = 1 - (T * .9 + i / 4) % 1; B.ring.add(h.x, .07 + i * .01, h.z, 0, 6 * u * k, { c: i % 2 ? col.violet : col.plum, a: .8 * (1 - u) + .1 }); } B.disc.add(h.x, .05, h.z, 0, 2.6 * k, { c: col.plum, a: .45 }); }
+  if (A.hole) { const h = A.hole, k = min(1, h.t * 3, (3.2 - h.t) * 5); B.drain.add(h.x, .02, h.z, 0, 1.25 * k); for (let i = 0; i < 4; i++) { const u = 1 - (T * .9 + i / 4) % 1; B.ring.add(h.x, .13 + i * .01, h.z, 0, 6 * u * k, { c: i % 2 ? col.blue : col.white, a: .7 * (1 - u) + .1 }); } for (let i = 0; i < 26; i++) { const u = (T * .8 + i / 26) % 1, a = i * 2.4 + u * 5, d = 5.5 * (1 - u) + .5; B.spark.add(h.x + sin(a) * d, .2, h.z + cos(a) * d, a, .16 * k, { sz: .4, c: i % 3 ? col.blue : col.white, a: .9 }); } }
   for (const m of G.marks) { B.disc.add(m.x, .05, m.z, 0, m.r, { c: col.red, a: .28 }); B.ring.add(m.x, .06, m.z, 0, m.r, { c: col.red, a: .9 }); B.disc.add(m.x, .07, m.z, 0, m.r * clamp(1 - m.t, 0, 1), { c: col.orange, a: .5 }); }
-  if (G.w.laser?.beam > 0 && G.inv.laser) for (let i = 0; i < lvOf('laser', 'n'); i++) { const a = G.w.laser.dir + i / lvOf('laser', 'n') * TAU, x = sin(a), z = cos(a), q = G.st.area * (1 + .15 * sin(T * 50)); B.beam.line(p.x + x * .7, .95, p.z + z * .7, p.x + x * 15, .95, p.z + z * 15, .42 * q, col.red, .55); B.beam.line(p.x + x * .7, .96, p.z + z * .7, p.x + x * 15, .96, p.z + z * 15, .16 * q, col.white, 1); }
   drawHazards(T);
   for (const e of G.foes) {
-    if (!seen(e, 3)) continue; if (drawHabit(e, T)) continue; if (e.frozen > 0) { B[e.geo].add(e.x, 0, e.z, e.dir, e.s, { a: e.ph, b: e.flash * .6, c: col.ice }); continue; }
-    const y = e.still ? 0 : abs(sin(e.ph)) * .06 * e.s, warn = e.boss && !['walk', 'dash'].includes(e.mode);
-    B[e.geo].add(e.x, y, e.z, e.dir, e.s, { a: e.ph, b: max(e.flash * (e.boss ? .22 : .8), warn ? .2 + .2 * sin(T * 30) : 0), c: e.tint, rx: e.boss && e.mode === 'dash' ? .3 : 0 });
+    if (!seen(e, 3)) continue; if (drawHabit(e, T)) continue; if (e.frozen > 0) { B[e.geo].add(e.x, 0, e.z, e.dir, e.s, { a: e.ph, b: e.flash * .6, c: A.red > 0 ? col.mad : col.ice }); continue; }
+    if (e.fly || e.held > 0) { const u = e.fly ? 1 - e.fly.t / .42 : 0; B[e.geo].add(e.x, e.fly ? .3 + sin(u * PI) * 1.1 : e.up || .1, e.z, e.dir, e.s, { a: T * 20, b: e.flash * .8, c: e.paint > G.t0 ? WET.get(e.paintC) : e.tint, rx: e.fly ? -u * 5 : -.7 }); continue; }
+    const y = e.still ? 0 : abs(sin(e.dance > 0 ? T * 6.3 : e.ph)) * (e.dance > 0 ? .45 : .06) * e.s, warn = e.boss && !['walk', 'dash'].includes(e.mode);
+    B[e.geo].add(e.x, y, e.z, e.dir, e.s, { a: e.ph, b: max(e.flash * (e.boss ? .22 : .8), warn ? .2 + .2 * sin(T * 30) : 0), c: e.paint > G.t0 ? WET.get(e.paintC) : e.tint, rx: e.boss && e.mode === 'dash' ? .3 : 0 });
     if (e.elite) B.ring.add(e.x, .05, e.z, T * 2, e.r * 1.7, { c: col[AFFIXES[e.affix]?.c || 'red'], a: .9 });
     if (e.boss && e.mode === 'charge') B.beam.add(e.x + sin(e.dir) * 6.5, .05, e.z + cos(e.dir) * 6.5, e.dir, e.r * 2, { sy: .02, sz: 13, c: col.red, a: .2 + .4 * (1 - e.mt / .85) });
     if (e.boss && (e.mode === 'burst' || e.mode === 'summon')) B.ring.add(e.x, .06, e.z, 0, e.r * 3 * (1.2 - e.mt), { c: col.acid, a: .8 });
@@ -1817,20 +1938,13 @@ function drawGame(dt) {
   for (const g of G.gems) { if (!seen(g, 1)) continue; const c = g.v >= 6 ? col.g3 : g.v >= 3 ? col.g2 : col.g1; B.gem.add(g.x, .1 + sin(T * 4 + g.t) * .07, g.z, T * 2 + g.t, g.v >= 6 ? 1.35 : g.v >= 3 ? 1.1 : .9, { c, b: .06 }); }
   for (const i of G.items) { if (i.k === 'truck') { B.truck.add(i.x, 0, i.z, .6, 1.15, { b: .15 + .15 * sin(T * 6) }); B.ring.add(i.x, .05, i.z, 0, 2 + (T % 1) * 1.2, { c: col.yellow, a: 1 - T % 1 }); continue; } B[i.k].add(i.x, i.k === 'chest' ? 0 : .12 + sin(T * 4) * .08, i.z, i.k === 'chest' ? 0 : T * 2, i.k === 'chest' ? 1.2 : i.k === 'coin' ? 1 : 1.25); if (i.k !== 'coin') B.ring.add(i.x, .05, i.z, 0, .9 + (T * .8 % 1) * .7, { c: i.k === 'chest' ? col.yellow : col.white, a: .9 * (1 - T * .8 % 1) }); }
   for (const s of G.shots) {
-    if (s.k === 'nail') B.nail.add(s.x, s.y, s.z, atan2(s.vx, s.vz), 1.15, { b: .3 }); if (s.k === 'drone') B.beam.add(s.x, s.y - .5, s.z, atan2(s.vx, s.vz), .1, { sz: .6, c: col.yellow, a: 1 });
-    if (s.k === 'fire') B.bottle.add(s.x, s.y, s.z, s.t * 9, 1.1, { rx: s.t * 12 }); if (s.k === 'rocket') B.rocket.add(s.x, s.y, s.z, atan2(s.vx, s.vz), 1.2 * s.big);
-    if (s.k === 'shot') B.beam.add(s.x, .9, s.z, atan2(s.vx, s.vz), .11, { sz: .45, c: col.yellow, a: 1 }); if (s.k === 'ice') B.shard.add(s.x, .8, s.z, atan2(s.vx, s.vz), 1, { b: .15 });
-    if (s.k === 'rang') B.rang.add(s.x, .9, s.z, T * 20, s.size); if (s.k === 'mine') B.mine.add(s.x, 0, s.z, 0, s.size, { b: sin(T * 8 + s.x) > .6 ? .5 : 0 });
-    if (s.k === 'bowl') B.bowl.add(s.x, .55 * s.big, s.z, atan2(s.vx, s.vz), 1.15 * s.big, { rx: s.roll });
+    if (s.k === 'nail') B.nail.add(s.x, s.y, s.z, atan2(s.vx, s.vz), s.spill ? .95 : 1.15, { b: .3 }); if (s.k === 'shot') { B.bit.add(s.x, .9, s.z, s.x * 3, 1.7, { rx: s.z * 3, c: s.c }); B.beam.add(s.x - s.vx * .015, .9, s.z - s.vz * .015, atan2(s.vx, s.vz), .16, { sz: .5, c: s.c, a: .7 }); }
   }
   for (const f of G.fires) {
     if (f.gas) { const k = min(1, f.t * 3, (f.life - f.t) * 2); B.disc.add(f.x, .05, f.z, 0, f.r, { c: col.acid, a: .35 * k }); for (let i = 0; i < 4 && B.orb.n < 50; i++) { const q = T * .8 + i * 1.57 + f.a; B.orb.add(f.x + cos(q) * f.r * .5, .5, f.z + sin(q) * f.r * .5, 0, f.r * .5, { sy: f.r * .35, c: i % 2 ? col.acid : col.green, a: .4 * k }); } continue; }
     const a = min(1, f.t * 6, (f.life - f.t) * 3), c1 = f.evo ? col.plum : col.red, c2 = f.evo ? col.pink : col.orange; B.disc.add(f.x, .04, f.z, 0, f.r, { c: c1, a: .5 * a }); B.disc.add(f.x, .05, f.z, 0, f.r * .7, { c: c2, a: .5 * a });
     for (let i = 0; i < 9; i++) { const q = i * 2.4 + f.x, d = f.r * sqrt((i + .5) / 9) * .92, h = (1.15 + .4 * sin(T * 11 + i * 1.9)) * a; B.flame.add(f.x + cos(q) * d, .03, f.z + sin(q) * d, i, .42 * a, { sy: h, rx: -.35, c: i % 3 ? c2 : f.evo ? col.white : col.yellow, a: .85 }); }
   }
-  if (G.w.saw?.on > .02) { const n = lvOf('saw', 'n'), R = lvOf('saw', 'r') * G.st.area * G.w.saw.on; for (let i = 0; i < n; i++) { const a = T * 3.1 + i / n * TAU; B.saw.add(p.x + cos(a) * R, .75, p.z + sin(a) * R, T * 22, G.st.area * G.w.saw.on * 1.05); } }
-  if (G.w.drone?.pos) G.w.drone.pos.forEach(([x, z], i) => B.drone.add(x, 2 + sin(T * 3 + i) * .12, z, G.w.drone.dir?.[i] || 0, 1.15));
-  if (G.inv.boom) B.disc.add(p.x, .035, p.z, 0, lvOf('boom', 'r') * G.st.area, { c: col.pink, a: .16 });
   drawShed(p, T);
   for (const s of G.globs) B.glob.add(s.x, .75, s.z, atan2(s.vx, s.vz), 1 + sin(T * 14) * .1);
   for (const b of G.bits) B.bit.add(b.x, b.y, b.z, b.r + b.t * 5, b.s * (1 - b.t / b.life), { rx: b.t * 8, c: b.c });
