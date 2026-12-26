@@ -176,7 +176,7 @@ function paintStreet(g, i, c, k) {
   });
   // Scuffs over the painted lines, so they look walked on
   g.fillStyle = c.road; g.globalAlpha = .5;
-  for (let n = 0; n < 260; n++) { const a = rnd(-R, R), b = (random() < .5 ? -1 : 1) * (R + rnd(.5, 2.9) * k), s = rnd(1, 4.5); if (abs(b) < R + 12) continue; n % 2 ? g.fillRect(o + a, o + b, s * 2, s) : g.fillRect(o + b, o + a, s, s * 2); }
+  for (let n = 0; n < 420; n++) { const a = rnd(-R, R), b = (random() < .5 ? -1 : 1) * (R + rnd(.5, 2.9) * k), s = rnd(.8, 2.6); if (abs(b) < R + 12) continue; n % 2 ? g.fillRect(o + a, o + b, s * 2, s) : g.fillRect(o + b, o + a, s, s * 2); }
   g.globalAlpha = 1;
   // Kerb: a light lip with a soft shadow on the road side
   each((r, w) => { g.strokeStyle = '#ffffff70'; g.lineWidth = 3; g.beginPath(); g.moveTo(r - 1, 0); g.lineTo(r - 1, r - 1); g.lineTo(0, r - 1); g.stroke(); g.strokeStyle = '#00000026'; g.lineWidth = 7; g.beginPath(); g.moveTo(r + 5, 0); g.lineTo(r + 5, r + 5); g.lineTo(0, r + 5); g.stroke(); });
@@ -190,7 +190,7 @@ function paintStreet(g, i, c, k) {
       g.fillStyle = '#d9a86c'; g.fillRect(w + 7, 0, r - w - 10, r - 3); g.fillRect(0, w + 7, r - 3, r - w - 10);
       for (let q = 0; q < r; q += 11) { const f = ['#e6bb80', '#dcae72', '#eec791'][floor(random() * 3)]; g.fillStyle = f; if (q < w) { g.fillRect(w + 7, q, r - w - 10, 9.6); g.fillRect(q, w + 7, 9.6, r - w - 10); } else g.fillRect(w + 7, q, r - w - 10, 9.6); }
       g.strokeStyle = '#fff3cf55'; g.lineWidth = 2; for (let n = 0; n < 24; n++) { const x = rnd(12, w - 70), y = rnd(12, w - 16); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 14, y - 7, x + 28, y); g.quadraticCurveTo(x + 42, y + 7, x + 56, y); g.stroke(); }
-      for (let n = 0; n < 14; n++) dot(r + rnd(0, 14), rnd(20, r - 20), rnd(8, 22), '#efcf9630', 1.6);
+      for (let n = 0; n < 14; n++) dot(r + rnd(0, 14), rnd(20, r - 20), rnd(6, 14), '#efcf961c', 2.6);
     });
     for (let n = 0; n < 9; n++) { const [x, y] = lawn(50), f = ['#e8432f', '#2f8fb0', '#ff8fb0'][n % 3]; g.save(); g.translate(x, y); g.rotate(rnd(-.6, .6)); g.fillStyle = '#fff6e6'; g.fillRect(-14, -24, 28, 48); g.fillStyle = f; for (let q = -20; q < 22; q += 14) g.fillRect(-14, q, 28, 7); g.restore(); }
     for (let n = 0; n < 60; n++) { const [x, y] = lawn(12); dot(x, y, rnd(1.5, 3), n % 2 ? '#fff6e6' : '#ff9f7a'); }
@@ -245,7 +245,7 @@ let frameDt = 0;
 function dressProp(p, cx, cz) {
   if (p.k === 'lamp') { if (!G || state === 'menu') return false; const x = p.x + cos(p.ry) * .8, z = p.z - sin(p.ry) * .8, k = G.tw.night ? .75 : mood.glow; B.glow.add(x, .045, z, 0, 3.6, { c: glowCol.lamp, a: k }); B.glow.add(x, 3.2, z, 0, .8, { c: glowCol.lamp, a: min(1, k * 1.7) }); return false; }
   if (p.k === 'car' && p.alarm > 0) { // rocks on its springs with the lights flashing
-    p.alarm -= frameDt; const on = p.alarm * 3.4 % 1 < .5, s = sin(p.ry), c = cos(p.ry);
+    p.alarm -= frameDt; const on = calm || p.alarm * 2.5 % 1 < .5, s = sin(p.ry), c = cos(p.ry);
     if (on) for (let i = 0; i < 4; i++) { const u = i & 1 ? .75 : -.75, v = i & 2 ? 2.1 : -2.1; B.glow.add(p.x + c * u + s * v, .85, p.z - s * u + c * v, 0, .95, { c: alarmCol, a: .95 }); }
     B.car.add(p.x, 0, p.z, p.ry, p.s, { c: p.c, rx: calm ? 0 : sin(p.alarm * 22) * .035 * min(1, p.alarm), b: on ? .1 : 0 }); return true;
   }
@@ -272,7 +272,7 @@ function drawLife(dt, p, T) {
     const X = i * TILE, Z = j * TILE; if (abs(X - p.x) > view.w + 28 || Z - p.z < -view.top - 28 || Z - p.z > view.bot + 28) continue; const t = tileProps(i, j);
     for (const m of t.list) if (m.mark && abs(m.x - p.x) < view.w + 7 && m.z - p.z > -view.top - 6 && m.z - p.z < view.bot + 7) drawMark(m, T, fast);
     if (fast) continue;
-    if (mood.bulbs && abs(X - p.x) < view.w + 9) for (const s of [-1, 1]) { const b = .12 + .1 * sin(T * 3 + s); if (seen({ x: p.x, z: Z + s * 7.6 }, 5)) B.bulbs.add(X, 0, Z + s * 7.6, 0, 1, { b }); B.bulbs.add(X + s * 7.6, 0, Z, PI / 2, 1, { b }); }
+    if (mood.bulbs && abs(X - p.x) < view.w + 9) for (const s of [-1, 1]) { const b = .2 + .1 * sin(T * 3 + s); if (seen({ x: p.x, z: Z + s * 7.6 }, 5)) B.bulbs.add(X, 0, Z + s * 7.6, 0, 1, { b }); B.bulbs.add(X + s * 7.6, 0, Z, PI / 2, 1, { b }); }
     for (const b of t.birds) {
       if (b.t > 0) { b.t += dt; if (b.t > 24 && !seen(b, 6)) b.t = 0; if (b.t > 4) continue; }
       else { const dx = b.x - p.x, dz = b.z - p.z; if (dx * dx + dz * dz < 17) { b.t = .001; b.dir = atan2(dx, dz) + sin(b.v * 9) * .5; } }
@@ -288,7 +288,7 @@ function drawLife(dt, p, T) {
   }
   for (const q of prints) if (q.t < 6) { q.t += dt; B.disc.add(q.x, .024, q.z, q.a, .12, { sz: .2, c: glowCol.steps, a: .75 * min(1, (6 - q.t) / 2) }); }
   for (const q of puffs) if (q.t < .55) { q.t += dt; const u = q.t / .55; B.disc.add(q.x, .1 + u * .5, q.z, 0, q.r * (.45 + u), { c: glowCol.dust, a: .42 * (1 - u) }); }
-  for (const q of scorch) if (q.t < 7) { q.t += dt; B.disc.add(q.x, .021, q.z, 0, q.r, { c: col.ink, a: .3 * min(1, (7 - q.t) / 2) }); B.disc.add(q.x, .023, q.z, 0, q.r * .55, { c: col.ink, a: .25 * min(1, (7 - q.t) / 2) }); if (q.t < .4) B.glow.add(q.x, .6, q.z, 0, q.r * 4.2, { c: col.orange, a: .9 * (1 - q.t / .4) }); }
+  for (const q of scorch) if (q.t < 7) { q.t += dt; B.disc.add(q.x, .021, q.z, 0, q.r, { c: col.ink, a: .3 * min(1, (7 - q.t) / 2) }); B.disc.add(q.x, .023, q.z, 0, q.r * .55, { c: col.ink, a: .25 * min(1, (7 - q.t) / 2) }); if (q.t < .4) B.glow.add(q.x, .6, q.z, 0, q.r * 2.7, { c: col.orange, a: .7 * (1 - q.t / .4) }); }
   for (const i of G.items) if (i.k === 'chest' && seen(i, 2)) { B.glow.add(i.x, .06, i.z, 0, 2.6 + .3 * sin(T * 4), { c: col.yellow, a: .6 }); B.beam.add(i.x, 2.6, i.z, T, .5, { sy: 5.2, c: col.yellow, a: .16 }); }
   if (shine.t < 1.1) { // level up, chest and evolution
     shine.t += dt; const u = min(1, shine.t / 1.1), k = shine.k, big = k === 'evo' ? 1.9 : k === 'chest' ? 1.35 : 1, c = k === 'evo' ? col.violet : k === 'chest' ? col.yellow : col.blue, e = 1 - (1 - u) ** 3, f = 1 - u;
@@ -300,12 +300,12 @@ function drawLife(dt, p, T) {
 }
 function drawMark(m, T, fast) { // the moving parts and lights of a landmark
   const { x, z } = m, t = calm ? 0 : T, up = 1 - (m.cut || 0) * .93;
-  if (world === 0) { for (let i = 0; i < 16; i++) { const a = i * .785, u = (t * .9 + i * .37) % 1, r = .3 + u * (i % 2 ? 1.75 : .85), h = (i % 2 ? 1.95 : 2.75) + u * 1.6 - u * u * (i % 2 ? 3 : 2.4); B.bit.add(x + sin(a) * r, h * up, z + cos(a) * r, a, .75, { c: i % 3 ? col.blue : col.white, b: .25 }); } B.ring.add(x, .61 * up, z, 0, 1.3 + (t * .5 % 1) * .85, { c: col.white, a: .5 * (1 - t * .5 % 1) }); }
+  if (world === 0) { for (let i = 0; i < 16; i++) { const a = i * .785, u = (t * .9 + i * .37) % 1, r = .3 + u * (i % 2 ? 1.75 : .85), h = (i % 2 ? 1.95 : 2.75) + u * 1.6 - u * u * (i % 2 ? 3 : 2.4); B.bit.add(x + sin(a) * r, h * up, z + cos(a) * r, a, 1.1, { c: i % 3 ? col.blue : col.white, b: .25 }); } B.ring.add(x, .61 * up, z, 0, 1.3 + (t * .5 % 1) * .85, { c: col.white, a: .5 * (1 - t * .5 % 1) }); }
   if (world === 1) { const a = t * .7; B.glow.add(x, 6.3 * up, z, 0, 1.7, { c: glowCol.lamp, a: .8 }); if (up > .9) for (const s of [0, PI]) { const X = x + sin(a + s) * 7, Z = z + cos(a + s) * 7; B.beam.line(x + sin(a + s) * .7, 6.2, z + cos(a + s) * .7, X, 4.6, Z, .5, glowCol.lamp, .17); B.glow.add(X, .06, Z, 0, 2.6, { c: glowCol.lamp, a: .3 }); } }
   if (world === 2 && !fast) for (let i = 0; i < 5; i++) { const a = i * 1.257; B.glow.add(x + sin(a) * 2.45, .5, z + cos(a) * 2.45, 0, .9, { c: i % 2 ? col.yellow : col.pink, a: .35 + .35 * sin(t * 3 + i * 2) }); }
   if (world === 3) { const a = sin(t * .22) * 1.5 + x; B.jib.add(x, 5.9 * up, z, a, 1, { sy: up }); if (sin(t * 4) > 0) B.glow.add(x, 7.3 * up, z, 0, 1.2, { c: col.red, a: .9 }); }
   if (world === 4) {
-    const a = t * .35; B.wheel.add(x, 4 * up, z, PI / 2, 1, { rx: a, b: .06 + .05 * sin(t * 5), sy: up, sz: up }); if (up > .6) for (let i = 0; i < 8; i++) { const q = i * .785 + a; B.cabin.add(x + cos(q) * 2.85, 4 + sin(q) * 2.85, z, 0, .95, { c: paint[i % 6] }); }
+    const a = t * .35; B.wheel.add(x, 4 * up, z, PI / 2, 1, { rx: a, b: .16 + .08 * sin(t * 5), sy: up, sz: up }); if (up > .6) for (let i = 0; i < 8; i++) { const q = i * .785 + a; B.cabin.add(x + cos(q) * 2.85, 4 + sin(q) * 2.85, z, 0, .95, { c: paint[i % 6] }); }
     B.glow.add(x, .07, z + 1.5, 0, 6, { c: col.pink, a: .5 });
   }
 }
