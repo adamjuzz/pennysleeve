@@ -27,7 +27,7 @@ try {
   meta.crowns = meta.crowns.map((_, i) => s.crowns?.[i] ? 1 : 0); meta.dark = s.dark === true && darkOpen();
   for (const k in COMBOS) if (s.combos?.[k]) meta.combos[k] = 1; for (const k in HATS) if (s.hats?.[k]) meta.hats[k] = 1;
   for (const k in meta.set) if (typeof s.set?.[k] === 'boolean') meta.set[k] = s.set[k];
-  if (HEROES[s.hero] && heroOpen(s.hero)) meta.hero = s.hero; if (s.tips && typeof s.tips === 'object') for (const k of Object.keys(s.tips).slice(0, 40)) meta.tips[k] = 1;
+  if (HEROES[s.hero] && heroOpen(s.hero)) meta.hero = s.hero; if (s.tips && typeof s.tips === 'object') for (const k of Object.keys(s.tips).slice(0, 120)) meta.tips[k] = 1;
   if (Array.isArray(s.missions)) meta.missions = s.missions.filter(m => m && MISSIONS[m.k] && m.need > 0).slice(0, 3).map(m => ({ k: m.k, n: clamp(+m.n || 0, 0, +m.need), need: +m.need }));
   for (const k in PETS) meta.pets[k] = clamp(floor(+s.pets?.[k] || 1), 1, 5); if (PETS[s.pet] && petOpen(s.pet)) meta.pet = s.pet; else if (s.pet === undefined) meta.pet = Object.keys(PETS).filter(petOpen).pop() || null;
   if (typeof s.daily?.day === 'string') meta.daily = { day: s.daily.day, run: floor(+s.daily.run || 0) };
@@ -105,13 +105,14 @@ class Batch {
   }
 }
 const B = {};
-for (const [k, n] of Object.entries({ pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, ...Object.fromEntries(Object.keys(HATS).map(k => ['hat_' + k, 1])), dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, rang: 30, mine: 60, shard: 160, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 260, saw: 10, bottle: 10, rocket: 12, bowl: 6, drone: 2, glob: 160, bit: 520 }))
+for (const [k, n] of Object.entries({ leaper: 160, drummer: 90, digger: 120, thrower: 120, tyre: 8, pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, ...Object.fromEntries(Object.keys(HATS).map(k => ['hat_' + k, 1])), dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, rang: 30, mine: 60, shard: 160, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 260, saw: 10, bottle: 10, rocket: 12, bowl: 6, drone: 2, glob: 160, bit: 520 }))
   B[k] = new Batch(GEO[k === 'decoy' ? 'pip' : k], n, { shadow: !['shard', 'rang', 'gem', 'nail', 'bit', 'glob', 'coin'].includes(k) });
 const disc = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), ring = new THREE.RingGeometry(.86, 1, 40).rotateX(-PI / 2);
 B.disc = new Batch(disc, 200, { fx: true }); B.ring = new Batch(ring, 80, { fx: true });
 B.beam = new Batch(new THREE.BoxGeometry(1, 1, 1), 260, { fx: true }); B.orb = new Batch(new THREE.SphereGeometry(1, 14, 10), 60, { fx: true });
 B.flame = new Batch(new THREE.ConeGeometry(.5, 1, 6).translate(0, .5, 0), 260, { fx: true });
 const col = Object.fromEntries(Object.entries({ white: '#fff', red: '#ff3b2f', orange: '#ff8a1f', yellow: '#ffd23e', blue: '#4bd5f0', deep: '#1f7bea', green: '#8ed04f', acid: '#c5e02c', violet: '#a98bff', goo: '#4c7a2c', mad: '#ff8f80', pink: '#ff6d92', ink: '#2c1a33', plum: '#8a35d6', ice: '#6fc4ff', g1: '#35c6e8', g2: '#7be04b', g3: '#ffb51f' }).map(([k, v]) => [k, new THREE.Color(v)]));
+col.dirt = new THREE.Color('#8a5f3c'); col.soil = new THREE.Color('#6b4630'); col.jam = new THREE.Color('#c2255c');
 const paint = ['#e35d4a', '#f3c14b', '#4e9bb8', '#f4ede4', '#7d6aa8', '#63ab86'].map(c => new THREE.Color(c));
 const tints = ['#ffffff', '#ffe3d2', '#d9ecff', '#f3ffd8'].map(c => new THREE.Color(c));
 
@@ -214,7 +215,7 @@ const GN = 72, head = new Int32Array(GN * GN).fill(-1); let nxt = new Int32Array
 const cell = v => clamp(floor(v / 2), 0, GN - 1);
 function regrid() {
   head.fill(-1); ox = G.p.x - GN; oz = G.p.z - GN; if (nxt.length < G.foes.length) nxt = new Int32Array(G.foes.length * 2);
-  G.foes.forEach((e, i) => { const c = cell(e.x - ox) + cell(e.z - oz) * GN; nxt[i] = head[c]; head[c] = i; });
+  G.foes.forEach((e, i) => { if (e.under > 0) return; const c = cell(e.x - ox) + cell(e.z - oz) * GN; nxt[i] = head[c]; head[c] = i; });
 }
 function near(x, z, r, f) {
   const R = r + 1.6, x0 = cell(x - R - ox), x1 = cell(x + R - ox), z0 = cell(z - R - oz), z1 = cell(z + R - oz);
@@ -225,7 +226,7 @@ function near(x, z, r, f) {
 const seen = (e, m = 0) => abs(e.x - G.p.x) < view.w + m && e.z - G.p.z > -view.top - m && e.z - G.p.z < view.bot + m;
 function nearest(x, z, rmax = 99) {
   let best = null, d = rmax * rmax;
-  for (const e of G.foes) { if (e.dead || !seen(e)) continue; let q = (e.x - x) ** 2 + (e.z - z) ** 2; if (e.gold) q *= .3; if (e.still) q = q * 3 + (e.k === 'barrel' ? 60 : 25); if (q < d) { d = q; best = e; } }
+  for (const e of G.foes) { if (e.dead || e.under > 0 || !seen(e)) continue; let q = (e.x - x) ** 2 + (e.z - z) ** 2; if (e.gold || e.k === 'drummer') q *= .3; if (e.still) q = q * 3 + (e.k === 'barrel' ? 60 : 25); if (q < d) { d = q; best = e; } }
   return best;
 }
 
@@ -259,6 +260,7 @@ function spawnBoss(D, hp, dx, final) {
 function text(x, y, z, s, big) { if (G.txt.length > 70) G.txt.shift(); G.txt.push({ x: x + rnd(-.3, .3), y, z, s: String(s), t: 0, big }); }
 function bits(x, y, z, c, n, v = 4, s = 1) { for (let i = 0; i < n && G.bits.length < 400; i++) { const a = random() * TAU, q = rnd(.3, 1) * v; G.bits.push({ x, y, z, vx: cos(a) * q, vy: rnd(2, 6), vz: sin(a) * q, t: 0, life: rnd(.35, .7), c, s: rnd(.5, 1.2) * s, r: random() * 6 }); } }
 function hit(e, d, src, kx = 0, kz = 0) {
+  if (e.under > 0) return; if (e.bubble > 0) d *= .15;
   if (e.dead) return; const crit = random() < G.st.crit; d *= (HEROES[kit.hero].boost?.[src] || 1) * G.st.atk * (1 + (meta.mastery[src] || 0) * .08) * rnd(.9, 1.1) * (crit ? G.st.critx : 1);
   G.dealt[src] = (G.dealt[src] || 0) + min(d, e.hp); e.hp -= d; e.flash = 1;
   const k = e.boss || e.k === 'guard' ? 0 : e.elite ? .15 : e.k === 'brute' ? .4 : 1; e.kx += kx * k; e.kz += kz * k;
@@ -433,6 +435,7 @@ function bossMove(e, dt) {
   else if (e.mode === 'charge') { if (e.mt <= 0) { e.mode = 'dash'; e.mt = .62; Sound.play('boom'); } }
   else if (e.mode === 'dash') { e.x += sin(e.dir) * 19 * dt; e.z += cos(e.dir) * 19 * dt; bits(e.x, .2, e.z, col.white, 1, 2); if (e.mt <= 0) { if (e.again-- > 0) { e.mode = 'charge'; e.mt = .5; e.dir = atan2(dx, dz); } else { e.mode = 'walk'; e.mt = e.mad ? rnd(1.6, 2.2) : rnd(1.4, 2.2); } shake = max(shake, .25); } }
   else if (e.mode === 'spiral') { if (!e.act) { e.act = true; e.mt = 2; e.sa = random() * TAU; e.st = 0; } if ((e.st -= dt) <= 0) { e.st = .1; e.sa += .42; for (const q of [0, PI]) glob(e.x, e.z, e.sa + q, 5, e.dmg * .55); } if (e.mt <= 0) { e.mode = 'walk'; e.mt = rnd(1.4, 2.2); } }
+  else if (SIGNATURE[e.mode]) signature(e);
   else if (e.mt <= 0) {
     if (e.mode === 'slam') for (let i = 0; i < 6; i++) { const a = random() * TAU, q = i ? rnd(1.5, 6) : 0; G.marks.push({ x: p.x + cos(a) * q, z: p.z + sin(a) * q, r: 2, t: 1.05 + i * .13, dmg: e.dmg }); }
     else if (e.mode === 'burst') { const n = e.boss.big || e.final && e.boss === BOSSES[2] ? 18 : 13, o = random(); for (let i = 0; i < n; i++) glob(e.x, e.z, (i + o) / n * TAU, 5.4, e.dmg * .6); if (e.mad) for (let i = 0; i < n; i++) glob(e.x, e.z, (i + o + .5) / n * TAU, 3.4, e.dmg * .6); }
@@ -465,6 +468,9 @@ function foes(dt) {
         else e.power = 9;
       }
       let v = e.sp * (e.slow ? .55 : 1) * (e.fuse ? .3 : 1);
+      if (e.affix) trick(e, dt, d);
+      if (e.hype > 0) { e.hype -= dt; v *= 1.3; }
+      if (HABITS[e.k]) { const m = HABITS[e.k](e, dt, goal, d); if (m === null) continue; v *= m; }
       if (e.k === 'spitter') { if (d < 6.5) v *= d < 5 ? -.5 : 0; if (d < 10 && (e.cool -= dt) <= 0) { e.cool = e.elite ? 1.4 : 3.2; const a = atan2(dx, dz); for (const q of e.elite ? [-.3, 0, .3] : [0]) glob(e.x, e.z, a + q, 6, e.dmg); } }
       e.x += (dx / d * v + e.kx) * dt; e.z += (dz / d * v + e.kz) * dt;
       const f = Math.exp(-9 * dt); e.kx *= f; e.kz *= f;
@@ -483,6 +489,137 @@ function foes(dt) {
   G.foes = F.filter(e => !e.dead);
   for (const s of G.globs) { s.x += s.vx * dt; s.z += s.vz * dt; s.life -= dt; if (hypot(s.x - p.x, s.z - p.z) < .58) { s.life = 0; hurtHero(s.dmg); bits(s.x, .7, s.z, col.acid, 6); } }
   G.globs = G.globs.filter(s => s.life > 0);
+}
+// ---------- What the special kinds do. Each returns a speed factor, or null when it moves by itself ----------
+const aimed = k => { let n = 0; for (const m of G.marks) if (m.kind === k) n++; return n; }; // never too many circles at once
+const markAt = (e, x, z, r, t) => G.marks.push({ x, z, r, t, dmg: e.dmg, by: e, kind: e.k });
+const HABITS = {
+  leaper(e, dt, goal, d) {
+    if (!e.act) {
+      if ((e.cool -= dt) <= 0 && d > 3 && d < 8.5) { if (aimed('leaper') > 2) { e.cool = .6; return 1; } e.act = 1.25; e.x0 = e.x; e.z0 = e.z; e.x1 = goal.x; e.z1 = goal.z; e.dir = atan2(goal.x - e.x, goal.z - e.z); markAt(e, goal.x, goal.z, 1.5, 1.25); return null; }
+      return 1;
+    }
+    e.act -= dt; e.kx = e.kz = 0; const u = clamp(1 - e.act / .45, 0, 1); // crouch first, then fly
+    e.x = e.x0 + (e.x1 - e.x0) * u; e.z = e.z0 + (e.z1 - e.z0) * u; e.lift = sin(u * PI) * 2.6;
+    if (e.act <= 0) { e.act = 0; e.lift = 0; e.cool = rnd(3, 4.5); e.bite = .7; e.slow = .8; collide(e, e.r * .8); }
+    return null;
+  },
+  drummer(e, dt, goal, d) {
+    if ((e.cool -= dt) <= 0 && d < 14) {
+      e.cool = 3; e.beat = 1; G.fx.push({ k: 'ring', x: e.x, z: e.z, r: 4.6, t: 0, life: .55, c: col.yellow, a: 1 });
+      near(e.x, e.z, 4.6, o => { if (o === e || o.still || o.boss) return; o.hype = 3.1; o.hp = min(o.max, o.hp + o.max * (o.elite ? .03 : .2)); });
+    }
+    e.beat = max(0, (e.beat || 0) - dt * 3); return d < 5 ? -.6 : d < 6.5 ? 0 : 1;
+  },
+  digger(e, dt, goal, d) {
+    if (e.rest > 0) { e.rest -= dt; return 0; }
+    if (!e.act) {
+      if ((e.cool -= dt) <= 0 && d < 10) { if (aimed('digger') > 1) { e.cool = .8; return 1; } e.act = 1.5; e.under = .01; const v = G.p, k = goal === v ? .5 : 0; e.x0 = e.x; e.z0 = e.z; e.x1 = goal.x + (v.vx || 0) * k; e.z1 = goal.z + (v.vz || 0) * k; const at = { x: e.x1, z: e.z1 }; collide(at, .5); e.x1 = at.x; e.z1 = at.z; markAt(e, e.x1, e.z1, 1.6, 1.5); bits(e.x, .2, e.z, col.dirt, 10, 3); return null; }
+      return 1;
+    }
+    e.act -= dt; e.kx = e.kz = 0; const u = clamp(1 - e.act / 1.5, 0, 1); e.under = 1; e.x = e.x0 + (e.x1 - e.x0) * u; e.z = e.z0 + (e.z1 - e.z0) * u;
+    if (e.act <= 0) { e.act = e.under = 0; e.rest = 1.7; e.cool = rnd(3.5, 5); e.bite = 1; bits(e.x, .2, e.z, col.dirt, 16, 5); }
+    return null;
+  },
+  thrower(e, dt, goal, d) {
+    if ((e.cool -= dt) <= 0 && d < 11) {
+      if (aimed('thrower') > 2) e.cool = .7;
+      else { e.cool = rnd(3.6, 4.6); const x = goal.x + rnd(-.6, .6), z = goal.z + rnd(-.6, .6); G.marks.push({ x, z, r: 1.6, t: 1.3, dmg: e.dmg, kind: 'thrower' }); if (G.hz.length < 24) G.hz.push({ k: 'goo', x, z, r: 1.6, t: 1.3, life: 3.2, x0: e.x, z0: e.z }); }
+    }
+    return d < 6 ? -.6 : d < 8 ? 0 : 1;
+  },
+};
+function trick(e, dt, d) { // the elite powers that need a clock of their own
+  if (e.bubble > 0) e.bubble -= dt;
+  if (d > 13 || (e.trick = (e.trick ?? 2) - dt) > 0) return;
+  if (e.affix === 'bubble') { e.trick = 5; e.bubble = 2; }
+  else if (e.affix === 'stormy') { e.trick = 3.8; const a = atan2(G.p.x - e.x, G.p.z - e.z); for (const q of [0, PI / 2]) lane(e.x, e.z, a + q, 1.3, 20, 1.15, e.dmg, col.blue, e); }
+  else e.trick = 99;
+}
+
+// ---------- Hazards: girders, tyres, stamps, hooks and hoops. `t` counts down to the moment they strike ----------
+function lane(x, z, dir, w, len, t, dmg, c, by) { G.hz.push({ k: 'lane', x, z, dir, w, len, t, life: .35, dmg, c, by }); }
+// The one move each street boss has to itself: how long it stands still, a hint, and what it does
+const SIGNATURE = {
+  girders: { time: 1.7, tip: 'Stand between the red lanes before the girders land', go(e) {
+    const p = G.p, a = random() * PI; for (let n = 0; n < (e.mad ? 2 : 1); n++) for (const q of [-1, 0, 1]) { const b = a + n * PI / 2; lane(p.x + cos(b) * q * 4.6, p.z - sin(b) * q * 4.6, b, 2.1, 26, 1.3 + n * .9, e.dmg, col.orange); }
+  } },
+  tyres: { time: 1.6, tip: 'The tyres bounce off the fence. Watch the lines and step aside', go(e) {
+    const n = e.mad ? 5 : 3, a = atan2(G.p.x - e.x, G.p.z - e.z); for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * .5; G.hz.push({ k: 'tyre', x: e.x, z: e.z, vx: sin(b) * 8, vz: cos(b) * 8, t: .9, life: 5.5, dmg: e.dmg * .8, roll: 0 }); }
+  } },
+  decree: { time: 2.6, tip: 'Get into a green circle before the stamp comes down', go(e) {
+    const A = G.arena || e, p = G.p, safe = [], a = random() * TAU; for (let i = 0; i < (e.mad ? 1 : 2); i++) { let x = p.x + sin(a + i * 2.6) * 5, z = p.z + cos(a + i * 2.6) * 5; const d = hypot(x - A.x, z - A.z); if (d > 9.5) { x = A.x + (x - A.x) / d * 9.5; z = A.z + (z - A.z) / d * 9.5; } safe.push({ x, z }); }
+    G.hz.push({ k: 'stamp', x: A.x, z: A.z, r: 13, safe, sr: 2.5, t: 2.4, life: .3, dmg: e.dmg * 1.1 });
+  } },
+  hook: { time: 4.9, tip: 'The hook swings around the boss. Step inside the white ring', go(e) {
+    const a = atan2(G.p.x - e.x, G.p.z - e.z), way = random() < .5 ? 1 : -1; for (let i = 0; i < (e.mad ? 2 : 1); i++) G.hz.push({ k: 'hook', x: e.x, z: e.z, a: a - way * 1.6 + i * PI, w: way * 1.5, r0: 4.4, t: 1.2, life: e.mad ? 2.6 : 3.6, dmg: e.dmg });
+  } },
+  hoops: { time: 3, tip: 'The hoop of fire closes in. Slip out through the gap', go(e) {
+    const A = G.arena || e, p = G.p, to = atan2(A.x - p.x, A.z - p.z); for (let i = 0; i < (e.mad ? 2 : 1); i++) G.hz.push({ k: 'hoop', x: p.x, z: p.z, R: 7, gap: to + rnd(-.7, .7) + i * .9, t: .9 + i * 1.5, life: 2.6, dmg: e.dmg });
+  } },
+};
+function signature(e) {
+  const S = SIGNATURE[e.mode];
+  if (!e.act) { e.act = true; e.mt = S.time; S.go(e); tip(e.mode, S.tip); Sound.play('warn'); }
+  else if (e.mt <= 0) { e.mode = 'walk'; e.mt = rnd(1.4, 2.2); }
+}
+const inGap = (h, x, z) => { const a = atan2(x - h.x, z - h.z) - h.gap; return abs(atan2(sin(a), cos(a))) < .55; };
+function hazards(dt) {
+  const p = G.p, H = G.hz ||= [];
+  for (const m of G.marks) if (m.by && (m.by.dead || m.by.frozen > 0)) { m.t = 0; const e = m.by; e.act = e.under = e.lift = 0; e.cool = 2; } // beaten or frozen in time: no strike
+  if (G.marks.some(m => m.t === 0)) G.marks = G.marks.filter(m => m.t !== 0);
+  if (!H.length) return; if (G.ending) { H.length = 0; return; }
+  for (const h of H) {
+    if (h.k !== 'goo' && !h.by && !G.boss || h.by && (h.by.dead || h.by.frozen > 0)) { h.life = 0; continue; }
+    const first = h.t > 0; h.t -= dt; if (h.t > 0) continue; h.life -= dt; h.rest = (h.rest || 0) - dt;
+    const dx = p.x - h.x, dz = p.z - h.z, d = hypot(dx, dz); let on = false;
+    if (h.k === 'lane') { if (first) { on = abs(dx * cos(h.dir) - dz * sin(h.dir)) < h.w / 2 + .2 && abs(dx * sin(h.dir) + dz * cos(h.dir)) < h.len / 2; if (seen(h, 6)) shake = max(shake, .2); Sound.play(h.by ? 'zap' : 'boom'); } }
+    else if (h.k === 'stamp') { if (first) { on = d < h.r + 1 && !h.safe.some(s => hypot(s.x - p.x, s.z - p.z) < h.sr); shake = max(shake, .5); Sound.play('boom'); } }
+    else if (h.k === 'tyre') {
+      h.x += h.vx * dt; h.z += h.vz * dt; h.roll += dt * 10; on = d < .95; const A = G.arena;
+      if (A) { const ax = h.x - A.x, az = h.z - A.z, q = hypot(ax, az), out = (h.vx * ax + h.vz * az) / (q || 1); if (q > A.r - .7 && out > 0) { h.vx -= 2 * out * ax / q; h.vz -= 2 * out * az / q; Sound.play('jump'); } }
+    } else if (h.k === 'hook') { h.a += h.w * dt; const q = atan2(dx, dz) - h.a; on = d > h.r0 && abs(atan2(sin(q), cos(q))) * d < .75; }
+    else if (h.k === 'hoop') { const R = h.R * max(0, h.life / 2.6); on = R > .1 && abs(d - R) < .4 && (d < .4 || !inGap(h, p.x, p.z)); }
+    if (on && h.rest <= 0) { h.rest = 1.2; hurtHero(h.dmg); }
+  }
+  G.hz = H.filter(h => h.life > 0);
+}
+function drawHazards(T) {
+  for (const h of G.hz || []) {
+    const wait = h.t > 0;
+    if (h.k === 'goo') {
+      if (wait) { const u = 1 - h.t / 1.3; B.glob.add(h.x0 + (h.x - h.x0) * u, 1.3 + sin(u * PI) * 3.4 - u, h.z0 + (h.z - h.z0) * u, T * 9, 1.7, { c: col.pink, rx: T * 8 }); }
+      else { const a = min(1, h.life * 2); B.disc.add(h.x, .028, h.z, 0, h.r, { c: col.jam, a: .75 * a }); B.disc.add(h.x - .4, .031, h.z - .3, 0, h.r * .45, { c: col.pink, a: .7 * a }); }
+    } else if (h.k === 'lane') {
+      if (wait) { B.beam.add(h.x, .05, h.z, h.dir, h.w, { sy: .02, sz: h.len, c: h.by ? h.c : col.red, a: .22 + .3 * clamp(1 - h.t, 0, 1) }); if (!h.by && h.t < .3) B.beam.add(h.x, .4 + h.t * 30, h.z, h.dir, h.w * .55, { sy: .5, sz: h.len * .9, c: h.c, a: 1 }); }
+      else if (h.by) B.beam.add(h.x, .3, h.z, h.dir, h.w * (.4 + h.life), { sy: .3, sz: h.len, c: col.white, a: h.life * 2.5 });
+      else { B.beam.add(h.x, .3, h.z, h.dir, h.w * .55, { sy: .5, sz: h.len * .9, c: h.c, a: min(1, h.life * 6) }); B.beam.add(h.x, .04, h.z, h.dir, h.w, { sy: .02, sz: h.len, c: col.yellow, a: h.life * 2 }); }
+    } else if (h.k === 'tyre') {
+      const a = atan2(h.vx, h.vz); if (wait) B.beam.add(h.x + sin(a) * 6, .05, h.z + cos(a) * 6, a, 1, { sy: .02, sz: 12, c: col.red, a: .2 + .4 * (1 - h.t) });
+      else { B.ring.add(h.x, .05, h.z, 0, 1, { c: col.red, a: .8 }); B.tyre.add(h.x, .85, h.z, a, min(1, h.life * 3), { rx: h.roll }); }
+    } else if (h.k === 'stamp') {
+      B.disc.add(h.x, .045, h.z, 0, h.r, { c: wait ? col.red : col.white, a: wait ? .18 + .3 * (1 - h.t / 2.4) : h.life * 2 });
+      for (const s of h.safe) { B.disc.add(s.x, .055, s.z, 0, h.sr, { c: col.green, a: .85 }); B.ring.add(s.x, .06, s.z, 0, h.sr * (1 + .06 * sin(T * 9)), { c: col.white, a: 1 }); }
+    } else if (h.k === 'hook') {
+      const x = sin(h.a), z = cos(h.a), L = 12.5; B.ring.add(h.x, .06, h.z, 0, h.r0, { c: col.white, a: .9 });
+      B.beam.line(h.x + x * h.r0, .05, h.z + z * h.r0, h.x + x * L, .05, h.z + z * L, 1.3, col.red, wait ? .25 + .3 * (1 - h.t / 1.2) : .35);
+      if (wait) for (let i = 1; i < 5; i++) { const b = h.a + h.w * i * .16; B.disc.add(h.x + sin(b) * 7, .06, h.z + cos(b) * 7, 0, .34 - i * .05, { c: col.red, a: .8 }); } // which way it will swing
+      B.beam.line(h.x, 2.6, h.z, h.x + x * L, 1.1, h.z + z * L, .3, col.yellow, 1); for (const q of [5.5, 8.5, 11.5]) B.orb.add(h.x + x * q, .9, h.z + z * q, 0, .5, { c: col.ink, a: 1 });
+    } else if (h.k === 'hoop') {
+      const R = h.R * (wait ? 1 : h.life / 2.6), n = 34; for (let i = 0; i < n; i++) { const a = i / n * TAU, x = h.x + sin(a) * R, z = h.z + cos(a) * R; if (inGap(h, x, z)) continue; B.flame.add(x, .03, z, i, wait ? .4 : .65, { sy: (wait ? .5 : 1.3) + .25 * sin(T * 13 + i * 2), c: i % 3 ? col.orange : col.yellow, a: .9 }); }
+      B.disc.add(h.x + sin(h.gap) * R, .05, h.z + cos(h.gap) * R, 0, min(.9, R * .4), { c: col.green, a: .7 });
+    }
+  }
+}
+function drawHabit(e, T) { // extra parts, and whole poses the usual drawing cannot do
+  if (e.hype > 0 && B.ring.n < 60) B.ring.add(e.x, .045, e.z, 0, e.r * 1.5, { c: col.yellow, a: min(.8, e.hype) });
+  if (e.bubble > 0) B.orb.add(e.x, .9 * e.s, e.z, 0, 1.15 * e.s, { c: col.blue, a: .35 + .1 * sin(T * 12) });
+  if (e.frozen > 0) return false;
+  if (e.under > 0) { const u = 1 - e.act / 1.5; if (u < .15) B.digger.add(e.x, -u * 14, e.z, e.dir, e.s, { a: T * 20, c: e.tint }); for (let i = 0; i < 3; i++) B.orb.add(e.x + sin(i * 2.1 + e.ph0 * 6) * .3, 0, e.z + cos(i * 2.1 + e.ph0 * 6) * .3, 0, .42 + .06 * sin(T * 22 + i * 2), { c: i ? col.dirt : col.soil, a: 1 }); return true; }
+  if (e.k === 'leaper' && e.act > 0) { const crouch = e.act > .45; B.leaper.add(e.x, e.lift || 0, e.z, e.dir, e.s, { sy: e.s * (crouch ? .68 + .04 * sin(T * 40) : 1.12), rx: crouch ? .25 : .5, a: crouch ? 0 : 1.6, b: crouch ? .25 + .2 * sin(T * 30) : e.flash * .8, c: e.tint }); if (e.elite) B.ring.add(e.x, .05, e.z, T * 2, e.r * 1.7, { c: col[AFFIXES[e.affix]?.c || 'red'], a: .9 }); return true; }
+  if (e.k === 'drummer') B.ring.add(e.x, .05, e.z, 0, .8 + (e.beat || 0) * .3, { c: col.yellow, a: .9 });
+  if (e.rest > 0) for (let i = 0; i < 3; i++) B.bit.add(e.x + sin(T * 5 + i * 2.1) * .5, 2.2 * e.s, e.z + cos(T * 5 + i * 2.1) * .5, T * 4, .9, { c: col.yellow, b: .3 }); // out of breath
+  return false;
 }
 function levelDirector(dt) {
   const L = G.lv, p = G.p; if (!G.boss) G.t += dt; const t = G.t;
@@ -623,6 +760,7 @@ function coach() {
   if (G.clock % 1 > .1) return;
   if (G.foes.some(e => e.k === 'barrel' && seen(e, -2))) tip('barrel', 'Red barrels blow up when you shoot them');
   if (G.items.some(i => i.k === 'chest')) tip('chest', 'Elites and bosses drop chests with free upgrades');
+  for (const e of G.foes) if (KIND_TIPS[e.k] && !meta.tips[e.k] && seen(e, -1.5)) { tip(e.k, KIND_TIPS[e.k]); break; }
   const S = STREETS[world]; if (S.pad && tileAt(p.x, p.z).pads.some(q => seen(q, -2))) tip(S.pad, S.tip);
 }
 
@@ -637,6 +775,7 @@ function step(dt) {
     if (q.k === 'boost' && p.boost < .8) { if (p.boost <= 0) Sound.play('zap'); p.boost = 1.3; }
     if (q.k === 'spring' && q.wait <= G.clock) { q.wait = G.clock + 3; const a = hypot(mx, mz) > .1 ? atan2(mx, mz) : p.dir; p.jump = { t: 0, x: sin(a), z: cos(a) }; Sound.play('jump'); }
   }
+  if (!p.jump && G.hz?.some(h => h.k === 'goo' && h.t <= 0 && hypot(h.x - p.x, h.z - p.z) < h.r)) pace *= .6;
   if (p.boost > 0) { pace = 1.75; if (random() < dt * 40) bits(p.x, .3, p.z, col.blue, 1, 1); }
   if (p.ride > 0) {
     p.ride -= dt; pace = 2.1; grip = 7; p.rideTick = (p.rideTick || 0) - dt; if (hypot(p.vx, p.vz) > 2) Sound.play('engine');
@@ -653,6 +792,7 @@ function step(dt) {
   p.aimT = max(0, (p.aimT || 0) - dt);
   const face = p.aimT > 0 && !(p.ride > 0) ? p.aim : hypot(mx, mz) > .1 ? atan2(mx, mz) : p.dir, t = face - p.dir; p.dir += atan2(sin(t), cos(t)) * min(1, dt * 14);
   p.walk += dt * hypot(p.vx, p.vz) * 2.9; p.hurt = max(0, p.hurt - dt * 5); p.safe = max(0, p.safe - dt); if (!G.over) p.hp = min(S.max, p.hp + S.max * S.regen * dt);
+  hazards(dt);
   director(dt); foes(dt); if (!G.over) weapons(dt); shots(dt);
   for (const g of G.gems) {
     const dx = p.x - g.x, dz = p.z - g.z, d = hypot(dx, dz) || .01; g.t += dt;
@@ -1016,8 +1156,9 @@ function drawGame(dt) {
   if (A.hole) { const h = A.hole, k = min(1, h.t * 3, (3.2 - h.t) * 5); B.orb.add(h.x, .9, h.z, 0, 1.05 * k, { c: col.ink, a: 1 }); for (let i = 0; i < 4; i++) { const u = 1 - (T * .9 + i / 4) % 1; B.ring.add(h.x, .07 + i * .01, h.z, 0, 6 * u * k, { c: i % 2 ? col.violet : col.plum, a: .8 * (1 - u) + .1 }); } B.disc.add(h.x, .05, h.z, 0, 2.6 * k, { c: col.plum, a: .45 }); }
   for (const m of G.marks) { B.disc.add(m.x, .05, m.z, 0, m.r, { c: col.red, a: .28 }); B.ring.add(m.x, .06, m.z, 0, m.r, { c: col.red, a: .9 }); B.disc.add(m.x, .07, m.z, 0, m.r * clamp(1 - m.t, 0, 1), { c: col.orange, a: .5 }); }
   if (G.w.laser?.beam > 0 && G.inv.laser) for (let i = 0; i < lvOf('laser', 'n'); i++) { const a = G.w.laser.dir + i / lvOf('laser', 'n') * TAU, x = sin(a), z = cos(a), q = G.st.area * (1 + .15 * sin(T * 50)); B.beam.line(p.x + x * .7, .95, p.z + z * .7, p.x + x * 15, .95, p.z + z * 15, .42 * q, col.red, .55); B.beam.line(p.x + x * .7, .96, p.z + z * .7, p.x + x * 15, .96, p.z + z * 15, .16 * q, col.white, 1); }
+  drawHazards(T);
   for (const e of G.foes) {
-    if (!seen(e, 3)) continue; if (e.frozen > 0) { B[e.geo].add(e.x, 0, e.z, e.dir, e.s, { a: e.ph, b: e.flash * .6, c: col.ice }); continue; }
+    if (!seen(e, 3)) continue; if (drawHabit(e, T)) continue; if (e.frozen > 0) { B[e.geo].add(e.x, 0, e.z, e.dir, e.s, { a: e.ph, b: e.flash * .6, c: col.ice }); continue; }
     const y = e.still ? 0 : abs(sin(e.ph)) * .06 * e.s, warn = e.boss && !['walk', 'dash'].includes(e.mode);
     B[e.geo].add(e.x, y, e.z, e.dir, e.s, { a: e.ph, b: max(e.flash * (e.boss ? .22 : .8), warn ? .2 + .2 * sin(T * 30) : 0), c: e.tint, rx: e.boss && e.mode === 'dash' ? .3 : 0 });
     if (e.elite) B.ring.add(e.x, .05, e.z, T * 2, e.r * 1.7, { c: col[AFFIXES[e.affix]?.c || 'red'], a: .9 });
