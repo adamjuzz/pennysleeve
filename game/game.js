@@ -7,7 +7,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 // ---------- Saved progress ----------
 const SAVE = 'horde-street-v1';
-const meta = { coins: 0, level: 0, sel: 0, best: [0, 0, 0, 0, 0], stars: Array(LEVELS).fill(0), crowns: Array(LEVELS).fill(0), dark: false, combos: {}, hats: {}, hat: null, shop: {}, mastery: {}, ability: { dash: 1 }, start: 'nail', equip: ['dash', null], old: false, hero: 'pip', pet: null, pets: {}, tips: {}, missions: [], lastMission: null, daily: { day: '', run: 0 }, sound: true };
+const meta = { coins: 0, level: 0, sel: 0, best: [0, 0, 0, 0, 0], stars: Array(LEVELS).fill(0), crowns: Array(LEVELS).fill(0), dark: false, combos: {}, hats: {}, hat: null, set: { music: true, shake: true, nums: true, buzz: true, fast: false, left: false }, shop: {}, mastery: {}, ability: { dash: 1 }, start: 'nail', equip: ['dash', null], old: false, hero: 'pip', pet: null, pets: {}, tips: {}, missions: [], lastMission: null, daily: { day: '', run: 0 }, sound: true };
 const OLD = ['nail', 'saw', 'fire', 'bolt', 'rocket', 'bowl', 'boom', 'drone'];
 const lockOf = k => { for (const l in UNLOCKS) if (UNLOCKS[l] === k) return +l; return 0; }; // level number to clear, 0 if always yours
 function has(k) { return meta.level >= lockOf(k) || (meta.old && OLD.includes(k)); }
@@ -26,6 +26,7 @@ try {
   meta.best = meta.best.map((_, i) => +s.best?.[i] || 0); meta.stars = meta.stars.map((_, i) => (+s.stars?.[i] || 0) & 7);
   meta.crowns = meta.crowns.map((_, i) => s.crowns?.[i] ? 1 : 0); meta.dark = s.dark === true && darkOpen();
   for (const k in COMBOS) if (s.combos?.[k]) meta.combos[k] = 1; for (const k in HATS) if (s.hats?.[k]) meta.hats[k] = 1;
+  for (const k in meta.set) if (typeof s.set?.[k] === 'boolean') meta.set[k] = s.set[k];
   if (HEROES[s.hero] && heroOpen(s.hero)) meta.hero = s.hero; if (s.tips && typeof s.tips === 'object') for (const k of Object.keys(s.tips).slice(0, 40)) meta.tips[k] = 1;
   if (Array.isArray(s.missions)) meta.missions = s.missions.filter(m => m && MISSIONS[m.k] && m.need > 0).slice(0, 3).map(m => ({ k: m.k, n: clamp(+m.n || 0, 0, +m.need), need: +m.need }));
   for (const k in PETS) meta.pets[k] = clamp(floor(+s.pets?.[k] || 1), 1, 5); if (PETS[s.pet] && petOpen(s.pet)) meta.pet = s.pet; else if (s.pet === undefined) meta.pet = Object.keys(PETS).filter(petOpen).pop() || null;
@@ -250,7 +251,7 @@ function spawnBoss(D, hp, dx, final) {
   const p = G.p; for (const e of G.foes) if (!e.elite) kill(e, true);
   G.arena = { x: p.x, z: p.z, r: 13 };
   G.boss = foe('brute', p.x, p.z - 10, { set: { k: 'boss', geo: D.geo, boss: D, final, hp, max: hp, sp: D.sp, dmg: D.dmg * dx, r: (D.geo === 'hound' ? .5 : .62) * D.s, s: D.s, tint: null, xp: 0, mode: 'walk', mt: 2, mi: 0 } });
-  if (G.bossLeft) { G.boss.hp *= G.bossLeft; G.bossLeft = 0; }
+  if (G.bossLeft) { G.boss.hp *= G.bossLeft; if (G.bossLeft < .5) { G.boss.mad = true; G.boss.sp *= 1.2; G.boss.tint = col.mad; } G.bossLeft = 0; } // carried on mid-fight
   banner(D.name); Sound.play('warn'); shake = .5;
 }
 
@@ -269,7 +270,7 @@ function kill(e, quiet, src) {
   if (e.k === 'crate') { bits(e.x, .5, e.z, col.orange, 8); Sound.play('glass'); return drop(pick(['meat', 'meat', 'coin', 'coin', 'magnet', 'bomb']), e.x, e.z); }
   if (e.k === 'barrel') { if (!quiet && !G.ending) blast(e.x, e.z, 3.3, 70 * hpScale(min(G.t, 210)), 'barrel'); return; }
   G.kills++; track('kill'); if (e.elite) track('elite'); if (e.boss) track('boss'); if (!quiet) Sound.play('die');
-  if (!quiet && !G.ending) { G.streak++; G.streakT = 1.6; if (G.streak === G.nextStreak) { if (G.streak === 75) track('streak'); G.nextStreak += 150; G.ab.rage = max(G.ab.rage || 0, 4); banner(`${G.streak} streak`); Sound.play('evo'); tip('streak', 'Long kill streaks set you on fire for a few seconds'); } }
+  if (!quiet && !G.ending) { G.streak++; G.streakT = 1.6; if (G.streak === G.nextStreak) { if (G.streak === 75) track('streak'); G.nextStreak += 150; G.ab.rage = max(G.ab.rage || 0, 4); const s = $('streak'); s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); Sound.play('evo'); tip('streak', 'Long kill streaks set you on fire for a few seconds'); } }
   if (!e.boss && G.corpses.length < 70 && seen(e, 2)) { const p = G.p, l = hypot(e.x - p.x, e.z - p.z) || 1, v = rnd(4, 8); G.corpses.push({ geo: e.geo, x: e.x, y: .2, z: e.z, vx: (e.x - p.x) / l * v + e.kx * .4, vy: rnd(5, 8.5), vz: (e.z - p.z) / l * v + e.kz * .4, t: 0, s: e.s, dir: e.dir, tint: e.tint, spin: rnd(7, 13) }); }
   if (e.boss) G.slowmo = 1.1;
   bits(e.x, .8 * e.s, e.z, col.green, e.boss ? 60 : e.elite ? 24 : 3, e.boss ? 9 : 4, e.s);
@@ -298,7 +299,7 @@ function drop(k, x, z) { const i = { k, x, z, t: 0 }; for (let n = 0; n < 3; n++
 function hurtHero(d) {
   const p = G.p; if (p.safe > 0 || G.ab.shield > 0 || p.jump || p.ride > 0 || G.ending || G.over) return;
   if (G.pet?.k === 'turtle' && G.pet.cool <= 0) { G.pet.cool = PETS.turtle.p[meta.pets.turtle - 1]; p.safe = .6; G.fx.push({ k: 'ring', x: p.x, z: p.z, r: 2.2, t: 0, life: .4, c: col.green, a: 1 }); Sound.play('coin'); return; }
-  p.hp -= d * max(.25, 1 - G.st.armor); p.hurt = 1; shake = max(shake, .18); Sound.play('hurt'); if (!calm) try { navigator.vibrate?.(25); } catch { /* not allowed here */ }
+  p.hp -= d * max(.25, 1 - G.st.armor); p.hurt = 1; shake = max(shake, .18); Sound.play('hurt'); if (!calm && meta.set.buzz) try { navigator.vibrate?.(25); } catch { /* not allowed here */ }
   if (p.hp <= 0) {
     if (G.life) { G.life = 0; p.hp = G.st.max * .5; p.safe = 3; blast(p.x, p.z, 7, 200, 'nail'); banner('Second wind'); Sound.play('evo'); }
     else { p.hp = 0; G.over = true; G.ending = 1.4; Sound.play('lose'); bits(p.x, 1, p.z, col.yellow, 30); }
@@ -735,12 +736,22 @@ function openChest() {
   sheet(`<h2>Chest opened</h2><p>${n} ${n > 1 ? 'upgrades' : 'upgrade'} and ${cash} coins</p>${got.map(o => cardHTML(o, 'div')).join('')}<button class="big" id="go">Take them</button>`, 'chest');
   $('go').onclick = resume; if (window.__bot) resume(); else $('go').focus({ preventScroll: true });
 }
-const sndLabel = () => meta.sound ? 'Sound on' : 'Sound off';
-function toggleSound() { meta.sound = !meta.sound; Sound.set(meta.sound); save(); document.querySelectorAll('.snd').forEach(b => b.textContent = sndLabel()); }
+const SETTINGS = { sound: ['Sound', 'All effects and music'], music: ['Music', 'Turn off to keep only the effects'], shake: ['Screen shake', 'Explosions rattle the camera'], nums: ['Damage numbers', 'Turn off for a calmer screen'], buzz: ['Vibration', 'Your phone buzzes when you get hurt'], left: ['Buttons on the left', 'Puts the ability buttons under your left thumb'], fast: ['Faster graphics', 'No shadows and a softer picture, for slow phones'] };
+const setOn = k => k === 'sound' ? meta.sound : meta.set[k];
+function applySettings() {
+  Sound.set(meta.sound); Sound.tune(meta.set.music); document.body.classList.toggle('left', meta.set.left);
+  if (sun.castShadow === meta.set.fast) { sun.castShadow = !meta.set.fast; dpr = meta.set.fast ? 1 : min(devicePixelRatio || 1, 2); resize(); }
+}
+function settings(back) {
+  $('menu').hidden = true;
+  sheet(`<h2>Settings</h2>${Object.entries(SETTINGS).map(([k, [n, t]]) => `<div class="buy"><div><b>${n}</b><span>${t}</span></div><button data-s="${k}" class="${setOn(k) ? 'sel' : 'off'}" aria-pressed="${!!setOn(k)}" aria-label="${n}">${setOn(k) ? 'On' : 'Off'}</button></div>`).join('')}<button class="big" id="go">Done</button>`, G ? 'pause' : 'shop');
+  $('go').onclick = back;
+  $('sheet').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s, y = $('modal').scrollTop; if (k === 'sound') meta.sound = !meta.sound; else meta.set[k] = !meta.set[k]; applySettings(); save(); Sound.play('tap'); settings(back); $('modal').scrollTop = y; });
+}
 function pause() {
   if (G.ending) return; Sound.music(false);
-  sheet(`<h2>Paused</h2>${slots()}${Object.keys(G.com).map(k => `<p class="note"><b>${COMBOS[k].name}</b><br>${COMBOS[k].text}</p>`).join('')}${damageHTML()}<button class="big" id="go">Continue</button><div class="row"><button class="snd">${sndLabel()}</button><button id="quit">End run</button></div>`, 'pause');
-  $('go').onclick = resume; $('sheet').querySelector('.snd').onclick = toggleSound; $('quit').onclick = finish;
+  sheet(`<h2>Paused</h2>${slots()}${Object.keys(G.com).map(k => `<p class="note"><b>${COMBOS[k].name}</b><br>${COMBOS[k].text}</p>`).join('')}${damageHTML()}<button class="big" id="go">Continue</button><div class="row"><button id="opts">Settings</button><button id="quit">End run</button></div>`, 'pause');
+  $('go').onclick = resume; $('opts').onclick = () => settings(pause); $('quit').onclick = finish;
 }
 const short = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : round(n);
 const NAMED = { truck: 'Monster truck', friend: 'Rescued friends', combo: 'Weapon combos' };
@@ -751,7 +762,17 @@ function damageHTML() {
 const crownSVG = on => `<svg viewBox="0 0 24 24" class="st ${on ? 'on' : ''}"><path d="M2 6l5 5 5-8 5 8 5-5-2.4 14H4.4z"/></svg>`;
 const starSVG = on => `<svg viewBox="0 0 24 24" class="st ${on ? 'on' : ''}"><path d="M12 1.6l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.7l-6.4 3.5L7 14.1l-5.3-5 7.2-.9z"/></svg>`;
 const thing = k => k === 'slot2' ? { name: 'Second ability slot', text: 'Carry two abilities into every level', icon: 'star', kind: 'New slot' } : WEAPONS[k] ? { name: WEAPONS[k].name, text: WEAPONS[k].text[0], icon: k, kind: 'New weapon' } : { name: ABILITIES[k].name, text: ABILITIES[k].text, icon: k, kind: 'New ability' };
+// What the coins in the bank could buy right now
+const canShop = () => Object.keys(SHOP).filter(k => owned(k) < SHOP[k].max && meta.coins >= SHOP[k].cost * (owned(k) + 1)).length;
+const canGear = () => (meta.mastery[meta.start] || 0) < MASTERY && meta.coins >= masteryCost(meta.mastery[meta.start] || 0) || meta.equip.some(k => k && (meta.ability[k] || 1) < 5 && meta.coins >= abilityCost((meta.ability[k] || 1) - 1)) || (meta.pet && meta.pets[meta.pet] < 5 && meta.coins >= petCost((meta.pets[meta.pet] || 1) - 1)) ? 1 : 0;
+function celebrate(n) { // stars land one by one, coins count up, paper falls
+  const c = $('sheet').querySelector('.sum div:last-child b'), to = +c.textContent; if (calm) return;
+  const s = $('sheet').querySelectorAll('.stars .st.on'); s.forEach((e, i) => { e.style.animationDelay = `${.25 + i * .3}s`; e.classList.add('land'); setTimeout(() => state === 'end' && Sound.play('star'), 330 + i * 300); });
+  const t0 = performance.now(); const tick = () => { if (!c.isConnected) return; const u = min(1, (performance.now() - t0) / 900); c.textContent = round(to * u * (2 - u)); if (u < 1) requestAnimationFrame(tick); }; tick();
+  if (n) { const d = document.createElement('div'); d.className = 'paper'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = Array.from({ length: 36 }, (_, i) => `<i style="left:${rnd(0, 100)}%;background:${['#ffc62e', '#f0553d', '#1f8f8a', '#a98bff', '#fff8ec'][i % 5]};animation-delay:${rnd(0, .7)}s;animation-duration:${rnd(1.8, 3)}s"></i>`).join(''); $('sheet').append(d); }
+}
 function finish() {
+  $('banner').classList.remove('on'); $('tip').classList.remove('on');
   Sound.music(false); dropRun(); if (G.won && G.lv) { track('clear'); if (G.p.hp >= G.st.max / 2) track('healthy'); }
   if (!G.lv) return finishLong(); if (G.lv.daily) return finishDaily();
   const L = G.lv.L, won = !!G.won, starsWere = totalStars(), before = meta.stars[L]; let gain = won ? round(G.lv.pay * (before & 1 ? .5 : 1)) : round(min(1, G.lv.need ? G.done / G.lv.need : G.t / G.lv.at) * G.lv.pay * .3), fresh = null, now = 0;
@@ -764,20 +785,20 @@ function finish() {
   const joined = Object.keys(HEROES).filter(k => HEROES[k].stars > starsWere && heroOpen(k));
   const pal = won && !(before & 1) && Object.keys(PETS).find(k => PETS[k].level === L + 1 && petOpen(k)); if (pal && !meta.pet) { meta.pet = pal; save(); }
   const f = fresh && thing(fresh), row = [['Clear the level', 1], ['Finish with half your health', 2], ['Find the star', 4]];
-  sheet(`<h2>${won ? L === LEVELS - 1 ? 'You saved the city' : `${G.lv.dark ? 'Nightmare' : 'Level'} ${L + 1} clear` : 'Overrun'}</h2>${won ? `<div class="stars">${row.map(([t, b]) => `<div>${starSVG(now & b)}<span>${t}</span></div>`).join('')}</div>` : `<p>${G.lv.text}. Spend your coins on upgrades and try again.</p>`}
+  sheet(`<h2>${won ? L === LEVELS - 1 ? 'You saved the city' : `${G.lv.dark ? 'Nightmare' : 'Level'} ${L + 1} clear` : 'Overrun'}</h2>${won ? `<div class="stars">${row.map(([t, b]) => `<div>${starSVG(now & b)}<span>${t}</span></div>`).join('')}</div>` : `<p>${G.lv.text}. You got ${clamp(floor((G.lv.need ? G.done / G.lv.need : G.boss ? .5 + .5 * (1 - G.boss.hp / G.boss.max) : G.t / G.lv.at * .5) * 100), 0, 99)}% of the way.${canShop() ? ' You can afford an upgrade.' : ''}</p>`}
   ${crown ? `<div class="card evo">${crownSVG(1)}<div><b>Nightmare crown</b><span>You have ${crowns()}. All your damage is ${crowns()}% higher.</span></div></div>` : ''}${opened ? `<div class="card evo">${crownSVG(1)}<div><b>Nightmare mode is open</b><span>Every level again, much harder, with a crown on each. Switch to it on the map.</span></div></div>` : ''}
   ${f ? `<div class="card evo"><img alt="" src="${ICONS[f.icon]}"><div><b>${f.name}</b><span>${f.text}</span><div class="pips">${f.kind} unlocked</div></div></div>` : ''}
   ${pal ? `<div class="card evo"><img alt="" src="${ICONS[pal]}"><div><b>${PETS[pal].name}</b><span>${PETS[pal].text}</span><div class="pips">New pet, find them under Gear</div></div></div>` : ''}${joined.map(k => `<div class="card evo"><img alt="" src="${ICONS[k]}"><div><b>${HEROES[k].name}</b><span>${HEROES[k].text}</span><div class="pips">New hero, find them under Heroes</div></div></div>`).join('')}
   <div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>
-  ${missionNote()}<button class="big" id="again">${won && L < LEVELS - 1 ? 'Next level' : 'Try again'}</button><div class="row"><button id="toGear">Gear</button><button id="toShop">Upgrades</button></div><button id="home">Home</button>${won ? '' : damageHTML()}`, 'end');
-  $('again').onclick = () => play(); $('home').onclick = home; $('toGear').onclick = () => { home(); gear('w'); }; $('toShop').onclick = () => { home(); shop(); };
+  ${missionNote()}<button class="big" id="again">${won && L < LEVELS - 1 ? 'Next level' : 'Try again'}</button><div class="row"><button id="toGear" class="${canGear() ? 'dotted' : ''}">Gear</button><button id="toShop" class="${canShop() ? 'dotted' : ''}">Upgrades</button></div><button id="home">Home</button>${won ? '' : damageHTML()}`, 'end');
+  celebrate(won); $('again').onclick = () => play(); $('home').onclick = home; $('toGear').onclick = () => { home(); gear('w'); }; $('toShop').onclick = () => { home(); shop(); };
 }
 const missionNote = () => ready() ? `<p class="note">${ready()} mission${ready() > 1 ? 's' : ''} ready to collect at home</p>` : '';
 function finishDaily() {
   const won = !!G.won, day = G.lv.daily, first = won && meta.daily.day !== day, total = G.coins + (first ? dailyPay() : 0);
   if (first) meta.daily = { day, run: meta.daily.day === yesterday() ? meta.daily.run + 1 : 1 }; if (meta.daily.run >= HATS.halo.days) meta.hats.halo = 1; meta.coins += total; save();
   sheet(`<h2>${won ? 'Challenge won' : 'Overrun'}</h2><p>${first ? meta.daily.run > 1 ? `That makes ${meta.daily.run} days in a row.` : 'Come back tomorrow for a new one.' : won ? 'You already had the reward for this one.' : 'You can try again as often as you like today.'}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${missionNote()}<button class="big" id="again">${won ? 'Home' : 'Try again'}</button>${won ? '' : '<button id="home">Home</button>'}`, 'end');
-  $('again').onclick = () => won ? home() : play('daily'); if (!won) $('home').onclick = home;
+  celebrate(won); $('again').onclick = () => won ? home() : play('daily'); if (!won) $('home').onclick = home;
 }
 function finishLong() {
   const won = !!G.won, i = G.chapter, total = G.coins + round(G.t / 6 + (won ? 200 * (i + 1) : 0)), best = G.t > meta.best[i];
@@ -790,7 +811,7 @@ function finishLong() {
 function menuUI() {
   const q = levelNow(); meta.world = q.w; $('chapter').classList.toggle('dark', meta.dark);
   $('chName').textContent = `${meta.dark ? 'Nightmare' : 'Level'} ${meta.sel + 1}`; $('chInfo').textContent = q.text; $('street').textContent = CHAPTERS[q.w].name;
-  $('chTwist').textContent = q.twist ? TWISTS[q.twist].name : ''; $('missBtn').classList.toggle('dotted', ready() > 0); $('dailyBtn').classList.toggle('dotted', meta.daily.day !== today());
+  $('chTwist').textContent = q.twist ? TWISTS[q.twist].name : ''; $('shopBtn').classList.toggle('dotted', canShop() > 0); $('gearBtn').classList.toggle('dotted', canGear() > 0); $('missBtn').classList.toggle('dotted', ready() > 0); $('dailyBtn').classList.toggle('dotted', meta.daily.day !== today());
   $('chStars').innerHTML = meta.dark ? crownSVG(meta.crowns[meta.sel]) : [1, 2, 4].map(b => starSVG(meta.stars[meta.sel] & b)).join('');
   $('prev').disabled = !meta.sel; $('next').disabled = meta.sel >= meta.level; $('bankN').textContent = meta.coins; $('starN').textContent = `${totalStars()} / ${LEVELS * 3}`;
 }
@@ -863,7 +884,7 @@ addEventListener('pagehide', checkpoint);
 
 function turn(d) { meta.sel = clamp(meta.sel + d, 0, meta.level); save(); menuUI(); street(meta.world); Sound.play('tap'); }
 $('play').onclick = () => play(); $('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1); $('pauseBtn').onclick = pause;
-document.querySelector('#menu .snd').onclick = toggleSound; document.querySelector('#menu .snd').textContent = sndLabel();
+$('setBtn').onclick = () => settings(home);
 function map(w = floor(meta.sel / 10)) {
   $('menu').hidden = true; street(w); const open = meta.level >= w * 10;
   const next = Object.keys(UNLOCKS).map(Number).find(l => l > meta.level && !(meta.old && OLD.includes(UNLOCKS[l])));
@@ -926,7 +947,7 @@ function heroes() {
 $('heroBtn').onclick = heroes;
 function shop() {
   $('menu').hidden = true;
-  sheet(`<h2>Upgrades</h2><p>${meta.coins} coins to spend. These last forever.</p>${Object.entries(SHOP).map(([k, s]) => { const l = owned(k), c = s.cost * (l + 1); return `<div class="buy"><div><b>${s.name}</b><span>${s.text}</span><div class="pips">${s.max > 1 ? `Level ${l} of ${s.max}` : l ? 'Owned' : 'Not owned'}</div></div><button data-k="${k}" ${l >= s.max || meta.coins < c ? 'disabled' : ''}>${l >= s.max ? 'Max' : c + ' coins'}</button></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
+  sheet(`<h2>Upgrades</h2><p>${meta.coins} coins to spend. These last forever.</p>${Object.entries(SHOP).map(([k, s]) => { const l = owned(k), c = s.cost * (l + 1); return `<div class="buy pic"><img alt="" src="${ICONS[SHOP_PIC[k]] || ICONS.coin}"><div><b>${s.name}</b><span>${s.text}</span><div class="pips">${s.max > 1 ? `Level ${l} of ${s.max}` : l ? 'Owned' : 'Not owned'}</div></div><button data-k="${k}" ${l >= s.max || meta.coins < c ? 'disabled' : ''}>${l >= s.max ? 'Max' : c + ' coins'}</button></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
   $('home').onclick = home;
   $('sheet').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, y = $('modal').scrollTop; meta.coins -= SHOP[k].cost * (owned(k) + 1); meta.shop[k] = owned(k) + 1; save(); Sound.play('coin'); shop(); $('modal').scrollTop = y; });
 }
@@ -950,7 +971,12 @@ function sunAt(x, z, r) {
 function drawProps(cx, cz) {
   const i0 = round(cx / TILE), j0 = round(cz / TILE), w = view.w + 6;
   for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) for (const p of tileProps(i, j).list) {
-    if (abs(p.x - cx) > w || p.z - cz < -view.top - 6 || p.z - cz > view.bot + 6) continue; B[p.k].add(p.x, 0, p.z, p.ry, p.s, { c: p.c });
+    if (abs(p.x - cx) > w || p.z - cz < -view.top - 6 || p.z - cz > view.bot + 6) continue;
+    if (p.k.startsWith('shop')) { // a building in front of the hero folds down so you can always see yourself
+      const back = p.z - 2.6 - cz, hide = G && abs(p.x - cx) < 4.7 && back > -.4 && back < 2.9; p.cut = (p.cut || 0) + ((hide ? 1 : 0) - (p.cut || 0)) * (calm ? 1 : .2);
+      B[p.k].add(p.x, 0, p.z, p.ry, p.s, { sy: p.s * (1 - p.cut * .93) }); continue;
+    }
+    B[p.k].add(p.x, 0, p.z, p.ry, p.s, { c: p.c });
   }
   ground.position.set(i0 * TILE, 0, j0 * TILE);
 }
@@ -965,7 +991,7 @@ function heroAt(k, x, y, z, ry, s, o) { // the hero with a hat that tilts along
 }
 function drawGame(dt) {
   const p = G.p, T = G.clock;
-  cam.x = p.x; cam.z = p.z; shake = max(0, shake - dt * 1.6); const q = calm ? 0 : shake * shake * 2.2;
+  cam.x = p.x; cam.z = p.z; shake = max(0, shake - dt * 1.6); const q = calm || !meta.set.shake ? 0 : shake * shake * 2.2;
   camera.position.set(cam.x + camOff[0] + rnd(-q, q), camOff[1] + rnd(-q, q), cam.z + camOff[2]); camera.lookAt(cam.x, .6, cam.z - .6); camera.updateMatrixWorld();
   const N = G.tw.night, near0 = camera.position.y + 4; torch.visible = !!N; if (N) { torch.intensity = 34; torch.position.set(p.x, 4.5, p.z + .5); } hemi.intensity = N ? .2 : 1.7; sun.intensity = N ? .16 : 2.6;
   scene.fog.near = G.tw.fog ? near0 - 2 : 34; scene.fog.far = G.tw.fog ? near0 + 8 : 70; sunAt(p.x, p.z - 3, clamp(view.far + 2, 16, 30)); drawProps(p.x, p.z);
@@ -1043,17 +1069,21 @@ function drawMenu(dt) {
 }
 // Damage numbers are pre-drawn digits, which is far cheaper than drawing text.
 const digits = [['#fff8ec', 34], ['#ffd23e', 50]].map(([c, s]) => { const w = s * .62, cv = document.createElement('canvas'); cv.width = w * 10; cv.height = s * 1.2; const draw = () => { const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.font = `700 ${s}px "Passion One",Impact,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = s * .2; g.lineJoin = 'round'; g.strokeStyle = '#2c1a33'; g.fillStyle = c; for (let i = 0; i < 10; i++) { g.strokeText(i, w * (i + .5), s * .62); g.fillText(i, w * (i + .5), s * .62); } }; draw(); document.fonts?.load('700 30px "Passion One"').then(draw, () => {}); return { cv, w, h: s * 1.2 }; });
-let mark = 0;
+let mark = 0; const pics = {};
+const picture = k => { const i = pics[k] || (pics[k] = Object.assign(new Image(), { src: ICONS[k] || '' })); return i.complete && i.naturalWidth ? i : null; };
 function drawOver() {
   g2.setTransform(dpr, 0, 0, dpr, 0, 0); g2.clearRect(0, 0, W, H); if (!G || state === 'menu') return;
-  for (const f of G.txt) { const [x, y] = project(f.x, f.y + f.t * 1.5, f.z), d = digits[f.big ? 1 : 0], k = .52 * (1 + max(0, .12 - f.t) * 4), w = d.w * k * .8; g2.globalAlpha = min(1, (.65 - f.t) * 5); for (let i = 0; i < f.s.length; i++) g2.drawImage(d.cv, +f.s[i] * d.w, 0, d.w, d.h, x + (i - f.s.length / 2) * w, y - d.h * k / 2, d.w * k, d.h * k); }
+  if (meta.set.nums) for (const f of G.txt) { const [x, y] = project(f.x, f.y + f.t * 1.5, f.z), d = digits[f.big ? 1 : 0], k = .52 * (1 + max(0, .12 - f.t) * 4), w = d.w * k * .8; g2.globalAlpha = min(1, (.65 - f.t) * 5); for (let i = 0; i < f.s.length; i++) g2.drawImage(d.cv, +f.s[i] * d.w, 0, d.w, d.h, x + (i - f.s.length / 2) * w, y - d.h * k / 2, d.w * k, d.h * k); }
   g2.globalAlpha = 1; const p = G.p;
   if (!G.over) { const [x, y] = project(p.x, 0, p.z), u = clamp(p.hp / G.st.max, 0, 1); g2.fillStyle = '#2c1a33'; g2.beginPath(); g2.roundRect(x - 27, y + 15, 54, 10, 5); g2.fill(); g2.fillStyle = u > .5 ? '#7fdc4e' : u > .25 ? '#ffc62e' : '#ff4a38'; g2.beginPath(); g2.roundRect(x - 25, y + 17, max(6, 50 * u), 6, 3); g2.fill(); }
-  if (!G.over) { let n = 0; near(p.x, p.z, 1.6, () => { n++; }); if (tileAt(p.x, p.z).rects.some(w => abs(p.x - w[0]) < w[2] && w[1] - w[3] - p.z > -.1 && w[1] - w[3] - p.z < 2.2)) n = 9; mark += ((n > 3 ? 1 : 0) - mark) * .12; if (mark > .02) { const [x, y0] = project(p.x, 2.5, p.z), y = y0 - 6 - (calm ? 0 : abs(sin(G.clock * 6)) * 7); g2.globalAlpha = mark; g2.fillStyle = '#ffc62e'; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 5; g2.lineJoin = 'round'; g2.beginPath(); g2.moveTo(x - 13, y - 14); g2.lineTo(x + 13, y - 14); g2.lineTo(x, y + 2); g2.closePath(); g2.stroke(); g2.fill(); g2.globalAlpha = 1; } }
-  const point = (o, c) => { let [x, y] = project(o.x, .6, o.z); if (x > 20 && x < W - 20 && y > 90 && y < H - 20) return; const a = atan2(y - H / 2, x - W / 2), s = min((W / 2 - 28) / abs(cos(a) || .001), (H / 2 - 100) / abs(sin(a) || .001)); g2.save(); g2.translate(W / 2 + cos(a) * s, H / 2 + sin(a) * s); g2.rotate(a); g2.fillStyle = c; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 4; g2.beginPath(); g2.moveTo(15, 0); g2.lineTo(-9, 12); g2.lineTo(-4, 0); g2.lineTo(-9, -12); g2.closePath(); g2.stroke(); g2.fill(); g2.restore(); };
-  for (const i of G.items) if (['chest', 'star', 'parcel', 'truck'].includes(i.k) || (i.k !== 'coin' && hypot(i.x - p.x, i.z - p.z) < 24)) point(i, i.k === 'chest' || i.k === 'star' ? '#ffc62e' : i.k === 'parcel' ? '#38b6c9' : i.k === 'truck' ? '#ff5a42' : '#fff8ec'); for (const e of G.foes) if (e.boss || e.elite || e.gold) point(e, e.gold ? '#ffd23e' : '#f0553d'); if (G.lost) point(G.lost, '#7fdc4e');
+  if (!G.over) { let n = 0; near(p.x, p.z, 1.6, () => { n++; }); mark += ((n > 3 ? 1 : 0) - mark) * .12; if (mark > .02) { const [x, y0] = project(p.x, 2.5, p.z), y = y0 - 6 - (calm ? 0 : abs(sin(G.clock * 6)) * 7); g2.globalAlpha = mark; g2.fillStyle = '#ffc62e'; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 5; g2.lineJoin = 'round'; g2.beginPath(); g2.moveTo(x - 13, y - 14); g2.lineTo(x + 13, y - 14); g2.lineTo(x, y + 2); g2.closePath(); g2.stroke(); g2.fill(); g2.globalAlpha = 1; } }
+  const point = (o, c, ic) => { let [x, y] = project(o.x, .6, o.z); if (x > 20 && x < W - 20 && y > 90 && y < H - 20) return; const a = atan2(y - H / 2, x - W / 2), s = min((W / 2 - 28) / abs(cos(a) || .001), (H / 2 - 100) / abs(sin(a) || .001)); const im = ic && picture(ic); if (im) { const bx = W / 2 + cos(a) * s - cos(a) * 25, by = H / 2 + sin(a) * s - sin(a) * 25; g2.fillStyle = '#fff8ec'; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 3; g2.beginPath(); g2.arc(bx, by, 17, 0, TAU); g2.fill(); g2.stroke(); g2.drawImage(im, bx - 14, by - 14, 28, 28); }
+    g2.save(); g2.translate(W / 2 + cos(a) * s, H / 2 + sin(a) * s); g2.rotate(a); g2.fillStyle = c; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 4; g2.beginPath(); g2.moveTo(15, 0); g2.lineTo(-9, 12); g2.lineTo(-4, 0); g2.lineTo(-9, -12); g2.closePath(); g2.stroke(); g2.fill(); g2.restore(); };
+  for (const i of G.items) if (['chest', 'star', 'parcel', 'truck'].includes(i.k) || (i.k !== 'coin' && hypot(i.x - p.x, i.z - p.z) < 24)) point(i, i.k === 'chest' || i.k === 'star' ? '#ffc62e' : i.k === 'parcel' ? '#38b6c9' : i.k === 'truck' ? '#ff5a42' : '#fff8ec', i.k); for (const e of G.foes) if (e.boss || e.elite || e.gold) point(e, e.gold ? '#ffd23e' : '#f0553d', e.gold ? 'coin' : e.boss ? null : e.k); if (G.lost) point(G.lost, '#7fdc4e', G.lost.k);
+  for (const e of G.foes) if ((e.elite || e.gold) && seen(e)) { const [x, y] = project(e.x, 2.15 * e.s, e.z), u = clamp(e.hp / e.max, 0, 1); g2.fillStyle = '#2c1a33'; g2.beginPath(); g2.roundRect(x - 26, y - 5, 52, 10, 5); g2.fill(); g2.fillStyle = e.gold ? '#ffd23e' : '#ff5a42'; g2.beginPath(); g2.roundRect(x - 24, y - 3, max(6, 48 * u), 6, 3); g2.fill(); }
   if (G.lost) { const [x, y0] = project(G.lost.x, 2.6, G.lost.z), y = y0 - 18, w = 62; g2.fillStyle = '#fff8ec'; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 3; g2.beginPath(); g2.roundRect(x - w / 2, y - 14, w, 28, 9); g2.stroke(); g2.fill(); g2.fillStyle = '#2c1a33'; g2.font = '700 20px "Passion One",Impact,sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('Help!', x, y + 1); }
-  if (p.hurt > 0) { const r = g2.createRadialGradient(W / 2, H / 2, min(W, H) * .3, W / 2, H / 2, hypot(W, H) * .55); r.addColorStop(0, '#e8202000'); r.addColorStop(1, '#e82020'); g2.globalAlpha = p.hurt * .5; g2.fillStyle = r; g2.fillRect(0, 0, W, H); g2.globalAlpha = 1; }
+  const low = !G.over && !G.ending && p.hp < G.st.max * .28 ? .3 + (calm ? 0 : .14 * sin(G.clock * 7)) : 0;
+  if (p.hurt > 0 || low) { const r = g2.createRadialGradient(W / 2, H / 2, min(W, H) * .3, W / 2, H / 2, hypot(W, H) * .55); r.addColorStop(0, '#e8202000'); r.addColorStop(1, '#e82020'); g2.globalAlpha = max(p.hurt * .5, low); g2.fillStyle = r; g2.fillRect(0, 0, W, H); g2.globalAlpha = 1; }
   if (stick.on && state === 'play') { g2.fillStyle = '#2c1a3355'; g2.beginPath(); g2.arc(stick.x0, stick.y0, 56, 0, TAU); g2.fill(); g2.fillStyle = '#fff8ecdd'; g2.beginPath(); g2.arc(stick.x, stick.y, 25, 0, TAU); g2.fill(); }
 }
 const hud = { c: {}, set(id, v, f) { if (this.c[id] !== v) { this.c[id] = v; f ? f(v) : $(id).textContent = v; } } };
@@ -1076,18 +1106,18 @@ function loop(now) {
   requestAnimationFrame(loop); const raw = last ? (now - last) / 1000 : 1 / 60, dt = min(.05, raw); last = now;
   if (state === 'play' && !window.__bot) { const q = G.slowmo > 0 && !calm ? .3 : 1; G.slowmo -= dt; const n = dt > .026 ? 2 : 1; for (let i = 0; i < n && state === 'play'; i++) step(dt * q / n); }
   render(state === 'play' || state === 'menu' || state === 'shop' ? dt : 0);
-  if (raw < .2) { slow += raw; if (++frames === 90) { if (slow / 90 > .024) { if (dpr > 1) { dpr = max(1, dpr - .5); resize(); } else if (sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } } slow = frames = 0; } } // step quality down on slow devices
+  if (raw < .2) { slow += raw; if (++frames === 90) { if (slow / 90 > .024 && !meta.set.fast) { if (dpr > 1) { dpr = max(1, dpr - .5); resize(); } else if (sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } } slow = frames = 0; } } // step quality down on slow devices
 }
 
 // Item pictures are photographs of the real 3D models.
 function shootIcons() {
   const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(30, 1, .1, 20), l = new THREE.DirectionalLight('#fff', 3.2); l.position.set(-2, 4, 4); s.add(new THREE.HemisphereLight('#fff', '#c9a3b0', 2.4), l);
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(144, 144); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const models = { ...Object.fromEntries(Object.entries(GEO.icons).filter(([, v]) => v).map(([k, v]) => [k, merge(v, false)])), meat: GEO.meat, coin: GEO.coin, ...Object.fromEntries([...Object.keys(HEROES), ...Object.keys(PETS), ...Object.keys(HATS).map(k => 'hat_' + k)].map(k => [k, GEO[k]])) };
+  const models = { ...Object.fromEntries(Object.entries(GEO.icons).filter(([, v]) => v).map(([k, v]) => [k, merge(v, false)])), meat: GEO.meat, coin: GEO.coin, chest: GEO.chest, parcel: GEO.parcel, truck: GEO.truck, ...Object.fromEntries(Object.keys(ENEMIES).filter(k => GEO[k]).map(k => [k, GEO[k]])), ...Object.fromEntries([...Object.keys(HEROES), ...Object.keys(PETS), ...Object.keys(HATS).map(k => 'hat_' + k)].map(k => [k, GEO[k]])) };
   for (const [k, g] of Object.entries(models)) { const q = g.clone(); q.center(); q.computeBoundingSphere(); const m = new THREE.Mesh(q, mat), R = q.boundingSphere.radius; m.rotation.set(HEROES[k] ? .1 : .35, HEROES[k] ? .35 : k === 'nail' || k === 'shoes' || k === 'rocket' ? 1.1 : -.5, 0); s.add(m); c.position.set(0, 0, R * (HEROES[k] ? 3.3 : 3.75)); c.lookAt(0, 0, 0); r.render(s, c); ICONS[k] = r.domElement.toDataURL(); s.remove(m); q.dispose(); }
   r.dispose(); r.forceContextLoss();
 }
-shootIcons(); resize(); fillMissions(); menuUI(); street(meta.world); $('load').hidden = true; offerRun();
+shootIcons(); resize(); applySettings(); fillMissions(); menuUI(); street(meta.world); $('load').hidden = true; offerRun();
 if (location.hash === '#dev') window.__hs = { get G() { return G; }, get state() { return state; }, step, play, apply, render, options, event, keys, meta, near, useAbility, has, drop, tileAt, heroOpen, checkpoint, dailyLevel, playDay: d => play('daily', null, d), daily, track, get kit() { return kit; }, get world() { return world; }, levelInfo, win, rescues, get view() { return view; }, renderer, set chapter(c) { meta.world = c; } };
 requestAnimationFrame(loop);
 }

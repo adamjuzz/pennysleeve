@@ -122,3 +122,12 @@ button:disabled{opacity:.5;cursor:default}
 .card.com{outline:4px solid #a98bff}.card .combo{color:#5a2f9e;font-size:14px;margin-top:4px}.card .combo b{font-size:14px}
 .hats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;width:100%}.hats button{display:block;height:auto;padding:8px;text-align:center;white-space:normal}.hats img{width:72px;display:block;margin:0 auto}.hats b{display:block;font-size:15px;line-height:1.15}.hats span{display:block;font-size:13px;font-weight:500;line-height:1.2;margin-top:3px}
 .gear.pair{grid-template-columns:104px minmax(0,1fr)}.duo{display:flex;gap:6px}.duo img,.duo i{width:49px;height:49px;border-radius:10px;background:var(--soft)}.duo i{font:700 28px/49px "Passion One",Impact,sans-serif;text-align:center;color:var(--ink)}
+
+#banner{top:19%;font-size:clamp(26px,7.4vmin,50px)}
+#streak.pop{animation:spop .5s}@keyframes spop{30%{transform:scale(1.5)}}#streak{transform-origin:0 50%}
+.buy button.off{background:var(--soft);color:var(--ink)}.buy button.sel{background:var(--teal);color:#fff}
+.buy.pic{grid-template-columns:56px minmax(0,1fr) 104px}.buy.pic img{width:56px;border-radius:12px;background:var(--soft)}
+.left #abil{right:auto;left:16px}
+.stars .st.land{animation:land .45s backwards cubic-bezier(.2,1.6,.4,1)}@keyframes land{from{transform:scale(2.6) rotate(-40deg);opacity:0}}
+.paper{position:fixed;inset:0;overflow:hidden;pointer-events:none}.paper i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:fall 2s linear forwards}@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){#streak.pop,.paper i,.stars .st.land{animation:none}}

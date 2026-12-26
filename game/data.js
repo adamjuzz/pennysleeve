@@ -232,3 +232,4 @@ const HATS = {
 };
 // How high the top of each hero's head is
 const HEAD = { pip: 1.8, chef: 2.28, zip: 1.88, chief: 1.9, nova: 1.88, box: 1.98 };
+const SHOP_PIC = { atk: 'powder', hp: 'meat', armor: 'vest', pick: 'magnet', coin: 'coin', roll: 'clover', life: 'kit' };
