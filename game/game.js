@@ -389,7 +389,7 @@ const SHED = {
   hose(w, dt, dmg, n, cd, r, evo) { // the jet bends because each stretch of it left the nozzle a little earlier
     const p = G.p, S = G.st, R = r, e = nearest(p.x, p.z, R + 1), want = e ? 1 : 0, first = !w.trail;
     if (first) { w.trail = new Float32Array(JET); w.dir = p.dir; w.on = 0; w.st = w.tick = 0; }
-    if (e) { const q = atan2(e.x - p.x, e.z - p.z) - w.dir; w.dir += w.on < .05 ? q : clamp(atan2(sin(q), cos(q)), -dt * 4, dt * 4); if (w.on < .05) w.trail.fill(w.dir); p.aim = w.dir; p.aimT = .2; }
+    if (e) { const q = atan2(e.x - p.x, e.z - p.z) - w.dir; w.dir += w.on < .05 ? q : clamp(atan2(sin(q), cos(q)), -dt * 2.8, dt * 2.8); if (w.on < .05) w.trail.fill(w.dir); p.aim = w.dir; p.aimT = .2; }
     w.on = clamp(w.on + (want ? dt * 5 : -dt * 4), 0, 1);
     for (w.st += dt; w.st > .025; w.st -= .025) { w.trail.copyWithin(1, 0, JET - 1); w.trail[0] = w.dir + sin(w.a * 5) * .3; }
     w.len = R * w.on; w.n = n; w.wide = (evo ? .5 : .34) * S.area; if (w.on < .2 || (w.tick -= dt) > 0) return;
@@ -475,8 +475,8 @@ function drawShed(p, T) {
   if (h?.len > .3 && G.inv.hose) for (let j = 0; j < h.n; j++) {
     const o = jetAngle(j, h.n), seg = h.len / JET; let x0 = p.x + sin(h.trail[0] + o) * .5, z0 = p.z + cos(h.trail[0] + o) * .5, y0 = 1.05;
     for (let i = 1; i <= JET; i++) {
-      const a = h.trail[i - 1] + o, d = .5 + seg * i, u = i / JET, x = p.x + sin(a) * d, z = p.z + cos(a) * d, y = 1.05 + sin(u * PI) * .35 - u * u * .85, q = h.wide * (.55 + u * .9);
-      B.beam.line(x0, y0, z0, x, y, z, q, col.deep, .5); B.beam.line(x0, y0 + .03, z0, x, y + .03, z, q * .5, col.blue, .85); if (i < 9) B.beam.line(x0, y0 + .08, z0, x, y + .08, z, q * .16, col.white, .9);
+      const a = h.trail[i - 1] + o, d = .5 + seg * i, u = i / JET, x = p.x + sin(a) * d, z = p.z + cos(a) * d, y = 1.05 + sin(u * PI) * .35 - u * u * .85, q = h.wide * (.5 + u * .55), ex = x + (x - x0) * .3, ez = z + (z - z0) * .3; // overlap a little so the bends have no gaps
+      B.beam.line(x0, y0, z0, ex, y, ez, q, col.ice, 1); B.beam.line(x0, y0 + q * .3, z0, ex, y + q * .3, ez, q * .6, col.blue, 1); if (i < 10) B.beam.line(x0, y0 + q * .55, z0, ex, y + q * .55, ez, q * .22, col.white, 1);
       x0 = x; z0 = z; y0 = y;
     }
     B.disc.add(x0, .05, z0, 0, h.wide * 2.6, { c: col.blue, a: .45 }); B.ring.add(x0, .06, z0, 0, h.wide * (2 + (T * 4 + j) % 1 * 2.4), { c: col.white, a: 1 - (T * 4 + j) % 1 });
@@ -496,8 +496,8 @@ function drawShed(p, T) {
   for (const f of G.fx) {
     const u = f.t / f.life;
     if (f.k === 'pop') {
-      const e = 1 - (1 - u) ** 4, fall = u * u * 2.6; if (u < .22) B.orb.add(f.x, 2.4, f.z, 0, f.r * .45 * (1 - u * 3), { c: col.white, a: .9 }); B.disc.add(f.x, .05, f.z, 0, f.r, { c: f.c, a: .32 * (1 - u) });
-      for (let i = 0; i < f.n; i++) { const a = i * 2.39996, q = sqrt((i + .5) / f.n), y = 2.6 + (1 - q) * 1.6 * e - fall, x = f.x + cos(a) * q * f.r * e * 1.1, z = f.z + sin(a) * q * f.r * e * 1.1; B.spark.add(x, max(.1, y), z, a, .16 * (1.15 - u), { sy: .3 * (1.15 - u), c: i % 3 ? i % 2 ? f.c : f.c2 : col.white, a: 1 }); }
+      const e = 1 - (1 - u) ** 4, fall = u * u * 2.6; if (u < .14) B.orb.add(f.x, 2.4, f.z, 0, f.r * (.25 + u), { c: f.c, a: .55 * (1 - u * 7) }); B.disc.add(f.x, .05, f.z, 0, f.r, { c: f.c, a: .32 * (1 - u) });
+      for (let i = 0; i < f.n; i++) { const a = i * 2.39996, q = sqrt((i + .5) / f.n), y = 2.6 + (1 - q) * 1.6 * e - fall, x = f.x + cos(a) * q * f.r * e * 1.1, z = f.z + sin(a) * q * f.r * e * 1.1; B.spark.add(x, max(.1, y), z, a, .2 * (1.15 - u), { sy: .42 * (1.15 - u), c: i % 3 ? i % 2 ? f.c : f.c2 : col.white, a: 1 }); }
     }
     if (f.k === 'steam') { B.disc.add(f.x, .06, f.z, 0, f.r * sqrt(u), { c: f.wet ? col.blue : col.white, a: .6 * (1 - u) }); for (let i = 0; i < 5 && B.orb.n < 50; i++) { const a = i * 1.257; B.orb.add(f.x + cos(a) * f.r * .6 * sqrt(u), .3 + u * (f.wet ? .5 : 2), f.z + sin(a) * f.r * .6 * sqrt(u), 0, f.r * .32 * (.4 + u), { c: f.wet ? col.blue : col.white, a: .5 * (1 - u) }); } }
   }
