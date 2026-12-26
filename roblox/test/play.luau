@@ -88,6 +88,11 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 	press("Gear") dump("gear") press("Upgrade") press("Talents") press("Learn for") dump("talents") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
 end
+if process.args[9] == "boss" then -- meet the boss early, van early, and take little damage, to look at the fight
+	local L = F.server(F.place:GetService("ReplicatedStorage").Shared.Data).LEVELS[level]
+	L.at, L.dmg, L.mix.mole, L.mix.coach = 5, 0.1, 1, 0.5
+	F.server(F.place:GetService("ServerScriptService").Sim).new = (function(old) return function(...) local s = old(...) s.vanT = 14 local add = s.addPlayer s.addPlayer = function(...) local p = add(...) p.inv.dog, p.inv.rocket = 4, 4 return p end return s end end)(F.server(F.place:GetService("ServerScriptService").Sim).new)
+end
 F.ask(F.me, "play", level)
 -- a simple player: runs in a big circle, and goes for bags
 local want, shots, near = nil, {}, 0
@@ -114,6 +119,7 @@ for i = 1, secs * 30 do
 		if tapped[want] == 16 and not shots.air then shots.air = true dump("air") end
 		if tapped[want] == 36 and not shots.bags then shots.bags = true dump("bags") end
 	end
+	if process.args[9] and i % 60 == 0 and i > 240 then dump("t" .. i // 30) end
 	if #F.errors > 3 then break end
 end
 F.tell("fx", { { "gear", 7, { "nail", "boom", "bowl", "mine", "bird" } } })

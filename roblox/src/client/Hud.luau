@@ -117,8 +117,9 @@ function Hud.new(send)
 
 	-- Banner, tip, and what is in the nearest bag
 	local banner = text(hud, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.new(1, -40, 0, 44), TextSize = 36, TextStrokeTransparency = 0, TextStrokeColor3 = INK, Text = "", TextTransparency = 1 })
-	local tip = edge(round(text(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -120), Size = UDim2.fromOffset(320, 54), BackgroundTransparency = 0, BackgroundColor3 = PAPER, TextColor3 = INK, Font = BODY, TextSize = 16, TextWrapped = true, Visible = false })), 3)
+	local tip = edge(round(text(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -120), Size = UDim2.fromOffset(350, 54), BackgroundTransparency = 0, BackgroundColor3 = PAPER, TextColor3 = INK, Font = BODY, TextSize = 16, TextWrapped = true, Visible = false })), 3)
 	local offer = edge(box(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.fromOffset(330, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = PAPER, Visible = false }), 3)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }, tip)
 	make("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, offer)
 	make("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, offer)
 

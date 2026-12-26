@@ -148,6 +148,16 @@ local function key(c)
 	return { { "cyl", c, 0, 2.7, 0, 1.6, 0.5, 1.6, { rx = 1.571 } }, { "cyl", "2c1a33", 0, 2.7, 0, 0.7, 0.55, 0.7, { rx = 1.571 } }, { "cyl", c, 0, 1.1, 0, 0.4, 2, 0.4 }, { "box", c, 0.4, 0.4, 0, 0.7, 0.35, 0.3 } }
 end
 S.woodkey, S.goldkey = key("c98a4b"), key("ffc31f")
+S.lid = zombie({ skin = "a5cf62", hair = "ffb52e", shirt = "6f7fa8", shirtDark = "eaff70", pants = "8a5a3a" }, 1.1, { { "cyl", "aeb8c8", 0, 2.7, 2.2, 3.4, 0.3, 3.4, { rx = 1.571 } } })
+S.mole = zombie({ skin = "a98468", hair = "2fa58c", shirt = "b5653c", shirtDark = "8a4a2c", pants = "b5653c" }, 1.2, { { "ball", "ff7f9c", 0, 4.2, 1.5, 0.6, 0.6, 0.6 } })
+S.coach = zombie({ skin = "8fcf8a", hair = "2f4a8c", shirt = "e8432f", shirtDark = "fff6e6", pants = "e8432f" }, 1.05, { { "cyl", "ffc31f", -1, 3.1, 2.2, 1.3, 1.6, 1.3, { rx = 1.571 } } })
+S.frost = zombie({ skin = "dff1ff", hair = "2f4a78", shirt = "f4faff", shirtDark = "e8432f", pants = "e6f1fb" }, 1.8, { { "cyl", "2f4a78", 0, 6.1, 0, 2.2, 1.8, 2.2 }, { "cyl", "ff8a1f", 0, 4.3, 1.8, 0.4, 1.4, 0.4, { rx = 1.571 } } })
+S.ringmaster = zombie({ skin = "8ccf9a", hair = "2c1a33", shirt = "c9264e", shirtDark = "ffc31f", pants = "fff6e6" }, 1.15, { { "cyl", "8a2fd0", 0, 6.4, 0, 2, 2.4, 2 }, { "cyl", "2c1a33", 0, 5.3, 0, 3.2, 0.2, 3.2 } })
+S.snowball = { { "ball", "eef7ff", 0, 2.7, 0, 5.2, 5.2, 5.2, { g = "roll" } }, { "ball", "c3dcf5", 0, 4.6, 1, 1.4, 1.4, 1.4, { g = "roll" } } }
+S.star = { { "box", "ffd23e", 0, 2.2, 0, 1.5, 1.5, 0.6 }, { "box", "ffd23e", 0, 2.2, 0, 1.5, 1.5, 0.6, { rz = 0.785 } } }
+S.rocket = { { "cyl", "e8432f", 0, 2.2, 0, 1, 1.9, 1 }, { "cyl", "fff6e6", 0, 2.3, 0, 1.05, 0.4, 1.05 }, { "ball", "4bd5f0", 0, 3.3, 0, 1, 1.4, 1 } }
+S.dog = { { "ball", "e0a35c", 0, 1.5, 0, 1.4, 1.4, 2.8 }, { "ball", "e0a35c", 0, 2.6, 1.3, 1.5, 1.4, 1.5 }, { "ball", "fff6e6", 0, 2.3, 2, 0.8, 0.7, 0.9 }, { "ball", "2c1a33", 0, 2.5, 2.45, 0.35, 0.3, 0.3 }, { "cyl", "e0a35c", 0.45, 0.5, 0.8, 0.4, 1, 0.4 }, { "cyl", "e0a35c", -0.45, 0.5, 0.8, 0.4, 1, 0.4 }, { "cyl", "e0a35c", 0.45, 0.5, -0.8, 0.4, 1, 0.4 }, { "cyl", "e0a35c", -0.45, 0.5, -0.8, 0.4, 1, 0.4 }, { "ball", "a8683a", 0.75, 2.6, 1.2, 0.4, 1.1, 0.6 }, { "ball", "a8683a", -0.75, 2.6, 1.2, 0.4, 1.1, 0.6 } }
+S.van = { { "box", "fff6e6", -1, 5, 0, 13, 6.5, 7 }, { "box", "ff9ac0", 6.5, 4, 0, 4, 4.5, 6.8 }, { "ball", "ff6fae", 0, 9.6, 0, 3, 3, 3 }, { "cyl", "2c2433", 5, 1.3, 0, 2.6, 7.4, 2.6, { rx = 1.571 } }, { "cyl", "2c2433", -5, 1.3, 0, 2.6, 7.4, 2.6, { rx = 1.571 } } }
 -- Weapon pictures reuse the models
 S.saw, S.boom, S.mine, S.bowl, S.bird = S.mower, S.boombox, S.banana, S.ball, S.pigeon
 Models.list = S

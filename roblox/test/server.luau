@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 9
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 10
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -158,5 +158,24 @@ local P = P0.clean(nil, now) check("one spin without VIP", P0.ACT.spin(P, nil, n
 check("used spin survives rejoining", P0.ACT.spin(P0.clean(P, now), nil, now, rng) == nil) check("new one the next day", P0.ACT.spin(P, nil, now + 86400, rng) ~= nil)
 for _ = 1, 40000 do P.spun, P.gear = 0, {} local _, i = P0.ACT.spin(P, nil, now + 86400, rng) hits[i] += 1 end
 local off = 0 for i, e in P0.SPIN do off = math.max(off, math.abs(hits[i] / 400 - e.odds)) end check("real chances match the ones shown", off < 1, off)
+end
+if part == "10" then
+-- The newer zombies and weapons, straight on the rules
+local F = Fake.new({}) local RS = F.place:GetService("ReplicatedStorage")
+local D = F.start(RS.Shared.Data, "t") local Sim = F.start(F.place:GetService("ServerScriptService").Sim, "t").init(D)
+local function fresh(lv, start) local s = Sim.new(lv, 5) s:addPlayer(1, { start = start, startLevel = 3 }, 0, 0) s.t = 1 s.spawnT, s.eliteT, s.hordeT, s.crateT, s.vanT = 1e9, 1e9, 1e9, 1e9, 1e9 return s, s.players[1] end
+local function put(s, k, x, z) local e = s:spawn(k, x, z) e.rise, e.hp, e.max = 0, 1e6, 1e6 return e end
+local function count(s, what) local n = 0 for _, f in s.fx do if f[1] == what or f[2] == what then n += 1 end end return n end
+local function go(s, t) for _ = 1, t * 20 do for _, p in s.players do p.hp = p.max end s:step(0.05) end end
+do local s, p = fresh(7, "nail") local e = put(s, "lid", 0, 20) e.sp = 0 go(s, 2) check("bin lid stops nails in front", count(s, "clang") > 1 and e.hp > 1e6 - 60, 1e6 - e.hp)
+	local hp = e.hp e.open = 9 go(s, 2) check("and not when it is knocked aside", hp - e.hp > 60, hp - e.hp) end
+do local s, p = fresh(9, "nail") local e = put(s, "mole", 30, 0) e.act = 0 e.under = nil s:step(0.05) s:step(0.05) check("mole digs when far away", e.under == true) local hp = e.hp s:gridUp() s:blast(e.x, e.z, 9, 500, p) check("nothing reaches it down there", e.hp == hp)
+	go(s, 4) check("it comes up near you", not e.under and math.abs(e.x) < 14, e.x) end
+do local s = fresh(12, "nail") put(s, "coach", 22, 0) local w = put(s, "walker", 25, 6) go(s, 2.5) check("coach speeds up the others", w.hype ~= nil and count(s, "hype") > 0) end
+do local s, p = fresh(3, "dog") p.inv.dog = 3 s:drop("toolbox", 30, 5) local gold = 0 for _ = 1, 160 do p.hp = p.max s:step(0.05) gold = math.max(gold, p.gold, p.bags and 1 or 0) end check("dog fetches a toolbox", gold == 1) end
+do local s, p = fresh(3, "rocket") local e = put(s, "walker", 20, 0) e.sp = 0 go(s, 5) check("rockets burst on zombies", e.hp < 1e6 and count(s, "star") > 0, 1e6 - e.hp) end
+do local s = fresh(3, "nail") for i = -6, 6 do put(s, "walker", i * 12, 0).hp = 1 put(s, "walker", 0, i * 12).hp = 1 end s:callVan() go(s, 6) check("van drives through and leaves", s.kills > 5 and #s:owned({ id = nil }, "van") == 0, s.kills) end
+for _, q in { { 15, "frost" }, { 20, "ringmaster" } } do local s, p = fresh(q[1], "nail") s.met = true s.boss = put(s, q[2], 25, 0) local seen, hid = {}, false for _ = 1, 600 do p.hp = p.max s:step(0.05) if s.boss.under then hid = true end for _, f in s.fx do if f[1] == "act" and f[2] == s.boss.id then seen[f[3]] = true end end s.fx = {} end
+	local n = 0 for _ in seen do n += 1 end check(q[2] .. " uses all three moves", n == 3 and (q[2] == "frost" or hid), n) end
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

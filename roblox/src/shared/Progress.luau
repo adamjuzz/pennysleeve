@@ -19,6 +19,7 @@ Progress.SLOT_NAMES = { tool = "First weapon", hat = "Hat", gloves = "Gloves", j
 Progress.GEAR = {
 	nail = { slot = "tool", stat = "atk", v = 0.05 }, saw = { slot = "tool", stat = "atk", v = 0.05 }, boom = { slot = "tool", stat = "atk", v = 0.05 },
 	mine = { slot = "tool", stat = "atk", v = 0.05 }, bowl = { slot = "tool", stat = "atk", v = 0.05 }, bird = { slot = "tool", stat = "atk", v = 0.05 },
+	rocket = { slot = "tool", stat = "atk", v = 0.05 }, dog = { slot = "tool", stat = "atk", v = 0.05 },
 	hardhat = { name = "Hard hat", slot = "hat", stat = "hp", v = 0.05, perk = "armor", pv = 0.04 },
 	woolhat = { name = "Woolly hat", slot = "hat", stat = "hp", v = 0.05, perk = "regen", pv = 0.002 },
 	workgloves = { name = "Work gloves", slot = "gloves", stat = "atk", v = 0.03, perk = "haste", pv = 0.05 },
@@ -230,6 +231,9 @@ local function pick(odds, rng)
 	return 1
 end
 local function give(P, got, k, n)
+	if n < 1 then
+		return
+	end
 	P[k] += n
 	for _, e in got do
 		if e.k == k then

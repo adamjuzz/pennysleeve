@@ -39,7 +39,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end) then
@@ -60,7 +60,7 @@ end)
 -- These files come with Roblox itself, so nothing has to be uploaded. Swap in your own ids any time.
 local SOUNDS = {
 	shot = { "snap.mp3", 0.12, 2.2 }, pop = { "splat.wav", 0.22, 1.5 }, boom = { "impact_explosion_03.mp3", 0.4, 1 }, coin = { "electronicpingshort.wav", 0.35, 1.5 }, take = { "electronicpingshort.wav", 0.5, 1 },
-	bags = { "electronicpingshort.wav", 0.4, 0.7 }, hurt = { "hit.wav", 0.5, 1 }, slip = { "swoosh.wav", 0.35, 1.4 }, roll = { "swoosh.wav", 0.35, 0.7 }, beat = { "bass.wav", 0.35, 1 }, crack = { "snap.mp3", 0.5, 0.7 }, win = { "victory.wav", 0.5, 1 }, kick = { "swoosh.wav", 0.6, 0.55 }, lose = { "bass.wav", 0.6, 0.5 },
+	bags = { "electronicpingshort.wav", 0.4, 0.7 }, hurt = { "hit.wav", 0.5, 1 }, slip = { "swoosh.wav", 0.35, 1.4 }, clang = { "snap.mp3", 0.35, 0.45 }, bark = { "hit.wav", 0.3, 1.9 }, launch = { "swoosh.wav", 0.4, 1.8 }, star = { "impact_explosion_03.mp3", 0.3, 1.5 }, horn = { "electronicpingshort.wav", 0.6, 0.5 }, shout = { "swoosh.wav", 0.3, 0.8 }, ice = { "snap.mp3", 0.45, 1.3 }, roll = { "swoosh.wav", 0.35, 0.7 }, beat = { "bass.wav", 0.35, 1 }, crack = { "snap.mp3", 0.5, 0.7 }, win = { "victory.wav", 0.5, 1 }, kick = { "swoosh.wav", 0.6, 0.55 }, lose = { "bass.wav", 0.6, 0.5 },
 }
 local sounds, lastPlayed = {}, {}
 for k, s in SOUNDS do
@@ -204,9 +204,18 @@ local function poseRig(m, base)
 	end
 end
 
-local ZOMBIE = { walker = 1, runner = 1.5, brute = 0.7, spitter = 1, bomber = 1.6, foreman = 0.7, tyreking = 0.65 }
-local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1 }
+local ZOMBIE = { walker = 1, runner = 1.5, brute = 0.7, spitter = 1, bomber = 1.6, foreman = 0.7, tyreking = 0.65, lid = 0.9, mole = 1.2, coach = 1.1, frost = 0.6, ringmaster = 0.9 }
+local BOSS = { foreman = true, tyreking = true, frost = true, ringmaster = true }
+local TIPS = {
+	lid = "The bin lid stops nails from the front. Kick, or let your other weapons get behind it",
+	mole = "Moles dig towards you. Keep moving, and watch for the soil",
+	coach = "The coach makes the others run faster. Get that one first",
+	spitter = "Spitters keep their distance. Step out of the way of the slime",
+	bomber = "When a red circle appears, a bomber is about to blow. Get out of it",
+}
+local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2 }
 local now = 0
+local focus = Vector3.zero -- where the camera looks
 
 Snap.OnClientEvent:Connect(function(b)
 	if not hud.inRun then
@@ -227,13 +236,27 @@ Snap.OnClientEvent:Connect(function(b)
 		end
 		e.tx, e.tz, e.trot, e.seen = x, z, rot, now
 		if ZOMBIE[name] then
-			local hp = a % 128
+			local hp, was = a % 128, e.under
+			e.under = hp == 127
+			if e.under then
+				hp = e.hp
+			elseif was then -- comes up again
+				e.dug = false
+				if name == "mole" then
+					e.born = now
+				end
+			end
+			if TIPS[name] and not BOSS[name] and abs(x - focus.X) < 32 and abs(z - focus.Z) < 26 then
+				hud.tip(name, TIPS[name])
+			end
 			if hp < e.hp then
 				e.flash, e.hitAt = 0.09, now
 			end
 			e.hp, e.dance = hp, a >= 128
 		else
-			e.a = a
+			if e.a ~= a then
+				e.a, e.aAt = a, now
+			end
 		end
 	end)
 end)
@@ -312,6 +335,7 @@ local CARRY = {
 	boom = { "boombox", 0.5, CFrame.new(0, 0.1, 0.95) * CFrame.Angles(-0.1, 0, 0) },
 	bowl = { "ball", 0.36, CFrame.new(1.2, -1.55, 0.6) },
 	mine = { "banana", 0.45, CFrame.new(-1.15, -0.9, 0.1) * CFrame.Angles(0, 0, 1.2) },
+	rocket = { "rocket", 0.6, CFrame.new(-0.55, -0.9, 0.85) * CFrame.Angles(0, 0, 0.35) },
 	bird = { "pigeon", 0.55, CFrame.new(-1.05, -1.15, 0) * CFrame.Angles(0, math.pi, 0) },
 }
 local function wornBy(id)
@@ -452,7 +476,7 @@ local function rootOf(player)
 	local c = player and player.Character
 	return c and c:FindFirstChild("HumanoidRootPart")
 end
-local BLOOD = { walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
+local BLOOD = { lid = Color3.fromHex("a5cf62"), mole = Color3.fromHex("a98468"), coach = Color3.fromHex("8fcf8a"), frost = Color3.fromHex("eef7ff"), ringmaster = Color3.fromHex("ffd23e"), walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
 local FX = {}
 function FX.pop(id)
 	local e = things[id]
@@ -461,7 +485,7 @@ function FX.pop(id)
 		if e.m.white then
 			blink(e.m, false)
 		end
-		table.insert(fallen, { m = e.m, x = e.x, z = e.z, rot = e.rot, t = now, style = id % 3, big = e.kind == "foreman" or e.kind == "tyreking", push = e.m.scale > 1.2 and 0.3 or 1 })
+		table.insert(fallen, { m = e.m, x = e.x, z = e.z, rot = e.rot, t = now, style = id % 3, big = BOSS[e.kind], push = e.m.scale > 1.2 and 0.3 or 1 })
 	else
 		e = drop(id)
 	end
@@ -504,6 +528,43 @@ function FX.boom(x, z, r)
 	if near(x, z) then
 		play("boom")
 		shake = max(shake, min(1, r / 14))
+	end
+end
+local PARTY = { Color3.fromHex("ff5d7e"), Color3.fromHex("4bd5f0"), Color3.fromHex("ffd23e"), Color3.fromHex("9be05a"), Color3.fromHex("c98aff") }
+function FX.star(x, z, r) -- a firework going off
+	local c = PARTY[math.random(#PARTY)]
+	ring(x, z, r, c, 0.4)
+	if near(x, z) then
+		burst(x, 3, z, c, r > 12 and 26 or 9, r * 3.4, r > 12 and 1.5 or 0.9)
+		burst(x, 4, z, WHITE, r > 12 and 10 or 3, r * 2.4, 0.6)
+		play("star")
+		shake = max(shake, r > 12 and 0.8 or 0.15)
+	end
+end
+function FX.ice(x, z, r)
+	ring(x, z, r, Color3.fromHex("9fe4ff"), 0.35)
+	burst(x, 1, z, Color3.fromHex("c9f1ff"), 7, 22, 1)
+	if near(x, z) then
+		play("ice")
+	end
+end
+function FX.smoke(x, z)
+	ring(x, z, 9, PARTY[5], 0.5, 0.1)
+	burst(x, 3, z, Color3.fromHex("e9dcff"), 16, 16, 2)
+	burst(x, 4, z, PARTY[1], 6, 24, 0.8)
+	play("slip")
+end
+function FX.hype(x, z, r)
+	ring(x, z, r, Color3.fromHex("ff7a3c"), 0.55, 0.1, 0.55)
+	if near(x, z) then
+		play("shout")
+	end
+end
+function FX.van(x, z, a, len, t)
+	FX.warn("line", x, z, a, len, t, SUN)
+	hud.banner("Ice cream van coming through")
+	for i = 0, 2 do
+		task.delay(i * 0.22, play, "horn")
 	end
 end
 function FX.splat(x, z, r)
@@ -553,7 +614,7 @@ function FX.s(k, x, z)
 		end
 	end
 end
-function FX.warn(kind, x, z, a, b, t)
+function FX.warn(kind, x, z, a, b, t, c)
 	local p = table.remove(freeWarns) or nil
 	if not p then
 		p = { Instance.new("Part"), Instance.new("Part") }
@@ -563,6 +624,9 @@ function FX.warn(kind, x, z, a, b, t)
 			q.Transparency = i == 1 and 0.72 or 0.35
 			q.Parent = world
 		end
+	end
+	for _, q in p do
+		q.Color = c or RED
 	end
 	table.insert(warns, { p = p, kind = kind, x = x, z = z, a = a, b = b, t = 0, life = t })
 end
@@ -748,7 +812,6 @@ ContextActionService:BindAction("Kick", function(_, state)
 end, false, Enum.KeyCode.Q, Enum.KeyCode.Space, Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonA)
 
 -- ---------- Every frame ----------
-local focus = Vector3.zero
 
 local function plainPose(e, m) -- the simple part-built models, when Roblox does not allow meshes
 	local kind, s, at = e.kind, m.scale, CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
@@ -825,10 +888,12 @@ local function drawThings(dt)
 		end
 		e.away = nil
 		local base = CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
-		if e.kind == "ball" or e.kind == "tyre" then
-			local r = (e.kind == "ball" and 1.7 or 2.2) * m.scale
+		if e.kind == "ball" or e.kind == "tyre" or e.kind == "snowball" then
+			local r = (e.kind == "ball" and 1.7 or e.kind == "tyre" and 2.2 or 2.7) * m.scale
 			local hop = max(0, 1 - (now - e.born) / 0.4)
 			pose(m, base * CFrame.new(0, hop * abs(sin(hop * 9)) * 2.5, 0), { roll = CFrame.new(0, r, 0) * CFrame.Angles((e.gone / r) % TAU, 0, 0) * CFrame.new(0, -r, 0) })
+		elseif e.under and (not m.smooth or e.kind ~= "mole") then
+			pose(m, AWAY)
 		elseif not m.smooth then
 			plainPose(e, m)
 		elseif ZOMBIE[e.kind] then
@@ -845,6 +910,10 @@ local function drawThings(dt)
 			table.clear(J)
 			poseRig(m, base * Animate.foe(J, e, now, dt + (e.owed or 0), near))
 			e.owed = nil
+			if e.under and (e.soil or 0) < now then
+				e.soil = now + (lite and 0.24 or 0.12)
+				burst(e.x, 0.5, e.z, SOIL, 1, 9, 0.9)
+			end
 		else
 			table.clear(J)
 			local at = base * Animate.thing(J, e, now)
@@ -852,6 +921,11 @@ local function drawThings(dt)
 				poseRig(m, at)
 			else
 				pose(m, at)
+			end
+			if e.kind == "rocket" and (e.soil or 0) < now then -- sparks behind it
+				e.soil = now + 0.04
+				local q = at.Position
+				burst(q.X, max(1, q.Y), q.Z, SUN, 1, 4, 0.5)
 			end
 		end
 	end

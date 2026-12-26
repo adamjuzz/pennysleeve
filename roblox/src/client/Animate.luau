@@ -13,6 +13,11 @@ local GAIT = {
 	bomber = { leg = 1.33, amp = 0.75, knee = 1.0, lean = 0.12, sway = 0.12, arm = -2.75, arm2 = -2.75, fore = -0.35, wild = 0.3, limp = 0, head = 0.18, wide = 0.35, hop = 0.3 },
 	foreman = { leg = 1.57, amp = 0.5, knee = 0.55, lean = 0.12, sway = 0.12, arm = -0.35, arm2 = -0.7, fore = -0.7, wild = 0.35, limp = 0, head = 0.07, wide = 0.16 },
 	tyreking = { leg = 1.5, amp = 0.45, knee = 0.5, lean = 0.1, sway = 0.2, arm = -0.3, arm2 = -0.3, fore = -0.9, wild = 0.4, limp = 0, head = 0.07, wide = 0.4 },
+	lid = { leg = 1.62, amp = 0.42, knee = 0.6, lean = 0.22, sway = 0.08, arm = -0.55, arm2 = -0.2, fore = -1.0, wild = 0.05, limp = 0, head = 0.06, wide = 0.05 },
+	mole = { leg = 1.16, amp = 0.6, knee = 0.7, lean = 0.3, sway = 0.16, arm = -1.0, arm2 = -1.0, fore = -0.5, wild = 0.4, limp = 0, head = 0.14, wide = 0.25 },
+	coach = { leg = 1.62, amp = 0.6, knee = 0.9, lean = 0.08, sway = 0.07, arm = -0.3, arm2 = -0.5, fore = -0.9, wild = 0.4, limp = 0, head = 0.1, hop = 0.15 },
+	frost = { leg = 1.33, amp = 0.45, knee = 0.45, lean = 0.08, sway = 0.24, arm = -0.45, arm2 = -0.45, fore = -0.6, wild = 0.35, limp = 0, head = 0.1, wide = 0.45 },
+	ringmaster = { leg = 2.1, amp = 0.6, knee = 0.8, lean = -0.06, sway = 0.1, arm = -0.5, arm2 = -0.6, fore = -0.8, wild = 0.5, limp = 0, head = 0.12, wide = 0.12, hop = 0.12 },
 }
 Animate.GAIT = GAIT
 
@@ -91,7 +96,42 @@ function ACTS.spit(J, t, len, s, p) -- the slime leaves at 0, so this is the lun
 	legs(J, -0.45 * k, 0.35 * k, 0.4 * k, 0, p.wide)
 	return V(0, -0.1 * s * k, 0.6 * s * k)
 end
-Animate.LINGER = { charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
+function ACTS.snowballs(J, t, len, s, p, w) -- scoops up the snow and flings it, low to high
+	return ACTS.girders(J, len * 1.4 - t * 0.9, len, s, p)
+end
+function ACTS.spikes(J, t, len, s, p)
+	return ACTS.girders(J, t, len, s, p)
+end
+function ACTS.juggle(J, t, len, s, p) -- arms circle, faster and faster
+	local u, q = ease(t / 0.25) * (1 - ease((t - len - 0.8) / 0.3)), t * (9 + t * 5)
+	arms(J, (-1.9 + sin(q) * 0.6) * u, (-1.9 + sin(q + pi) * 0.6) * u, (-0.9 + cos(q) * 0.5) * u, (-0.9 - cos(q) * 0.5) * u, 0.35 * u)
+	J.body, J.head = A(-0.15 * u, sin(q * 0.5) * 0.25 * u, 0), A(-0.3 * u, 0, sin(q) * 0.15 * u)
+	legs(J, max(0, sin(q)) * -0.5 * u, max(0, -sin(q)) * -0.5 * u, max(0, sin(q)) * 0.9 * u, max(0, -sin(q)) * 0.9 * u, p.wide)
+	return V(0, abs(sin(q)) * 0.3 * s * u, 0)
+end
+function ACTS.vanish(J, t, len, s, p) -- a deep bow and a twirl
+	local u = ease(t / len)
+	arms(J, 0.5 * u, -1.7 * u, 0, -1.2 * u, 0.7 * u)
+	J.body, J.head = A(0.9 * u, 0, 0), A(-0.4 * u, 0, 0)
+	legs(J, -0.35 * u, 0.45 * u, 0.1, 0.3 * u, 0)
+	return A(0, u * u * 9, 0)
+end
+function ACTS.hat(J, t, len, s, p) -- taps the hat with the cane, then throws both arms open
+	local tap, open = ease(t / (len * 0.5)), ease((t - len * 0.85) / 0.14)
+	local back = 1 - ease((t - len - 0.2) / 0.3)
+	arms(J, mix(-0.5, -1.6, open) * back, mix(-2.6 * tap + abs(sin(t * 14)) * 0.3 * tap, -1.6, open) * back, mix(-0.9, 0, open), mix(-1.1 * tap, 0, open), (0.1 + 1.1 * open) * back)
+	J.body, J.head, J.jaw = A((0.15 * tap - 0.45 * open) * back, 0, 0), A(-0.4 * open * back, 0, sin(t * 14) * 0.08 * tap), A(0.6 * open * back, 0, 0)
+	legs(J, 0, 0, 0.05, 0.05, p.wide + 0.1)
+	return V(0, sin(open * pi) * 0.9 * s, 0)
+end
+function ACTS.shout(J, t, len, s, p) -- megaphone up
+	local u = ease(t / 0.14) * (1 - ease((t - len + 0.12) / 0.15))
+	arms(J, (-2.4 + sin(t * 30) * 0.25) * u, -1.75 * u - 0.5 * (1 - u), -0.3, -0.25 * u - 0.9 * (1 - u), 0.12)
+	J.body, J.head = A(-0.25 * u, 0, sin(t * 34) * 0.05), A(-0.12 * u, 0, sin(t * 38) * 0.09 * u)
+	legs(J, -0.15, 0.25 * u, 0.1, 0.1, 0.12)
+	return V(0, abs(sin(t * 15)) * 0.4 * s * u, 0)
+end
+Animate.LINGER = { snowballs = 0.35, spikes = 0.45, juggle = 1.1, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
 
 local function dance(J, e, now, s)
 	local style, b = e.id % 3, now * 7.4 + e.phase * 0.05
@@ -123,6 +163,13 @@ end
 -- One zombie, one frame. e.v is its speed in studs a second; near is the gap to the nearest player
 function Animate.foe(J, e, now, dt, near)
 	local p, s, age = GAIT[e.kind], e.m.scale, now - e.born
+	if e.kind == "mole" then
+		J.mound = V(0, -4 * s, 0)
+	end
+	if e.under then -- only the soil shows, and only for the mole
+		J.mound = V(sin(now * 31) * 0.12, 5.9 * s + abs(sin(now * 17)) * 0.25, 0) * A(sin(now * 23) * 0.1, now * 2, 0)
+		return V(0, -6 * s, 0)
+	end
 	if age < 0.65 then
 		return rise(J, e, age / 0.65, s)
 	end
@@ -177,6 +224,9 @@ function Animate.foe(J, e, now, dt, near)
 	J.body = A(body, twist, -f * p.sway * go + sin(idle) * 0.02)
 	J.head = A(headUp + sin(idle * 0.8) * 0.05, -twist * 0.8 + sin(idle * 0.45) * p.head, f * p.sway * go * 0.7 + sin(idle * 0.6) * p.head * 0.7)
 	J.jaw = A(jaw, 0, 0)
+	if e.kind == "lid" then -- the lid stays up in front, whatever the rest is doing
+		J.armL, J.foreL = A(-0.6 - body + h * 0.8, 0, -0.18), A(-1.0 + sin(idle * 2) * 0.05, 0, -0.35)
+	end
 	local drop = p.leg * s * (1 - cos(amp * f)) -- the hips sink when the legs are apart
 	return V(f * p.sway * 0.8 * s * go, -drop + (p.hop or 0) * abs(c) * s * go, -h * 0.5 * s)
 end
@@ -214,6 +264,31 @@ function THING.robot(J, e, now)
 	J.ant = A(sin(now * 9) * 0.22, 0, cos(now * 7.3) * 0.22 - clamp(e.bank, -1, 1) * 0.4)
 	J.body = V(0, abs(sin(now * 12)) * 0.1, 0) * A(clamp(e.v / 30, 0, 1) * 0.07, 0, sin(now * 6) * 0.03)
 	return CFrame.identity
+end
+function THING.dog(J, e, now)
+	local go = clamp(e.v / 12, 0, 1)
+	local q = e.gone / (0.95 * e.m.scale) -- a gallop: front pair, back pair
+	local f, b = sin(q), sin(q - 2.2)
+	local idle = 1 - go
+	J.fl, J.fr = A(-f * 0.95 * go, 0, 0), A(-sin(q - 0.45) * 0.95 * go, 0, 0)
+	J.bl, J.br = A(-b * 0.95 * go, 0, 0), A(-sin(q - 2.65) * 0.95 * go, 0, 0)
+	local jump = e.a == 1 and 1 or 0
+	e.jump = mix(e.jump or 0, jump, 0.2)
+	J.body = V(0, abs(sin(q * 0.5 + 0.6)) * 0.5 * go * e.m.scale, 0) * A(sin(q - 0.8) * 0.17 * go - e.jump * 0.28, 0, -clamp(e.bank, -1, 1) * 0.25)
+	J.head = A(-sin(q - 0.8) * 0.14 * go + (e.a == 2 and -0.25 or 0) + e.jump * 0.2, sin(now * 1.7 + e.phase) * 0.35 * idle, sin(now * 1.1 + e.phase) * 0.2 * idle)
+	J.earL, J.earR = A(0, 0, 0.35 * go + sin(q * 1.0) * 0.4 * go), A(0, 0, -0.35 * go - sin(q * 1.0) * 0.4 * go)
+	J.tail = A(-0.2 * go, sin(now * (e.a == 2 and 26 or 17)) * 0.75, 0)
+	return V(0, e.jump * 0.5 * e.m.scale, 0)
+end
+function THING.rocket(_, e, now) -- up, over and down, nose first
+	local u = clamp(((e.a or 0) + (now - (e.aAt or now)) * 133) / 100, 0, 1)
+	return V(0, sin(u * pi) * 15, 0) * A(0.25 + u * 2.6, 0, 0) * A(0, now * 14, 0) * V(0, -2.2, 0)
+end
+function THING.star(_, e, now)
+	return V(0, sin(now * 6 + e.phase) * 0.3, 0) * A(0, now * 7, 0) * V(0, 2.2, 0) * A(0, 0, now * 9) * V(0, -2.2, 0)
+end
+function THING.van(_, e, now)
+	return V(0, abs(sin(now * 21)) * 0.3, 0) * A(0, -pi / 2, 0) * A(sin(now * 13) * 0.03, 0, sin(now * 9) * 0.02 + 0.02)
 end
 function THING.boombox(J, e, now)
 	local b = now * 2.1 % 1

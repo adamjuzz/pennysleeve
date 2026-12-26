@@ -9,7 +9,7 @@ local Progress = F.start(RS.Shared.Progress, "b")
 local from, to, n = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or 5, tonumber(process.args[3]) or 1
 -- One profile that grows the way a player's does: open crates, merge, wear the best, upgrade, learn talents
 local clock = 1.8e9
-local rng = F.env.Random.new(from * 7 + n)
+local rng = F.env.Random.new(from * 7 + n + 1000 * (tonumber(process.args[4]) or 0))
 local P = Progress.clean(nil, clock)
 local A = Progress.ACT
 local function spend()
@@ -41,6 +41,7 @@ end
 local function steer(s, p, slow)
 	local ax, az = -p.x * 0.004, -p.z * 0.004
 	for _, e in s.foes do
+		if e.under then continue end
 		local dx, dz = p.x - e.x, p.z - e.z
 		local d = math.sqrt(dx * dx + dz * dz) + 0.1
 		if d < 20 + e.r then local w = (e.T.boss and 5 or 1) * ((22 + e.r - d) / 14) ^ 2 / d ax += dx * w az += dz * w end
@@ -80,7 +81,7 @@ for lv = from, to do
 	repeat
 		tries += 1
 		spend()
-		local s = Sim.new(lv, lv * 100 + tries)
+		local s = Sim.new(lv, lv * 100 + tries + 10000 * (tonumber(process.args[4]) or 0))
 		for i = 1, n do s:addPlayer(i, Progress.power(P), i * 4, 0) end
 		local sp, dirs, kicks = Data.WALK, {}, 0
 		local peak = 0

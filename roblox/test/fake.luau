@@ -205,6 +205,11 @@ function Fake.new(opt)
 		return luau.load(s.Source, { debugName = s.Name, environment = e })()
 	end
 	F.start = start
+	function F.server(q) -- the server's own copy
+		local k = "s" .. q:GetFullName()
+		cache[k] = cache[k] or start(q, "s")
+		return cache[k]
+	end
 	function F.use(q) -- the same copy the scripts get
 		if cache["g" .. q:GetFullName()] == nil then cache["g" .. q:GetFullName()] = start(q, "g") end
 		return cache["g" .. q:GetFullName()]

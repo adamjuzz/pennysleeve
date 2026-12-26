@@ -13,6 +13,7 @@ Data.KINDS = {
 	"walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking",
 	"mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre",
 	"coin", "meal", "toolbox", "crate",
+	"lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -74,6 +75,24 @@ Data.WEAPONS = {
 			{ name = "The whole flock", text = "Fourteen pigeons", dmg = 18, n = 14, cd = 0.24 },
 		},
 	},
+	rocket = {
+		name = "Fireworks", weight = 1,
+		dmg = { 44, 46, 54, 58, 66 }, n = { 1, 2, 2, 3, 4 }, cd = { 2.4, 2.6, 2.5, 2.5, 2.4 }, r = { 7, 7, 7.8, 7.8, 8.4 },
+		text = { "Rockets fly over the crowd and burst where it is thickest", "Two rockets", "Bigger bursts", "Three rockets", "Four rockets, bigger bursts" },
+		evo = {
+			{ name = "Grand finale", text = "Twelve rockets, all over the street", dmg = 72, n = 12, cd = 2.9, r = 8.4 },
+			{ name = "The big one", text = "One rocket the size of a car", dmg = 330, n = 1, cd = 2.6, r = 18 },
+		},
+	},
+	dog = {
+		name = "Good dog", weight = 1,
+		dmg = { 36, 42, 50, 54, 62 }, n = { 1, 1, 1, 2, 2 }, cd = { 0.62, 0.54, 0.5, 0.5, 0.44 }, r = { 4, 4.3, 4.6, 4.6, 5 },
+		text = { "Bowls zombies over, and fetches coins and toolboxes for you", "Bites faster", "Bites harder", "A second dog", "Both bite faster and harder" },
+		evo = {
+			{ name = "Very big dog", text = "As big as a car. Zombies fly when it lands", dmg = 200, n = 1, cd = 0.5, r = 9 },
+			{ name = "The whole litter", text = "Seven puppies that never get tired", dmg = 52, n = 7, cd = 0.45, r = 3.6 },
+		},
+	},
 }
 
 Data.ITEMS = {
@@ -93,8 +112,14 @@ Data.FOES = {
 	brute = { hp = 80, sp = 6.4, dmg = 13, r = 2.7, xp = 6, heavy = true },
 	spitter = { hp = 22, sp = 7.5, dmg = 8, r = 1.6, xp = 3 },
 	bomber = { hp = 14, sp = 13, dmg = 18, r = 1.6, xp = 2 },
+	-- Each of these needs its own answer. lid: go around it, or kick it. mole: keep moving. coach: get it first
+	lid = { hp = 20, sp = 7.4, dmg = 8, r = 1.8, xp = 4 },
+	mole = { hp = 20, sp = 10, dmg = 9, r = 1.6, xp = 4 },
+	coach = { hp = 34, sp = 8.5, dmg = 6, r = 1.6, xp = 6 },
 	foreman = { hp = 3200, sp = 10, dmg = 18, r = 4, xp = 0, heavy = true, boss = "The Foreman", moves = { "charge", "girders" } },
 	tyreking = { hp = 6500, sp = 9.5, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Tyre King", moves = { "tyres", "burst", "charge" } },
+	frost = { hp = 8000, sp = 9, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Mister Frost", moves = { "snowballs", "spikes", "charge" } },
+	ringmaster = { hp = 10000, sp = 10, dmg = 20, r = 3.8, xp = 0, heavy = true, boss = "The Ringmaster", moves = { "juggle", "vanish", "hat" } },
 }
 
 -- goal: survive (seconds) | kills | hunt (elites) | boss
@@ -106,20 +131,20 @@ Data.LEVELS = {
 	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 1, mix = { walker = 4, runner = 1, spitter = 0.4 } },
 	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, mix = { walker = 3, runner = 1.5 } },
 	{ goal = "kills", need = 420, alive = 48, hp = 1.25, dmg = 1.1, mix = { walker = 4, runner = 2, bomber = 0.6 } },
-	{ goal = "survive", need = 100, alive = 49, hp = 1.35, dmg = 1.1, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4 } },
-	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6 } },
-	{ goal = "kills", need = 560, alive = 60, hp = 1.55, dmg = 1.25, mix = { walker = 5, runner = 3, spitter = 0.6, brute = 0.5 } },
+	{ goal = "survive", need = 100, alive = 49, hp = 1.35, dmg = 1.1, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4, lid = 0.4 } },
+	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6, lid = 0.6 } },
+	{ goal = "kills", need = 560, alive = 60, hp = 1.55, dmg = 1.25, mix = { walker = 5, runner = 3, spitter = 0.4, brute = 0.4, mole = 0.5 } },
 	{ goal = "boss", boss = "tyreking", at = 60, bossHp = 6500, alive = 56, hp = 1.65, dmg = 1.3, mix = { walker = 4, runner = 2, bomber = 0.5 } },
-	{ goal = "survive", need = 110, alive = 62, hp = 1.85, dmg = 1.4, mix = { walker = 4, runner = 3, brute = 0.5 } },
-	{ goal = "kills", need = 640, alive = 66, hp = 2, dmg = 1.45, mix = { walker = 4, runner = 4, bomber = 0.8 } },
-	{ goal = "hunt", need = 6, alive = 66, hp = 2.15, dmg = 1.5, mix = { walker = 5, runner = 2, spitter = 1, brute = 0.4 } },
-	{ goal = "survive", need = 125, alive = 70, hp = 2.3, dmg = 1.6, mix = { runner = 5, walker = 3, bomber = 0.8 } },
-	{ goal = "boss", boss = "foreman", at = 60, bossHp = 6500, alive = 60, hp = 2.5, dmg = 1.7, mix = { walker = 4, runner = 2, brute = 0.6 } },
-	{ goal = "kills", need = 720, alive = 70, hp = 2.6, dmg = 1.65, mix = { walker = 5, runner = 3, spitter = 0.8, brute = 0.6 } },
-	{ goal = "hunt", need = 7, alive = 76, hp = 2.9, dmg = 1.85, mix = { walker = 4, runner = 4, bomber = 1 } },
-	{ goal = "survive", need = 140, alive = 80, hp = 3.1, dmg = 1.95, mix = { walker = 5, runner = 4, spitter = 0.8, brute = 0.7 } },
-	{ goal = "kills", need = 900, alive = 84, hp = 3.3, dmg = 2.05, mix = { runner = 5, walker = 4, bomber = 1, brute = 0.7 } },
-	{ goal = "boss", boss = "tyreking", at = 75, bossHp = 10000, alive = 56, hp = 3.1, dmg = 2, mix = { walker = 4, runner = 3, spitter = 0.6, brute = 0.6, bomber = 0.6 } },
+	{ goal = "survive", need = 110, alive = 62, hp = 1.85, dmg = 1.4, mix = { walker = 4, runner = 3, brute = 0.4, mole = 0.7 } },
+	{ goal = "kills", need = 640, alive = 66, hp = 2, dmg = 1.45, mix = { walker = 4, runner = 4, bomber = 0.7, coach = 0.15 } },
+	{ goal = "hunt", need = 6, alive = 66, hp = 2.15, dmg = 1.5, mix = { walker = 5, runner = 2, spitter = 0.45, lid = 0.25, coach = 0.08 } },
+	{ goal = "survive", need = 125, alive = 70, hp = 2.3, dmg = 1.6, mix = { runner = 5, walker = 3, bomber = 0.7, mole = 0.7 } },
+	{ goal = "boss", boss = "frost", at = 60, bossHp = 7000, alive = 60, hp = 2.5, dmg = 1.7, mix = { walker = 4, runner = 2, brute = 0.5, lid = 0.5 } },
+	{ goal = "kills", need = 720, alive = 70, hp = 2.6, dmg = 1.65, mix = { walker = 5, runner = 3, spitter = 0.6, brute = 0.5, coach = 0.15 } },
+	{ goal = "hunt", need = 7, alive = 76, hp = 2.9, dmg = 1.85, mix = { walker = 4, runner = 4, bomber = 0.8, mole = 0.4, lid = 0.25 } },
+	{ goal = "survive", need = 140, alive = 80, hp = 3.1, dmg = 1.95, mix = { walker = 5, runner = 4, spitter = 0.3, brute = 0.4, lid = 0.15, coach = 0.06 } },
+	{ goal = "kills", need = 900, alive = 84, hp = 3.3, dmg = 2.05, mix = { runner = 5, walker = 4, bomber = 0.8, brute = 0.5, mole = 0.6, coach = 0.12 } },
+	{ goal = "boss", boss = "ringmaster", at = 75, bossHp = 10000, alive = 56, hp = 3.1, dmg = 2, mix = { walker = 4, runner = 3, spitter = 0.6, brute = 0.6, bomber = 0.6 } },
 }
 -- Levels 21 to 40: the same four streets again at night-shift strength, with tougher crowds
 for i = 1, 20 do
