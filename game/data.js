@@ -233,3 +233,29 @@ const HATS = {
 // How high the top of each hero's head is
 const HEAD = { pip: 1.8, chef: 2.28, zip: 1.88, chief: 1.9, nova: 1.88, box: 1.98 };
 const SHOP_PIC = { atk: 'powder', hp: 'meat', armor: 'vest', pick: 'magnet', coin: 'coin', roll: 'clover', life: 'kit' };
+
+// ---------- Things from the shed: four more weapons, two abilities, six combos ----------
+Object.assign(WEAPONS, {
+  hose:   { name: 'Garden hose', pair: 'mitt', evoName: 'Burst main', icon: 'hose', dmg: [4, 5, 6, 7, 9], n: [1, 1, 1, 1, 2], r: [6, 6.6, 7.2, 7.8, 8], evo: { dmg: 13, n: 3, r: 9.5 },
+    text: ['A jet of water that shoves crowds away', 'More pressure, longer reach', 'More pressure, longer reach', 'More pressure, longer reach', 'A second jet behind you'], evoText: 'Three wide jets that also slow enemies' },
+  wreck:  { name: 'Wrecking ball', pair: 'shoes', evoName: 'Demolition day', icon: 'wreck', dmg: [22, 27, 33, 38, 46], n: [1, 1, 1, 1, 1], r: [.75, .8, .9, .95, 1.05], evo: { dmg: 52, n: 2, r: 1.2 },
+    text: ['Swings on a chain as you move. Faster hits harder', 'Heavier', 'Bigger and heavier', 'Heavier', 'Bigger and heavier'], evoText: 'Two balls, and every big hit shakes the ground' },
+  pop:    { name: 'Fireworks', pair: 'fuel', evoName: 'Grand finale', icon: 'pop', dmg: [18, 20, 23, 28, 35], n: [1, 2, 2, 3, 4], cd: [2.4, 2.5, 2.3, 2.3, 2.2], r: [2.1, 2.2, 2.4, 2.5, 2.7], evo: { dmg: 40, n: 4, cd: 1.7, r: 2.9 },
+    text: ['Bursts over the crowd and rains sparks', 'Two at a time', 'Bigger bursts', 'Three at a time', 'Four at a time'], evoText: 'Every burst splits into three more' },
+  gnome:  { name: 'Garden gnome', pair: 'clover', evoName: 'Gnome uprising', icon: 'gnome', dmg: [17, 19, 23, 27, 33], n: [1, 1, 2, 2, 3], cd: [4, 3.4, 4, 3.6, 4], r: [1.1, 1.15, 1.2, 1.3, 1.4], evo: { dmg: 40, n: 4, cd: 3.6, r: 1.6 },
+    text: ['Stands where you leave him and throws flower pots', 'Arrives more often', 'Two gnomes', 'Arrives more often, bigger pots', 'Three gnomes'], evoText: 'Four at a time, and they go out with a bang' },
+});
+Object.assign(ABILITIES, {
+  flop:  { name: 'Belly flop', cd: 15, p: [90, 135, 195, 275, 385], text: 'Leap over the crowd and land hard', up: 'damage' },
+  ducks: { name: 'Duck parade', cd: 24, p: [120, 180, 260, 370, 520], text: 'Giant rubber ducks sweep across the street', up: 'damage' },
+});
+Object.assign(UNLOCKS, { 7: 'hose', 17: 'wreck', 22: 'flop', 28: 'pop', 34: 'ducks', 41: 'gnome' });
+Object.assign(COMBOS, {
+  steam:  { a: 'hose', b: 'fire', name: 'Steam bath', text: 'Water that touches your fires bursts into steam' },
+  live:   { a: 'hose', b: 'bolt', name: 'Live wire', text: 'Wet zombies pass electric shocks around' },
+  opener: { a: 'wreck', b: 'saw', name: 'Can opener', text: 'Two extra blades circle the wrecking ball' },
+  party:  { a: 'pop', b: 'rocket', name: 'Big night out', text: 'Every rocket sets off a firework where it lands' },
+  lawn:   { a: 'gnome', b: 'mine', name: 'Keep off the grass', text: 'Each gnome arrives with three mines around him' },
+  garden: { a: 'gnome', b: 'hose', name: 'Water feature', text: 'Gnomes spray everyone who comes too close' },
+});
+HEROES.chief.boost.pop = 1.25;
