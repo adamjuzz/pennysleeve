@@ -311,7 +311,7 @@ function Hud.new(send)
 		self.level = math.clamp(self.level, 1, P.level)
 		local lv = self.level
 		local L = Data.LEVELS[lv]
-		lvName.Text, lvStreet.Text, lvGoal.Text = `Level {lv}`, Data.look(lv).name .. (L.hard and ", night shift" or ""), Data.goalText(lv)
+		lvName.Text, lvStreet.Text, lvGoal.Text = `Level {lv}`, Data.look(lv).name .. (L.hard and ", night shift" or "") .. `. Your strength: {Progress.score(P)}`, Data.goalText(lv)
 		local gain = { `{20 + lv * 4} coins`, L.goal == "boss" and "Golden key" or "Wooden key", `{6 + lv // 2} bolts` }
 		for i, s in starText do
 			local have = (P.stars[lv] or 0) >= i
@@ -334,6 +334,15 @@ function Hud.new(send)
 	local playBtn = button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(256, 64), Text = "Play", TextSize = 36 }, function()
 		if self.profile then
 			send("play", self.level)
+		end
+	end)
+	local nextSub, nextPage
+	local nextBtn = button(home, { Position = UDim2.fromOffset(0, 316), Size = UDim2.fromOffset(212, 30), Text = "", TextSize = 13, BackgroundColor3 = Color3.fromHex("a8dc86"), Visible = false }, function()
+		if nextSub then
+			self.pickSub(nextSub)
+		end
+		if nextPage then
+			open(nextPage)
 		end
 	end)
 	local homeNote = label(home, 0, 314, 214, 34, "Loading your progress", 13, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT })
@@ -524,6 +533,7 @@ function Hud.new(send)
 			show()
 		end
 	end
+	self.pickSub = pickSub
 	local subDot = {}
 	for n, k in { "Talents", "Moves", "Buddies", "Album" } do
 		subs[k] = make("Frame", { Name = k, Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(402, 312), BackgroundTransparency = 1, Visible = k == skillTab }, skills)
@@ -893,7 +903,7 @@ function Hud.new(send)
 			local v = P[k]
 			t.Text = v >= 1e6 and `{math.floor(v / 1e5) / 10}m` or v >= 1e4 and `{math.floor(v / 100) / 10}k` or tostring(v)
 		end
-		homeNote.Text = P.saving and `Strength {Progress.score(P)}. ` .. ((P.friends or 0) > 0 and `Friends here: {math.floor(Progress.friendBonus(P) * 100 - 99.5)}% more coins` or "Play with friends for up to 30% more coins") or "Progress is not being saved here"
+		homeNote.Text = P.saving and ((P.friends or 0) > 0 and `Friends here: {math.floor(Progress.friendBonus(P) * 100 - 99.5)}% more coins` or "Play with friends for up to 30% more coins") or "Progress is not being saved here"
 		quiet.Text = P.mute and "Sound off" or "Sound on"
 		soundBtn.Text = P.mute and "Sound off" or "Sound on"
 		nightBtn.BackgroundTransparency = P.level >= Data.NIGHT_FROM and 0 or 0.45
@@ -914,6 +924,14 @@ function Hud.new(send)
 			todo = todo or isWorn(P, g) and g.l < Progress.cap(g.q) and P.coins >= c and P.bolts >= b or g.q < 5 and #Progress.mates(P, g) >= 2
 		end
 		tabs.Gear.dot.Visible = todo
+		local words
+		words, nextPage, nextSub = self.nextUp(P)
+		nextBtn.Visible = words ~= nil and P.saving == true
+		nextBtn.Text = words and `Next: {words}` or ""
+		homeNote.Visible = not nextBtn.Visible
+		if P.level == 1 and P.saving then
+			homeNote.Text = "Welcome! Press Play to start"
+		end
 		if current == "Gear" then
 			showGear()
 		elseif current == "Skills" then
@@ -1003,7 +1021,13 @@ function Hud.new(send)
 		end
 	end
 	local shown = {}
+	local inv = {} -- the weapons you carry
 	function self.setMe(m)
+		inv = m.inv
+		local paired = {}
+		for _, T in Data.teams(inv) do
+			paired[T.a], paired[T.b] = true, true
+		end
 		local f = math.clamp(m.hp / m.max, 0, 1)
 		hpFill.Size, hpFill.BackgroundColor3 = UDim2.fromScale(math.max(f, 0.02), 1), f > 0.35 and GREEN or RED
 		if not m.down and upBox.Visible then
@@ -1045,6 +1069,7 @@ function Hud.new(send)
 					end
 					g.v.BackgroundTransparency = 0.05
 					g.n.Text = m.evo[k] and "Max" or tostring(have[k])
+					g.v.BackgroundColor3 = row == 2 and Color3.fromHex("cfe3da") or paired[k] and SUN or Color3.fromHex("f3dfc4") -- gold: teamed up
 				end
 			end
 		end
@@ -1056,7 +1081,7 @@ function Hud.new(send)
 			g.v.BackgroundTransparency = 0.7
 			g.n.Text = ""
 		end
-		shown = {}
+		shown, inv = {}, {}
 		upId += 1
 		upBox.Visible = false
 		self.setOffer(nil)
@@ -1092,6 +1117,9 @@ function Hud.new(send)
 			end
 		end)
 	end
+	function self.quiet() -- nothing is being said right now
+		return not tip.Visible and not offer.Visible
+	end
 	function self.note(s) -- a tip that may come more than once
 		tips[s] = nil
 		tip.Visible = false
@@ -1112,10 +1140,14 @@ function Hud.new(send)
 		tip.Visible = tip.Visible and items == nil
 		for i, o in items or {} do
 			local name, what, tag = Data.describe(o)
-			local r = make("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, LayoutOrder = i }, offer)
+			local hint, sure = Data.teamHint(inv, o)
+			local r = make("Frame", { Size = UDim2.new(1, 0, 0, hint and 55 or 40), BackgroundTransparency = 1, LayoutOrder = i }, offer)
 			Hud.icon(o.k, r, { Size = UDim2.fromOffset(38, 38) })
 			text(r, { Position = UDim2.fromOffset(46, 0), Size = UDim2.new(1, -46, 0, 18), Text = tag ~= "" and `{name} ({tag})` or name, TextColor3 = INK, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left })
 			text(r, { Position = UDim2.fromOffset(46, 18), Size = UDim2.new(1, -46, 0, 22), Text = what, TextColor3 = INK, Font = BODY, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+			if hint then
+				text(r, { Position = UDim2.fromOffset(46, sure and 38 or 40), Size = UDim2.new(1, -46, 0, 15), Text = hint, TextColor3 = sure and Color3.fromHex("c9372c") or Color3.fromHex("2f7f8f"), TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+			end
 		end
 	end
 	function self.hurt()
@@ -1128,6 +1160,33 @@ function Hud.new(send)
 		if on then
 			self.reset()
 		end
+	end
+	function self.nextUp(P) -- the most useful thing to do now: words, page, part of the page
+		if P.level == 1 then
+			return nil
+		elseif P.giftDay < math.floor((os.time() + clockOff) / 86400) then
+			return "Take today's gift", "Daily"
+		elseif P.wood + P.gold > 0 then
+			return P.wood + P.gold > 1 and `Open your {P.wood + P.gold} crates` or "Open your crate", "Crates"
+		end
+		for _, k in Data.BUDDY_ORDER do
+			local have, need = Progress.buddyNeed(P, k)
+			if P.buddies[k] == 0 and have >= need then
+				return `Adopt: {Data.BUDDIES[k].name}`, "Skills", "Buddies"
+			end
+		end
+		if tabs.Gear.dot.Visible then
+			return "Make your gear better", "Gear"
+		elseif subDot.Talents.Visible then
+			return "Learn a new talent", "Skills", "Talents"
+		elseif subDot.Album.Visible then
+			return "Take an album reward", "Skills", "Album"
+		elseif tabs.Daily.dot.Visible then
+			return "Something daily is ready", "Daily"
+		elseif P.level >= Data.NIGHT_FROM and P.night == 0 then
+			return "Try All night", "Night"
+		end
+		return nil
 	end
 	local function newMove(lv) -- did this level open a special move or a buddy?
 		for _, B in Data.BUDDIES do

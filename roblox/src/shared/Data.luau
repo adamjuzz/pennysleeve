@@ -107,6 +107,43 @@ Data.ITEMS = {
 	clover = { name = "Lucky clover", text = "6% more chance of a double hit", stat = "crit", v = 0.06 },
 }
 
+-- Team-ups: two weapons that are both level 3 or higher help each other. Every weapon has two partners
+Data.TEAM_AT = 3
+Data.TEAMS = {
+	{ k = "poppers", a = "nail", b = "rocket", name = "Party poppers", text = "Every firework bursts into nails" },
+	{ k = "fetch", a = "rocket", b = "dog", name = "Fetch!", text = "Every third bite sets off a firework" },
+	{ k = "friends", a = "dog", b = "bird", name = "Best friends", text = "Dogs and birds bite and peck a third faster" },
+	{ k = "disco", a = "bird", b = "boom", name = "Disco pigeons", text = "Whoever they land on starts to dance" },
+	{ k = "beat", a = "boom", b = "nail", name = "On the beat", text = "Nails do much more damage to dancers" },
+	{ k = "salad", a = "saw", b = "mine", name = "Fruit salad", text = "Mowers drop banana skins as they drive" },
+	{ k = "lane", a = "mine", b = "bowl", name = "Slippery lane", text = "Bowling balls leave banana skins behind" },
+	{ k = "back", a = "bowl", b = "saw", name = "Second go", text = "Bowling balls turn round and roll back" },
+}
+function Data.teams(inv) -- the ones you have right now
+	local out = {}
+	for _, T in Data.TEAMS do
+		if (inv[T.a] or 0) >= Data.TEAM_AT and (inv[T.b] or 0) >= Data.TEAM_AT then
+			out[T.k] = T
+		end
+	end
+	return out
+end
+function Data.teamHint(inv, o) -- what taking this weapon would lead to: words, and whether it happens right away
+	if o.type ~= "weapon" then
+		return nil
+	end
+	local best
+	for _, T in Data.TEAMS do
+		local other = T.a == o.k and T.b or T.b == o.k and T.a
+		if other and inv[other] and not ((inv[o.k] or 0) >= Data.TEAM_AT and inv[other] >= Data.TEAM_AT) then
+			if o.to >= Data.TEAM_AT and inv[other] >= Data.TEAM_AT then
+				return `Team-up: {T.name}! {T.text}`, true
+			end
+			best = best or `Teams up with {Data.WEAPONS[other].name} when both are level {Data.TEAM_AT}`
+		end
+	end
+	return best, false
+end
 -- Special moves: one button, and you choose which one you bring. `at` is the level that opens it
 Data.MOVES = {
 	kick = { at = 1, cd = 11, name = "Big kick", short = "Kick", icon = "wellies", text = "Kicks everyone around you away" },

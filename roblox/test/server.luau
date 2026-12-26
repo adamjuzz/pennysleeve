@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 14
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 15
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -284,5 +284,21 @@ for _, k in D.FAVOUR_ORDER do for _, win in { true, false } do
 	local left = 0 for _, o in s.props do if o.k == "parcel" then left += 1 end end for _, e in s.foes do if e.thief and not e.dead then left += 1 end end
 	if k ~= "parcels" or win then check(k .. (win and " done" or " missed"), s.fav == nil and p.favs == (win and 1 or 0) and left == 0, p.favs) else check("parcels are gone after", left == 0) end
 end end
+end
+if part == "15" then
+-- Weapon team-ups
+local F, seen = world({ saved = {} })
+local D = F.server(F.place:GetService("ReplicatedStorage").Shared.Data) local Sim = F.server(F.place:GetService("ServerScriptService").Sim)
+local count = {} for _, T in D.TEAMS do count[T.a] = (count[T.a] or 0) + 1 count[T.b] = (count[T.b] or 0) + 1 end local fine = true for k in D.WEAPONS do fine = fine and count[k] == 2 end check("every weapon has two partners", fine)
+check("no team below level 3", next(D.teams({ nail = 2, rocket = 5 })) == nil) check("hint before", D.teamHint({ nail = 1 }, { type = "weapon", k = "rocket", to = 1 }) ~= nil and not select(2, D.teamHint({ nail = 1 }, { type = "weapon", k = "rocket", to = 1 }))) check("hint when it happens", select(2, D.teamHint({ nail = 3, rocket = 2 }, { type = "weapon", k = "rocket", to = 3 })) == true) check("no hint once teamed", D.teamHint({ nail = 3, rocket = 3 }, { type = "weapon", k = "rocket", to = 4 }) == nil)
+local function fresh(a, b, lv) local s = Sim.new(5, 5) s:addPlayer(1, { start = a }, 0, 0) s.t = 1 s.spawnT, s.eliteT, s.hordeT, s.crateT, s.vanT, s.favT = 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 local p = s.players[1] p.inv[a] = lv or 3 s:give(p, { type = "weapon", k = b, n = lv or 3 }) return s, p end
+local function field(s) for i = 1, 14 do local e = s:spawn("walker", math.sin(i) * (9 + i), math.cos(i) * (9 + i)) e.rise, e.hp, e.max, e.sp = 0, 1e7, 1e7, 0 end end
+for _, T in D.TEAMS do
+	local s, p = fresh(T.a, T.b) local told = 0 for _, m in p.out do if m[1] == "team" and m[2] == T.name then told += 1 end end s:give(p, { type = "weapon", k = T.a, n = 1 }) for _, m in p.out do if m[1] == "team" then told += 1 end end check(T.name .. " told once", told == 2 and p.team[T.k] ~= nil, told)
+	local dealt, most, dancers = {}, 0, 0 for round = 1, 2 do dealt[round] = 0 for seed = 1, 6 do local s2, p2 = fresh(T.a, T.b) s2.rng = F.env.Random.new(seed) field(s2) if T.k == "lane" then for _, e in s2.foes do e.sp = 9 end end for _ = 1, 20 * 12 do p2.hp = p2.max if round == 2 then p2.team = {} end p2.xp, p2.pending = 0, 0 s2:step(0.05) most = math.max(most, #s2.props) end local sum = 0 for _, e in s2.foes do sum += 1e7 - e.hp end dealt[round] += sum for _, e in s2.foes do if round == 1 and e.dance > 0 then dancers += 1 end end end end
+	check(T.name .. " helps", T.k == "disco" and dancers > 5 or dealt[1] > dealt[2] * 1.03, math.floor(dealt[1] / dealt[2] * 100)) check(T.name .. " stays light", most < 130, most)
+end
+-- the first run
+F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 1) run(F, 30) check("no favours on level 1", seen.me.fav == nil) check("no errors", #F.errors == 0)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

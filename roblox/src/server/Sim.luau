@@ -32,7 +32,7 @@ function Sim.new(level, seed)
 	self.t, self.done, self.kills, self.streak, self.streakT = -2.5, 0, 0, 0, 0
 	self.foes, self.props, self.players, self.warns, self.later, self.lures = {}, {}, {}, {}, {}, {}
 	self.spawnT, self.eliteT, self.crateT, self.hordeT, self.vanT, self.nextId = 0, 14, 10, 40, 34, 0
-	self.favT, self.fav, self.lastFav, self.pace = 20, nil, nil, 0 -- pace: zombies cleared lately
+	self.favT, self.fav, self.lastFav, self.pace = level == 1 and 1e9 or 20, nil, nil, 0 -- pace: zombies cleared lately
 	self.fx, self.over, self.won, self.boss = {}, false, false, nil
 	self.numbers = 0
 	return self
@@ -61,7 +61,7 @@ function Sim:addPlayer(id, own, x, z)
 		best = max(best, q.lvl + q.pending)
 	end
 	local p = {
-		id = id, move = own.move or "kick", album = {}, favs = 0, px = x or 0, pz = z or 0, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
+		team = {}, id = id, move = own.move or "kick", album = {}, favs = 0, px = x or 0, pz = z or 0, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
 		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
 	}
 	p.pending = floor(best * 0.6) -- someone who joins late catches up
@@ -95,6 +95,13 @@ function Sim:stats(p)
 		s[I.stat] += I.v * n
 	end
 	s.armor = min(s.armor, 0.7)
+	local team = Data.teams(p.inv)
+	for k, T in team do
+		if not p.team[k] then
+			table.insert(p.out, { "team", T.name, T.text })
+		end
+	end
+	p.team = team
 	local was = p.max
 	p.max = 100 * (1 + (own.hp or 0))
 	p.hp = min(p.max, p.hp + max(0, p.max - was))
@@ -666,11 +673,19 @@ function FIRE.boom(self, p, w)
 	end
 	return true
 end
+function Sim:peel(p, w, x, z, life)
+	return self:own(p, "mine", "banana", x, z, { life = life, w = w, rot = self:rnd(0, TAU), arm = 0.25 })
+end
 function FIRE.mine(self, p, w)
-	local mine = self:owned(p, "mine")
+	local mine = {}
+	for _, o in self:owned(p, "mine") do -- the ones from a team-up come on top
+		if not o.extra then
+			table.insert(mine, o)
+		end
+	end
 	for i = 1, w.n do
 		local a, d = self:rnd(0, TAU), w.n > 1 and self:rnd(2, 7) or 0
-		self:own(p, "mine", "banana", p.x + sin(a) * d, p.z + cos(a) * d, { life = 12 * p.st.dur, w = w, rot = a, arm = 0.25 })
+		self:peel(p, w, p.x + sin(a) * d, p.z + cos(a) * d, 12 * p.st.dur)
 		if #mine + i > 14 then -- the oldest one goes
 			mine[i].life = 0
 		end
@@ -771,7 +786,7 @@ function MOVE.nail(self, o, dt, p)
 					self:hit(e, o.dmg * 0.2, p)
 					return true
 				end
-				self:hit(e, o.dmg, p)
+				self:hit(e, o.dmg * (p.team.beat and e.dance > 0 and 1.7 or 1), p)
 				if e.nails >= 4 then
 					e.nails = 0
 					local n = o.w.path == 2 and 14 or 6
@@ -792,6 +807,10 @@ function MOVE.saw(self, o, dt, p)
 	local w = o.w
 	if not w then
 		return
+	end
+	if p.team.salad and self.t > (o.peelT or 0) then
+		o.peelT = self.t + 2.4
+		self:peel(p, self:weapon(p, "mine"), o.x, o.z, 7).extra = true
 	end
 	local sp = 30 * (1 + p.st.haste * 0.5)
 	if w.path == 2 then
@@ -880,6 +899,16 @@ function MOVE.mine(self, o, dt, p)
 end
 function MOVE.bowl(self, o, dt, p)
 	o.life -= dt
+	if p.team.back and not o.turned and (o.life < 1.3 or abs(o.x) > Data.HALF - 3 or abs(o.z) > Data.HALF - 3) then -- a bit bigger, and at somebody
+		local e = self:nearestFoe(p.x, p.z, 40) or p
+		local a = atan2(e.x - o.x, e.z - o.z)
+		o.turned, o.life, o.hits, o.s = true, 1.8, {}, o.s * 1.35
+		o.dx, o.dz, o.rot = sin(a), cos(a), a
+	end
+	if p.team.lane and self.t > (o.peelT or 0) then
+		o.peelT = self.t + 0.42
+		self:peel(p, self:weapon(p, "mine"), o.x, o.z, 5).extra = true
+	end
 	for _ = 1, 2 do
 		o.x += o.dx * 46 * dt / 2
 		o.z += o.dz * 46 * dt / 2
@@ -923,7 +952,10 @@ function MOVE.bird(self, o, dt, p)
 	o.a = (e and m < 2) and 1 or 0 -- 1: sitting on a zombie
 	o.cd -= dt
 	if e and m < 2.5 and o.cd <= 0 then
-		o.cd = w.cd / (1 + p.st.haste)
+		o.cd = w.cd / (1 + p.st.haste) / (p.team.friends and 1.35 or 1)
+		if p.team.disco and not e.T.boss then
+			e.dance = max(e.dance, 0.5)
+		end
 		self:hit(e, w.dmg, p)
 	end
 end
@@ -942,6 +974,12 @@ function MOVE.rocket(self, o, dt, p)
 	if u >= 1 then
 		self:show("star", floor(o.x), floor(o.z), o.w.r)
 		self:blast(o.x, o.z, o.w.r, o.w.dmg, p, 26)
+		if p.team.poppers then
+			local w = self:weapon(p, "nail")
+			for i = 1, 8 do
+				self:nailShot(p, o.x, o.z, i / 8 * TAU, w.dmg, 2, w, o)
+			end
+		end
 		return true
 	end
 end
@@ -1004,7 +1042,13 @@ function MOVE.dog(self, o, dt, p)
 	push(o, 1)
 	o.a = (e and m < reach + 5) and 1 or o.carry and 2 or 0
 	if e and m < reach + 1.6 and o.cd <= 0 then
-		o.cd, o.aim = w.cd / (1 + p.st.haste), nil -- then on to the next one
+		o.cd, o.aim = w.cd / (1 + p.st.haste) / (p.team.friends and 1.35 or 1), nil -- then on to the next one
+		o.bites = (o.bites or 0) + 1
+		if p.team.fetch and o.bites % 3 == 0 then
+			local q = self:weapon(p, "rocket")
+			self:show("star", floor(o.x), floor(o.z), min(q.r, 9))
+			self:blast(o.x, o.z, min(q.r, 9), min(q.dmg, 80) * 0.7, p, 20)
+		end
 		for _, q in self:within(o.x, o.z, w.r) do
 			self:shove(q, q.x - o.x + dx, q.z - o.z + dz, w.path == 1 and 75 or 40, w.dmg * 0.4)
 			self:hit(q, w.dmg, p)

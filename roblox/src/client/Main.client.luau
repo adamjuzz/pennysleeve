@@ -856,6 +856,7 @@ end
 -- ---------- Grocery bags ----------
 local bags = nil
 local BAGC = { Color3.fromHex("4bd5f0"), Color3.fromHex("ff8fc0"), Color3.fromHex("9be05a") }
+local guide, guideAt, guideBag -- the very first run: one thing at a time, when it matters
 local function clearBags()
 	for _, b in bags or {} do
 		put(b.m)
@@ -899,7 +900,7 @@ local function setBags(list, gold, form)
 		arrow:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
 		bags[i] = { x = q.x, z = q.z, land = now + q.land, items = q.items, m = get("bag", 1), c = get("chute", 1, gold and "ffc62e" or ({ "4bd5f0", "ff8fc0", "9be05a" })[i]), disc = disc, label = label, arrow = arrow, scale = size, got = 0 }
 	end
-	hud.banner(gold and "Golden groceries" or form and `{form}: choose its final form` or "Groceries coming down")
+	hud.banner(guide and guide < 4 and "Walk onto the bag you want" or gold and "Golden groceries" or form and `{form}: choose its final form` or "Groceries coming down")
 	hud.tip("bags", "The neighbours sent food and tools. Stand on the bag you want")
 	play("bags")
 end
@@ -929,6 +930,24 @@ function ON.offer(o)
 		hud.setOfferUp(o)
 	end
 end
+local function teach(m)
+	guideAt = guideAt or focus
+	if not hud.quiet() then
+		return
+	end
+	if guide == 1 then
+		if (focus - guideAt).Magnitude > 14 then
+			guide = 2
+			hud.note("That is it. Keep moving, and do not let them surround you")
+		end
+	elseif guide == 4 and guideBag and now - guideBag > 6 then
+		guide = 5
+		hud.note("Every zombie you clear fills the bar at the top. When it is full, more groceries come down")
+	elseif guide == 5 and m.kills > 70 then
+		guide = nil
+		hud.note("You are doing great. The timer at the top shows how long is left")
+	end
+end
 function ON.start(r)
 	for id in things do
 		drop(id)
@@ -941,12 +960,17 @@ function ON.start(r)
 	for _, player in Players:GetPlayers() do
 		wornBy(player.UserId)
 	end
+	guide = hud.profile and hud.profile.level == 1 and r.level == 1 and 1 or nil
+	guideAt = nil
 	hud.banner(Data.goalText(r.level))
 	hud.tip("move", UserInputService.TouchEnabled and "Drag on the left to move. Your weapons fire by themselves" or "Move with WASD or the arrow keys. Your weapons fire by themselves")
 end
 function ON.me(m)
 	if hud.inRun then
 		hud.setMe(m)
+		if guide then
+			teach(m)
+		end
 		if m.kills > 30 and m.move then
 			local M = Data.MOVES[m.move]
 			hud.tip("kick", `Surrounded? {UserInputService.TouchEnabled and "Tap " .. M.short or "Press Space or Q"}. {M.text}`)
@@ -976,6 +1000,19 @@ function ON.took(i, items)
 	end
 	clearBags()
 	play("take")
+	if guide and guide <= 3 then
+		guide, guideBag = 4, now
+		hud.note("Every bag makes you stronger. Take the same thing again and it levels up")
+	end
+end
+function ON.team(name, text)
+	task.delay(0.9, function() -- after the names of what you took
+		if hud.inRun then
+			hud.banner(`Team-up: {name}`)
+			hud.note(`{name}: {text}`)
+			play("up")
+		end
+	end)
 end
 function ON.hurt()
 	hud.hurt()

@@ -98,7 +98,7 @@ if process.args[10] then F.ask(F.me, "move", process.args[10]) for _ = 1, 9 do F
 if process.args[11] then -- a buddy and a favour of your choice
 	local Rules, D = F.server(F.place:GetService("ServerScriptService").Sim), F.server(F.place:GetService("ReplicatedStorage").Shared.Data)
 	local old = Rules.new
-	Rules.new = function(...) local s = old(...) s.favT = 5 local add = s.addPlayer s.addPlayer = function(q, id, own, ...) own.buddy, own.buddyLv = process.args[11], 5 return add(q, id, own, ...) end return s end
+	Rules.new = function(...) local s = old(...) s.favT = 5 local add = s.addPlayer s.addPlayer = function(q, id, own, ...) own.buddy, own.buddyLv = process.args[11], 5 local p = add(q, id, own, ...) if process.args[13] then p.inv = { nail = 3, rocket = 2, dog = 5, bird = 2 } p.items = { kit = 5, clover = 5, battery = 5, shoes = 5 } p.pending = 2 end return p end return s end
 	table.clear(D.FAVOUR_ORDER) table.insert(D.FAVOUR_ORDER, process.args[12]) table.insert(D.FAVOUR_ORDER, process.args[12])
 end
 F.ask(F.me, "play", level)
@@ -125,6 +125,7 @@ for i = 1, secs * 30 do
 	if want and want[1].land and not tapped[want] and i > secs * 15 then tapped[want] = 0 end
 	if want and tapped[want] then
 		tapped[want] += 1
+		if tapped[want] == 26 and process.args[13] and not shots.near then shots.near = true dump("near") end
 		if tapped[want] == 16 and not shots.air then shots.air = true dump("air") end
 		if tapped[want] == 36 and not shots.bags then shots.bags = true dump("bags") end
 	end
