@@ -131,3 +131,7 @@ button:disabled{opacity:.5;cursor:default}
 .stars .st.land{animation:land .45s backwards cubic-bezier(.2,1.6,.4,1)}@keyframes land{from{transform:scale(2.6) rotate(-40deg);opacity:0}}
 .paper{position:fixed;inset:0;overflow:hidden;pointer-events:none}.paper i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:fall 2s linear forwards}@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
 @media(prefers-reduced-motion:reduce){#streak.pop,.paper i,.stars .st.land{animation:none}}
+
+#sheet:focus{outline:none}#modal button:focus-visible{outline-color:var(--sun)}#menu button:focus-visible{outline-color:var(--ink)}
+.big:focus-visible,.card.evo:focus-visible,.card.com:focus-visible{outline:4px solid #fff!important}
+html{-webkit-touch-callout:none;-webkit-text-size-adjust:100%}img{-webkit-user-drag:none}

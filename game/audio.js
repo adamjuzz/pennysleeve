@@ -56,5 +56,5 @@ const Sound = (() => {
       step++; next += boss ? pace * .86 : pace;
     }
   }
-  return { start, play, music: v => { music = v; }, tune: v => { tune = v; }, street(w, b) { key = [1, 1.122, .891, .841, 1.189][w]; pace = [.125, .118, .136, .122, .114][w]; boss = b; }, set(v) { on = v; if (master) master.gain.value = v ? .95 : 0; }, get on() { return on; } };
+  return { start, play, music: v => { music = v; }, tune: v => { tune = v; }, hush: v => { if (ac) (v ? ac.suspend() : ac.resume()).catch(() => {}); }, street(w, b) { key = [1, 1.122, .891, .841, 1.189][w]; pace = [.125, .118, .136, .122, .114][w]; boss = b; }, set(v) { on = v; if (master) master.gain.value = v ? .95 : 0; }, get on() { return on; } };
 })();

@@ -318,7 +318,9 @@ function weapons(dt) {
   const p = G.p, S = G.st, rate = 1 / (1 + S.haste + (G.ab.rage > 0 ? 1 : 0));
   for (const k in G.inv) {
     const w = G.w[k] || (G.w[k] = { t: .3, a: 0 }), evo = G.evo[k], dmg = lvOf(k, 'dmg'), n = lvOf(k, 'n'), cd = lvOf(k, 'cd') * rate, r = (lvOf(k, 'r') || 0) * S.area;
+    if (w.was <= 0 && w.t > 0) w.t += max(w.was, -dt); // carry the overshoot over, or fast weapons fire less on slow screens
     w.t -= dt; w.a += dt;
+    w.was = w.t;
     if (k === 'nail' && w.t <= 0) {
       const e = nearest(p.x, p.z); if (!e) continue; w.t = cd; const a = atan2(e.x - p.x, e.z - p.z); p.aim = a; p.aimT = .35;
       for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * .13 + (evo ? rnd(-.06, .06) : 0); G.shots.push({ k, x: p.x + sin(a) * .8, y: 1, z: p.z + cos(a) * .8, vx: sin(q) * 19, vz: cos(q) * 19, life: 1.1, dmg, pierce: lvOf(k, 'pierce') + S.pierce, hit: [] }); }
@@ -373,7 +375,7 @@ function weapons(dt) {
       w.pos = (evo ? [0, 1] : [0]).map(i => { const a = G.t0 * 1.1 + i * PI; return [p.x + cos(a) * 1.7, p.z + sin(a) * 1.7]; });
       if (w.t <= 0) { w.t = cd; w.burst = n; w.bt = 0; }
       if (w.burst > 0 && (w.bt -= dt) <= 0) {
-        w.burst--; w.bt = .07; w.dir = [];
+        w.burst--; w.bt += .07; w.dir = [];
         w.pos.forEach(([x, z], i) => { const e = nearest(x, z); if (!e) return; const a = atan2(e.x - x, e.z - z) + rnd(-.16, .16); w.dir[i] = a; G.shots.push({ k, x, y: 1.6, z, vx: sin(a) * 21, vz: cos(a) * 21, life: .8, dmg, pierce: (evo ? 3 : 1) + S.pierce, hit: [] }); });
         Sound.play('nail');
       }
@@ -390,7 +392,7 @@ function shots(dt) {
     s.life -= dt;
     if (s.hit) {
       s.x += s.vx * dt; s.z += s.vz * dt;
-      near(s.x, s.z, .22, e => { if (s.hit.includes(e)) return; s.hit.push(e); if (s.cold) { e.slow = 2; if (s.cold > 1) e.frozen = 1.2; } const h = .1 * (s.push || 1); hit(e, s.dmg, s.k, s.vx * h, s.vz * h); if (s.k === 'shot' && G.com.shells && random() < .25) { let o = null; near(e.x, e.z, 4, q => { if (q !== e && !q.still && random() < .4) { o = q; return false; } }); if (o) { zap(e.x, .9, e.z, o.x, .9, o.z, .08); hit(o, lvOf('bolt', 'dmg') * .6, 'combo'); } } if (--s.pierce <= 0) { s.life = 0; return false; } });
+      near(s.x, s.z, .22, e => { if (s.hit.includes(e)) return; s.hit.push(e); if (s.cold) { e.slow = 2; if (s.cold > 1) e.frozen = max(e.frozen, 1.2); } const h = .1 * (s.push || 1); hit(e, s.dmg, s.k, s.vx * h, s.vz * h); if (s.k === 'shot' && G.com.shells && random() < .25) { let o = null; near(e.x, e.z, 4, q => { if (q !== e && !q.still && random() < .4) { o = q; return false; } }); if (o) { zap(e.x, .9, e.z, o.x, .9, o.z, .08); hit(o, lvOf('bolt', 'dmg') * .6, 'combo'); } } if (--s.pierce <= 0) { s.life = 0; return false; } });
     } else if (s.k === 'fire') {
       s.t += dt / .55; const t = min(1, s.t); s.x = s.x0 + (s.x1 - s.x0) * t; s.z = s.z0 + (s.z1 - s.z0) * t; s.y = 1 + sin(t * PI) * 2.4 - t;
       if (s.life <= 0) { G.fires.push({ x: s.x1, z: s.z1, r: s.r, dmg: s.dmg, t: 0, life: 3 * G.st.dur, tick: 0, evo: G.evo.fire }); Sound.play('glass'); }
@@ -481,6 +483,7 @@ function foes(dt) {
     if (G.ab.shield > 0 && !e.boss && hypot(dx, dz) < 1.9 + e.r) { const l = hypot(dx, dz) || 1; e.kx = -dx / l * 9; e.kz = -dz / l * 9; }
   }
   G.foes = F.filter(e => !e.dead);
+  regrid(); // the list just moved up, so the old grid would point weapons at the wrong zombies
   for (const s of G.globs) { s.x += s.vx * dt; s.z += s.vz * dt; s.life -= dt; if (hypot(s.x - p.x, s.z - p.z) < .58) { s.life = 0; hurtHero(s.dmg); bits(s.x, .7, s.z, col.acid, 6); } }
   G.globs = G.globs.filter(s => s.life > 0);
 }
@@ -544,24 +547,51 @@ function abilities(dt) {
 const keys = {}, stick = { on: false, id: null, x0: 0, y0: 0, x: 0, y: 0 };
 function moveVec() {
   let x = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), z = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
+  if (pad.x || pad.z) { x = pad.x; z = pad.z; }
   if (stick.on) { x = (stick.x - stick.x0) / 46; z = (stick.y - stick.y0) / 46; if (hypot(x, z) < .15) x = z = 0; }
   const l = hypot(x, z); return l > 1 ? [x / l, z / l] : [x, z];
 }
+addEventListener('pointerdown', e => { if (e.isPrimary) stick.on = false; }, true); // the only finger down, so an older one was lost
+addEventListener('pointermove', e => { if (e.pointerId === stick.id && e.pointerType === 'mouse' && !e.buttons) stick.on = false; });
+addEventListener('gesturestart', e => e.preventDefault()); // pinch zoom on iPhones
+addEventListener('dragstart', e => e.preventDefault());
 addEventListener('pointerdown', e => { Sound.start(); if (state !== 'play' || e.target.closest('button') || stick.on) return; Object.assign(stick, { on: true, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }); });
 addEventListener('pointermove', e => { if (!stick.on || e.pointerId !== stick.id) return; stick.x = e.clientX; stick.y = e.clientY; const dx = stick.x - stick.x0, dy = stick.y - stick.y0, l = hypot(dx, dy); if (l > 52) { stick.x0 = stick.x - dx / l * 52; stick.y0 = stick.y - dy / l * 52; } });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === stick.id) stick.on = false; });
 addEventListener('contextmenu', e => e.preventDefault());
+// WASD, Q and E go by where the key is, so they work on every keyboard layout
+const keyName = e => /^Key[WASDQE]$/.test(e.code) ? e.code[3].toLowerCase() : (e.key || '').toLowerCase();
 addEventListener('keydown', e => {
-  const k = e.key.toLowerCase(); keys[k] = true; Sound.start();
+  if (e.ctrlKey || e.metaKey || e.altKey) { for (const q in keys) keys[q] = false; return; } // a shortcut can swallow the key-up
+  const k = keyName(e); keys[k] = true; Sound.start();
+  if (state !== 'play' && /^arrow/.test(k)) { e.preventDefault(); moveFocus(/up|left/.test(k) ? -1 : 1); }
   if (state === 'play' && /arrow| /.test(k)) e.preventDefault();
   if (e.repeat) return;
-  if (k === 'escape' || k === 'p') { if (state === 'play') pause(); else if (state === 'pause') resume(); }
+  if (k === 'escape' || k === 'p') { if (state === 'play') pause(); else if (k === 'escape' || state === 'pause') goBack(); }
   if (state === 'play') { if (k === ' ' || k === 'q') useAbility(0); if (k === 'e') useAbility(1); }
   if (state === 'pick' && /^[1-3]$/.test(k)) $('sheet').querySelectorAll('.card')[k - 1]?.click();
 });
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('keyup', e => { keys[keyName(e)] = false; });
 const calmDown = () => { stick.on = false; for (const k in keys) keys[k] = false; if (state === 'play' && !window.__bot) pause(); checkpoint(); };
 addEventListener('blur', calmDown); document.addEventListener('visibilitychange', () => { if (document.hidden) calmDown(); });
+document.addEventListener('visibilitychange', () => Sound.hush(document.hidden)); // no music from a locked phone
+$('gl').addEventListener('webglcontextlost', () => { if (state === 'play') pause(); });
+
+// ---------- Gamepad: stick or d-pad, A and B for abilities, Start to pause ----------
+const pad = { x: 0, z: 0, was: [], on: false };
+function padStep(now) {
+  const g = navigator.getGamepads && [...navigator.getGamepads()].find(q => q?.connected && q.mapping === 'standard');
+  if (!g) { if (pad.on) { pad.on = false; pad.x = pad.z = 0; pad.was = []; if (state === 'play') pause(); } return; }
+  const down = i => !!g.buttons[i]?.pressed, hit = i => down(i) && !pad.was[i], l = hypot(g.axes[0], g.axes[1]), k = l > .2 ? min(1, (l - .2) / .7) / l : 0;
+  pad.on = true; pad.x = down(15) - down(14) || g.axes[0] * k; pad.z = down(13) - down(12) || g.axes[1] * k;
+  if (state === 'play') { if (hit(0)) useAbility(0); if (hit(1)) useAbility(1); if (hit(9)) pause(); }
+  else {
+    const d = abs(pad.z) > .5 ? Math.sign(pad.z) : abs(pad.x) > .5 ? Math.sign(pad.x) : 0;
+    if (!d) pad.next = 0; else if (now > (pad.next || 0)) { moveFocus(d); pad.next = now + (pad.next ? 160 : 380); }
+    const a = document.activeElement; if (hit(0)) { if (a?.matches('button')) a.click(); else moveFocus(1); } else if (hit(1) || (hit(9) && state === 'pause')) goBack();
+  }
+  pad.was = g.buttons.map(b => b.pressed);
+}
 
 // ---------- Pet ----------
 function petStep(dt) {
@@ -577,7 +607,7 @@ function petStep(dt) {
     if (!q.aim && q.cool <= 0) q.aim = nearest(p.x, p.z, 7); if (q.aim?.dead) q.aim = null;
     if (q.aim) { tx = q.aim.x; tz = q.aim.z; sp = 14; if (hypot(tx - q.x, tz - q.z) < .8) { near(q.x, q.z, 1.1, e => hit(e, pow * rise, 'cat', (e.x - p.x) * 1.5, (e.z - p.z) * 1.5)); G.fx.push({ k: 'ring', x: tx, z: tz, r: 1.5, t: 0, life: .2, c: col.white, a: 1 }); q.aim = null; q.cool = .7; } }
   }
-  if (k === 'owl' && q.cool <= 0) { const e = nearest(p.x, p.z, 9); if (e) { q.cool = 7; q.flash = 1; near(e.x, e.z, 2.6, a => { a.frozen = pow; }); G.fx.push({ k: 'ring', x: e.x, z: e.z, r: 3, t: 0, life: .5, c: col.blue, a: 1 }); zap(q.x, 1.6, q.z, e.x, .5, e.z, .1); Sound.play('glass'); } }
+  if (k === 'owl' && q.cool <= 0) { const e = nearest(p.x, p.z, 9); if (e) { q.cool = 7; q.flash = 1; near(e.x, e.z, 2.6, a => { a.frozen = max(a.frozen, pow); }); G.fx.push({ k: 'ring', x: e.x, z: e.z, r: 3, t: 0, life: .5, c: col.blue, a: 1 }); zap(q.x, 1.6, q.z, e.x, .5, e.z, .1); Sound.play('glass'); } }
   if (k === 'chick') { const e = nearest(p.x, p.z, 6); if (e) { tx = e.x; tz = e.z; } if (q.cool <= 0 && e) { q.cool = 1.1; G.fires.push({ x: q.x, z: q.z, r: 1.35, dmg: pow * rise, t: 0, life: 2.4, tick: 0, pet: true }); } }
   const dx = tx - q.x, dz = tz - q.z, d = hypot(dx, dz); if (d > 25) { q.x = p.x; q.z = p.z; return; }
   if (d > .25) { const m = min(d, sp * dt * min(1.6, .4 + d * .5)); q.x += dx / d * m; q.z += dz / d * m; q.ph += m * 4; const a = atan2(dx, dz) - q.dir; q.dir += atan2(sin(a), cos(a)) * min(1, dt * 12); } else if (k === 'owl') q.ph += dt * 9;
@@ -659,7 +689,7 @@ function step(dt) {
     if (d < S.pick) g.fly = max(g.fly, 4); if (g.fly) { g.fly += dt * 34; const m = min(d, g.fly * dt); g.x += dx / d * m; g.z += dz / d * m; if (d < .7) { g.got = true; G.xp += g.v * S.xp * (G.tw.xp || 1) * (G.lv ? 2.3 : 1); Sound.play('gem'); } }
   }
   G.gems = G.gems.filter(g => !g.got);
-  for (const i of G.items) { i.t += dt; if (!G.over && hypot(i.x - p.x, i.z - p.z) < (i.k === 'coin' ? max(1.1, S.pick * .7) : i.k === 'truck' ? 1.9 : p.ride > 0 ? 2 : 1.1)) { i.got = true; take(i.k); } }
+  for (const i of G.items) { i.t += dt; if (!i.got && !G.over && hypot(i.x - p.x, i.z - p.z) < (i.k === 'coin' ? max(1.1, S.pick * .7) : i.k === 'truck' ? 1.9 : p.ride > 0 ? 2 : 1.1)) { i.got = true; take(i.k); } }
   G.items = G.items.filter(i => !i.got);
   while (G.xp >= xpFor(G.lvl)) { G.xp -= xpFor(G.lvl); G.lvl++; G.pending++; }
   for (const b of G.bits) { b.t += dt; b.vy -= 16 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.y < .08) { b.y = .08; b.vy *= -.4; b.vx *= .6; b.vz *= .6; } } G.bits = G.bits.filter(b => b.t < b.life);
@@ -714,8 +744,28 @@ function cardHTML(o, tag = 'button', done = 0) {
   return `<${tag} class="card ${com.length ? 'com' : ''}"><img alt="" src="${ICONS[o.k]}"><div><b>${name}</b><span>${W ? W.text[to - 1] : P.text}</span><div class="pips">${pips(to, 5)}<span>${to === 1 ? 'New' : ''}</span></div>${com.length ? `<span class="combo"><b>Combo: ${COMBOS[com[0]].name}</b>${COMBOS[com[0]].text}</span>` : W ? `<span class="pips">Level 5 + ${pair} evolves it</span>` : `<span class="pips">Evolves ${pair}</span>`}</div></${tag}>`;
 }
 const slots = () => `<div class="slots">${Object.keys(G.inv).map(k => `<div class="${G.evo[k] ? 'evo' : ''}"><img src="${ICONS[k]}" alt="${WEAPONS[k].name}"><em>${G.evo[k] ? 'Max' : G.inv[k]}</em></div>`).join('')}${'<div></div>'.repeat(6 - Object.keys(G.inv).length)}${Object.keys(G.pas).map(k => `<div><img src="${ICONS[k]}" alt="${PASSIVES[k].name}"><em>${G.pas[k]}</em></div>`).join('')}${'<div></div>'.repeat(6 - Object.keys(G.pas).length)}</div>`;
-function sheet(html, st) { stick.on = false; $('sheet').innerHTML = html; $('modal').hidden = false; $('modal').scrollTop = 0; state = st; }
-function resume() { $('modal').hidden = true; state = 'play'; last = 0; Sound.music(true); }
+function sheet(html, st) { const was = focusKey(); $('sheet').innerHTML = html; $('modal').hidden = false; $('modal').scrollTop = 0; state = st; focusIn(was); }
+// Keyboard, gamepad and screen readers: focus goes into the sheet and stays on the same button when it redraws
+function focusKey() {
+  const a = document.activeElement; if (!a || !$('sheet').contains(a) || a === $('sheet')) return '';
+  if (a.id) return '#' + a.id; const d = Object.entries(a.dataset)[0]; return d ? `[data-${d[0]}="${d[1]}"]` : '';
+}
+function focusIn(was) {
+  const s = $('sheet'); $('hud').inert = true; s.setAttribute('aria-label', s.querySelector('h2')?.textContent || '');
+  for (const b of s.querySelectorAll('.gear button, .buy button')) { const n = b.closest('.gear, .buy').querySelector('b'); if (n && !b.hasAttribute('aria-label')) b.setAttribute('aria-label', `${n.textContent}: ${b.textContent}`); }
+  if (state === 'chest') armed = performance.now() + (window.__bot ? 0 : 280);
+  const b = was && s.querySelector(was); (b && !b.disabled ? b : s).focus({ preventScroll: true });
+}
+$('sheet').tabIndex = -1;
+$('modal').addEventListener('click', e => { if ((state === 'pick' || state === 'chest') && performance.now() < armed) e.stopPropagation(); }, true);
+function moveFocus(d) {
+  const on = [...(state === 'menu' ? $('menu') : $('sheet')).querySelectorAll('button:not(:disabled)')].filter(b => b.offsetParent), i = on.indexOf(document.activeElement);
+  if (on.length) on[i < 0 ? d > 0 ? 0 : on.length - 1 : (i + d + on.length) % on.length].focus();
+}
+const goBack = () => { if (state === 'pause') resume(); else if (state === 'shop') [...$('sheet').querySelectorAll('button')].find(b => b.textContent === 'Done')?.click(); };
+function resume() {
+  document.activeElement?.blur?.(); $('hud').inert = false;
+  $('modal').hidden = true; state = 'play'; last = 0; Sound.music(true); }
 let armed = 0; // ignore a tap that lands the instant the cards appear
 function levelUp() {
   const o = choose(3); Sound.play('level');
@@ -749,7 +799,7 @@ function settings(back) {
   $('sheet').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s, y = $('modal').scrollTop; if (k === 'sound') meta.sound = !meta.sound; else meta.set[k] = !meta.set[k]; applySettings(); save(); Sound.play('tap'); settings(back); $('modal').scrollTop = y; });
 }
 function pause() {
-  if (G.ending) return; Sound.music(false);
+  if (!G || G.ending || (state !== 'play' && state !== 'pause')) return; Sound.music(false);
   sheet(`<h2>Paused</h2>${slots()}${Object.keys(G.com).map(k => `<p class="note"><b>${COMBOS[k].name}</b><br>${COMBOS[k].text}</p>`).join('')}${damageHTML()}<button class="big" id="go">Continue</button><div class="row"><button id="opts">Settings</button><button id="quit">End run</button></div>`, 'pause');
   $('go').onclick = resume; $('opts').onclick = () => settings(pause); $('quit').onclick = finish;
 }
@@ -796,7 +846,7 @@ function finish() {
 const missionNote = () => ready() ? `<p class="note">${ready()} mission${ready() > 1 ? 's' : ''} ready to collect at home</p>` : '';
 function finishDaily() {
   const won = !!G.won, day = G.lv.daily, first = won && meta.daily.day !== day, total = G.coins + (first ? dailyPay() : 0);
-  if (first) meta.daily = { day, run: meta.daily.day === yesterday() ? meta.daily.run + 1 : 1 }; if (meta.daily.run >= HATS.halo.days) meta.hats.halo = 1; meta.coins += total; save();
+  if (first) meta.daily = { day, run: meta.daily.day === dayBefore(day) ? meta.daily.run + 1 : 1 }; if (meta.daily.run >= HATS.halo.days) meta.hats.halo = 1; meta.coins += total; save();
   sheet(`<h2>${won ? 'Challenge won' : 'Overrun'}</h2><p>${first ? meta.daily.run > 1 ? `That makes ${meta.daily.run} days in a row.` : 'Come back tomorrow for a new one.' : won ? 'You already had the reward for this one.' : 'You can try again as often as you like today.'}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${missionNote()}<button class="big" id="again">${won ? 'Home' : 'Try again'}</button>${won ? '' : '<button id="home">Home</button>'}`, 'end');
   celebrate(won); $('again').onclick = () => won ? home() : play('daily'); if (!won) $('home').onclick = home;
 }
@@ -816,7 +866,9 @@ function menuUI() {
   $('prev').disabled = !meta.sel; $('next').disabled = meta.sel >= meta.level; $('bankN').textContent = meta.coins; $('starN').textContent = `${totalStars()} / ${LEVELS * 3}`;
 }
 let shown = -1; const street = w => { if (w !== shown) { shown = w; setChapter(w); } };
-function home() { state = 'menu'; G = null; $('modal').hidden = true; $('hud').hidden = true; $('menu').hidden = false; $('banner').classList.remove('on'); Sound.music(false); menuUI(); street(meta.world); }
+function home() { state = 'menu'; G = null; $('modal').hidden = true; $('hud').hidden = true; $('menu').hidden = false; $('banner').classList.remove('on'); Sound.music(false); menuUI(); street(meta.world);
+  $('play').focus({ preventScroll: true });
+}
 const levelNow = () => meta.dark ? nightmare(meta.sel) : levelInfo(meta.sel);
 function play(long, saved, date) { // long: true for the 8-minute run, 'daily' for the daily challenge
   Sound.start(); const day = long === 'daily' ? saved?.day || date || today() : null, lv = long === true ? null : day ? dailyLevel(day) : levelNow();
@@ -829,6 +881,7 @@ function play(long, saved, date) { // long: true for the 8-minute run, 'daily' f
 
 // ---------- Daily challenge: the same for everyone on the same date ----------
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const dayBefore = day => { const [y, m, q] = day.split('-').map(Number), d = new Date(y, m - 1, q - 1); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 function dailyLevel(day) {
   let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
@@ -866,10 +919,13 @@ const dropRun = () => { try { localStorage.removeItem(RUN); } catch { /* storage
 function checkpoint() {
   if (!G || G.over || G.won || G.ending || window.__bot || !['play', 'pause', 'pick', 'chest'].includes(state)) return;
   const s = { v: 1, dark: !!G.lv?.dark, pals: G.friends.map(f => f.k), sel: G.lv?.L, long: !G.lv, day: G.lv?.daily, world: G.chapter, kit, hp: G.p.hp, x: G.p.x, z: G.p.z, boss: G.boss ? G.boss.hp / G.boss.max : 0, pending: G.pending + (state === 'pick' ? 1 : 0), chests: G.chests || 0 };
+  s.ride = G.p.ride; s.chests += G.items.filter(i => i.k === 'chest').length; // a dropped chest is not lost
   for (const k of KEEP) s[k] = G[k]; try { localStorage.setItem(RUN, JSON.stringify(s)); } catch { /* storage is off */ } save();
 }
 function restore(s) {
-  for (const k of KEEP) if (s[k] !== undefined) G[k] = s[k];
+  for (const k of KEEP) if (s[k] != null && typeof s[k] === typeof G[k] && Array.isArray(s[k]) === Array.isArray(G[k])) G[k] = s[k];
+  for (const q of [G.inv, G.pas]) for (const k in q) q[k] = clamp(floor(+q[k] || 1), 1, 5);
+  G.cds = [0, 1].map(i => +G.cds[i] || 0); G.p.ride = clamp(+s.ride || 0, 0, 8);
   G.st = stats(); Object.assign(G.p, { hp: clamp(+s.hp || 1, 1, G.st.max), x: +s.x || 0, z: +s.z || 0, safe: 3 }); G.pending = s.pending; G.chests = s.chests; G.elites = G.count; G.starOut = !!G.gotStar; G.bossLeft = s.boss; G.helpT = rnd(10, 20); for (const k of [].concat(s.pals || []).slice(0, 3)) if (HEROES[k] && k !== kit.hero && !G.friends.some(f => f.k === k)) addFriend(k, G.p.x - 1, G.p.z + 1); if (s.boss && !G.lv) G.ev = max(0, G.ev - 1);
 }
 function offerRun() {
@@ -957,7 +1013,7 @@ $('shopBtn').onclick = shop; $('mapBtn').onclick = () => map(); $('gearBtn').onc
 const v3 = new THREE.Vector3(), cam = { x: 0, z: 0 };
 const project = (x, y, z) => { v3.set(x, y, z).project(camera); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; };
 function resize() {
-  W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); over.width = W * dpr; over.height = H * dpr;
+  W = max(1, innerWidth); H = max(1, innerHeight); renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); over.width = W * dpr; over.height = H * dpr;
   camera.aspect = W / H; const k = camera.aspect < .8 ? 1.42 : 1.08; camOff = [0, 19 * k, 12.5 * k];
   camera.position.set(...camOff); camera.lookAt(0, .6, -.6); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   const at = (x, y) => { v3.set(x, y, .5).unproject(camera).sub(camera.position); const t = -camera.position.y / v3.y; return [camera.position.x + v3.x * t, camera.position.z + v3.z * t]; };
@@ -1103,6 +1159,7 @@ function render(dt) {
   for (const k in B) B[k].flush(); renderer.render(scene, camera); drawOver();
 }
 function loop(now) {
+  padStep(now);
   requestAnimationFrame(loop); const raw = last ? (now - last) / 1000 : 1 / 60, dt = min(.05, raw); last = now;
   if (state === 'play' && !window.__bot) { const q = G.slowmo > 0 && !calm ? .3 : 1; G.slowmo -= dt; const n = dt > .026 ? 2 : 1; for (let i = 0; i < n && state === 'play'; i++) step(dt * q / n); }
   render(state === 'play' || state === 'menu' || state === 'shop' ? dt : 0);
