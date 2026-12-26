@@ -105,7 +105,7 @@ class Batch {
   }
 }
 const B = {};
-for (const [k, n] of Object.entries({ leaper: 160, drummer: 90, digger: 120, thrower: 120, tyre: 8, pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, ...Object.fromEntries(Object.keys(HATS).map(k => ['hat_' + k, 1])), dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, rang: 30, mine: 60, shard: 160, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 260, saw: 10, bottle: 10, rocket: 12, bowl: 6, drone: 2, glob: 160, bit: 520 }))
+for (const [k, n] of Object.entries({ leaper: 160, drummer: 90, digger: 120, thrower: 120, tyre: 8, jam: 24, pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, ...Object.fromEntries(Object.keys(HATS).map(k => ['hat_' + k, 1])), dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, rang: 30, mine: 60, shard: 160, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 260, saw: 10, bottle: 10, rocket: 12, bowl: 6, drone: 2, glob: 160, bit: 520 }))
   B[k] = new Batch(GEO[k === 'decoy' ? 'pip' : k], n, { shadow: !['shard', 'rang', 'gem', 'nail', 'bit', 'glob', 'coin'].includes(k) });
 const disc = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), ring = new THREE.RingGeometry(.86, 1, 40).rotateX(-PI / 2);
 B.disc = new Batch(disc, 200, { fx: true }); B.ring = new Batch(ring, 80, { fx: true });
@@ -533,7 +533,7 @@ function trick(e, dt, d) { // the elite powers that need a clock of their own
   if (e.bubble > 0) e.bubble -= dt;
   if (d > 13 || (e.trick = (e.trick ?? 2) - dt) > 0) return;
   if (e.affix === 'bubble') { e.trick = 5; e.bubble = 2; }
-  else if (e.affix === 'stormy') { e.trick = 3.8; const a = atan2(G.p.x - e.x, G.p.z - e.z); for (const q of [0, PI / 2]) lane(e.x, e.z, a + q, 1.3, 20, 1.15, e.dmg, col.blue, e); }
+  else if (e.affix === 'stormy') { e.trick = 3.8; const a = atan2(G.p.x - e.x, G.p.z - e.z); for (const q of [0, PI / 2]) lane(e.x, e.z, a + q, 1.3, 20, 1.15, e.dmg, col.red, e); }
   else e.trick = 99;
 }
 
@@ -588,10 +588,10 @@ function drawHazards(T) {
   for (const h of G.hz || []) {
     const wait = h.t > 0;
     if (h.k === 'goo') {
-      if (wait) { const u = 1 - h.t / 1.3; B.glob.add(h.x0 + (h.x - h.x0) * u, 1.3 + sin(u * PI) * 3.4 - u, h.z0 + (h.z - h.z0) * u, T * 9, 1.7, { c: col.pink, rx: T * 8 }); }
+      if (wait) { const u = 1 - h.t / 1.3; B.jam.add(h.x0 + (h.x - h.x0) * u, 1.3 + sin(u * PI) * 3.4 - u, h.z0 + (h.z - h.z0) * u, T * 9, 1.6, { rx: T * 8, b: .15 }); }
       else { const a = min(1, h.life * 2); B.disc.add(h.x, .028, h.z, 0, h.r, { c: col.jam, a: .75 * a }); B.disc.add(h.x - .4, .031, h.z - .3, 0, h.r * .45, { c: col.pink, a: .7 * a }); }
     } else if (h.k === 'lane') {
-      if (wait) { B.beam.add(h.x, .05, h.z, h.dir, h.w, { sy: .02, sz: h.len, c: h.by ? h.c : col.red, a: .22 + .3 * clamp(1 - h.t, 0, 1) }); if (!h.by && h.t < .3) B.beam.add(h.x, .4 + h.t * 30, h.z, h.dir, h.w * .55, { sy: .5, sz: h.len * .9, c: h.c, a: 1 }); }
+      if (wait) { B.beam.add(h.x, .05, h.z, h.dir, h.w, { sy: .02, sz: h.len, c: col.red, a: .22 + .3 * clamp(1 - h.t, 0, 1) }); if (!h.by && h.t < .3) B.beam.add(h.x, .4 + h.t * 30, h.z, h.dir, h.w * .55, { sy: .5, sz: h.len * .9, c: h.c, a: 1 }); }
       else if (h.by) B.beam.add(h.x, .3, h.z, h.dir, h.w * (.4 + h.life), { sy: .3, sz: h.len, c: col.white, a: h.life * 2.5 });
       else { B.beam.add(h.x, .3, h.z, h.dir, h.w * .55, { sy: .5, sz: h.len * .9, c: h.c, a: min(1, h.life * 6) }); B.beam.add(h.x, .04, h.z, h.dir, h.w, { sy: .02, sz: h.len, c: col.yellow, a: h.life * 2 }); }
     } else if (h.k === 'tyre') {
