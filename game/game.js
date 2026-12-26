@@ -123,6 +123,7 @@ let ground, world = 0, air = [], leaf = col.green, props = new Map();
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 function setChapter(i) {
   const c = CHAPTERS[i]; world = i; air = STREETS[i].air.map(q => new THREE.Color(q)); props.clear(); leaf = new THREE.Color(c.leaf);
+  Sound.street(i, false);
   scene.background?.dispose?.(); scene.background = canvasTex(4, 256, g => { const l = g.createLinearGradient(0, 0, 0, 256); l.addColorStop(0, c.sky[0]); l.addColorStop(.62, c.sky[1]); g.fillStyle = l; g.fillRect(0, 0, 4, 256); });
   scene.fog.color.set(c.fog); sun.color.set(c.sun);
   const tex = canvasTex(1024, 1024, g => {
@@ -294,6 +295,7 @@ function kill(e, quiet, src) {
 function win() {
   if (G.won || G.over) return; G.won = true; G.ending = 2.2; G.globs.length = G.marks.length = 0; for (const f of [...G.foes]) kill(f, true); G.boss = G.arena = null;
   if (G.lv) banner(`${G.lv.dark ? 'Nightmare' : 'Level'} ${G.lv.L + 1} clear`); Sound.play('evo');
+  Sound.play('win');
 }
 function gem(x, z, v) {
   if (G.gems.length > 380) { const g = G.gems[floor(random() * G.gems.length)]; g.v += v; return; } // merge instead of piling up
@@ -335,6 +337,7 @@ function weapons(dt) {
     } else if (k === 'fire' && w.t <= 0) {
       w.t = cd; const off = random() * TAU;
       for (let i = 0; i < n; i++) { const a = off + i / n * TAU, d = evo ? 4 : rnd(2.5, 5); G.shots.push({ k, x: p.x, y: 1, z: p.z, x0: p.x, z0: p.z, x1: p.x + cos(a) * d, z1: p.z + sin(a) * d, t: 0, life: .55, dmg, r }); }
+      Sound.play('toss');
     } else if (k === 'bolt' && w.t <= 0) {
       const c = G.foes.filter(e => !e.dead && seen(e)); if (!c.length) continue; w.t = cd;
       for (let i = 0; i < n; i++) {
@@ -343,29 +346,34 @@ function weapons(dt) {
         if (G.com.super) { e.frozen = max(e.frozen, 1.2); let m = 0; near(e.x, e.z, 4, q => { if (q !== e && !q.still && m++ < 2) { zap(e.x, .9, e.z, q.x, .9, q.z, .08); q.frozen = max(q.frozen, .7); hit(q, dmg * .4, 'combo'); } }); }
         if (evo) { let m = 0; near(e.x, e.z, 3.4, q => { if (q !== e && m++ < 4) { zap(e.x, .9, e.z, q.x, .9, q.z, .09); hit(q, dmg * .5, k); } }); }
       }
-      Sound.play('zap');
+      Sound.play('bolt');
     } else if (k === 'rocket' && w.t <= 0) {
       const c = G.foes.filter(e => !e.dead && !e.still && seen(e)); if (!c.length) continue; w.t = cd;
       for (let i = 0; i < n; i++) { const e = i ? pick(c) : nearest(p.x, p.z) || pick(c), a = atan2(e.x - p.x, e.z - p.z); G.shots.push({ k, x: p.x, y: 1, z: p.z, vx: sin(a) * 8, vz: cos(a) * 8, sp: 8, life: 2, dmg, r, big: evo ? 2 : 1 }); }
+      Sound.play('rocket');
     } else if (k === 'bowl') {
       const live = G.shots.filter(s => s.k === k).length;
       if (w.t <= 0 && (!evo || live < n)) { w.t = cd; for (let i = evo ? live : 0; i < n; i++) { const a = random() * TAU; G.shots.push({ k, x: p.x, y: .55, z: p.z, vx: sin(a) * 11, vz: cos(a) * 11, life: evo ? 1e9 : 3.6 * S.dur, dmg, roll: 0, big: evo ? 1.45 : 1 }); } }
     } else if (k === 'boom' && w.t <= 0) {
       w.t = .5 * rate; G.fx.push({ k: 'ring', x: p.x, z: p.z, r, t: 0, life: .42, c: col.pink, a: .75, follow: true });
+      Sound.play('thump');
       near(p.x, p.z, r, (e, dx, dz) => { const l = hypot(dx, dz) || 1; if (evo) e.slow = 1; hit(e, dmg, k, dx / l * 2.6, dz / l * 2.6); });
       if (G.com.mosh && G.w.saw?.on > .3) { const m = lvOf('saw', 'n'), R = lvOf('saw', 'r') * S.area; for (let i = 0; i < m; i++) { const a = G.t0 * 3.1 + i / m * TAU, x = p.x + cos(a) * R, z = p.z + sin(a) * R; G.fx.push({ k: 'ring', x, z, r: 1.5, t: 0, life: .3, c: col.violet, a: .9 }); near(x, z, 1.5, (e, dx, dz) => { hit(e, dmg * .8, 'combo', dx * 3, dz * 3); }); } }
     } else if (k === 'shot' && w.t <= 0) {
       const e = nearest(p.x, p.z, 8.5); if (!e) continue; w.t = cd; const a = atan2(e.x - p.x, e.z - p.z); p.aim = a; p.aimT = .35; shake = max(shake, .1);
       for (let i = 0; i < n; i++) { const q = a + ((i + .5) / n - .5) * (evo ? 1.5 : 1) + rnd(-.05, .05), v = rnd(17, 22); G.shots.push({ k, x: p.x + sin(a) * .6, y: 1, z: p.z + cos(a) * .6, vx: sin(q) * v, vz: cos(q) * v, life: .36, dmg, pierce: 2 + S.pierce, hit: [], push: 3 }); }
-      Sound.play('nail'); Sound.play('hit');
+      Sound.play('shot');
     } else if (k === 'rang' && w.t <= 0) {
       const e = nearest(p.x, p.z), o = e ? atan2(e.x - p.x, e.z - p.z) : p.dir; w.t = cd;
       for (let i = 0; i < n; i++) { const a = o + (evo ? i / n * TAU : (i - (n - 1) / 2) * .5); G.shots.push({ k, x: p.x, y: .9, z: p.z, dx: sin(a), dz: cos(a), v: 17, life: 4, dmg, size: evo ? 1.5 : 1.1 }); }
+      Sound.play('rang');
     } else if (k === 'mine' && w.t <= 0) {
       w.t = cd; for (let i = 0; i < n; i++) { const q = n > 1 ? rnd(.6, 2.2) : 0, a = random() * TAU; G.shots.push({ k, x: p.x + cos(a) * q, z: p.z + sin(a) * q, life: 15, arm: .3, dmg, r, size: evo ? 1.3 : 1 }); }
+      Sound.play('mine');
     } else if (k === 'laser') {
       if (evo) w.beam = 1; else if (w.t <= 0) { const e = nearest(p.x, p.z); if (!e) continue; w.dir = atan2(e.x - p.x, e.z - p.z); w.beam = 1.1 * S.dur; w.t = cd + w.beam; Sound.play('zap'); }
       if (w.beam > 0) {
+        Sound.play('laser');
         if (evo) w.dir = G.t0 * 1.1; else { w.beam -= dt; const e = nearest(p.x, p.z); if (e) { const q = atan2(e.x - p.x, e.z - p.z) - w.dir; w.dir += clamp(atan2(sin(q), cos(q)), -dt * 1.8, dt * 1.8); } }
         if ((w.tick = (w.tick || 0) - dt) <= 0) { w.tick = .16; for (let i = 0; i < n; i++) { const a = w.dir + i / n * TAU, sx = sin(a), cz = cos(a); for (const e of G.foes) { if (e.dead) continue; const ex = e.x - p.x, ez = e.z - p.z, f = ex * sx + ez * cz; if (f > 0 && f < 15 && abs(ex * cz - ez * sx) < e.r + .3 * S.area) hit(e, dmg, k); } } }
       }
@@ -373,6 +381,7 @@ function weapons(dt) {
       w.t = cd; const o = random(); for (let i = 0; i < n; i++) { const a = (i + o) / n * TAU; G.shots.push({ k, x: p.x, y: .9, z: p.z, vx: sin(a) * 12, vz: cos(a) * 12, life: .75, dmg, pierce: 2 + S.pierce, hit: [], cold: evo ? 2 : 1 }); } Sound.play('glass');
     } else if (k === 'gas' && w.t <= 0) {
       w.t = cd; for (let i = 0; i < n; i++) { const a = random() * TAU; G.fires.push({ gas: true, x: p.x + cos(a) * 1.5, z: p.z + sin(a) * 1.5, r, dmg, t: 0, life: 5 * S.dur, tick: 0, a }); }
+      Sound.play('gas');
     } else if (k === 'drone') {
       if (G.com.orbit && (w.sky = (w.sky ?? 1) - dt) <= 0) { let e = null; for (const q of G.foes) if (!q.dead && !q.still && seen(q) && (!e || q.hp > e.hp)) e = q; w.sky = e ? 2.6 * rate : .3; if (e) { G.fx.push({ k: 'sky', x: e.x, z: e.z, t: 0, life: .45 }); near(e.x, e.z, 1.7 * S.area, q => hit(q, lvOf('laser', 'dmg') * 5, 'combo')); shake = max(shake, .12); Sound.play('zap'); } }
       w.pos = (evo ? [0, 1] : [0]).map(i => { const a = G.t0 * 1.1 + i * PI; return [p.x + cos(a) * 1.7, p.z + sin(a) * 1.7]; });
@@ -380,7 +389,7 @@ function weapons(dt) {
       if (w.burst > 0 && (w.bt -= dt) <= 0) {
         w.burst--; w.bt = .07; w.dir = [];
         w.pos.forEach(([x, z], i) => { const e = nearest(x, z); if (!e) return; const a = atan2(e.x - x, e.z - z) + rnd(-.16, .16); w.dir[i] = a; G.shots.push({ k, x, y: 1.6, z, vx: sin(a) * 21, vz: cos(a) * 21, life: .8, dmg, pierce: (evo ? 3 : 1) + S.pierce, hit: [] }); });
-        Sound.play('nail');
+        Sound.play('drone');
       }
     }
   }
@@ -789,6 +798,7 @@ function coach() {
 function step(dt) {
   G.clock += dt; G.t0 = G.clock; const p = G.p, S = G.st;
   if (G.ending) { G.ending -= dt; if (G.ending <= 0) return finish(); }
+  Sound.intensity(G.foes.length / 80 + (G.boss ? .4 : 0)); Sound.danger(G.ending ? 1 : p.hp / S.max);
   const [mx, mz] = G.over ? [0, 0] : moveVec(), sp = 4.9 * S.speed * (G.ab.rage > 0 ? 1.25 : 1);
   let grip = 14, pace = 1; p.boost = max(0, (p.boost || 0) - dt);
   if (!p.jump && !(p.ride > 0)) for (const q of tileAt(p.x, p.z).pads) if (hypot(q.x - p.x, q.z - p.z) < q.r) {
@@ -934,6 +944,7 @@ function celebrate(n) { // stars land one by one, coins count up, paper falls
 function finish() {
   $('banner').classList.remove('on'); $('tip').classList.remove('on');
   Sound.music(false); dropRun(); if (G.won && G.lv) { track('clear'); if (G.p.hp >= G.st.max / 2) track('healthy'); }
+  Sound.menu();
   if (!G.lv) return finishLong(); if (G.lv.daily) return finishDaily();
   const L = G.lv.L, won = !!G.won, starsWere = totalStars(), before = meta.stars[L]; let gain = won ? round(G.lv.pay * (before & 1 ? .5 : 1)) : round(min(1, G.lv.need ? G.done / G.lv.need : G.t / G.lv.at) * G.lv.pay * .3), fresh = null, now = 0;
   if (won) {
@@ -969,6 +980,7 @@ function finishLong() {
 
 // ---------- Menu ----------
 function menuUI() {
+  Sound.menu();
   const q = levelNow(); meta.world = q.w; $('chapter').classList.toggle('dark', meta.dark);
   $('chName').textContent = `${meta.dark ? 'Nightmare' : 'Level'} ${meta.sel + 1}`; $('chInfo').textContent = q.text; $('street').textContent = CHAPTERS[q.w].name;
   $('chTwist').textContent = q.twist ? TWISTS[q.twist].name : ''; $('shopBtn').classList.toggle('dotted', canShop() > 0); $('gearBtn').classList.toggle('dotted', canGear() > 0); $('missBtn').classList.toggle('dotted', ready() > 0); $('dailyBtn').classList.toggle('dotted', meta.daily.day !== today());
