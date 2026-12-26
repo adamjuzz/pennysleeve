@@ -295,7 +295,8 @@ function drawLife(dt, p, T) {
   }
   for (const q of prints) if (q.t < 6) { q.t += dt; B.disc.add(q.x, .024, q.z, q.a, .17, { sz: .27, c: glowCol.steps, a: .75 * min(1, (6 - q.t) / 2) }); }
   for (const q of puffs) if (q.t < .55) { q.t += dt; const u = q.t / .55; B.disc.add(q.x, .1 + u * .5, q.z, 0, q.r * (.45 + u), { c: glowCol.dust, a: .42 * (1 - u) }); }
-  for (const q of scorch) if (q.t < 7) { q.t += dt; B.disc.add(q.x, .021, q.z, 0, q.r, { c: col.ink, a: .3 * min(1, (7 - q.t) / 2) }); B.disc.add(q.x, .023, q.z, 0, q.r * .55, { c: col.ink, a: .25 * min(1, (7 - q.t) / 2) }); if (q.t < .4) B.glow.add(q.x, .6, q.z, 0, q.r * 2.7, { c: col.orange, a: .7 * (1 - q.t / .4) }); }
+  let lit = 0; for (const q of scorch) if (q.t < .4) lit++; const share = min(1, 1.5 / (lit || 1)), warm = min(1, 2.5 / (G.fires.length || 1)); // many bursts share the light, so the hero never washes out
+  for (const q of scorch) if (q.t < 7) { q.t += dt; B.disc.add(q.x, .021, q.z, 0, q.r, { c: col.ink, a: .3 * min(1, (7 - q.t) / 2) }); B.disc.add(q.x, .023, q.z, 0, q.r * .55, { c: col.ink, a: .25 * min(1, (7 - q.t) / 2) }); if (q.t < .4) B.glow.add(q.x, .6, q.z, 0, q.r * 2.7, { c: col.orange, a: .7 * share * (1 - q.t / .4) }); }
   for (const i of G.items) if (i.k === 'chest' && seen(i, 2)) { B.glow.add(i.x, .06, i.z, 0, 2.6 + .3 * sin(T * 4), { c: col.yellow, a: .6 }); B.beam.add(i.x, 2.6, i.z, T, .5, { sy: 5.2, c: col.yellow, a: .16 }); }
   if (shine.t < 1.1) { // level up, chest and evolution
     shine.t += dt; const u = min(1, shine.t / 1.1), k = shine.k, big = k === 'evo' ? 1.9 : k === 'chest' ? 1.35 : 1, c = k === 'evo' ? col.violet : k === 'chest' ? col.yellow : col.blue, e = 1 - (1 - u) ** 3, f = 1 - u;
@@ -303,7 +304,7 @@ function drawLife(dt, p, T) {
     if (k !== 'level') B.beam.add(p.x, 4, p.z, 0, .9 * f * big, { sy: 8, c, a: .28 * f });
     for (let i = 0; i < 8; i++) { const a = i * .785 + u * 2.4, r = .9 * big * (.6 + u * .5); B.beam.add(p.x + sin(a) * r, .3 + e * 2.6 * (1 + i % 3 * .25), p.z + cos(a) * r, a, .09, { sy: .55 * f + .05, c: i % 2 ? col.white : c, a: f }); }
   }
-  if (N && !fast) for (const f of G.fires) if (seen(f, 2)) B.glow.add(f.x, .07, f.z, 0, f.r * 2, { c: col.orange, a: .5 });
+  if (N && !fast) for (const f of G.fires) if (seen(f, 2)) B.glow.add(f.x, .07, f.z, 0, f.r * 2, { c: col.orange, a: .5 * warm });
 }
 function drawMark(m, T, fast) { // the moving parts and lights of a landmark
   const { x, z } = m, t = calm ? 0 : T, up = 1 - (m.cut || 0) * .93;
@@ -947,6 +948,7 @@ function levelDirector(dt) {
   if (L.goal === 'race') raceStep(dt);
   if (L.goal === 'kills') G.done = G.kills;
   if (L.goal === 'hunt') G.done = G.count;
+  if (L.goal === 'collect') for (const i of G.items) if (i.k === 'parcel' && hypot(i.x - p.x, i.z - p.z) > 60) { const a = random() * TAU, d = rnd(20, 30); i.x = p.x + cos(a) * d; i.z = p.z + sin(a) * d; for (let n = 0; n < 5; n++) collide(i, 1); } // never a long walk back
   if (L.goal === 'collect') { let out = G.items.filter(i => i.k === 'parcel').length; while (out < min(2, L.need - G.done)) { out++; const a = random() * TAU, d = rnd(20, 30); drop('parcel', p.x + cos(a) * d, p.z + sin(a) * d); } }
   if (L.need && G.done >= L.need) return win();
   if (G.boss) return;
