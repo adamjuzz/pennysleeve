@@ -300,7 +300,7 @@ function drawLife(dt, p, T) {
 }
 function drawMark(m, T, fast) { // the moving parts and lights of a landmark
   const { x, z } = m, t = calm ? 0 : T, up = 1 - (m.cut || 0) * .93;
-  if (world === 0) { for (let i = 0; i < 16; i++) { const a = i * .785, u = (t * .9 + i * .37) % 1, r = .3 + u * (i % 2 ? 1.75 : .85), h = (i % 2 ? 1.95 : 2.75) + u * 1.6 - u * u * (i % 2 ? 3 : 2.4); B.bit.add(x + sin(a) * r, h * up, z + cos(a) * r, a, 1.1, { c: i % 3 ? col.blue : col.white, b: .25 }); } B.ring.add(x, .61 * up, z, 0, 1.3 + (t * .5 % 1) * .85, { c: col.white, a: .5 * (1 - t * .5 % 1) }); }
+  if (world === 0) { for (let i = 0; i < 16; i++) { const a = i * .785, u = (t * .9 + i * .37) % 1, r = .3 + u * (i % 2 ? 1.75 : .85), h = (i % 2 ? 1.95 : 2.75) + u * 1.6 - u * u * (i % 2 ? 3 : 2.4); B.bit.add(x + sin(a) * r, h * up, z + cos(a) * r, a, .8, { c: i % 3 ? col.blue : col.white, b: .25 }); } B.ring.add(x, .61 * up, z, 0, 1.3 + (t * .5 % 1) * .85, { c: col.white, a: .5 * (1 - t * .5 % 1) }); }
   if (world === 1) { const a = t * .7; B.glow.add(x, 6.3 * up, z, 0, 1.7, { c: glowCol.lamp, a: .8 }); if (up > .9) for (const s of [0, PI]) { const X = x + sin(a + s) * 7, Z = z + cos(a + s) * 7; B.beam.line(x + sin(a + s) * .7, 6.2, z + cos(a + s) * .7, X, 4.6, Z, .5, glowCol.lamp, .17); B.glow.add(X, .06, Z, 0, 2.6, { c: glowCol.lamp, a: .3 }); } }
   if (world === 2 && !fast) for (let i = 0; i < 5; i++) { const a = i * 1.257; B.glow.add(x + sin(a) * 2.45, .5, z + cos(a) * 2.45, 0, .9, { c: i % 2 ? col.yellow : col.pink, a: .35 + .35 * sin(t * 3 + i * 2) }); }
   if (world === 3) { const a = sin(t * .22) * 1.5 + x; B.jib.add(x, 5.9 * up, z, a, 1, { sy: up }); if (sin(t * 4) > 0) B.glow.add(x, 7.3 * up, z, 0, 1.2, { c: col.red, a: .9 }); }
