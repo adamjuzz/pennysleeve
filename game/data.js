@@ -138,6 +138,9 @@ function levelInfo(L, goal = GOALS[L % 10]) {
   const open = CAST.filter(c => c[1] <= L), mix = {};
   open.forEach(([k, at, f], n) => { if (n === 0 || n === open.length - 1 || (n * 5 + L * 3) % 7 < 4) mix[k] = f; });
   if (mix.runner && mix.hound && mix.bomber) delete mix.hound; // three fast kinds at once leaves no way out
+  if (mix.hound && mix.runner && mix.leaper) delete mix.hound;
+  if (mix.hound && mix.bomber && L >= 30) delete mix.bomber;
+  const aim = ['spitter', 'leaper', 'digger', 'thrower'].filter(k => mix[k]); while (aim.length > 2) delete mix[aim.shift()]; // at most two kinds that aim at you
   q.mix = mix; q.hpx = 1.1 + L * .105; q.dmgx = 1.1 + L * .026;
   q.pay = 60 + L * 9 + (goal === 'boss' ? 150 : goal === 'mini' ? 60 : 0);
   const slot = [1, 3, 6, 8].indexOf(i); q.twist = L >= 3 && slot >= 0 ? TWIST_ORDER[(w * 5 + slot) % TWIST_ORDER.length] : null;

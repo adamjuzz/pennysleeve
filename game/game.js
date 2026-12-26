@@ -775,7 +775,7 @@ function step(dt) {
     if (q.k === 'boost' && p.boost < .8) { if (p.boost <= 0) Sound.play('zap'); p.boost = 1.3; }
     if (q.k === 'spring' && q.wait <= G.clock) { q.wait = G.clock + 3; const a = hypot(mx, mz) > .1 ? atan2(mx, mz) : p.dir; p.jump = { t: 0, x: sin(a), z: cos(a) }; Sound.play('jump'); }
   }
-  if (!p.jump && G.hz?.some(h => h.k === 'goo' && h.t <= 0 && hypot(h.x - p.x, h.z - p.z) < h.r)) pace *= .6;
+  if (!p.jump && G.hz?.some(h => h.k === 'goo' && h.t <= 0 && hypot(h.x - p.x, h.z - p.z) < h.r)) pace *= .68;
   if (p.boost > 0) { pace = 1.75; if (random() < dt * 40) bits(p.x, .3, p.z, col.blue, 1, 1); }
   if (p.ride > 0) {
     p.ride -= dt; pace = 2.1; grip = 7; p.rideTick = (p.rideTick || 0) - dt; if (hypot(p.vx, p.vz) > 2) Sound.play('engine');
