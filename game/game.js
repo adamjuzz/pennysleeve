@@ -116,6 +116,14 @@ B.beam = new Batch(new THREE.BoxGeometry(1, 1, 1), 260, { fx: true }); B.orb = n
 B.flame = new Batch(new THREE.ConeGeometry(.5, 1, 6).translate(0, .5, 0), 260, { fx: true });
 for (const [k, n] of Object.entries({ wreck: 2, link: 40, pop: 40, gnome: 12, pot: 50 })) B[k] = new Batch(GEO[k], n, { shadow: k === 'wreck' || k === 'gnome' });
 B.duck = new Batch(GEO.hat_duck, 9, { shadow: true }); B.spark = new Batch(new THREE.OctahedronGeometry(1), 420, { fx: true });
+// Street dressing. `glow` is a soft additive pool of light: every lamp, burst and landmark shares this one draw call.
+for (const [k, n] of Object.entries({ shopMark0: 6, shopMark1: 6, shopMark2: 6, shopMark3: 6, shopMark4: 6, jib: 6, wheel: 6, cabin: 48, bulbs: 24, bird: 60 })) B[k] = new Batch(GEO[k], n, { shadow: !['cabin', 'bulbs'].includes(k) });
+B.glow = new Batch(new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), 90, { fx: true });
+B.glow.mesh.material = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `attribute vec2 iAnim; varying vec3 c; varying vec2 q; varying float a; void main(){ c = instanceColor; a = iAnim.x; q = position.xz; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.); }`,
+  fragmentShader: `varying vec3 c; varying vec2 q; varying float a; void main(){ float f = max(0., 1. - length(q)); gl_FragColor = vec4(c, a * f * f * (3. - 2. * f)); \n#include <colorspace_fragment>\n }`,
+});
 const col = Object.fromEntries(Object.entries({ white: '#fff', red: '#ff3b2f', orange: '#ff8a1f', yellow: '#ffd23e', blue: '#4bd5f0', deep: '#1f7bea', green: '#8ed04f', acid: '#c5e02c', violet: '#a98bff', goo: '#4c7a2c', mad: '#ff8f80', pink: '#ff6d92', ink: '#2c1a33', plum: '#8a35d6', ice: '#6fc4ff', g1: '#35c6e8', g2: '#7be04b', g3: '#ffb51f' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const paint = ['#e35d4a', '#f3c14b', '#4e9bb8', '#f4ede4', '#7d6aa8', '#63ab86'].map(c => new THREE.Color(c));
 const tints = ['#ffffff', '#ffe3d2', '#d9ecff', '#f3ffd8'].map(c => new THREE.Color(c));
@@ -129,7 +137,9 @@ function setChapter(i) {
   Sound.street(i, false);
   scene.background?.dispose?.(); scene.background = canvasTex(4, 256, g => { const l = g.createLinearGradient(0, 0, 0, 256); l.addColorStop(0, c.sky[0]); l.addColorStop(.62, c.sky[1]); g.fillStyle = l; g.fillRect(0, 0, 4, 256); });
   scene.fog.color.set(c.fog); sun.color.set(c.sun);
-  const tex = canvasTex(1024, 1024, g => {
+  setMood(i);
+  const res = meta.set.fast ? 1024 : 1536, tex = canvasTex(res, res, g => {
+    g.scale(res / 1024, res / 1024);
     const k = 1024 / TILE, o = 512, fill = (col, r) => { g.fillStyle = col; g.fillRect(o - r * k, 0, r * 2 * k, 1024); g.fillRect(0, o - r * k, 1024, r * 2 * k); };
     g.fillStyle = c.lawn; g.fillRect(0, 0, 1024, 1024);
     for (let n = 0; n < 900; n++) { g.fillStyle = n % 2 ? '#ffffff14' : '#00000010'; const s = rnd(4, 26); g.beginPath(); g.ellipse(random() * 1024, random() * 1024, s, s * .5, 0, 0, TAU); g.fill(); }
@@ -142,10 +152,168 @@ function setChapter(i) {
     g.fillStyle = c.line;
     for (let p = 0; p < 1024; p += 1024 / 12) if (abs(p + 21 - o) > (WALK + 2) * k) { g.fillRect(o - 3, p, 6, 46); g.fillRect(p, o - 3, 46, 6); }
     for (let q = -HALF + .7; q < HALF - .5; q += 1.5) for (const s of [-1, 1]) { const e = o + s * (HALF + 1.7) * k - 1.1 * k; g.fillRect(o + q * k, e, .8 * k, 2.2 * k); g.fillRect(e, o + q * k, 2.2 * k, .8 * k); }
+    paintStreet(g, i, c, k);
   });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(5, 5); tex.offset.set(.0, .0); tex.anisotropy = 8;
   if (ground) { ground.material.map.dispose(); ground.material.map = tex; }
   else { ground = new THREE.Mesh(new THREE.PlaneGeometry(TILE * 5, TILE * 5).rotateX(-PI / 2), new THREE.MeshLambertMaterial({ map: tex })); ground.receiveShadow = true; scene.add(ground); }
+}
+let mood = MOODS[0];
+const glowCol = {}; // colours of the current street, made once per street
+function setMood(i) {
+  mood = MOODS[i]; hemi.color.set(mood.sky); hemi.groundColor.set(mood.low);
+  for (const k of ['lamp', 'bird', 'dust', 'steps']) glowCol[k] = new THREE.Color(mood[k] || '#fff');
+  for (const q of puffs) q.t = 9; for (const q of prints) q.t = 9; for (const q of scorch) q.t = 99;
+}
+// Painted detail on the ground of one tile. `k` is pixels per metre; shapes stay inside the tile so it repeats cleanly.
+function paintStreet(g, i, c, k) {
+  const o = 512, R = HALF * k, Wk = WALK * k, dot = (x, y, r, f, sy = 1) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, r, r * sy, 0, 0, TAU); g.fill(); };
+  const lawn = m => [(random() < .5 ? rnd(m, o - Wk - m) : rnd(o + Wk + m, 1024 - m)), (random() < .5 ? rnd(m, o - Wk - m) : rnd(o + Wk + m, 1024 - m))];
+  const onRoad = f => { for (let n = 0; n < 2; n++) { g.save(); if (n) { g.translate(o, o); g.rotate(PI / 2); g.translate(-o, -o); } f(n); g.restore(); } }; // the same strip down each road
+  const each = f => { for (const a of [0, 1]) for (const b of [0, 1]) { g.save(); g.translate(a ? 1024 : 0, b ? 1024 : 0); g.scale(a ? -1 : 1, b ? -1 : 1); f(o - R, o - Wk, a + b * 2); g.restore(); } }; // four corners, mirrored
+  // Tyre marks, cracks, covers and drains
+  onRoad(() => {
+    g.lineCap = 'round';
+    for (const [x, y, l] of [[o - 3.6 * k, 40, 250], [o + 3.2 * k, 690, 260]]) for (const w of [0, 1.5 * k]) { g.strokeStyle = '#00000016'; g.lineWidth = 5; g.beginPath(); g.moveTo(x + w, y); g.bezierCurveTo(x + w, y + l * .4, x + w + 26, y + l * .6, x + w + 18, y + l); g.stroke(); }
+    g.strokeStyle = '#00000024'; g.lineWidth = 1.2;
+    for (let n = 0; n < 7; n++) { let x = o + rnd(-R + 20, R - 20), y = rnd(30, 960); g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 5; q++) g.lineTo(x += rnd(-13, 13), y += rnd(4, 12)); g.stroke(); }
+    for (const [x, y] of [[o + 62, 190], [o - 70, 850]]) { dot(x, y, 13, '#00000038'); dot(x, y, 11, '#ffffff1c'); g.strokeStyle = '#00000040'; g.lineWidth = 1.5; for (let q = -6; q <= 6; q += 4) { g.beginPath(); g.moveTo(x - 7, y + q); g.lineTo(x + 7, y + q); g.stroke(); } }
+    for (const y of [150, 860]) for (const s of [-1, 1]) { g.fillStyle = '#00000050'; g.fillRect(o + s * (R - 8) - 5, y, 10, 26); g.fillStyle = '#ffffff20'; for (let q = 3; q < 26; q += 5) g.fillRect(o + s * (R - 8) - 4, y + q, 8, 1.5); }
+  });
+  // Scuffs over the painted lines, so they look walked on
+  g.fillStyle = c.road; g.globalAlpha = .5;
+  for (let n = 0; n < 420; n++) { const a = rnd(-R, R), b = (random() < .5 ? -1 : 1) * (R + rnd(.5, 2.9) * k), s = rnd(.8, 2.6); if (abs(b) < R + 12) continue; n % 2 ? g.fillRect(o + a, o + b, s * 2, s) : g.fillRect(o + b, o + a, s, s * 2); }
+  g.globalAlpha = 1;
+  // Kerb: a light lip with a soft shadow on the road side
+  each((r, w) => { g.strokeStyle = '#ffffff70'; g.lineWidth = 3; g.beginPath(); g.moveTo(r - 1, 0); g.lineTo(r - 1, r - 1); g.lineTo(0, r - 1); g.stroke(); g.strokeStyle = '#00000026'; g.lineWidth = 7; g.beginPath(); g.moveTo(r + 5, 0); g.lineTo(r + 5, r + 5); g.lineTo(0, r + 5); g.stroke(); });
+  if (i === 0) { // fallen leaves and mown bands
+    each((r, w) => { for (let q = 0; q < w; q += 34) { g.fillStyle = '#ffcf8a18'; g.fillRect(q, 0, 17, w - 6); } });
+    for (let n = 0; n < 34; n++) { const [x, y] = lawn(30), m = rnd(10, 26); for (let q = 0; q < 16; q++) { g.fillStyle = ['#ff9a3dcc', '#e8663dcc', '#ffc64acc', '#a8503ccc'][q % 4]; const a = random() * TAU, d = sqrt(random()) * m; g.fillRect(x + cos(a) * d, y + sin(a) * d * .7, 4, 3); } }
+    each((r, w) => { for (let n = 0; n < 40; n++) { g.fillStyle = n % 2 ? '#ff9a3dbb' : '#d9583cbb'; g.fillRect(r + rnd(-6, 16), rnd(0, r), 4, 3); } }); // blown against the kerb
+  }
+  if (i === 1) { // boardwalk planks, rippled sand and beach towels
+    each((r, w) => {
+      g.fillStyle = '#d9a86c'; g.fillRect(w + 7, 0, r - w - 10, r - 3); g.fillRect(0, w + 7, r - 3, r - w - 10);
+      for (let q = 0; q < r; q += 11) { const f = ['#e6bb80', '#dcae72', '#eec791'][floor(random() * 3)]; g.fillStyle = f; if (q < w) { g.fillRect(w + 7, q, r - w - 10, 9.6); g.fillRect(q, w + 7, 9.6, r - w - 10); } else g.fillRect(w + 7, q, r - w - 10, 9.6); }
+      g.strokeStyle = '#fff3cf55'; g.lineWidth = 2; for (let n = 0; n < 24; n++) { const x = rnd(12, w - 70), y = rnd(12, w - 16); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 14, y - 7, x + 28, y); g.quadraticCurveTo(x + 42, y + 7, x + 56, y); g.stroke(); }
+      for (let n = 0; n < 14; n++) dot(r + rnd(0, 14), rnd(20, r - 20), rnd(6, 14), '#efcf961c', 2.6);
+    });
+    for (let n = 0; n < 9; n++) { const [x, y] = lawn(50), f = ['#e8432f', '#2f8fb0', '#ff8fb0'][n % 3]; g.save(); g.translate(x, y); g.rotate(rnd(-.6, .6)); g.fillStyle = '#fff6e6'; g.fillRect(-14, -24, 28, 48); g.fillStyle = f; for (let q = -20; q < 22; q += 14) g.fillRect(-14, q, 28, 7); g.restore(); }
+    for (let n = 0; n < 60; n++) { const [x, y] = lawn(12); dot(x, y, rnd(1.5, 3), n % 2 ? '#fff6e6' : '#ff9f7a'); }
+  }
+  if (i === 2) { // drifts at the kerb, sledge tracks and trails of footprints
+    each((r, w) => { for (let n = 0; n < 34; n++) dot(r + rnd(-5, 9), rnd(0, r), rnd(7, 19), n % 3 ? '#f6f8ffd0' : '#cfd8f4b0', 1.25); for (let n = 0; n < 30; n++) dot(rnd(0, r), r + rnd(-5, 9), rnd(7, 19), '#f6f8ffc8', .7); });
+    for (let n = 0; n < 60; n++) { const [x, y] = lawn(34), s = rnd(12, 32); dot(x, y + 4, s, '#b7c1e650', .5); dot(x, y, s, '#ffffff', .5); }
+    each((r, w) => { let x = rnd(30, 80), y = rnd(40, w - 60), a = rnd(.1, .8); for (let n = 0; n < 30 && x < w - 12 && y < w - 12 && y > 12; n++) { a += rnd(-.18, .18); x += cos(a) * 11; y += sin(a) * 11; const s = n % 2 ? 4 : -4; dot(x - sin(a) * s, y + cos(a) * s, 3.2, '#97a3d3', .8); }
+      g.strokeStyle = '#aab4dc'; g.lineWidth = 2.4; const y0 = rnd(60, w - 60); for (const s of [0, 11]) { g.beginPath(); g.moveTo(20, y0 + s); g.bezierCurveTo(w * .4, y0 - 60 + s, w * .6, y0 + 60 + s, w - 16, y0 + s); g.stroke(); } });
+  }
+  if (i === 3) { // hazard kerbs, rust, patched steel plates
+    each((r, w) => { for (let q = 0; q < r - 60; q += 26) { g.fillStyle = '#ffc43e'; g.fillRect(r - 7, q, 7, 13); g.fillRect(q, r - 7, 13, 7); g.fillStyle = '#33283c'; g.fillRect(r - 7, q + 13, 7, 13); g.fillRect(q + 13, r - 7, 13, 7); } });
+    for (let n = 0; n < 40; n++) { const [x, y] = lawn(40), s = rnd(10, 38); dot(x, y, s, n % 3 ? '#c4694430' : '#3b222c28', .6); }
+    for (let n = 0; n < 14; n++) { const [x, y] = lawn(50), w = rnd(34, 62), h = rnd(26, 46); g.save(); g.translate(x, y); g.rotate(rnd(-.4, .4)); g.fillStyle = '#00000030'; g.fillRect(-w / 2 + 3, -h / 2 + 3, w, h); g.fillStyle = n % 2 ? '#8b6a68' : '#a06a50'; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = '#ffffff22'; for (let q = -w / 2 + 5; q < w / 2 - 3; q += 8) g.fillRect(q, -h / 2 + 4, 2, h - 8); for (const a of [-1, 1]) for (const b of [-1, 1]) dot(a * (w / 2 - 4), b * (h / 2 - 4), 2, '#33283c'); g.restore(); }
+    onRoad(() => { for (let n = 0; n < 6; n++) { const x = o + rnd(-R + 30, R - 30), y = rnd(40, 980); dot(x, y, rnd(10, 24), '#1d142238', .7); dot(x + 4, y - 2, rnd(4, 9), '#b98fd028', .7); } });
+  }
+  if (i === 4) { // chequered fairground, stars and ticket stubs
+    each((r, w) => { const s = w / 8; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) if ((a + b) % 2) { g.fillStyle = '#8f7fe02e'; g.fillRect(a * s, b * s, s, s); } });
+    for (let n = 0; n < 260; n++) { const x = random() * 1016, y = random() * 1016; g.fillStyle = ['#ff8fc0', '#7fdcf5', '#ffd766', '#c9a8ff'][n % 4] + 'b0'; g.fillRect(x, y, n % 3 ? 4 : 2.5, n % 3 ? 2.5 : 4); }
+    for (let n = 0; n < 12; n++) { const [x, y] = lawn(30); star(g, x, y, rnd(9, 17), n % 2 ? '#ffd76670' : '#ff9fd070'); }
+    for (let q = 70; q < 330; q += 86) for (const s of [q, 1024 - q]) for (const a of [-1, 1]) { star(g, o + a * 4 * k, s, 15, '#ffd76640'); star(g, s, o + a * 4 * k, 15, '#ffd76640'); }
+  }
+  emblem(g, i, o, k);
+}
+const star = (g, x, y, r, f, n = 5, q = .45) => { g.fillStyle = f; g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i / n * PI - PI / 2, d = i % 2 ? r * q : r; g.lineTo(x + cos(a) * d, y + sin(a) * d); } g.fill(); };
+function emblem(g, i, o, k) { // faded paint in the middle of the crossing
+  const f = ['#ffcf8a38', '#e9fbf540', '#ffffff50', '#ffc43e38', '#ff9fd048'][i], hoop = (r, w) => { g.strokeStyle = f; g.lineWidth = w; g.beginPath(); g.arc(o, o, r * k, 0, TAU); g.stroke(); };
+  hoop(4.2, 7); hoop(3.75, 2.5);
+  if (i === 0) { hoop(1.2, 9); for (let n = 0; n < 12; n++) { const a = n / 12 * TAU, L = n % 2 ? 2.7 : 3.2; g.beginPath(); g.moveTo(o + cos(a) * 1.8 * k, o + sin(a) * 1.8 * k); g.lineTo(o + cos(a) * L * k, o + sin(a) * L * k); g.stroke(); } }
+  if (i === 1) { star(g, o, o, 3.4 * k, f, 4, .22); star(g, o, o, 1.7 * k, f, 8, .5); }
+  if (i === 2) { g.strokeStyle = f; g.lineWidth = 6; for (let n = 0; n < 6; n++) { const a = n / 6 * TAU, p = (r, b) => [o + cos(a + b) * r * k, o + sin(a + b) * r * k]; g.beginPath(); g.moveTo(o, o); g.lineTo(...p(3.2, 0)); g.moveTo(...p(2.8, .3)); g.lineTo(...p(2, 0)); g.lineTo(...p(2.8, -.3)); g.stroke(); } }
+  if (i === 3) { hoop(1.9, 24); for (let n = 0; n < 8; n++) { g.save(); g.translate(o, o); g.rotate(n / 8 * TAU); g.fillStyle = f; g.fillRect(-9, -3.1 * k, 18, 16); g.restore(); } }
+  if (i === 4) star(g, o, o, 3.3 * k, f);
+}
+// About one tile in three swaps a corner shop for the street's landmark. It keeps a shop's footprint, so walls work as before.
+const mix = (i, j) => ((i * 92837111 ^ j * 689287499 ^ 40503) >>> 7) % 997;
+function landmark(t, i, j, cx, cz) {
+  const h = mix(i, j); if (h % 3) return; const a = h % 2 ? 1 : -1, b = h % 5 < 2 ? 1 : -1, x = cx + a * 17.6, z = cz + b * 17.4;
+  const n = t.list.findIndex(p => p.k.startsWith('shop') && (p.x > cx) === (a > 0) && (p.z > cz) === (b > 0)); if (n >= 0) { t.list.splice(n, 1); t.rects.splice(n, 1); }
+  t.list.push({ k: 'shopMark' + world, x, z, ry: 0, c: null, s: 1, mark: true }); t.rects.push([x, z, 2.9, 2.6]);
+}
+function flock(i, j, cx, cz, t) { // birds pecking on the pavements until someone comes close
+  const out = []; for (let n = 0; n < 2; n++) {
+    const h = mix(i * 3 + n, j * 5 - n), a = h % 2 ? 1 : -1, b = h % 4 < 2 ? 1 : -1, x = cx + a * (8.4 + h % 3 * .5), z = cz + b * (10.5 + h % 9);
+    for (let q = 0; q < 4 + h % 3; q++) out.push({ x: x + sin(q * 2.4) * (.4 + q * .22), z: z + cos(q * 2.4) * (.4 + q * .25), dir: q * 1.9 + h, t: 0, v: 3.4 + q * .4 });
+  }
+  return out;
+}
+// Extra touches for single props. Returns true when it has drawn the prop itself.
+const TALL = { tree: 1.5, pine: 1.4, palm: 1.7, balloons: 1.1, container: 1.9, umbrella: 1.5 }, alarmCol = new THREE.Color('#ffb020');
+let frameDt = 0;
+function dressProp(p, cx, cz) {
+  if (p.k === 'lamp') { if (!G || state === 'menu' || G.tw.night) return false; const x = p.x + cos(p.ry) * .8, z = p.z - sin(p.ry) * .8, k = mood.glow; B.glow.add(x, .045, z, 0, 3.6, { c: glowCol.lamp, a: k }); B.glow.add(x, 3.2, z, 0, .8, { c: glowCol.lamp, a: min(1, k * 1.7) }); return false; }
+  if (p.k === 'car' && p.alarm > 0) { // rocks on its springs with the lights flashing
+    p.alarm -= frameDt; const on = calm || p.alarm * 2.5 % 1 < .5, s = sin(p.ry), c = cos(p.ry);
+    if (on) for (let i = 0; i < 4; i++) { const u = i & 1 ? .75 : -.75, v = i & 2 ? 2.1 : -2.1; B.glow.add(p.x + c * u + s * v, .85, p.z - s * u + c * v, 0, .95, { c: alarmCol, a: .95 }); }
+    B.car.add(p.x, 0, p.z, p.ry, p.s, { c: p.c, rx: calm ? 0 : sin(p.alarm * 22) * .035 * min(1, p.alarm), b: on ? .1 : 0 }); return true;
+  }
+  const w = TALL[p.k]; if (!w || !G) return false; // treetops duck out of the way when the hero is behind them
+  const back = p.z - cz, hide = abs(p.x - cx) < w && back > .1 && back < 2.7; if (!hide && !(p.cut > .01)) return false;
+  p.cut = (p.cut || 0) + ((hide ? 1 : 0) - (p.cut || 0)) * (calm ? 1 : .2); B[p.k].add(p.x, 0, p.z, p.ry, p.s, { c: p.c, sy: p.s * (1 - p.cut * .72) }); return true;
+}
+// Small pools that are reused, so running and explosions never allocate
+const pool = (n, t) => Array.from({ length: n }, () => ({ x: 0, z: 0, r: 1, t, a: 0 }));
+const puffs = pool(26, 9), prints = pool(40, 9), scorch = pool(12, 99), shine = { k: '', t: 9, x: 0, z: 0 };
+let puffN = 0, printN = 0, scorchN = 0, stepAt = 0;
+const puff = (x, z, r) => { const q = puffs[puffN++ % puffs.length]; q.x = x; q.z = z; q.r = r; q.t = 0; };
+function burst(k) { shine.k = k; shine.t = 0; shine.x = G.p.x; shine.z = G.p.z; if (k !== 'level') { bits(G.p.x, .8, G.p.z, k === 'evo' ? col.violet : col.yellow, 14, 6, 1.1); bits(G.p.x, .8, G.p.z, col.white, 8, 7); } }
+function blastJuice(x, z, r) {
+  if (!seen({ x, z }, 3)) return;
+  const q = scorch[scorchN++ % scorch.length]; q.x = x; q.z = z; q.r = r * .62; q.t = 0; bits(x, .4, z, col.yellow, 5, r * 3.2, .8);
+  if (!meta.set.fast) for (let i = 0; i < 4; i++) { const a = i * 1.57 + x; puff(x + cos(a) * r * .45, z + sin(a) * r * .45, 1.5); }
+  const T = tileAt(x, z); for (const p of T.list) if (p.k === 'car' && hypot(p.x - x, p.z - z) < r + 2.4) p.alarm = 3.2;
+  for (const b of T.birds) if (!b.t && hypot(b.x - x, b.z - z) < r + 5) b.t = .001;
+}
+function drawLife(dt, p, T) {
+  frameDt = dt; const N = G.tw.night, fast = meta.set.fast, i0 = round(p.x / TILE), j0 = round(p.z / TILE), moving = hypot(p.vx, p.vz) > 2 && !p.jump && !G.over;
+  for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
+    const X = i * TILE, Z = j * TILE; if (abs(X - p.x) > view.w + 28 || Z - p.z < -view.top - 28 || Z - p.z > view.bot + 28) continue; const t = tileProps(i, j);
+    for (const m of t.list) if (m.mark && abs(m.x - p.x) < view.w + 7 && m.z - p.z > -view.top - 6 && m.z - p.z < view.bot + 7) drawMark(m, T, fast);
+    if (fast) continue;
+    if (mood.bulbs && abs(X - p.x) < view.w + 9) for (const s of [-1, 1]) { const b = N ? 0 : .2 + .1 * sin(T * 3 + s); if (seen({ x: p.x, z: Z + s * 7.6 }, 5)) B.bulbs.add(X, 0, Z + s * 7.6, 0, 1, { b }); B.bulbs.add(X + s * 7.6, 0, Z, PI / 2, 1, { b }); }
+    for (const b of t.birds) {
+      if (b.t > 0) { b.t += dt; if (b.t > 24 && !seen(b, 6)) b.t = 0; if (b.t > 4) continue; }
+      else { const dx = b.x - p.x, dz = b.z - p.z; if (dx * dx + dz * dz < 17) { b.t = .001; b.dir = atan2(dx, dz) + sin(b.v * 9) * .5; } }
+      if (!seen(b, 5)) continue; const u = b.t, d = u * b.v * (1 + u * .5), s = 1.15 * min(1, (4 - u) * 2);
+      if (u > 0) B.bird.add(b.x + sin(b.dir) * d, u * 2.6 + u * u * .5, b.z + cos(b.dir) * d, b.dir - PI / 2, s, { a: u * 26, c: glowCol.bird });
+      else B.bird.add(b.x, 0, b.z, b.dir, s, { sz: .55, c: glowCol.bird, rx: 0, sy: s * (1 - .22 * max(0, sin(T * 5 + b.v * 7))) });
+    }
+  }
+  // Running kicks up dust, and leaves prints where the ground is soft
+  if (moving && dt && T - stepAt > .17 || T < stepAt) {
+    stepAt = T; const s = printN % 2 ? .17 : -.17, x = p.x + cos(p.dir) * s, z = p.z - sin(p.dir) * s; if (!fast) puff(x - sin(p.dir) * .35, z - cos(p.dir) * .35, p.boost > 0 ? .7 : .36);
+    const q = prints[printN++ % prints.length]; q.x = x; q.z = z; q.a = p.dir; q.t = mood.steps && !(p.ride > 0) ? 0 : 9;
+  }
+  for (const q of prints) if (q.t < 6) { q.t += dt; B.disc.add(q.x, .024, q.z, q.a, .17, { sz: .27, c: glowCol.steps, a: .75 * min(1, (6 - q.t) / 2) }); }
+  for (const q of puffs) if (q.t < .55) { q.t += dt; const u = q.t / .55; B.disc.add(q.x, .1 + u * .5, q.z, 0, q.r * (.45 + u), { c: glowCol.dust, a: .42 * (1 - u) }); }
+  for (const q of scorch) if (q.t < 7) { q.t += dt; B.disc.add(q.x, .021, q.z, 0, q.r, { c: col.ink, a: .3 * min(1, (7 - q.t) / 2) }); B.disc.add(q.x, .023, q.z, 0, q.r * .55, { c: col.ink, a: .25 * min(1, (7 - q.t) / 2) }); if (q.t < .4) B.glow.add(q.x, .6, q.z, 0, q.r * 2.7, { c: col.orange, a: .7 * (1 - q.t / .4) }); }
+  for (const i of G.items) if (i.k === 'chest' && seen(i, 2)) { B.glow.add(i.x, .06, i.z, 0, 2.6 + .3 * sin(T * 4), { c: col.yellow, a: .6 }); B.beam.add(i.x, 2.6, i.z, T, .5, { sy: 5.2, c: col.yellow, a: .16 }); }
+  if (shine.t < 1.1) { // level up, chest and evolution
+    shine.t += dt; const u = min(1, shine.t / 1.1), k = shine.k, big = k === 'evo' ? 1.9 : k === 'chest' ? 1.35 : 1, c = k === 'evo' ? col.violet : k === 'chest' ? col.yellow : col.blue, e = 1 - (1 - u) ** 3, f = 1 - u;
+    B.glow.add(p.x, .08, p.z, 0, 4.2 * big * (.5 + e * .5), { c, a: .85 * f }); B.ring.add(p.x, .1, p.z, 0, 3.4 * big * e, { c, a: .9 * f }); B.ring.add(p.x, .11, p.z, 0, 2.2 * big * e, { c: col.white, a: .8 * f });
+    if (k !== 'level') B.beam.add(p.x, 4, p.z, 0, .9 * f * big, { sy: 8, c, a: .28 * f });
+    for (let i = 0; i < 8; i++) { const a = i * .785 + u * 2.4, r = .9 * big * (.6 + u * .5); B.beam.add(p.x + sin(a) * r, .3 + e * 2.6 * (1 + i % 3 * .25), p.z + cos(a) * r, a, .09, { sy: .55 * f + .05, c: i % 2 ? col.white : c, a: f }); }
+  }
+  if (N && !fast) for (const f of G.fires) if (seen(f, 2)) B.glow.add(f.x, .07, f.z, 0, f.r * 2, { c: col.orange, a: .5 });
+}
+function drawMark(m, T, fast) { // the moving parts and lights of a landmark
+  const { x, z } = m, t = calm ? 0 : T, up = 1 - (m.cut || 0) * .93;
+  if (world === 0) { for (let i = 0; i < 16; i++) { const a = i * .785, u = (t * .9 + i * .37) % 1, r = .3 + u * (i % 2 ? 1.75 : .85), h = (i % 2 ? 1.95 : 2.75) + u * 1.6 - u * u * (i % 2 ? 3 : 2.4); B.bit.add(x + sin(a) * r, h * up, z + cos(a) * r, a, .8, { c: i % 3 ? col.blue : col.white, b: .25 }); } B.ring.add(x, .61 * up, z, 0, 1.3 + (t * .5 % 1) * .85, { c: col.white, a: .5 * (1 - t * .5 % 1) }); }
+  if (world === 1) { const a = t * .7; B.glow.add(x, 6.3 * up, z, 0, 1.7, { c: glowCol.lamp, a: .8 }); if (up > .9) for (const s of [0, PI]) { const X = x + sin(a + s) * 7, Z = z + cos(a + s) * 7; B.beam.line(x + sin(a + s) * .7, 6.2, z + cos(a + s) * .7, X, 4.6, Z, .5, glowCol.lamp, .17); B.glow.add(X, .06, Z, 0, 2.6, { c: glowCol.lamp, a: .3 }); } }
+  if (world === 2 && !fast) for (let i = 0; i < 5; i++) { const a = i * 1.257; B.glow.add(x + sin(a) * 2.45, .5, z + cos(a) * 2.45, 0, .9, { c: i % 2 ? col.yellow : col.pink, a: .35 + .35 * sin(t * 3 + i * 2) }); }
+  if (world === 3) { const a = sin(t * .22) * 1.5 + x; B.jib.add(x, 5.9 * up, z, a, 1, { sy: up }); if (sin(t * 4) > 0) B.glow.add(x, 7.3 * up, z, 0, 1.2, { c: col.red, a: .9 }); }
+  if (world === 4) {
+    const a = t * .35; B.wheel.add(x, 4 * up, z, PI / 2, 1, { rx: a, b: .16 + .08 * sin(t * 5), sy: up, sz: up }); if (up > .6) for (let i = 0; i < 8; i++) { const q = i * .785 + a; B.cabin.add(x + cos(q) * 2.85, 4 + sin(q) * 2.85, z, 0, .95, { c: paint[i % 6] }); }
+    B.glow.add(x, .07, z + 1.5, 0, 6, { c: col.pink, a: .5 });
+  }
 }
 // Furniture for one 48 m tile, the same every time you come back to it.
 function tileProps(i, j) {
@@ -168,6 +336,7 @@ function tileProps(i, j) {
   for (const a of [-1, 1]) for (const b of [-1, 1]) if (r() < .78) {
     const x = cx + a * (16.8 + r() * 2.6), z = cz + b * (16.6 + r() * 2.6); t.list.push({ k: 'shop' + S.shops[floor(r() * 3)], x, z, ry: 0, c: null, s: 1 }); t.rects.push([x, z, 3.55, 2.6]);
   }
+  landmark(t, i, j, cx, cz);
   for (const a of [-1, 1]) for (const b of [-1, 1]) {
     put('lamp', a * 7.6, b * 7.6, a > 0 ? PI : 0, .2);
     if (r() < .5) put('hydrant', a * 7.3, b * (12 + r() * 6), 0, .3);
@@ -180,6 +349,7 @@ function tileProps(i, j) {
     const along = (r() < .5 ? -1 : 1) * (6 + r() * 16), across = (r() - .5) * 6, x = cx + (n % 2 ? along : across), z = cz + (n % 2 ? across : along);
     if (t.solid.every(s => hypot(s[0] - x, s[1] - z) > s[2] + S.r * .7)) t.pads.push({ x, z, k: S.pad, r: S.r, wait: 0, ry: n % 2 ? PI / 2 : 0 });
   }
+  t.birds = flock(i, j, cx, cz, t);
   props.set(key, t); return t;
 }
 const tileAt = (x, z) => tileProps(round(x / TILE), round(z / TILE));
@@ -323,6 +493,7 @@ function blast(x, z, r, d, src) {
   if (world === 3) for (const q of tileAt(x, z).pads) if (q.wait <= G.clock && hypot(q.x - x, q.z - z) < r + q.r) { q.wait = G.clock + 14; G.fires.push({ x: q.x, z: q.z, r: q.r * 1.15, dmg: 13 * hpScale(min(G.t, 210)), t: 0, life: 5, tick: 0, oil: true }); }
   G.fx.push({ k: 'boom', x, z, r, t: 0, life: .34 }, { k: 'ring', x, z, r: r * 1.25, t: 0, life: .4, c: col.white, a: .8 });
   bits(x, .5, z, col.orange, 10, r * 2.6, 1.3); Sound.play('boom'); if (seen({ x, z })) shake = max(shake, min(.35, r * .06));
+  blastJuice(x, z, r);
 }
 
 // ---------- Weapons ----------
@@ -855,7 +1026,7 @@ function take(k) {
   if (k === 'star') { G.gotStar = true; track('star'); banner('Star found'); Sound.play('evo'); }
   if (k === 'truck') { p.ride = 8; p.jump = null; banner('Monster truck'); Sound.play('evo'); }
   if (k === 'parcel') { G.done++; banner(`${G.lv.need - G.done} to go`); Sound.play('coin'); }
-  if (k === 'chest') G.chests = (G.chests || 0) + 1;
+  if (k === 'chest') { G.chests = (G.chests || 0) + 1; burst('chest'); }
 }
 
 // ---------- Upgrades ----------
@@ -873,6 +1044,7 @@ function choose(n) {
 }
 const combosWith = k => Object.keys(COMBOS).filter(q => { const c = COMBOS[q]; return (c.a === k && G.inv[c.b]) || (c.b === k && G.inv[c.a]); });
 function apply(o) {
+  burst(o.type === 'evo' ? 'evo' : 'level');
   if (o.type === 'weapon') {
     const c = G.inv[o.k] ? [] : combosWith(o.k); G.inv[o.k] = (G.inv[o.k] || 0) + 1;
     if (c.length) { banner(`Combo: ${COMBOS[c[0]].name}`); Sound.play('evo'); G.fx.push({ k: 'ring', x: G.p.x, z: G.p.z, r: 5, t: 0, life: .6, c: col.violet, a: 1 }); for (const k of c) meta.combos[k] = 1; save(); }
@@ -1260,6 +1432,7 @@ addEventListener('resize', resize);
 function sunAt(x, z, r) {
   const s = sun.shadow.camera; if (s.right !== r) { s.left = s.bottom = -r; s.right = s.top = r; s.near = 1; s.far = 90; s.updateProjectionMatrix(); }
   const q = r * 2 / 2048 * 8; x = round(x / q) * q; z = round(z / q) * q; sun.position.set(x - 22, 32, z + 9); sun.target.position.set(x, 0, z);
+  sun.position.y = mood.y;
 }
 function drawProps(cx, cz) {
   const i0 = round(cx / TILE), j0 = round(cz / TILE), w = view.w + 6;
@@ -1269,6 +1442,7 @@ function drawProps(cx, cz) {
       const back = p.z - 2.6 - cz, hide = G && abs(p.x - cx) < 4.7 && back > -.4 && back < 2.9; p.cut = (p.cut || 0) + ((hide ? 1 : 0) - (p.cut || 0)) * (calm ? 1 : .2);
       B[p.k].add(p.x, 0, p.z, p.ry, p.s, { sy: p.s * (1 - p.cut * .93) }); continue;
     }
+    if (dressProp(p, cx, cz)) continue;
     B[p.k].add(p.x, 0, p.z, p.ry, p.s, { c: p.c });
   }
   ground.position.set(i0 * TILE, 0, j0 * TILE);
@@ -1288,6 +1462,8 @@ function drawGame(dt) {
   camera.position.set(cam.x + camOff[0] + rnd(-q, q), camOff[1] + rnd(-q, q), cam.z + camOff[2]); camera.lookAt(cam.x, .6, cam.z - .6); camera.updateMatrixWorld();
   const N = G.tw.night, near0 = camera.position.y + 4; torch.visible = !!N; if (N) { torch.intensity = 34; torch.position.set(p.x, 4.5, p.z + .5); } hemi.intensity = N ? .2 : 1.7; sun.intensity = N ? .16 : 2.6;
   scene.fog.near = G.tw.fog ? near0 - 2 : 34; scene.fog.far = G.tw.fog ? near0 + 8 : 70; sunAt(p.x, p.z - 3, clamp(view.far + 2, 16, 30)); drawProps(p.x, p.z);
+  if (!N) { hemi.intensity = mood.hemi; sun.intensity = mood.sun; }
+  drawLife(dt, p, T);
   weather(p.x, p.z, T);
   for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of tileProps(round(p.x / TILE) + i, round(p.z / TILE) + j).pads) {
     if (!seen(q, 4)) continue;
@@ -1355,6 +1531,7 @@ function drawMenu(dt) {
   menuT += dt; const T = menuT, tall = W / H < .8;
   const side = W > H ? 1.35 : 0; camera.position.set(side + sin(T * .22) * .5, tall ? 2.7 : 2.1, tall ? 9 : 5.7); camera.lookAt(side, tall ? .15 : 1, -1); camera.updateMatrixWorld();
   torch.visible = false; hemi.intensity = 1.7; sun.intensity = 2.6; scene.fog.near = 9; scene.fog.far = 62; sunAt(0, -5, 18); ground.position.set(0, 0, 0);
+  hemi.intensity = mood.hemi + .4; sun.intensity = 2.6; sun.position.z += 20; sun.position.y = 30; // light the hero's face
   weather(0, -3, T); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const k = STREETS[world].swap.tree || 'tree'; B[k].add(s * (8.8 + i % 2), 0, -2.5 - i * 5, i * 2, 1.5, { c: k === 'tree' ? leaf : null }); }
   if (meta.pet) B[meta.pet].add(-1, (meta.pet === 'owl' ? .9 : 0) + abs(sin(T * 3)) * .05, .75, .35, 1.15, { a: meta.pet === 'owl' ? T * 9 : sin(T * 4) * .2 });
   heroAt(meta.hero, 0, abs(sin(T * 2.6)) * .025, .5, .3 + sin(T * .7) * .12, meta.hat ? 2.12 / (HEAD[meta.hero] + .45) : 1.12, { a: sin(T * 1.3) * .12 });
