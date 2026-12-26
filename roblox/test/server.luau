@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1|2|3|4
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 7
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -30,7 +30,7 @@ F.ask(F.me, "open", "wood") run(F, 0.2) check("a key opens a crate once", #seen.
 F.ask(F.me, "gift") run(F, 0.2) local c1 = seen.profile.coins F.ask(F.me, "gift") run(F, 0.2) check("one gift a day", c1 == 206 and seen.profile.coins == 206, c1)
 F.ask(F.me, "patrol") F.ask(F.me, "quest", 1) run(F, 0.2) check("nothing for free", seen.profile.coins == 206)
 F.ask(F.me, "up", seen.profile.worn.tool) run(F, 0.2) check("upgrading needs bolts, and uses them", seen.profile.bolts == 2 and seen.profile.coins == 187, seen.profile.bolts)
-for _, junk in { { "play", 9 }, { "play", 0 / 0 }, { "play", 1.5 }, { "play", "x" }, { "play", -1 }, { "buy", "atk" }, { "wear", 999 }, { "wear", {} }, { "up", 0 / 0 }, { "merge", "x" }, { "merge", 1 }, { "mergeall" }, { "open", "nope" }, { "open", {} }, { "quest", 9 }, { "quest", 1.5 }, { "quest", {} }, { "talent", {} }, { "clean", 1 }, { {}, {} }, { nil }, { "kick" }, { "leave" } } do F.ask(F.me, junk[1], junk[2]) run(F, 0.1) end
+for _, junk in { { "play", 9 }, { "play", 0 / 0 }, { "play", 1.5 }, { "play", "x" }, { "play", -1 }, { "buy", "nope" }, { "wear", 999 }, { "wear", {} }, { "up", 0 / 0 }, { "merge", "x" }, { "merge", 1 }, { "mergeall" }, { "open", "nope" }, { "open", {} }, { "quest", 9 }, { "quest", 1.5 }, { "quest", {} }, { "talent", {} }, { "clean", 1 }, { {}, {} }, { nil }, { "kick" }, { "leave" } } do F.ask(F.me, junk[1], junk[2]) run(F, 0.1) end
 check("junk messages do nothing", seen.start == nil and #F.errors == 0)
 
 -- Two players, one joins late, one falls and is helped up
@@ -100,5 +100,39 @@ P.patrolAt = now local c = P0.patrol(P, now + 1e6) check("patrol stops at 8 hour
 for _, junk in { 5, "x", { gear = "x", stars = 3, worn = 1, quests = "" }, { ver = 2, gear = { 1, { k = "zzz" }, { k = "nail", q = 99, l = 1e9, id = "a" } }, worn = { tool = {} }, coins = 0 / 0, rank = -5 } } do P0.clean(junk, now) P0.score(P0.clean(junk, now)) end
 check("broken saves load", true)
 local r = P0.finish(P0.clean(nil, now), { level = 40, won = true, done = 1, coins = 5, coinMult = 1, kills = 9, hp = 1 }, now, rng) check("last level pays", r.stars == 3 and not r.opened)
+end
+if part == "6" then
+-- Robux: ids come out as 101 revive, 102 starter, 103 revives, 104 coins1 ... 108 double, 109 vip
+local F, seen = world({ live = true, ids = true, pass = 109, saved = { p1 = { ver = 2, coins = 0, level = 20 } } })
+F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.3)
+local D = F.env.Enum.ProductPurchaseDecision
+local function receipt(id, name, who) local out F.env.task.spawn(function() out = F.receipt({ PlayerId = who or 1, ProductId = id, PurchaseId = name }) end) run(F, 0.3) return out end
+check("VIP pass is noticed", seen.profile.passes.vip == true and F.me.Character.Head:FindFirstChild("VIP") ~= nil)
+F.ask(F.me, "buy", "coins1") run(F, 0.2) check("asking to buy gives nothing yet", F.prompts[1] == 104 and seen.profile.coins == 0)
+check("payment gives coins", receipt(104, "a") == D.PurchaseGranted and seen.profile.coins == 1000 and F.saved.p1.coins == 1000)
+check("same payment twice pays once", receipt(104, "a") == D.PurchaseGranted and seen.profile.coins == 1000)
+F.savefail = true check("not confirmed until saved", receipt(104, "b") == D.NotProcessedYet) F.savefail = false
+check("then confirmed, still paid once", receipt(104, "b") == D.PurchaseGranted and F.saved.p1.coins == 2000, F.saved.p1.coins)
+check("someone who left is paid later", receipt(104, "c", 77) == D.NotProcessedYet)
+receipt(102, "d") check("starter pack", seen.profile.starter and seen.profile.revives == 2 and seen.profile.coins == 3000)
+local n = #F.prompts F.ask(F.me, "buy", "starter") run(F, 0.2) check("starter pack only once", #F.prompts == n)
+check("passes and marks are not saved", F.saved.p1.passes == nil and F.saved.p1.canSave == nil and #F.saved.p1.receipts == 3)
+-- going down
+local function fall() local s = 0 while not (seen.last and seen.last.down) and s < 150 do run(F, 0.5) s += 0.5 end end
+F.ask(F.me, "revive") run(F, 0.2) F.ask(F.me, "play", 20) run(F, 0.5)
+seen.last = nil fall() run(F, 1)
+check("offer when down, run waits", seen.offer ~= nil and seen.offer.have == 2 and seen.over == nil)
+F.ask(F.me, "revive") run(F, 0.5) check("back up with full health", seen.last.down == false and seen.last.hp > seen.last.max * 0.8, seen.last.hp)
+fall() run(F, 1) F.ask(F.me, "revive") run(F, 0.5) check("second one used", seen.last.down == false)
+fall() run(F, 1) F.ask(F.me, "buy", "revive") run(F, 14) check("waits while Roblox asks", seen.over == nil and F.prompts[#F.prompts] == 101)
+receipt(101, "e") run(F, 0.5) check("bought revive works at once", seen.last.down == false and F.saved.p1.revives == 0)
+fall() run(F, 1) check("no fourth time", seen.over ~= nil and not seen.over.won)
+run(F, 8) receipt(101, "f") check("a late payment is kept as a revive", seen.profile.revives == 1)
+seen.over, seen.last = nil, nil F.ask(F.me, "play", 1) run(F, 0.5) F.ask(F.me, "leave") run(F, 1) check("giving up ends at once", seen.over ~= nil)
+check("no script errors besides the save that was made to fail", #F.errors == 1, #F.errors)
+elseif part == "7" then
+local F, seen = world({ live = true }) F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.3)
+F.ask(F.me, "buy", "coins2") F.ask(F.me, "buy", "vip") F.ask(F.me, "buy", {}) F.ask(F.me, "buy", "zzz") run(F, 0.3)
+check("nothing is free in the real game", seen.profile.coins == 0 and not seen.profile.passes.vip and #F.prompts == 0)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

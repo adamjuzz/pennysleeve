@@ -5,6 +5,9 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Data = require(Shared.Data)
 local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
+local Store = require(Shared.Store)
+local Market = game:GetService("MarketplaceService")
+local STUDIO = game:GetService("RunService"):IsStudio()
 
 local Hud = {}
 local INK, PAPER, SUN, RED, GREEN = Color3.fromHex("2c1a33"), Color3.fromHex("fff8ec"), Color3.fromHex("ffc62e"), Color3.fromHex("ff5a4a"), Color3.fromHex("6fd44a")
@@ -139,6 +142,54 @@ function Hud.new(send)
 			end)
 		end
 	end)
+	-- Down: use a revive, buy one, or let it go
+	local upBox = edge(box(hud, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(330, 204), BackgroundColor3 = PAPER, Visible = false, ZIndex = 10 }, 18), 4)
+	text(upBox, { Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 34), Text = "You are down", TextSize = 28, TextColor3 = Color3.fromHex("d9372c") })
+	local upNote = text(upBox, { Position = UDim2.fromOffset(14, 44), Size = UDim2.new(1, -28, 0, 22), TextSize = 15, Font = BODY, TextColor3 = INK })
+	local upHave, upId = 0, 0
+	local upYes = button(upBox, { Position = UDim2.fromOffset(18, 74), Size = UDim2.fromOffset(294, 58), TextSize = 22, Text = "" }, function()
+		if upHave > 0 then
+			send("revive")
+		else
+			upId += 1 -- Roblox's window is open now, so stop the clock
+			upNote.Text = "Waiting for Roblox"
+			send("buy", "revive")
+		end
+	end)
+	button(upBox, { Position = UDim2.fromOffset(18, 144), Size = UDim2.fromOffset(294, 44), TextSize = 19, Text = "No thanks", BackgroundColor3 = Color3.fromHex("f3dfc4") }, function()
+		upId += 1
+		upBox.Visible = false
+		send("stay")
+	end)
+	local prices = {} -- the real prices, asked from Roblox
+	for key, Q in Store.PRODUCTS do
+		prices[key] = Q.robux
+	end
+	for key, Q in Store.PASSES do
+		prices[key] = Q.robux
+	end
+	local function price(key)
+		return Store.get(key).id == 0 and "Free test" or `{prices[key]} Robux`
+	end
+	function self.setOfferUp(o)
+		upId += 1
+		local id = upId
+		upHave = o.have
+		upYes.Text = o.have > 0 and `Get back up ({o.have} left)` or `Get back up: {price("revive")}`
+		upBox.Visible = true
+		task.spawn(function()
+			for t = math.ceil(o.secs), 1, -1 do
+				if id ~= upId then
+					return
+				end
+				upNote.Text = `Full health, right where you are. {t} seconds left`
+				task.wait(1)
+			end
+			if id == upId then
+				upBox.Visible = false
+			end
+		end)
+	end
 	local flash = make("Frame", { Name = "Hurt", Size = UDim2.fromScale(1, 1), BackgroundColor3 = RED, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0 }, gui)
 
 	-- ---------- Menus ----------
@@ -198,7 +249,7 @@ function Hud.new(send)
 		purse[k] = label(head, x + 28, 4, 62, 24, "", 17, INK, { TextXAlignment = LEFT })
 	end
 
-	local pages, tabs, tabNames = {}, {}, { "Street", "Gear", "Talents", "Crates", "Daily" }
+	local pages, tabs, tabNames = {}, {}, { "Street", "Gear", "Talents", "Crates", "Daily", "Shop" }
 	local current, over, show = "Street", nil, nil
 	local function open(name)
 		current = name
@@ -214,7 +265,7 @@ function Hud.new(send)
 	end
 	for i, name in tabNames do
 		pages[name] = make("Frame", { Name = name, Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
-		local b = button(panel, { Position = UDim2.fromOffset(14 + (i - 1) * 81, 408), Size = UDim2.fromOffset(78, 44), Text = name, TextSize = 17 }, function()
+		local b = button(panel, { Position = UDim2.fromOffset(14 + (i - 1) * 67.4, 408), Size = UDim2.fromOffset(65, 44), Text = name, TextSize = 15 }, function()
 			open(name)
 		end)
 		tabs[name] = { b = b, dot = edge(box(b, { Position = UDim2.new(1, -13, 0, -4), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = RED, Visible = false }, 8), 2) }
@@ -493,6 +544,52 @@ function Hud.new(send)
 		return any
 	end
 
+	-- Shop: things for Robux. Everything here is a fixed, known item
+	local shopPage, goods = pages.Shop, {}
+	local shelf = make("ScrollingFrame", { Size = UDim2.fromOffset(402, 324), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM }, shopPage)
+	label(shopPage, 0, 330, 402, 18, "You can finish every level without buying anything", 13, PLUM, { Font = BODY })
+	local spot = 0
+	for _, key in Store.ORDER do
+		local Q = Store.get(key)
+		if Q.id ~= 0 or STUDIO then
+			local f = box(shelf, { Position = UDim2.fromOffset(spot % 2 * 198, spot // 2 * 132), Size = UDim2.fromOffset(190, 124), BackgroundColor3 = Q.once and Color3.fromHex("ffe7a3") or SAND }, 12)
+			Hud.icon(Q.icon, f, { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(46, 46), BackgroundTransparency = 1 })
+			label(f, 56, 6, 130, 22, Q.name, 17, INK, { TextXAlignment = LEFT })
+			label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
+			goods[key] = button(f, { Position = UDim2.fromOffset(10, 84), Size = UDim2.fromOffset(170, 32), Text = price(key), TextSize = 16 }, function()
+				send("buy", key)
+			end)
+			spot += 1
+		end
+	end
+	shelf.CanvasSize = UDim2.fromOffset(0, math.ceil(spot / 2) * 132)
+	if spot == 0 then
+		label(shopPage, 40, 130, 322, 50, "Nothing for sale yet", 20, PLUM)
+	end
+	local function showShop()
+		local P = self.profile
+		for key, b in goods do
+			local mine = P.passes[key] or Store.get(key).once and P.starter
+			b.Text, b.BackgroundColor3 = mine and "Yours" or price(key), mine and Color3.fromHex("a8dc86") or SUN
+		end
+	end
+	for key in prices do
+		local id, pass = Store.get(key).id, Store.PASSES[key] ~= nil
+		if id ~= 0 then
+			task.spawn(function()
+				local ok, info = pcall(function()
+					return Market:GetProductInfo(id, pass and Enum.InfoType.GamePass or Enum.InfoType.Product)
+				end)
+				if ok and info and info.PriceInRobux then
+					prices[key] = info.PriceInRobux
+					if self.profile then
+						showShop()
+					end
+				end
+			end)
+		end
+	end
+
 	-- Results of a run, or what came out of a crate
 	over = make("TextButton", { Name = "Result", Size = UDim2.fromScale(1, 1), BackgroundColor3 = PAPER, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Visible = false, ZIndex = 20 }, panel)
 	round(over, 20)
@@ -546,6 +643,8 @@ function Hud.new(send)
 			showTalents()
 		elseif current == "Crates" then
 			showCrates()
+		elseif current == "Shop" then
+			showShop()
 		end
 	end
 	task.spawn(function() -- the patrol keeps counting while the page is open
@@ -584,14 +683,18 @@ function Hud.new(send)
 		clockOff = P.now - os.time()
 		showLevel()
 		show()
-		if note and #note.got > 0 then
-			result(note.did == "open" and "You found" or (note.did == "merge" or note.did == "mergeall") and "Merged" or "Collected", INK, "", note.got)
+		if note and #note.got > 0 and not self.inRun then
+			result(note.did == "open" and "You found" or note.did == "buy" and "Thank you" or (note.did == "merge" or note.did == "mergeall") and "Merged" or "Collected", INK, "", note.got)
 		end
 	end
 	local shown = {}
 	function self.setMe(m)
 		local f = math.clamp(m.hp / m.max, 0, 1)
 		hpFill.Size, hpFill.BackgroundColor3 = UDim2.fromScale(math.max(f, 0.02), 1), f > 0.35 and GREEN or RED
+		if not m.down and upBox.Visible then
+			upId += 1
+			upBox.Visible = false
+		end
 		hpText.Text = m.down and (m.up > 0 and `Getting up {math.floor(m.up * 100)}%` or "Down: a friend can help") or `{m.hp} / {m.max}`
 		coins.Text = `{m.coins} coins   {m.kills} cleared`
 		goal.Text = m.goal
@@ -631,6 +734,8 @@ function Hud.new(send)
 			g.n.Text = ""
 		end
 		shown = {}
+		upId += 1
+		upBox.Visible = false
 		self.setOffer(nil)
 	end
 	local bannerId = 0

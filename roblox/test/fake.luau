@@ -91,11 +91,19 @@ function Fake.new(opt)
 		local x, y = F.size.X / 2 + q.X / -q.Z * h, F.size.Y / 2 - q.Y / -q.Z * h
 		return roblox.Vector3.new(x, y, -q.Z), q.Z < 0 and x > 0 and y > 0 and x < F.size.X and y < F.size.Y
 	end)
+	m("RunService", "IsStudio", function() return not opt.live end)
+	F.prompts = {}
+	event("MarketplaceService", "PromptProductPurchaseFinished") event("MarketplaceService", "PromptGamePassPurchaseFinished")
+	m("MarketplaceService", "PromptProductPurchase", function(_, p, id) table.insert(F.prompts, id) end)
+	m("MarketplaceService", "PromptGamePassPurchase", function(_, p, id) table.insert(F.prompts, id) end)
+	m("MarketplaceService", "UserOwnsGamePassAsync", function(_, _, id) return opt.pass == id end)
+	m("MarketplaceService", "GetProductInfo", function(_, id) return { PriceInRobux = id * 2 } end)
+	roblox.implementProperty("MarketplaceService", "ProcessReceipt", function() return F.receipt end, function(_, v) F.receipt = v end)
 	m("DataStoreService", "GetDataStore", function()
 		if opt.nostore then error("You must publish this place to the web to access DataStore.") end
 		return {
 			GetAsync = function(_, k) if opt.badload then error("502") end return F.saved[k] end,
-			UpdateAsync = function(_, k, fn) F.saved[k] = fn(F.saved[k]) end,
+			UpdateAsync = function(_, k, fn) if F.savefail then error("503") end F.saved[k] = fn(F.saved[k]) end,
 		}
 	end)
 	-- meshes made by scripts
@@ -181,6 +189,11 @@ function Fake.new(opt)
 	F.env = env
 	local cache = {}
 	local function start(s, side)
+		if opt.ids and s.Name == "Store" and not F.idsIn then -- pretend the items were made on Roblox
+			F.idsIn = true
+			local n = 100
+			s.Source = s.Source:gsub("id = 0", function() n += 1 return "id = " .. n end)
+		end
 		local e = table.clone(env)
 		e.script = s
 		e.require = function(q)

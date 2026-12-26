@@ -140,6 +140,14 @@ function Sim:hurtPlayer(p, dmg)
 	end
 end
 
+function Sim:revive(p) -- back on your feet with full health and some room
+	p.down, p.hp, p.safe, p.up = false, p.max, 3, 0
+	self:gridUp()
+	self:blast(p.x, p.z, 18, 60, p, 70)
+	self:show("ring", p.x, p.z, 18, "ffd23e")
+	self:show("up", p.id)
+end
+
 -- ---------- Zombies ----------
 function Sim:spawn(kind, x, z, opt)
 	local T = Data.FOES[kind]
@@ -1233,7 +1241,7 @@ function Sim:step(dt)
 			self.foes[#self.foes] = nil
 		end
 	end
-	if self:alive() == 0 then
+	if self:alive() == 0 and not (self.wait and self.wait()) then -- wait: someone may still get back up
 		self:finish(false)
 	elseif self.L.goal ~= "boss" and self:progress() >= 1 then
 		self:finish(true)

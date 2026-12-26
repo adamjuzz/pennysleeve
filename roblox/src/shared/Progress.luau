@@ -1,7 +1,8 @@
 -- Everything you keep between runs: neighbour rank, gear, talents, crates, stars, patrol and daily things.
 -- Only the server changes a profile. Clients use the same file to show names, prices and numbers.
--- Nothing here can be bought with Robux, and all odds are shown to the player.
+-- What Robux can buy is in Store.luau. Crates only open with keys that are earned by playing.
 local Data = require(script.Parent.Data)
+local Store = require(script.Parent.Store)
 local Progress = {}
 local floor, min, max = math.floor, math.min, math.max
 
@@ -93,12 +94,15 @@ Progress.QUESTS = {
 	{ text = "Win 2 levels", need = 2, k = "wood", n = 1 },
 }
 Progress.GIFTS = { { k = "coins", n = 100 }, { k = "bolts", n = 10 }, { k = "wood", n = 1 }, { k = "coins", n = 250 }, { k = "bolts", n = 20 }, { k = "wood", n = 2 }, { k = "gold", n = 1 } }
-Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key" }
-Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey" }
+Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revives" }
+Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey", revives = "kit" }
 
+local function vip(P)
+	return P.passes and P.passes.vip and 2 or 1
+end
 function Progress.patrol(P, now) -- neighbours keep collecting while you are away, up to 8 hours
 	local h = math.clamp((now - P.patrolAt) / 3600, 0, 8)
-	return floor(h * (20 + P.level * 4)), floor(h * (1 + P.level / 6)), h
+	return floor(h * (20 + P.level * 4)) * vip(P), floor(h * (1 + P.level / 6)) * vip(P), h
 end
 
 -- ---------- Saves ----------
@@ -119,6 +123,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		ver = 2, level = num(d.level, 1, top, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, top, 0),
 		bolts = num(d.bolts, 0, 1e9, 0), wood = num(d.wood, 0, 1e6, 0), gold = num(d.gold, 0, 1e6, 0), pity = num(d.pity, 0, 10, 0),
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
+		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), quests = {}, claimed = {},
 	}
@@ -131,6 +136,11 @@ function Progress.clean(d, now) -- never trust a save blindly
 			if type(d.worn) == "table" and id > 0 and d.worn[slot] == id and not P.worn[slot] then
 				P.worn[slot] = new.id
 			end
+		end
+	end
+	for _, r in type(d.receipts) == "table" and d.receipts or {} do
+		if type(r) == "string" and #P.receipts < 60 then
+			table.insert(P.receipts, r)
 		end
 	end
 	for i = 1, top do
@@ -248,7 +258,7 @@ end
 function Progress.finish(P, r, now, rng)
 	Progress.newDay(P, now)
 	local got, lv, done = {}, r.level, r.won and 1 or math.clamp(r.done, 0, 1)
-	give(P, got, "coins", floor(r.coins + Data.pay(lv) * (r.won and 1 or 0.35 * done) * r.coinMult + 0.5))
+	give(P, got, "coins", floor(r.coins + Data.pay(lv) * (r.won and 1 or 0.35 * done) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
 	give(P, got, "bolts", floor((3 + lv / 2) * (r.won and 1 or done * 0.6) + 0.5))
 	P.kills += r.kills
 	local opened, had = false, P.stars[lv]
@@ -327,6 +337,32 @@ local function merge(P, g)
 	end
 	g.q += 1
 	return true
+end
+-- Hands over something bought with Robux. `receipt` makes sure one payment is never paid out twice
+function Progress.bought(P, key, receipt)
+	if receipt and table.find(P.receipts, receipt) then
+		return nil
+	end
+	local Q, got = Store.PRODUCTS[key], {}
+	for _, k in { "coins", "bolts", "revives" } do
+		if Q[k] then
+			give(P, got, k, Q[k])
+		end
+	end
+	if Q.gear then
+		addGear(P, Q.gear[1], Q.gear[2])
+		table.insert(got, { k = "gear", gear = Q.gear[1], q = Q.gear[2], n = 1 })
+	end
+	if Q.once then
+		P.starter = true
+	end
+	if receipt then
+		table.insert(P.receipts, receipt)
+		if #P.receipts > 60 then
+			table.remove(P.receipts, 1)
+		end
+	end
+	return got
 end
 local ACT = {}
 Progress.ACT = ACT
@@ -415,7 +451,7 @@ function ACT.gift(P, _, now)
 	P.streak = P.giftDay == day - 1 and P.streak % 7 + 1 or 1
 	P.giftDay = day
 	local G, got = Progress.GIFTS[P.streak], {}
-	give(P, got, G.k, G.n)
+	give(P, got, G.k, G.n * vip(P))
 	return got
 end
 function ACT.quest(P, i, now)

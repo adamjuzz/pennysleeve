@@ -578,6 +578,11 @@ function ON.profile(P, note)
 		play("take")
 	end
 end
+function ON.offer(o)
+	if hud.inRun then
+		hud.setOfferUp(o)
+	end
+end
 function ON.start(r)
 	for id in things do
 		drop(id)

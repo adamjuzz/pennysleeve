@@ -9,6 +9,9 @@ local Data = require(Shared.Data)
 local Net = require(Shared.Net)
 local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
+local Store = require(Shared.Store)
+local Market = game:GetService("MarketplaceService")
+local STUDIO = RunService:IsStudio()
 local rng = Random.new()
 local Street = require(Shared.Street)
 local Sim = require(script.Parent.Sim).init(Data)
@@ -72,10 +75,11 @@ local function save(player)
 		return
 	end
 	P.dirty = false
-	local copy = copyOf(P)
 	saving += 1
 	local ok, err = pcall(function()
 		store:UpdateAsync("p" .. player.UserId, function()
+			local copy = copyOf(P) -- the newest state, even if two saves overlap
+			copy.passes = nil -- Roblox remembers those
 			return copy
 		end)
 	end)
@@ -84,6 +88,7 @@ local function save(player)
 		P.dirty = true
 		warn("Horde Street: could not save", err)
 	end
+	return ok
 end
 
 local function tellProfile(player, note)
@@ -114,6 +119,20 @@ local function human(player)
 	return c and c:FindFirstChildOfClass("Humanoid")
 end
 
+local buy
+local function tag(player) -- the gold name tag that comes with VIP
+	local P, head = profiles[player], player.Character and player.Character:FindFirstChild("Head")
+	if P and P.passes.vip and head and not head:FindFirstChild("VIP") then
+		local g = Instance.new("BillboardGui")
+		g.Name, g.Size, g.StudsOffset, g.AlwaysOnTop = "VIP", UDim2.fromScale(3.2, 1.1), Vector3.new(0, 2.6, 0), true
+		local t = Instance.new("TextLabel")
+		t.Size, t.BackgroundTransparency, t.Text, t.TextScaled = UDim2.fromScale(1, 1), 1, "VIP", true
+		t.Font, t.TextColor3, t.TextStrokeTransparency, t.TextStrokeColor3 = Enum.Font.FredokaOne, Color3.fromHex("ffc62e"), 0, Color3.fromHex("2c1a33")
+		t.Parent = g
+		g.Parent = head
+	end
+end
+
 local function lie(player, down) -- knocked over, or back up
 	local h, r = human(player), rootOf(player)
 	if h and r then
@@ -139,8 +158,39 @@ local function join(player)
 	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId })
 end
 
+local function canOffer(p, P) -- may this fallen player still get back up?
+	return p.down and not p.quit and (p.revived or 0) < Store.MAX_REVIVES and (P.revives > 0 or Store.PRODUCTS.revive.id ~= 0 or STUDIO)
+end
+local function offer(player, secs)
+	local P, p = profiles[player], sim and sim.players[player.UserId]
+	if P and p and canOffer(p, P) then
+		p.offer = os.clock() + secs
+		Msg:FireClient(player, "offer", { secs = secs, have = P.revives })
+	end
+end
+local function useRevive(player)
+	local P, p = profiles[player], sim and phase == "run" and sim.players[player.UserId]
+	if P and p and P.revives > 0 and canOffer(p, P) then
+		P.revives -= 1
+		P.dirty = true
+		p.revived = (p.revived or 0) + 1
+		p.offer = nil
+		sim:revive(p)
+	end
+end
+local function waiting()
+	for player, P in profiles do
+		local p = sim.players[player.UserId]
+		if p and canOffer(p, P) and (p.offer == nil or os.clock() < p.offer) then
+			return true
+		end
+	end
+	return false
+end
+
 local function start(level)
 	sim = Sim.new(level)
+	sim.wait = waiting
 	phase, lastLevel = "run", level
 	for player in profiles do
 		lie(player, false)
@@ -192,6 +242,10 @@ local function flush() -- send this tick's news
 			if h and p.wasDown ~= p.down then
 				p.wasDown = p.down
 				lie(player, p.down)
+				p.offer = nil
+				if p.down then
+					offer(player, Store.OFFER)
+				end
 			end
 			if h and not p.down then
 				local want = Data.WALK * p.st.speed
@@ -224,7 +278,9 @@ RunService.Heartbeat:Connect(function(dt)
 					p.x, p.z = math.clamp(at.X, -Data.HALF, Data.HALF), math.clamp(at.Z, -Data.HALF, Data.HALF)
 				end
 			end
-			sim:step(Data.TICK)
+			if sim:alive() > 0 or not waiting() then -- the street holds its breath while the last player decides
+				sim:step(Data.TICK)
+			end
 			flush()
 			if sim.over then
 				stop()
@@ -238,6 +294,86 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 end)
+
+-- ---------- Robux ----------
+local function ownPass(player, key)
+	local P = profiles[player]
+	if P and not P.passes[key] then
+		P.passes[key] = true
+		tellProfile(player)
+		tag(player)
+	end
+end
+local function deliver(player, key, receipt)
+	local P = profiles[player]
+	local got = Progress.bought(P, key, receipt)
+	if got then
+		P.dirty = true
+		local p = sim and phase == "run" and sim.players[player.UserId]
+		if key == "revive" and p and p.down then
+			useRevive(player)
+			tellProfile(player)
+		else
+			tellProfile(player, { did = "buy", got = got })
+		end
+	end
+end
+function buy(player, key)
+	local P, Q = profiles[player], Store.get(key)
+	if not Q or Q.once and P.starter or P.passes[key] then
+		return
+	end
+	local p = sim and phase == "run" and sim.players[player.UserId]
+	if Q.id == 0 then
+		if STUDIO then -- nothing set up yet: hand it over, so it can be tried
+			print(`Horde Street: test purchase of {Q.name}. Put its id in Store.luau to sell it`)
+			if Store.PASSES[key] then
+				ownPass(player, key)
+			else
+				deliver(player, key)
+			end
+		end
+	elseif Store.PASSES[key] then
+		Market:PromptGamePassPurchase(player, Q.id)
+	else
+		if key == "revive" and p and p.down then
+			p.offer = os.clock() + 60 -- time to answer Roblox's own window
+		end
+		Market:PromptProductPurchase(player, Q.id)
+	end
+end
+Market.PromptProductPurchaseFinished:Connect(function(userId, id, paid)
+	local player = Players:GetPlayerByUserId(userId)
+	local p = player and sim and sim.players[userId]
+	if p and p.down and p.offer and id == Store.PRODUCTS.revive.id then
+		if paid then
+			p.offer = os.clock() + 30 -- the receipt is on its way
+		else
+			offer(player, 6)
+		end
+	end
+end)
+Market.PromptGamePassPurchaseFinished:Connect(function(player, id, paid)
+	for key, Q in Store.PASSES do
+		if paid and Q.id == id then
+			ownPass(player, key)
+		end
+	end
+end)
+-- Roblox calls this until it hears "granted", also on a later visit, so nothing paid for is ever lost
+Market.ProcessReceipt = function(r)
+	local player = Players:GetPlayerByUserId(r.PlayerId)
+	local P, key = player and profiles[player], Store.byId(r.ProductId)
+	if not P or not key or not (P.canSave or STUDIO) then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	deliver(player, key, r.PurchaseId)
+	P.dirty = true
+	if P.canSave and not save(player) then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
 
 -- ---------- Messages from players ----------
 -- Nothing a client sends is trusted: it can only ask.
@@ -270,10 +406,19 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 			P.dirty = true
 			tellProfile(player, { did = what, got = got })
 		end
+	elseif what == "revive" then
+		useRevive(player)
+	elseif what == "stay" and phase == "run" then
+		local p = sim.players[player.UserId]
+		if p and p.down then
+			p.offer = 0
+		end
+	elseif what == "buy" and type(arg) == "string" then
+		buy(player, arg)
 	elseif what == "leave" and phase == "run" then -- give up; the others play on
 		local p = sim.players[player.UserId]
 		if p then
-			p.hp, p.life, p.down, p.bags = 0, 0, true, nil
+			p.hp, p.life, p.down, p.bags, p.quit = 0, 0, true, nil, true
 		end
 	end
 end)
@@ -288,6 +433,7 @@ local function onCharacter(player, c)
 		return
 	end
 	h.WalkSpeed, h.UseJumpPower, h.JumpPower = Data.WALK, true, 0
+	tag(player)
 	h.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	if p then -- came back in the middle of a run: stand where you were
 		task.wait()
@@ -319,8 +465,21 @@ local function onPlayer(player)
 	if not player.Parent then
 		return -- left while loading
 	end
+	P.passes = {}
 	profiles[player] = P
 	tellProfile(player)
+	for key, Q in Store.PASSES do
+		if Q.id ~= 0 then
+			task.spawn(function()
+				local ok, has = pcall(function()
+					return Market:UserOwnsGamePassAsync(player.UserId, Q.id)
+				end)
+				if ok and has then
+					ownPass(player, key)
+				end
+			end)
+		end
+	end
 	if phase == "run" then
 		join(player)
 	end
