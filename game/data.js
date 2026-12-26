@@ -60,6 +60,10 @@ const ENEMIES = {
   bomber:  { hp: 14, sp: 3.1, dmg: 18, r: .45, s: 1, xp: 2 },
   splitter:{ hp: 34, sp: 1.5, dmg: 9, r: .6, s: 1.15, xp: 2 },
   guard:   { hp: 60, sp: 1.8, dmg: 11, r: .5, s: 1.15, xp: 4 },
+  leaper:  { hp: 22, sp: 1.9, dmg: 10, r: .42, s: 1.05, xp: 3 },
+  drummer: { hp: 40, sp: 1.8, dmg: 7, r: .48, s: 1.12, xp: 6 },
+  digger:  { hp: 38, sp: 1.6, dmg: 10, r: .5, s: 1.1, xp: 4 },
+  thrower: { hp: 32, sp: 1.6, dmg: 8, r: .48, s: 1.1, xp: 4 },
   barrel:  { hp: 1, sp: 0, dmg: 0, r: .5, s: 1.1, xp: 0 },
   crate:   { hp: 1, sp: 0, dmg: 0, r: .55, s: 1, xp: 0 },
 };
@@ -83,11 +87,11 @@ const BOSSES = [
 const LEVELS = 50;
 const GOALS = ['survive', 'kills', 'race', 'hunt', 'mini', 'collect', 'defend', 'kills', 'hunt', 'boss'];
 const LEVEL_BOSSES = [
-  { name: 'The Foreman', geo: 'bossA', sp: 2.5, dmg: 17, s: 2, moves: ['charge'] },
-  { name: 'Tyre King', geo: 'bossB', sp: 2.4, dmg: 17, s: 2.2, moves: ['burst', 'charge'] },
-  { name: 'The Mayor', geo: 'bossC', sp: 2.7, dmg: 17, s: 2.5, big: 1, moves: ['charge', 'burst', 'summon', 'charge'] },
-  { name: 'Crane Boss', geo: 'bossD', sp: 2.5, dmg: 17, s: 2.4, moves: ['slam', 'charge', 'slam', 'burst'] },
-  { name: 'The Ringmaster', geo: 'bossE', sp: 2.8, dmg: 17, s: 2.6, big: 1, moves: ['spiral', 'slam', 'charge', 'summon', 'burst'] },
+  { name: 'The Foreman', geo: 'bossA', sp: 2.5, dmg: 17, s: 2, moves: ['charge', 'girders'] },
+  { name: 'Tyre King', geo: 'bossB', sp: 2.4, dmg: 17, s: 2.2, moves: ['tyres', 'charge', 'burst'] },
+  { name: 'The Mayor', geo: 'bossC', sp: 2.7, dmg: 17, s: 2.5, big: 1, moves: ['charge', 'decree', 'burst', 'summon'] },
+  { name: 'Crane Boss', geo: 'bossD', sp: 2.5, dmg: 17, s: 2.4, moves: ['slam', 'hook', 'charge', 'burst'] },
+  { name: 'The Ringmaster', geo: 'bossE', sp: 2.8, dmg: 17, s: 2.6, big: 1, moves: ['hoops', 'spiral', 'charge', 'slam', 'summon'] },
 ];
 const MINI_BOSSES = [
   { name: 'The Apprentice', geo: 'brute', sp: 2.6, dmg: 13, s: 2.4, moves: ['charge'] },
@@ -97,7 +101,19 @@ const MINI_BOSSES = [
   { name: 'The Understudy', geo: 'splitter', sp: 2.6, dmg: 13, s: 2.6, moves: ['spiral', 'slam', 'charge'] },
 ];
 // Level each enemy first shows up on, and how common it is
-const CAST = [['walker', 0, 5], ['runner', 1, 3], ['hound', 4, 2.5], ['spitter', 7, .7], ['brute', 9, .8], ['bomber', 12, 1.1], ['splitter', 17, 1], ['guard', 23, 1]];
+const CAST = [['walker', 0, 5], ['runner', 1, 3], ['hound', 4, 2.5], ['spitter', 7, .7], ['brute', 9, .8], ['leaper', 10, .7], ['bomber', 12, 1.1], ['splitter', 17, 1], ['drummer', 20, .35], ['guard', 23, 1], ['digger', 30, .5], ['thrower', 40, .28]];
+// Shown once, the first time each kind is on screen
+const KIND_TIPS = {
+  spitter: 'Spitters keep their distance. Sidestep the green blobs',
+  brute: 'Brutes are slow and tough. Keep moving and wear them down',
+  leaper: 'Jumpers crouch, then leap at the red circle. Step out of it',
+  bomber: 'Bombers blow up next to you. Back away when they flash',
+  splitter: 'Blobs split into two runners when they pop',
+  drummer: 'Drummers heal and speed up zombies around them. Take them out first',
+  guard: 'Guards cannot be pushed back. Give them room',
+  digger: 'Diggers pop up at the red circle, then need a moment to catch their breath',
+  thrower: 'Jam throwers aim at the red circle. The sticky puddle slows you down',
+};
 // Twists change the rules of one level. Every number multiplies the usual one.
 const TWISTS = {
   fog:     { name: 'Thick fog', text: 'You can only see what is close', fog: 1 },
@@ -124,7 +140,11 @@ function levelInfo(L, goal = GOALS[L % 10]) {
   const open = CAST.filter(c => c[1] <= L), mix = {};
   open.forEach(([k, at, f], n) => { if (n === 0 || n === open.length - 1 || (n * 5 + L * 3) % 7 < 4) mix[k] = f; });
   if (mix.runner && mix.hound && mix.bomber) delete mix.hound; // three fast kinds at once leaves no way out
+  if (mix.hound && mix.runner && mix.leaper) delete mix.hound;
+  if (mix.hound && mix.bomber && L >= 30) delete mix.bomber;
+  const aim = ['spitter', 'leaper', 'drummer', 'digger', 'thrower'].filter(k => mix[k]); while (aim.length > 2) delete mix[aim.splice(L % (aim.length - 1), 1)[0]]; // at most two tricky kinds, always the newest
   q.mix = mix; q.hpx = 1.1 + L * .105; q.dmgx = 1.1 + L * .026;
+  if (w === 4) q.hpx *= .9; // the last street mixes the most kinds
   q.pay = 60 + L * 9 + (goal === 'boss' ? 150 : goal === 'mini' ? 60 : 0);
   const slot = [1, 3, 6, 8].indexOf(i); q.twist = L >= 3 && slot >= 0 ? TWIST_ORDER[(w * 5 + slot) % TWIST_ORDER.length] : null;
   return q;
@@ -213,6 +233,8 @@ const AFFIXES = {
   iron:     { name: 'Iron', c: 'white', sp: .85, hp: 1.8 },
   volatile: { name: 'Volatile', c: 'orange', sp: 1, hp: 1 },
   leader:   { name: 'Pack leader', c: 'violet', sp: .9, hp: 1.1 },
+  bubble:   { name: 'Bubble', c: 'blue', sp: 1, hp: .85 },
+  stormy:   { name: 'Stormy', c: 'ice', sp: .85, hp: 1.05 },
 };
 
 // Nightmare mode: the same goals for a maxed-out hero, and every level has a twist
