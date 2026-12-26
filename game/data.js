@@ -98,8 +98,20 @@ const MINI_BOSSES = [
 ];
 // Level each enemy first shows up on, and how common it is
 const CAST = [['walker', 0, 5], ['runner', 1, 3], ['hound', 4, 2.5], ['spitter', 7, .7], ['brute', 9, .8], ['bomber', 12, 1.1], ['splitter', 17, 1], ['guard', 23, 1]];
-function levelInfo(L) {
-  const w = Math.floor(L / 10), i = L % 10, goal = GOALS[i], q = { L, w, i, goal };
+// Twists change the rules of one level. Every number multiplies the usual one.
+const TWISTS = {
+  fog:     { name: 'Thick fog', text: 'You can only see what is close', fog: 1 },
+  rush:    { name: 'Sugar rush', text: 'Zombies are 25% faster, gems are worth half as much again', sp: 1.25, xp: 1.5 },
+  giants:  { name: 'Big and slow', text: 'Fewer zombies, but they are huge', s: 1.4, hp: 1.7, sp: .72, n: .6, xp: 1.7 },
+  tiny:    { name: 'Tiny terrors', text: 'Lots of little ones', s: .62, hp: .55, sp: 1.12, n: 1.35, xp: .8 },
+  barrels: { name: 'Fireworks', text: 'Explosive barrels everywhere', barrels: 1 },
+  payday:  { name: 'Payday', text: 'Four times the coins, but zombies hit 12% harder', coins: 4, dmg: 1.12 },
+  night:   { name: 'Blackout', text: 'The street lights are out', night: 1 },
+  glass:   { name: 'Glass bones', text: 'You and the zombies both take 60% more damage', dmg: 1.6, hp: .625 },
+};
+const TWIST_ORDER = ['rush', 'night', 'barrels', 'giants', 'payday', 'fog', 'tiny', 'glass'];
+function levelInfo(L, goal = GOALS[L % 10]) {
+  const w = Math.floor(L / 10), i = L % 10, q = { L, w, i, goal };
   if (goal === 'survive') q.need = 90 + i * 8 + w * 11;
   if (goal === 'kills') q.need = Math.round((200 + i * 25) * (1 + w * .6) / 10) * 10;
   if (goal === 'hunt') q.need = 3 + Math.ceil(w / 2);
@@ -112,6 +124,7 @@ function levelInfo(L) {
   if (mix.runner && mix.hound && mix.bomber) delete mix.hound; // three fast kinds at once leaves no way out
   q.mix = mix; q.hpx = 1.1 + L * .105; q.dmgx = 1.1 + L * .026;
   q.pay = 60 + L * 9 + (goal === 'boss' ? 150 : goal === 'mini' ? 60 : 0);
+  const slot = [1, 3, 6, 8].indexOf(i); q.twist = L >= 3 && slot >= 0 ? TWIST_ORDER[(w * 5 + slot) % TWIST_ORDER.length] : null;
   return q;
 }
 // What clearing a level gives you, by level number
@@ -158,3 +171,18 @@ const STREETS = [
   { swap: { tree: 'scrap', bench: 'tyres', planter: 'container' }, pad: 'oil', r: 2.6, tip: 'Oil slows everyone. An explosion sets it on fire', air: ['#ff8a1f', '#ffd23e'] },
   { swap: { tree: 'balloons', planter: 'stall' }, pad: 'spring', r: 1.15, tip: 'Trampolines throw you over the crowd', air: ['#ff6d92', '#4bd5f0', '#ffd23e'] },
 ];
+
+// Missions run in the background, three at a time: text, how many, reward weight
+const MISSIONS = {
+  kill:    ['Defeat # zombies', 800, 1],
+  elite:   ['Defeat # elites', 5, 1.1],
+  evolve:  ['Evolve # weapons', 2, 1.3],
+  chest:   ['Open # chests', 5, 1],
+  star:    ['Find # hidden stars', 3, 1.1],
+  barrel:  ['Defeat # zombies with barrels', 40, 1],
+  ability: ['Use abilities # times', 25, .9],
+  streak:  ['Reach a 75 kill streak # times', 3, 1],
+  clear:   ['Clear # levels', 4, 1.3],
+  boss:    ['Beat # bosses', 2, 1.4],
+  healthy: ['Clear # levels with half your health left', 3, 1.2],
+};
