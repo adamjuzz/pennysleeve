@@ -70,18 +70,18 @@ const ENEMIES = {
 // from second, enemies on the street, mix of kinds
 const WAVES = [
   [0, 20, { walker: 1 }], [35, 38, { walker: 5, runner: 1 }], [75, 58, { walker: 4, runner: 3 }],
-  [120, 70, { walker: 4, hound: 3 }], [165, 95, { walker: 5, runner: 3, spitter: .6 }], [215, 120, { walker: 5, brute: .8, hound: 2 }],
-  [260, 145, { runner: 4, walker: 5, spitter: 1 }], [310, 175, { walker: 6, brute: 1.2, runner: 3 }], [360, 205, { hound: 5, walker: 5, spitter: 1.2, brute: .8 }],
-  [410, 240, { walker: 5, runner: 4, brute: 1.6, spitter: 1.2 }], [450, 270, { runner: 5, hound: 4, brute: 2, walker: 5 }],
+  [120, 70, { walker: 4, hound: 3 }], [165, 95, { walker: 5, runner: 3, spitter: .6, leaper: .5 }], [215, 120, { walker: 5, brute: .8, hound: 2, drummer: .3 }],
+  [260, 145, { runner: 4, walker: 5, spitter: 1 }], [310, 175, { walker: 6, brute: 1.2, runner: 3, digger: .6 }], [360, 205, { hound: 5, walker: 5, spitter: 1.2, brute: .8, guard: .6 }],
+  [410, 240, { walker: 5, runner: 4, brute: 1.6, thrower: .7, drummer: .3 }], [450, 270, { runner: 5, hound: 4, brute: 2, walker: 5, leaper: .6 }],
 ];
 const EVENTS = [
   [60, 'elite', 'walker'], [100, 'horde', 'walker', 34], [150, 'boss', 0], [195, 'elite', 'runner'], [235, 'horde', 'hound', 36],
   [270, 'elite', 'spitter'], [300, 'boss', 1], [345, 'horde', 'runner', 55], [375, 'elite', 'brute'], [430, 'elite', 'brute'], [440, 'horde', 'walker', 70], [480, 'boss', 2],
 ];
 const BOSSES = [
-  { name: 'The Foreman', geo: 'bossA', hp: 1600, sp: 2.5, dmg: 18, s: 2, moves: ['charge'] },
-  { name: 'Tyre King', geo: 'bossB', hp: 13000, sp: 2.4, dmg: 20, s: 2.2, moves: ['burst', 'charge'] },
-  { name: 'The Mayor', geo: 'bossC', hp: 70000, sp: 2.7, dmg: 24, s: 2.6, moves: ['charge', 'burst', 'summon', 'charge'] },
+  { name: 'The Foreman', geo: 'bossA', hp: 1600, sp: 2.5, dmg: 18, s: 2, moves: ['charge', 'girders'] },
+  { name: 'Tyre King', geo: 'bossB', hp: 13000, sp: 2.4, dmg: 20, s: 2.2, moves: ['tyres', 'burst', 'charge'] },
+  { name: 'The Mayor', geo: 'bossC', hp: 70000, sp: 2.7, dmg: 24, s: 2.6, moves: ['charge', 'decree', 'burst', 'summon', 'charge'] },
 ];
 // ---------- Campaign: 5 streets, 10 levels each ----------
 const LEVELS = 50;
@@ -133,7 +133,7 @@ function levelInfo(L, goal = GOALS[L % 10]) {
   if (goal === 'defend') q.need = 75 + w * 10;
   if (goal === 'kills') q.need = Math.round((200 + i * 25) * (1 + w * .6) / 10) * 10;
   if (goal === 'hunt') q.need = 3 + Math.ceil(w / 2);
-  if (goal === 'collect') q.need = 8 + w;
+  if (goal === 'collect') q.need = Math.min(9, 8 + w); // later crowds make each parcel harder already
   if (goal === 'mini') { q.boss = MINI_BOSSES[w]; q.at = 70 + w * 8; q.hp = 1900 * (1 + L * .3); }
   if (goal === 'boss') { q.boss = LEVEL_BOSSES[w]; q.at = 110 + w * 10; q.hp = 4500 * (1 + L * .3); }
   q.text = { race: 'Catch the bus', defend: 'Guard the ice cream van', survive: `Survive ${Math.floor((q.need || 0) / 60)}:${String((q.need || 0) % 60).padStart(2, '0')}`, kills: `Defeat ${q.need} zombies`, hunt: `Hunt ${q.need} elites`, collect: `Collect ${q.need} parcels`, mini: `Beat ${q.boss?.name}`, boss: `Beat ${q.boss?.name}` }[goal];
@@ -319,6 +319,9 @@ const TROPHIES = {
     master: { name: 'Old faithful', text: 'Bring one weapon to its top level in Gear', of: 'mastery', pay: 300, pic: 'clover' },
   },
   'Street life': {
+    dare1:  { name: 'Go on then', text: 'Win 5 dares', of: 'dare', need: 5, pay: 100, pic: 'dare' },
+    dare2:  { name: 'Never says no', text: 'Win 60 dares', of: 'dare', need: 60, pay: 450, pic: 'dare' },
+    over:   { name: 'Overtime', text: 'Beat all three bosses of a long run', of: 'over', need: 1, pay: 300, pic: 'bossC' },
     help1:  { name: 'Good neighbour', text: 'Rescue 10 survivors', of: 'rescue', need: 10, pay: 100, pic: 'kit' },
     help2:  { name: 'Whole block', text: 'Rescue 75 survivors', of: 'rescue', need: 75, pay: 400, pic: 'pip' },
     clean:  { name: 'Not a scratch', text: 'Clear a level without losing any health', of: 'clean', need: 1, pay: 250, pic: 'shield' },
@@ -326,6 +329,13 @@ const TROPHIES = {
     city:   { name: 'Key to the city', text: 'Clear all 50 levels', of: 'levels', need: 50, pay: 800, pic: 'truck' },
     hero:   { name: 'Local legend', text: 'Raise a hero to level 10', of: 'heroLevel', need: 10, pay: 500, pic: 'vest' },
   },
+};
+// Dares: optional tests of nerve with a prize. `time` is in seconds, `n` is what has to be done
+const DARES = {
+  sweep: { name: 'Street sweep', time: 20, text: n => `Defeat ${n} in 20 seconds` },
+  dodge: { name: 'Untouchable', time: 15, n: 15, text: () => 'Do not get hit for 15 seconds' },
+  grab:  { name: 'Loose change', time: 16, n: 8, text: n => `Grab ${n} coins in 16 seconds` },
+  hold:  { name: 'Stand your ground', time: 20, n: 12, text: () => 'Spend 12 seconds in the ring' },
 };
 // Zombie book. A kind that is missing here gets a line worked out from its numbers.
 const BOOK = {

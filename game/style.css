@@ -147,3 +147,9 @@ button:disabled{opacity:.5;cursor:default}
 .big:focus-visible,.card.evo:focus-visible,.card.com:focus-visible{outline:4px solid #fff!important}
 html{-webkit-touch-callout:none;-webkit-text-size-adjust:100%}img{-webkit-user-drag:none}
 .byKey button:focus{outline:4px solid var(--teal);outline-offset:3px}.byKey #modal button:focus{outline-color:var(--sun)}.byKey #modal .big:focus,.byKey #modal .card.evo:focus,.byKey #modal .card.com:focus{outline-color:#fff}
+
+#dare{position:absolute;left:12px;bottom:96px;width:min(236px,calc(100vw - 128px));padding:8px 12px 10px;border-radius:14px;background:#2c1a33e0;display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:14px;line-height:1.25}#dare[hidden]{display:none}
+#dare span{color:var(--sun);font-weight:700;font-variant-numeric:tabular-nums}#dare i{grid-column:1/-1;height:9px;border-radius:6px;background:#6d4f7a;overflow:hidden;margin-top:4px}#dare u{display:block;height:100%;background:#a98bff;transform-origin:left;transform:scaleX(0)}.left #dare{left:auto;right:12px}
+@media(max-height:560px){#dare{width:200px;font-size:13px;bottom:80px}}
+.card.shiny{background:linear-gradient(115deg,#fff6d8 30%,#ffe07a 45%,#fff6d8 60%);background-size:260% 100%;outline:4px solid var(--sun)}.card.shiny .pips em{font-style:normal;font-weight:700;color:#8a4b00;margin-left:auto}
+@media(prefers-reduced-motion:no-preference){.card.shiny{animation:pop .22s backwards,gleam 1.8s linear infinite}@keyframes gleam{from{background-position:120% 0}to{background-position:-20% 0}}}
