@@ -932,6 +932,7 @@ function Sim:warn(kind, x, z, a, b, t, fn)
 	table.insert(self.later, { t = t, fn = fn })
 end
 local ACT = {}
+local WIND = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8 } -- how long each one takes to wind up, for the animation
 function ACT.charge(self, e, p)
 	local a = atan2(p.x - e.x, p.z - e.z)
 	e.rot, e.hold = a, 0.9
@@ -1024,6 +1025,7 @@ function Sim:foeStep(e, dt)
 				if e.act <= 0 then
 					local m = e.T.moves
 					e.turn = (e.turn or 0) % #m + 1
+					self:show("act", e.id, m[e.turn], WIND[m[e.turn]])
 					e.act = ACT[m[e.turn]](self, e, p) * (e.hp < e.max * 0.4 and 0.75 or 1)
 				end
 			end
@@ -1033,6 +1035,7 @@ function Sim:foeStep(e, dt)
 				sp *= d < 20 and -0.4 or 0
 				if e.act <= 0 then
 					e.act = 2.6
+					self:show("act", e.id, "spit", 0.5)
 					self:throw("glob", e.x, e.z, a, 24, e.T.dmg, 2.4)
 				end
 			end
@@ -1048,6 +1051,7 @@ function Sim:foeStep(e, dt)
 				end
 			elseif d < 6 then
 				e.fuse = 0.75
+				self:show("act", e.id, "fuse", 0.75)
 				self:show("warn", "circle", floor(e.x * 10) / 10, floor(e.z * 10) / 10, 8.5, 0, 0.75)
 			end
 		end

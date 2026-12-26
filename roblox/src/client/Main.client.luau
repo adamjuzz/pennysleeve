@@ -19,7 +19,7 @@ local me = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local street = workspace:WaitForChild("Street")
 local TAU = math.pi * 2
-local sin, cos, min, max, abs = math.sin, math.cos, math.min, math.max, math.abs
+local sin, cos, min, max, abs, sqrt = math.sin, math.cos, math.min, math.max, math.abs, math.sqrt
 
 local world = Instance.new("Folder")
 world.Name = "Drawn"
@@ -50,6 +50,7 @@ do
 	gui:Destroy()
 end
 
+local Animate = require(script.Parent:WaitForChild("Animate"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local hud = Hud.new(function(...)
 	Msg:FireServer(...)
@@ -88,6 +89,7 @@ local bloom = Instance.new("BloomEffect")
 bloom.Intensity, bloom.Size, bloom.Threshold = 0.35, 18, 1.6
 bloom.Parent = Lighting
 local painted
+local alive = {} -- trees, balloons and the big wheel
 local dressed, wantLook, tall = {}, nil, {} -- tall: shops and trees that turn see-through when you walk behind them
 local function dress(n) -- builds the smooth street for a look the first time it is needed
 	wantLook = n
@@ -102,7 +104,7 @@ local function dress(n) -- builds the smooth street for a look the first time it
 				f:Destroy()
 				dressed[i] = nil
 			end
-			tall = {}
+			tall, alive = {}, {}
 			Street.strip(street, false)
 			Street.paint(street, Data.LOOKS[n], Models)
 			if not Meshes.load(need) then
@@ -113,7 +115,7 @@ local function dress(n) -- builds the smooth street for a look the first time it
 				Meshes.free(need, Street.needs(Data, wantLook))
 				return
 			end
-			dressed[n], tall = Street.dress(Data, Models, n)
+			dressed[n], tall, alive = Street.dress(Data, Models, n)
 			dressed[n].Parent = workspace
 			Street.strip(street, true)
 		end
@@ -159,6 +161,9 @@ end
 local function blink(m, on) -- a white flash when something is hit
 	m.white = on or nil
 	for i, p in m.parts do
+		if m.rig and i > 2 then -- body and head are enough
+			break
+		end
 		if m.smooth then
 			p.Material = on and Enum.Material.Neon or Enum.Material.SmoothPlastic
 		else
@@ -177,16 +182,25 @@ local function put(m)
 	pools[m.key] = pools[m.key] or {}
 	table.insert(pools[m.key], m)
 end
-local function pose(m, base, joints, swing, up)
+local function pose(m, base, joints)
 	for i, p in m.parts do
 		local j = joints and joints[m.groups[i]]
-		local q = m.swing and m.swing[i]
-		if q and swing then
-			local a = q.arm and up and up * (q.by > 0 and 1 or 0.8) or swing * q.by
-			j = q.pivot * (q.side and CFrame.Angles(0, 0, a) or CFrame.Angles(a, 0, 0)) * q.back
-		end
 		table.insert(moveParts, p)
 		table.insert(moveTo, (j and base * j or base) * m.offs[i])
+	end
+end
+local J, chain = {}, {} -- J: joint angles for the model being drawn, filled by Animate
+local function poseRig(m, base)
+	local g = m.rig
+	for i, p in m.parts do
+		local up, turn = g.up[i], J[g.joint[i]]
+		local at = (up == 0 and base or chain[up]) * g.rel[i]
+		if turn then
+			at *= turn
+		end
+		chain[i] = at
+		table.insert(moveParts, p)
+		table.insert(moveTo, at * g.off[i])
 	end
 end
 
@@ -208,14 +222,14 @@ Snap.OnClientEvent:Connect(function(b)
 			put(e.m)
 			e.m, e.kind, e.s = get(name, s * (HEAVY[name] or 1)), name, s
 		elseif not e then
-			e = { id = id, kind = name, s = s, x = x, z = z, rot = rot, born = now, m = get(name, s * (HEAVY[name] or 1)), hp = 100, phase = id * 1.7 }
+			e = { id = id, kind = name, s = s, x = x, z = z, rot = rot, born = now, v = 0, gone = 0, bank = 0, m = get(name, s * (HEAVY[name] or 1)), hp = 100, phase = id * 1.7 }
 			things[id] = e
 		end
 		e.tx, e.tz, e.trot, e.seen = x, z, rot, now
 		if ZOMBIE[name] then
 			local hp = a % 128
 			if hp < e.hp then
-				e.flash = 0.09
+				e.flash, e.hitAt = 0.09, now
 			end
 			e.hp, e.dance = hp, a >= 128
 		else
@@ -335,7 +349,15 @@ local function dressUp(id, w, char)
 	-- in the hand: the gun's front points along the arm, its top faces away from the body
 	w.gun = table.find(w.list, "nail") ~= nil
 	if w.gun then
-		table.insert(w.extras, stick("nail", 0.85, hand, CFrame.fromMatrix(Vector3.new(0, w.r15 and -0.15 or -0.95, -0.1), -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis)))
+		local at = CFrame.fromMatrix(Vector3.new(0, w.r15 and -0.15 or -0.95, -0.1), -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis)
+		local gun = stick("nail", 0.85, hand, at)
+		w.slide = nil
+		for i, p in gun.parts do
+			if gun.rig and gun.rig.joint[i] == "slide" then
+				w.slide = { weld = p:FindFirstChildOfClass("Weld"), at = at * gun.offs[i] }
+			end
+		end
+		table.insert(w.extras, gun)
 	end
 	for _, k in w.list do
 		local q = CARRY[k]
@@ -385,10 +407,25 @@ RunService.Stepped:Connect(function(_, dt) -- after the walk animation, before a
 				root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw + turn * min(1, dt * 16), 0)
 			end
 		end
+		local swing = w.kickAt and (now - w.kickAt) / 0.38 or 1
+		local hip = swing < 1 and (find(char, "RightUpperLeg", "RightHip") or find(char, "Torso", "Right Hip"))
+		if hip then -- a big front kick
+			local a = sin(min(1, swing * 1.6) * math.pi / 2) * (1 - max(0, swing - 0.55) / 0.45) * 1.7
+			local look, side = root.CFrame.LookVector, root.CFrame.RightVector
+			local down = (-Vector3.yAxis * cos(a) + look * sin(a)).Unit
+			bend(hip, CFrame.fromMatrix(Vector3.zero, side, -down, side:Cross(-down)))
+			local knee = find(char, "RightLowerLeg", "RightKnee")
+			if knee then
+				knee.Transform = CFrame.identity
+			end
+		end
 		local shoulder = w.gun and (find(char, "RightUpperArm", "RightShoulder") or find(char, "Torso", "Right Shoulder"))
 		if shoulder then
 			local a = root.CFrame.LookVector
 			local kick = max(0, 0.1 - (now - w.t)) * 2.5
+			if w.slide then -- the top of the gun jumps back with every shot
+				w.slide.weld.C0 = w.slide.at * CFrame.new(0, 0, -max(0, 0.12 - (now - w.t)) * 4)
+			end
 			local dir = Vector3.new(a.X, (aiming and 0.02 or -0.55) + kick, a.Z).Unit
 			local side = dir:Cross(Vector3.yAxis).Unit
 			bend(shoulder, CFrame.fromMatrix(Vector3.zero, side, -dir, side:Cross(-dir)))
@@ -403,6 +440,8 @@ end)
 
 local WHITE, SUN, RED = Color3.new(1, 1, 1), Color3.fromHex("ffc62e"), Color3.fromHex("ff5a4a")
 local shake = 0
+local SOIL = Color3.fromHex("6b4a3a")
+local fallen = {} -- zombies on their way down
 local warns, freeWarns = {}, {}
 local function near(x, z)
 	local f = camera.Focus.Position
@@ -416,10 +455,25 @@ end
 local BLOOD = { walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
 local FX = {}
 function FX.pop(id)
-	local e = drop(id)
+	local e = things[id]
+	if e and e.m.rig and not e.away and e.kind ~= "bomber" and hud.inRun and (e.s > 1.4 or #fallen < (lite and 10 or 32)) then
+		things[id] = nil
+		if e.m.white then
+			blink(e.m, false)
+		end
+		table.insert(fallen, { m = e.m, x = e.x, z = e.z, rot = e.rot, t = now, style = id % 3, big = e.kind == "foreman" or e.kind == "tyreking", push = e.m.scale > 1.2 and 0.3 or 1 })
+	else
+		e = drop(id)
+	end
 	if e and near(e.x, e.z) then
 		burst(e.x, 3 * e.s, e.z, BLOOD[e.kind] or SUN, e.s > 1.4 and 14 or 6, 15, 0.9 * e.s)
 		play("pop")
+	end
+end
+function FX.act(id, what, len)
+	local e = things[id]
+	if e then
+		e.act, e.actAt, e.actLen = what, now, len
 	end
 end
 function FX.n(x, z, n, big)
@@ -430,6 +484,9 @@ function FX.nail(x, z, a, id)
 	if r then -- out of the barrel, not out of your chest
 		local at = r.CFrame.Position
 		x, z = at.X + sin(a) * 3.6 - cos(a) * 1.1, at.Z + cos(a) * 3.6 + sin(a) * 1.1
+		if now - wornBy(id).t > 0.03 then
+			ring(x, z, 1.3, SUN, 0.07, 0.6, 0.1)
+		end
 	end
 	nail(x, z, a, id)
 	if id then
@@ -469,6 +526,17 @@ function FX.ring(x, z, r, c)
 	ring(x, z, r, Models.hex(c), 0.45)
 end
 function FX.kick(x, z, r)
+	local who, best = nil, 8
+	for _, player in Players:GetPlayers() do
+		local q = rootOf(player)
+		local d = q and (q.Position * Vector3.new(1, 0, 1) - Vector3.new(x, 0, z)).Magnitude or 99
+		if d < best then
+			who, best = player, d
+		end
+	end
+	if who then
+		wornBy(who.UserId).kickAt = now
+	end
 	ring(x, z, r, WHITE, 0.35)
 	ring(x, z, r * 0.7, SUN, 0.3)
 	burst(x, 1, z, Color3.fromHex("e8d7b4"), 14, 24, 1)
@@ -642,6 +710,10 @@ local function sweep()
 	for id in things do
 		drop(id)
 	end
+	for _, d in fallen do
+		put(d.m)
+	end
+	table.clear(fallen)
 	for id, w in worn do
 		undress(w)
 		worn[id] = nil
@@ -678,8 +750,37 @@ end, false, Enum.KeyCode.Q, Enum.KeyCode.Space, Enum.KeyCode.ButtonX, Enum.KeyCo
 -- ---------- Every frame ----------
 local focus = Vector3.zero
 
+local function plainPose(e, m) -- the simple part-built models, when Roblox does not allow meshes
+	local kind, s, at = e.kind, m.scale, CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
+	if ZOMBIE[kind] then
+		local f, b = sin(now * 9 * ZOMBIE[kind] + e.phase), sin(now * 12 + e.phase)
+		local function swing(y, a)
+			return CFrame.new(0, y * s, 0) * CFrame.Angles(a, 0, 0) * CFrame.new(0, -y * s, 0)
+		end
+		local up = min(0, ((now - e.born) / 0.6 - 1) * 6 * s)
+		pose(m, at * CFrame.new(0, up + abs(e.dance and b or cos(now * 9)) * 0.3 * s, 0), { leg = swing(1.6, f * 0.75), leg2 = swing(1.6, -f * 0.75), arm = swing(3, e.dance and b - 1.5 or f * 0.1), arm2 = swing(3, e.dance and -b - 1.5 or -f * 0.1), body = CFrame.Angles(0.1, 0, f * 0.08) })
+	else
+		local f = sin(now * 26 + e.phase) * 0.6
+		local wing = CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, f) * CFrame.new(0, -4.4, 0)
+		pose(m, at * Animate.thing(J, e, now), { wing = wing, wing2 = CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, -f) * CFrame.new(0, -4.4, 0) })
+	end
+end
+
+local frame = 0
 local function drawThings(dt)
+	frame += 1
 	local k = 1 - math.exp(-14 * dt)
+	local people, count = {}, 0
+	for _, player in Players:GetPlayers() do
+		local r = rootOf(player)
+		if r then
+			table.insert(people, r.Position)
+		end
+	end
+	for _ in things do
+		count += 1
+	end
+	local skip = lite and count > 45 -- a big crowd on a phone: each zombie moves every second frame
 	for id, e in things do
 		if now - e.seen > 0.6 then -- gone, and we missed why
 			drop(id)
@@ -691,63 +792,108 @@ local function drawThings(dt)
 		else
 			e.x += dx * k
 			e.z += dz * k
+			local step = sqrt(dx * dx + dz * dz) * k
+			e.gone += step
+			e.v += (min(step / max(dt, 0.001), 60) - e.v) * min(1, dt * 8)
 		end
-		e.rot += ((e.trot - e.rot + math.pi) % TAU - math.pi) * k
-		local m, age = e.m, now - e.born
-		local walk = ZOMBIE[e.kind]
-		if walk then
-			local up = min(0, (age / 0.6 - 1) * 6 * m.scale) -- they climb out of the ground
-			local w = now * 9 * walk + e.phase
-			local swing = sin(w)
-			local base = CFrame.new(e.x, up + abs(cos(w)) * 0.25 * m.scale, e.z) * CFrame.Angles(0, e.rot, 0)
-			local joints
-			local s = m.scale
-			if e.dance then
-				local b = sin(now * 12 + e.phase)
-				base *= CFrame.new(0, abs(b) * 1.1, 0)
-				joints = { arm = CFrame.new(1.05 * s, 3 * s, 0) * CFrame.Angles(-2 + b * 0.5, 0, 0) * CFrame.new(-1.05 * s, -3 * s, 0), arm2 = CFrame.new(-1.05 * s, 3 * s, 0) * CFrame.Angles(-2 - b * 0.5, 0, 0) * CFrame.new(1.05 * s, -3 * s, 0), body = CFrame.Angles(0, 0, b * 0.22), leg = CFrame.Angles(b * 0.3, 0, 0), leg2 = CFrame.Angles(-b * 0.3, 0, 0) }
-			else
-				local hip = CFrame.new(0, 1.6 * s, 0)
-				local back = CFrame.new(0, -1.6 * s, 0)
-				local lean = CFrame.Angles(0.1, 0, swing * 0.08)
-				joints = { leg = hip * CFrame.Angles(swing * 0.75, 0, 0) * back, leg2 = hip * CFrame.Angles(-swing * 0.75, 0, 0) * back, body = lean, arm = lean * CFrame.Angles(sin(w + 1) * 0.07, 0, 0), arm2 = lean * CFrame.Angles(-sin(w + 1) * 0.07, 0, 0) }
+		local turn = (e.trot - e.rot + math.pi) % TAU - math.pi
+		e.rot += turn * k
+		e.bank += (turn * 2.2 - e.bank) * min(1, dt * 6)
+		local m = e.m
+		if e.flash then -- a white blink when hit
+			e.flash -= dt
+			if e.flash <= 0 then
+				e.flash = nil
+				if m.white then
+					blink(m, false)
+				end
+			elseif not m.white and not lite then
+				blink(m, true)
 			end
-			if m.smooth then
-				pose(m, e.dance and base or base * CFrame.Angles(0.06, 0, swing * 0.07), nil, swing, e.dance and -1.5 + sin(now * 12 + e.phase) * 0.5 or nil)
-			else
-				pose(m, base, joints)
+		end
+		-- Nobody can see it: leave it under the street
+		if abs(e.x - focus.X) > 105 or e.z - focus.Z > 62 or focus.Z - e.z > 105 then
+			if not e.away then
+				e.away = true
+				pose(m, AWAY)
 			end
-			if e.flash then -- a white blink when hit
-				e.flash -= dt
-				if e.flash <= 0 then
-					e.flash = nil
-					if m.white then
-						blink(m, false)
-					end
-				elseif not m.white and not lite then
-					blink(m, true)
+			continue
+		end
+		if skip and not e.away and (id + frame) % 2 == 0 and ZOMBIE[e.kind] then
+			e.owed = (e.owed or 0) + dt
+			continue
+		end
+		e.away = nil
+		local base = CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
+		if e.kind == "ball" or e.kind == "tyre" then
+			local r = (e.kind == "ball" and 1.7 or 2.2) * m.scale
+			local hop = max(0, 1 - (now - e.born) / 0.4)
+			pose(m, base * CFrame.new(0, hop * abs(sin(hop * 9)) * 2.5, 0), { roll = CFrame.new(0, r, 0) * CFrame.Angles((e.gone / r) % TAU, 0, 0) * CFrame.new(0, -r, 0) })
+		elseif not m.smooth then
+			plainPose(e, m)
+		elseif ZOMBIE[e.kind] then
+			local near = 99
+			for _, p in people do
+				near = min(near, sqrt((p.X - e.x) ^ 2 + (p.Z - e.z) ^ 2))
+			end
+			if not e.dug then -- soil flies when a hand comes through
+				e.dug = true
+				if now - e.born < 0.2 and count < 70 then
+					burst(e.x, 0.4, e.z, SOIL, 4, 11, 0.8 * m.scale)
 				end
 			end
+			table.clear(J)
+			poseRig(m, base * Animate.foe(J, e, now, dt + (e.owed or 0), near))
+			e.owed = nil
 		else
-			local y, joints, turn = 0, nil, e.rot
-			local kind = e.kind
-			if kind == "ball" or kind == "tyre" then
-				local r = (kind == "ball" and 1.7 or 2.2) * m.scale
-				joints = { roll = CFrame.new(0, r, 0) * CFrame.Angles((now * 46 / r) % TAU, 0, 0) * CFrame.new(0, -r, 0) }
-			elseif kind == "pigeon" or kind == "gull" then
-				local f = e.a == 1 and 0.25 or sin(now * 26 + e.phase) * 0.7
-				y = e.a == 1 and 1.6 + abs(sin(now * 16 + e.phase)) * 0.5 or 2.5
-				joints = { wing = CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, f) * CFrame.new(0, -4.4, 0), wing2 = CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, -f) * CFrame.new(0, -4.4, 0) }
-			elseif kind == "coin" or kind == "meal" or kind == "toolbox" then
-				turn = now * 2 + e.phase
-				y = 0.4 + sin(now * 3 + e.phase) * 0.3
-			elseif kind == "boombox" then
-				y = abs(sin(now * TAU)) * 0.7
-			elseif kind == "mower" or kind == "robot" then
-				y = abs(sin(now * 40)) * 0.08
+			table.clear(J)
+			local at = base * Animate.thing(J, e, now)
+			if m.rig then
+				poseRig(m, at)
+			else
+				pose(m, at)
 			end
-			pose(m, CFrame.new(e.x, y, e.z) * CFrame.Angles(0, turn, 0), joints, (kind == "pigeon" or kind == "gull") and (e.a == 1 and 0.3 or sin(now * 26 + e.phase)) or nil)
 		end
+	end
+	for i = #fallen, 1, -1 do
+		local d = fallen[i]
+		local t = now - d.t
+		table.clear(J)
+		local move = Animate.fall(J, d, t)
+		if move then
+			local slide = 5 * (1 - math.exp(-5 * t)) * d.push
+			poseRig(d.m, CFrame.new(d.x - sin(d.rot) * slide, 0, d.z - cos(d.rot) * slide) * CFrame.Angles(0, d.rot, 0) * move)
+			if d.big and not d.thud and t > 0.9 then
+				d.thud = true
+				ring(d.x, d.z, 12, WHITE, 0.4)
+				burst(d.x, 1, d.z, SOIL, 16, 22, 1.4)
+				play("boom")
+				shake = max(shake, 0.8)
+			end
+		else
+			put(d.m)
+			table.remove(fallen, i)
+		end
+	end
+end
+
+local function drawStreet()
+	for _, q in alive do
+		local at
+		if q.kind == "wheel" then
+			at = q.base * CFrame.Angles(0, 0, now * 0.14) * CFrame.Angles(0, math.pi / 2, 0)
+		elseif q.kind == "cabin" then -- hangs from the wheel and swings a little
+			local a = q.phase + now * 0.14
+			at = q.base * CFrame.new(cos(a) * 10.8, sin(a) * 10.8, 0) * CFrame.Angles(0, 0, sin(now * 1.4 + q.phase * 3) * 0.09)
+		elseif lite then
+			continue
+		elseif q.kind == "balloons" then
+			at = q.base * CFrame.Angles(sin(now * 1.1 + q.phase) * 0.09, 0, cos(now * 0.9 + q.phase) * 0.09)
+		else -- trees lean with the wind; gusts come by now and then
+			local gust = 0.012 + 0.02 * max(0, sin(now * 0.35 + q.base.X * 0.02))
+			at = q.base * CFrame.Angles(sin(now * 1.7 + q.phase) * gust, 0, cos(now * 1.3 + q.phase) * gust)
+		end
+		pose(q.m, at)
 	end
 end
 
@@ -858,6 +1004,12 @@ local function drawBags(dt)
 			ring(b.x, b.z, 5, WHITE, 0.3)
 		end
 		local base = CFrame.new(b.x, y, b.z) * CFrame.Angles(0, sin(now * 2 + i) * 0.25, 0)
+		if y > 0 then -- swings under its parachute
+			base *= CFrame.new(0, 7, 0) * CFrame.Angles(sin(now * 2.3 + i * 2) * 0.16, 0, cos(now * 1.9 + i) * 0.16) * CFrame.new(0, -7, 0)
+		else -- a bounce, then it hops while you stand on it
+			local t = now - b.land
+			base *= CFrame.new(0, abs(sin(t * 9)) * math.exp(-t * 4) * 1.6 + (b.got > 0 and abs(sin(now * 16)) * 0.35 or 0), 0) * CFrame.Angles(0, 0, sin(t * 17) * math.exp(-t * 4) * 0.2 + (b.got > 0 and sin(now * 32) * 0.05 or 0))
+		end
 		pose(b.m, base)
 		if b.c then
 			pose(b.c, base)
@@ -926,6 +1078,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	camera.CFrame = CFrame.lookAt(spot + Vector3.new(0, 52, 34) * far, spot + Vector3.new(0, 0, 1))
 	camera.Focus = CFrame.new(spot)
 	drawThings(dt)
+	drawStreet()
 	seeThrough(spot.X, spot.Z)
 	drawBags(dt)
 	drawFx(dt)

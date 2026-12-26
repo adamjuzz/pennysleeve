@@ -4,6 +4,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const web = path.join(__dirname, '../../game'), out = path.join(__dirname, '../src/shared/Mesh');
 const warn = console.warn; console.warn = () => {}; const T = globalThis.THREE = require(path.join(web, 'three.min.js')); console.warn = warn;
 vm.runInThisContext(fs.readFileSync(path.join(web, 'models.js'), 'utf8') + '\n;globalThis.K = { GEO, LEAN, merge, P, box, ball, cyl, blob, tor, cap, lathe, solid, pip5 };');
+vm.runInThisContext(fs.readFileSync(path.join(__dirname, 'rigs.js'), 'utf8') .replace('const RIGS = {};', 'lean = true; const RIGS = {};') + '\n;lean = false; globalThis.RIGS_ = RIGS;');
 const { GEO, LEAN, merge, P, box, ball, cyl, blob, solid, pip5 } = K;
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 
@@ -84,8 +85,14 @@ LOOKS.forEach((c, i) => {
   }
 });
 
+// ---------- Jointed models take the place of the web ones ----------
+const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7 };
+for (const [name, { geo, joints }] of Object.entries(RIGS_)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }) }];
+
+L.workgloves = [merge([...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateZ(0.12); geo.translate(-0.42, 0, 0); return { ...q, geo }; }), ...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateY(Math.PI); geo.rotateZ(-0.12); geo.translate(0.42, 0, -0.1); return { ...q, geo }; })], false), 2.6];
+
 // ---------- Writing ----------
-let total = 0, tris = 0;
+let total = 0, tris = 0; const heavy = [];
 for (const [name, [geo, scale, o = {}]] of Object.entries(L)) {
   const g = clean(geo); if (o.at) g.translate(-o.at[0], -o.at[1], -o.at[2]); if (o.turn) g.rotateY(o.turn);
   const A = g.attributes, I = g.index ? g.index.array : [...Array(A.position.count).keys()], groups = new Map();
@@ -93,8 +100,10 @@ for (const [name, [geo, scale, o = {}]] of Object.entries(L)) {
     const q = I[t], k = A.aSwing ? [A.aSwing.getX(q), A.aSwing.getY(q), A.aSwing.getZ(q)] : [0, 0, 0], key = k.map(v => v.toFixed(2)).join();
     if (!groups.has(key)) groups.set(key, { k, idx: [] }); groups.get(key).idx.push(I[t], I[t + 1], I[t + 2]);
   }
-  const rows = [];
-  for (const { k, idx } of groups.values()) {
+  const rows = [], names = Object.keys(o.joints || {}); let mine = 0;
+  if (o.joints && groups.size !== names.length) throw Error(name + ': a joint has no parts');
+  const order = [...groups.values()]; if (o.joints) order.sort((a, b) => a.k[0] - b.k[0]);
+  for (let { k, idx } of order) {
     const map = new Map(), V = [], F = [], pal = new Map(), at = i => {
       const c = new T.Color(A.color.getX(i), A.color.getY(i), A.color.getZ(i)).convertLinearToSRGB(), rgb = [c.r, c.g, c.b].map(v => Math.max(0, Math.min(255, Math.round(v * 255 / 3) * 3)));
       const v = [A.position.getX(i) * scale, A.position.getY(i) * scale + (o.up || 0), A.position.getZ(i) * scale], n = [A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)].map(q => Math.max(-127, Math.min(127, Math.round(q * 126))));
@@ -107,9 +116,11 @@ for (const [name, [geo, scale, o = {}]] of Object.entries(L)) {
     u16(V.length); u16(F.length); u16(pal.size); for (const c of pal.keys()) for (const v of c.split(',')) b[p++] = +v;
     for (const q of V) { for (let a = 0; a < 3; a++) { b.writeInt16LE(Math.round((q.v[a] - mid[a]) / half * 32000), p); p += 2; } for (let a = 0; a < 3; a++) b.writeInt8(q.n[a], p++); u16(q.c); }
     for (const f of F) for (const v of f) u16(v);
-    tris += F.length; const f3 = v => +v.toFixed(3), side = !!o.turn;
-    rows.push(`\t{ swing = ${f3(k[0])}, py = ${f3(k[1] * scale + (o.up || 0))}, pz = ${f3(side ? 0 : k[2] * scale)}, px = ${f3(side ? -k[2] * scale : 0)}, side = ${side}, roll = ${o.group === 'roll'}, x = ${f3(mid[0])}, y = ${f3(mid[1])}, z = ${f3(mid[2])}, half = ${half.toFixed(5)}, data = "${b.toString('base64')}" },`);
+    tris += F.length; mine += F.length; const f3 = v => +v.toFixed(3);
+    let rig = ''; if (o.joints) { const j = names[k[0]], [up, piv] = o.joints[j], at = o.at || [0, 0, 0]; rig = ` joint = "${j}", up = ${up ? `"${up}"` : 'nil'}, pivot = { ${piv.map((v, a) => f3((v - at[a]) * scale)).join(', ')} },`; }
+    rows.push(`\t{ roll = ${o.group === 'roll'}, x = ${f3(mid[0])}, y = ${f3(mid[1])}, z = ${f3(mid[2])}, half = ${half.toFixed(5)},${rig} data = "${b.toString('base64')}" },`);
   }
-  const text = `-- Made by tools/export-models.js. Do not edit by hand.\nreturn {\n${rows.join('\n')}\n}\n`; total += text.length; if (text.length > 190000) console.log('big', name, text.length); fs.writeFileSync(path.join(out, name + '.luau'), text);
+  if (o.joints) heavy.push(name + ' ' + mine); const text = `-- Made by tools/export-models.js. Do not edit by hand.\nreturn {\n${rows.join('\n')}\n}\n`; total += text.length; if (text.length > 190000) console.log('big', name, text.length); fs.writeFileSync(path.join(out, name + '.luau'), text);
 }
 console.log(Object.keys(L).length + ' models, ' + tris + ' triangles, ' + Math.round(total / 1024) + ' KB');
+console.log('jointed: ' + heavy.join(', '));

@@ -266,11 +266,11 @@ function Street.needs(Data, n)
 	return out
 end
 
--- Dresses the street in one look. Returns a folder and the tall things in it; the models must be loaded
+-- Dresses the street in one look. Returns a folder, the tall things in it, and the things that move; the models must be loaded
 function Street.dress(Data, Models, n)
 	local L, H, f = Data.LOOKS[n], Data.HALF, Instance.new("Folder")
 	f.Name = L.name
-	local tall = {}
+	local tall, alive = {}, {}
 	local function put(name, x, z, ry, s, tint, y, shadow)
 		local m = Models.build(name, s or 1, nil, tint)
 		local base = CFrame.new(x, y or 0, z) * CFrame.Angles(0, ry or 0, 0)
@@ -279,7 +279,7 @@ function Street.dress(Data, Models, n)
 			p.CastShadow = shadow ~= false
 			p.Parent = f
 		end
-		return m
+		return m, base
 	end
 	put("road" .. n, 0, 0, 0, 1, nil, 0, false)
 	for i = 0, 3 do
@@ -297,14 +297,21 @@ function Street.dress(Data, Models, n)
 		put("car", c.x, c.z, c.a, 1, c.c)
 	end
 	for i, t in Data.TREES do
-		local m = put(L.tree, t[1], t[2], i * 1.7, 0.9 + (i * 37 % 10) / 28, L.tree == "tree" and L.leaf or nil)
+		local m, base = put(L.tree, t[1], t[2], i * 1.7, 0.9 + (i * 37 % 10) / 28, L.tree == "tree" and L.leaf or nil)
+		table.insert(alive, { kind = "tree", m = m, base = base, phase = i * 1.3 })
 		table.insert(tall, { x = t[1], z = t[2], w = 6, d = 11, parts = m.parts })
 	end
 	for _, q in Data.BENCHES do
-		put(L.bench, q[1], q[2], L.bench == "bench" and q[3] or q[1])
+		local m, base = put(L.bench, q[1], q[2], L.bench == "bench" and q[3] or q[1])
+		if L.bench == "balloons" then
+			table.insert(alive, { kind = "balloons", m = m, base = base, phase = q[1] })
+		end
 	end
 	for _, q in Data.POTS do
-		put(L.pot, q[1], q[2], 0, 1, L.pot == "planter" and L.leaf or nil)
+		local m, base = put(L.pot, q[1], q[2], 0, 1, L.pot == "planter" and L.leaf or nil)
+		if L.pot == "balloons" then
+			table.insert(alive, { kind = "balloons", m = m, base = base, phase = q[1] })
+		end
 	end
 	for _, q in Data.HYDRANTS do
 		put("hydrant", q[1], q[2])
@@ -335,13 +342,14 @@ function Street.dress(Data, Models, n)
 	end
 	if L.wheel then
 		local x, z = Data.SHOPS[2][1], Data.SHOPS[2][2]
-		put("wheel", x, z, math.pi / 2, 1, nil, 15.2)
+		table.insert(alive, { kind = "wheel", m = put("wheel", x, z, math.pi / 2, 1, nil, 15.2), base = CFrame.new(x, 15.2, z) })
 		for i = 0, 7 do
 			local a = i * math.pi / 4
-			put("cabin", x + math.cos(a) * 10.8, z, 0, 0.95, ({ "e35d4a", "f3c14b", "4e9bb8" })[i % 3 + 1], 15.2 + math.sin(a) * 10.8)
+			local m = put("cabin", x + math.cos(a) * 10.8, z, 0, 0.95, ({ "e35d4a", "f3c14b", "4e9bb8" })[i % 3 + 1], 15.2 + math.sin(a) * 10.8)
+			table.insert(alive, { kind = "cabin", m = m, base = CFrame.new(x, 15.2, z), phase = a })
 		end
 	end
-	return f, tall
+	return f, tall, alive
 end
 -- With the smooth street up, the part version only keeps its walls and the flat ground
 local hidden = {}

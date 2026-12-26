@@ -77,10 +77,9 @@ function Meshes.load(names, progress)
 			local ok, err = pcall(function()
 				local list = {}
 				for _, q in require(file) do
-					local pivot = CFrame.new(q.px, q.py, q.pz)
 					local part, mesh = piece(q, hex and Color3.fromHex(hex))
 					part.Name = name
-					table.insert(list, { part = part, mesh = mesh, size = part.Size, at = Vector3.new(q.x, q.y, q.z), q = q, pivot = pivot })
+					table.insert(list, { part = part, mesh = mesh, size = part.Size, at = Vector3.new(q.x, q.y, q.z), q = q })
 				end
 				ready[full] = list
 			end)
@@ -120,18 +119,21 @@ function Meshes.clone(name, scale, tint)
 	if not list then
 		return nil
 	end
-	local out = { parts = {}, offs = {}, groups = {}, swing = {}, name = name, scale = scale, smooth = true }
+	local out = { parts = {}, offs = {}, groups = {}, name = name, scale = scale, smooth = true }
+	local rig = list[1].q.joint and { up = {}, rel = {}, off = {}, joint = {} } -- jointed: parents come first in the list
 	for i, e in list do
 		local p, q = e.part:Clone(), e.q
 		if scale ~= 1 then
 			p.Size = e.size * scale
 		end
 		out.parts[i], out.offs[i], out.groups[i] = p, CFrame.new(e.at * scale), q.roll and "roll" or ""
-		if q.swing ~= 0 then
-			local pivot = CFrame.new(q.px * scale, q.py * scale, q.pz * scale)
-			out.swing[i] = { by = q.swing, side = q.side, pivot = pivot, back = pivot:Inverse(), arm = math.abs(q.swing) < 0.5 }
+		if rig then
+			local pivot, up = Vector3.new(table.unpack(q.pivot)) * scale, table.find(rig.joint, q.up)
+			local from = up and Vector3.new(table.unpack(list[up].q.pivot)) * scale or Vector3.zero
+			rig.joint[i], rig.up[i], rig.rel[i], rig.off[i] = q.joint, up or 0, CFrame.new(pivot - from), CFrame.new(e.at * scale - pivot)
 		end
 	end
+	out.rig = rig or nil
 	return out
 end
 

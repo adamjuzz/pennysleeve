@@ -17,3 +17,9 @@ The smooth models work in Studio straight away. In a published game the owner mu
 Checks, run from this folder: `lune run test/server 1` (also 2 to 9), `lune run test/bot 1 10` (levels, then number of players), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
 
 Saving needs a published place. To test it in Studio, turn on "Enable Studio Access to API Services" in Game Settings > Security.
+
+## Models and animation
+
+- `tools/rigs.js` makes the jointed models: the zombies, bosses, birds, mower, robot, boombox and nail gun. After a change run `node tools/export-models.js` and `./build.sh`.
+- `src/client/Animate.luau` holds every movement. `GAIT` at the top sets how each zombie walks.
+- `lune run test/moves OUT.json walker:walk,foreman:charge` draws moves as strips of frames.

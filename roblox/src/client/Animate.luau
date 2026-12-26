@@ -1,0 +1,279 @@
+-- How everything moves. Each function fills J (joint name -> CFrame) and returns how the whole model is moved.
+-- Limbs hang straight down at rest: a negative angle swings them forward. Models face +Z.
+local Animate = {}
+local sin, cos, min, max, abs, clamp, pi = math.sin, math.cos, math.min, math.max, math.abs, math.clamp, math.pi
+local A, V = CFrame.Angles, CFrame.new
+
+-- leg: length in studs. amp: size of a step. arms: how high they are held. wild: how much they swing about
+local GAIT = {
+	walker = { leg = 1.62, amp = 0.5, knee = 0.75, lean = 0.16, sway = 0.1, arm = -1.15, arm2 = -0.75, fore = -0.35, wild = 0.16, limp = 0.35, head = 0.16 },
+	runner = { leg = 1.9, amp = 0.85, knee = 1.35, lean = 0.42, sway = 0.05, arm = -0.2, arm2 = -0.2, fore = -1.35, wild = 1.05, limp = 0, head = 0.05, hop = 0.35 },
+	brute = { leg = 1.45, amp = 0.5, knee = 0.55, lean = 0.2, sway = 0.17, arm = -0.3, arm2 = -0.3, fore = -0.55, wild = 0.42, limp = 0, head = 0.08, wide = 0.22 },
+	spitter = { leg = 1.62, amp = 0.42, knee = 0.6, lean = 0.05, sway = 0.13, arm = -0.45, arm2 = -0.45, fore = -1.5, wild = 0.12, limp = 0.1, head = 0.12, wide = 0.3 },
+	bomber = { leg = 1.33, amp = 0.75, knee = 1.0, lean = 0.12, sway = 0.12, arm = -2.75, arm2 = -2.75, fore = -0.35, wild = 0.3, limp = 0, head = 0.18, wide = 0.35, hop = 0.3 },
+	foreman = { leg = 1.57, amp = 0.5, knee = 0.55, lean = 0.12, sway = 0.12, arm = -0.35, arm2 = -0.7, fore = -0.7, wild = 0.35, limp = 0, head = 0.07, wide = 0.16 },
+	tyreking = { leg = 1.5, amp = 0.45, knee = 0.5, lean = 0.1, sway = 0.2, arm = -0.3, arm2 = -0.3, fore = -0.9, wild = 0.4, limp = 0, head = 0.07, wide = 0.4 },
+}
+Animate.GAIT = GAIT
+
+local function ease(u)
+	u = clamp(u, 0, 1)
+	return u * u * (3 - 2 * u)
+end
+local function mix(a, b, u)
+	return a + (b - a) * u
+end
+local function arms(J, l, r, fl, fr, out, twist) -- upper arms, elbows, how far out to the sides
+	J.armL, J.armR = A(l, twist or 0, out), A(r, twist or 0, -out)
+	J.foreL, J.foreR = A(fl, 0, 0), A(fr, 0, 0)
+end
+local function legs(J, l, r, kl, kr, wide)
+	J.legL, J.legR = A(l, 0, wide or 0), A(r, 0, -(wide or 0))
+	J.shinL, J.shinR = A(kl, 0, -(wide or 0)), A(kr, 0, wide or 0)
+end
+
+-- What a boss (or a bomber, or a spitter) is winding up for. u goes from 0 to 1, and past 1 when it lets go
+local ACTS = {}
+function ACTS.charge(J, t, len, s, p, w)
+	if t < len then -- paws the ground, leaning back like a spring
+		local u, paw = ease(t / 0.25), max(0, sin(t * 16))
+		legs(J, 0.35 * u, -0.5 * paw - 0.15, 0.5 * u, 0.5 + 0.7 * paw, p.wide)
+		arms(J, 0.95 * u, 0.95 * u, -1.6 * u, -1.6 * u, 0.4)
+		J.body, J.head = A(0.55 * u, sin(t * 16) * 0.08, 0), A(-0.55 * u, 0, sin(t * 40) * 0.05)
+		J.jaw = A(0.5 * u, 0, 0)
+		return V(0, -0.35 * s * u, -0.5 * s * u)
+	end
+	local f = sin(w) -- flat out, head first
+	legs(J, -f * 0.95, f * 0.95, max(0, cos(w)) * 1.3, max(0, -cos(w)) * 1.3, 0.1)
+	arms(J, 0.9 + f * 0.3, 0.9 - f * 0.3, -0.6, -0.6, 0.5)
+	J.body, J.head, J.jaw = A(0.85, f * 0.12, 0), A(-0.75, 0, 0), A(0.6, 0, 0)
+	return V(0, abs(cos(w)) * 0.4 * s, 0)
+end
+function ACTS.girders(J, t, len, s, p) -- both fists up, then into the road
+	local up, down = ease(t / (len * 0.6)), ease((t - len * 0.7) / 0.12)
+	local back = ease((t - len) / 0.35)
+	local a = mix(mix(0, -2.9, up), -0.55, down)
+	arms(J, a, a, mix(-0.5 * up, 0, down), mix(-0.5 * up, 0, down), 0.15)
+	J.body, J.head, J.jaw = A(mix(-0.3 * up, 0.85, down) * (1 - back), 0, 0), A(mix(-0.35 * up, -0.5, down) * (1 - back), 0, 0), A(0.55 * up * (1 - back), 0, 0)
+	local dip = down * (1 - back)
+	legs(J, -0.5 * dip, -0.5 * dip, 0.95 * dip, 0.95 * dip, p.wide)
+	return V(0, -0.3 * dip * s, 0)
+end
+function ACTS.tyres(J, t, len, s, p) -- a big bowling throw
+	local wind, go = ease(t / (len * 0.75)), ease((t - len * 0.8) / 0.14)
+	local back = ease((t - len - 0.1) / 0.3)
+	local a = mix(1.5 * wind, -2.1, go) * (1 - back)
+	arms(J, mix(-0.9 * wind, 0.6, go) * (1 - back), a, -0.5, -0.2, 0.35)
+	J.body, J.head = A(mix(0.2 * wind, 0.5, go) * (1 - back), mix(-0.75 * wind, 0.7, go) * (1 - back), 0), A(0, mix(0.7 * wind, -0.6, go) * (1 - back), 0)
+	legs(J, -0.55 * wind * (1 - back), 0.4 * wind * (1 - back), 0.35, 0.25, p.wide)
+	return V(0, -0.15 * s * wind * (1 - back), go * 0.5 * s * (1 - back))
+end
+function ACTS.burst(J, t, len, s, p) -- curls up tight, shakes, then throws everything outwards
+	local curl, open = ease(t / (len * 0.8)), ease((t - len * 0.9) / 0.12)
+	local back = ease((t - len - 0.15) / 0.3)
+	local k, o = curl * (1 - open), open * (1 - back)
+	arms(J, -1.1 * k - 1.4 * o, -1.1 * k - 1.4 * o, -1.9 * k, -1.9 * k, -0.25 * k + 1.3 * o)
+	J.body, J.head, J.jaw = A(0.6 * k - 0.35 * o, sin(t * 45) * 0.1 * k, 0), A(0.4 * k - 0.6 * o, 0, 0), A(0.7 * o, 0, 0)
+	legs(J, -0.7 * k, -0.7 * k, 1.35 * k, 1.35 * k, p.wide)
+	return V(0, (-0.4 * k + 0.5 * o) * s, 0)
+end
+function ACTS.fuse(J, t, len, s, p) -- a bomber that knows what comes next
+	local q = t * (22 + t * 30)
+	arms(J, -2.9 + sin(q) * 0.35, -2.9 - sin(q) * 0.35, -0.3, -0.3, 0.45)
+	J.body, J.head = A(-0.12, sin(q * 0.5) * 0.35, cos(q) * 0.1), A(-0.3, sin(q) * 0.3, 0)
+	legs(J, sin(q) * 0.5, -sin(q) * 0.5, max(0, cos(q)) * 0.8, max(0, -cos(q)) * 0.8, 0.25)
+	return V(0, abs(sin(q)) * 0.5 * s, 0)
+end
+function ACTS.spit(J, t, len, s, p) -- the slime leaves at 0, so this is the lunge and the recovery
+	local k = 1 - ease(t / len)
+	arms(J, 0.9 * k - 0.3, 0.9 * k - 0.3, -0.9, -0.9, 0.5 * k + 0.2)
+	J.body, J.head, J.jaw = A(0.55 * k, 0, 0), A(-0.55 * k, 0, 0), A(0.45 * k, 0, 0)
+	legs(J, -0.45 * k, 0.35 * k, 0.4 * k, 0, p.wide)
+	return V(0, -0.1 * s * k, 0.6 * s * k)
+end
+Animate.LINGER = { charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
+
+local function dance(J, e, now, s)
+	local style, b = e.id % 3, now * 7.4 + e.phase * 0.05
+	local f, g = sin(b), abs(sin(b))
+	if style == 0 then -- both hands in the air
+		arms(J, -2.8 + f * 0.25, -2.8 - f * 0.25, -0.35 + f * 0.3, -0.35 - f * 0.3, 0.3)
+		J.body, J.head = A(0, f * 0.25, f * 0.16), A(0.12 + g * 0.2, 0, -f * 0.25)
+		legs(J, -g * 0.3, -g * 0.3, g * 0.6, g * 0.6, 0.18)
+	elseif style == 1 then -- the point
+		arms(J, f > 0 and -2.6 or -0.5, f > 0 and -0.5 or -2.6, -0.2, -0.2, 0.55)
+		J.body, J.head = A(0.05, f * 0.55, f * 0.1), A(0, -f * 0.4, 0)
+		legs(J, f * 0.35, -f * 0.35, max(0, f) * 0.6, max(0, -f) * 0.6, 0.15)
+	else -- the running man, on the spot
+		arms(J, f * 1.1, -f * 1.1, -1.5, -1.5, 0.15)
+		J.body, J.head = A(0.2, -f * 0.3, 0), A(-0.1 + g * 0.25, f * 0.2, 0)
+		legs(J, -f * 0.75, f * 0.75, max(0, f) * 1.4, max(0, -f) * 1.4, 0)
+	end
+	return V(0, g * 0.65 * s, 0)
+end
+
+-- Out of the ground: one hand, the other hand, then the rest
+local function rise(J, e, u, s)
+	local a, q = ease(u / 0.8), u * 11 + e.phase
+	arms(J, mix(-3.0, -1.1, a) + sin(q) * 0.35 * (1 - a), mix(-3.0, -0.8, a) - sin(q) * 0.35 * (1 - a), -0.45 - sin(q) * 0.3, -0.45 + sin(q) * 0.3, 0.2)
+	J.body, J.head, J.jaw = A(0.35 * (1 - a), 0, sin(q) * 0.14), A(-0.5 * (1 - a), 0, sin(q * 0.7) * 0.25), A(0.4, 0, 0)
+	return V(0, -6 * s * (1 - ease(u)), 0) * A(0, (1 - a) * 0.5, 0)
+end
+
+-- One zombie, one frame. e.v is its speed in studs a second; near is the gap to the nearest player
+function Animate.foe(J, e, now, dt, near)
+	local p, s, age = GAIT[e.kind], e.m.scale, now - e.born
+	if age < 0.65 then
+		return rise(J, e, age / 0.65, s)
+	end
+	if e.dance then
+		return dance(J, e, now, s)
+	end
+	-- The feet go exactly as fast as the ground, so nobody skates
+	local go = clamp(e.v / 3, 0, 1)
+	local amp = p.amp * go
+	local running = e.act == "charge"
+	e.w = (e.w or e.phase) + clamp(e.v / (p.leg * s * 2 * sin(running and 0.95 or p.amp)) * pi, 0, 19) * dt
+	local w = e.w
+	if e.act then
+		local t = now - e.actAt
+		if t < e.actLen + Animate.LINGER[e.act] then
+			return ACTS[e.act](J, t, e.actLen, s, p, w)
+		end
+		e.act = nil
+	end
+	local f, c = sin(w), cos(w)
+	local l, r = -f * amp, f * amp * (1 - p.limp)
+	legs(J, l, r, max(0, c) * p.knee * go + 0.08, max(0, -c) * p.knee * go * (1 - p.limp) + 0.08, p.wide and p.wide * 0.35)
+	local idle = now * 1.7 + e.phase
+	local up, up2 = p.arm + f * p.wild + sin(idle) * 0.05, p.arm2 - f * p.wild + sin(idle + 1) * 0.05
+	local fore, fore2, body, twist = p.fore, p.fore - (p.wild > 0.6 and 0 or sin(idle) * 0.08), p.lean, f * 0.16 * go
+	local headUp, jaw = -p.lean * 0.7, 0.12 + abs(sin(idle * 1.3)) * 0.14
+	-- Close to somebody: claw at them, one arm after the other. Brutes and bosses use both
+	e.reach = mix(e.reach or 0, near < 3.2 + s and e.kind ~= "bomber" and 1 or 0, 1 - math.exp(-9 * dt))
+	if e.reach > 0.02 then
+		local both = s > 1.2
+		local function claw(u)
+			u %= 1
+			return u < 0.5 and mix(-0.9, -2.5, ease(u * 2)) or u < 0.64 and mix(-2.5, -0.55, ease((u - 0.5) / 0.14)) or mix(-0.55, -0.9, ease((u - 0.64) / 0.36))
+		end
+		local u = now * 1.25 + e.phase
+		local a, b = claw(u), claw(both and u or u + 0.5)
+		local hit = max(0, 1 - abs(u % (both and 1 or 0.5) - (both and 0.64 or 0.14)) * 7)
+		up, up2, fore, fore2 = mix(up, a, e.reach), mix(up2, b, e.reach), mix(fore, -0.35, e.reach), mix(fore2, -0.35, e.reach)
+		body += hit * 0.3 * e.reach
+		headUp -= hit * 0.25 * e.reach
+		jaw += hit * 0.45 * e.reach
+	end
+	arms(J, up, up2, fore, fore2, p.wide or 0.06)
+	-- Hit: snaps back, arms fly up
+	local h = e.hitAt and max(0, 1 - (now - e.hitAt) / 0.26) or 0
+	if h > 0 then
+		h *= h / (s > 1.2 and s * 1.4 or 1)
+		body -= h * 0.6
+		headUp -= h * 0.5
+		J.armL, J.armR = J.armL * A(-h * 0.7, 0, h * 0.6), J.armR * A(-h * 0.7, 0, -h * 0.6)
+	end
+	J.body = A(body, twist, -f * p.sway * go + sin(idle) * 0.02)
+	J.head = A(headUp + sin(idle * 0.8) * 0.05, -twist * 0.8 + sin(idle * 0.45) * p.head, f * p.sway * go * 0.7 + sin(idle * 0.6) * p.head * 0.7)
+	J.jaw = A(jaw, 0, 0)
+	local drop = p.leg * s * (1 - cos(amp * f)) -- the hips sink when the legs are apart
+	return V(f * p.sway * 0.8 * s * go, -drop + (p.hop or 0) * abs(c) * s * go, -h * 0.5 * s)
+end
+
+-- Falling over. Returns the move and true while there is something to see. d: style 0-2, big for bosses
+function Animate.fall(J, d, t)
+	local s, len = d.m.scale, d.big and 1.7 or 0.72
+	if t >= len then
+		return nil
+	end
+	local hang = d.big and 0.55 or 0
+	local u = ease((t - hang) / (d.big and 0.4 or 0.27))
+	local over = u + (u >= 1 and sin(min(1, (t - hang) * 3 - 0.9) * pi) * -0.05 or 0) -- a small bounce
+	local wob = hang > 0 and t < hang and sin(t * 30) * 0.12 or 0
+	arms(J, -2.6 * u + wob * 3, -2.2 * u - wob * 3, -0.5 * (1 - u), -0.3, 0.25 + 0.9 * u)
+	legs(J, d.style == 1 and 0.9 * u or -0.45 * u, d.style == 1 and 0.7 * u or -0.12 * u, d.style == 1 and 1.2 * u or 0.7 * u, 0.25 * u, 0.2 * u)
+	J.body, J.head, J.jaw = A(wob, wob, d.style == 1 and 0.12 or 0), A(-0.35 * u, d.style * 0.3 - 0.3, 0), A(0.6, 0, 0)
+	local sink = ease((t - len + 0.24) / 0.24) * 2.6 * s
+	local tip = d.style == 1 and A(over * 1.45, 0, 0) or A(over * -1.5, 0, over * (d.style - 1) * 0.25)
+	return V(0, 0.45 * s * u + sin(min(1, t * 4) * pi) * (d.big and 0 or 1.1) * s - sink, 0) * tip
+end
+
+-- Weapons, birds and pickups
+local THING = {}
+function THING.mower(J, e, now)
+	J.front, J.back = A((e.gone / 0.61) % (2 * pi), 0, 0), A((e.gone / 0.83) % (2 * pi), 0, 0)
+	J.fan, J.blade = A(0, now * 31 % (2 * pi), 0), A(0, -now * 43 % (2 * pi), 0)
+	J.body = V(0, abs(sin(now * 47)) * 0.07, 0) * A(sin(now * 39) * 0.018 - 0.02, 0, sin(now * 53) * 0.018 - clamp(e.bank, -1, 1) * 0.08)
+	return CFrame.identity
+end
+function THING.robot(J, e, now)
+	J.brushL, J.brushR = A(0, -now * 17 % (2 * pi), 0), A(0, now * 17 % (2 * pi), 0)
+	local blink = (now * 0.55 + e.phase) % 1 < 0.045 and -0.45 or 0
+	J.eyes = V(sin(now * 1.3 + e.phase) * 0.12, blink, 0) * A(0, sin(now * 1.3 + e.phase) * 0.2, 0)
+	J.ant = A(sin(now * 9) * 0.22, 0, cos(now * 7.3) * 0.22 - clamp(e.bank, -1, 1) * 0.4)
+	J.body = V(0, abs(sin(now * 12)) * 0.1, 0) * A(clamp(e.v / 30, 0, 1) * 0.07, 0, sin(now * 6) * 0.03)
+	return CFrame.identity
+end
+function THING.boombox(J, e, now)
+	local b = now * 2.1 % 1
+	local hit = max(0, 1 - b * 3.4)
+	J.cones = V(0, 0, hit * 0.3)
+	J.body = V(0, sin(min(1, b * 1.7) * pi) * 0.75, 0) * A(-hit * 0.1, 0, (now * 2.1 // 1 % 2 == 0 and 1 or -1) * sin(min(1, b * 1.7) * pi) * 0.13)
+	return CFrame.identity
+end
+function THING.pigeon(J, e, now)
+	local big = e.kind == "gull"
+	local q = now * (big and 13 or 23) + e.phase
+	if e.a == 1 then -- on top of a zombie: pecks, wings out for balance
+		local peck = max(0, sin(now * 15 + e.phase))
+		J.head, J.tail = V(0, -peck * 0.25, peck * 0.2) * A(peck * 0.95, 0, 0), A(-peck * 0.35, 0, 0)
+		local up = 0.75 + sin(q * 1.4) * 0.35
+		J.wingL, J.wingR, J.tipL, J.tipR = A(0, 0, up), A(0, 0, -up), A(0, 0, -0.7), A(0, 0, 0.7)
+		J.body = A(0.3 + peck * 0.15, 0, sin(q) * 0.06)
+		return V(0, 1.5 + peck * 0.2, 0)
+	end
+	local flap = (sin(now * 0.9 + e.phase) > (big and 0.1 or 0.75)) and 0.18 or 1 -- glides now and then
+	e.flap = mix(e.flap or 1, flap, 0.15)
+	local a, b = sin(q) * 0.72 * e.flap + 0.1, sin(q - 1.1) * 0.62 * e.flap
+	J.wingL, J.wingR, J.tipL, J.tipR = A(0, 0, a), A(0, 0, -a), A(0, 0, b), A(0, 0, -b)
+	J.body = V(0, -cos(q) * 0.16 * e.flap, 0) * A(-0.1, 0, -clamp(e.bank, -1.2, 1.2) * 0.55)
+	J.head, J.tail = A(0.1, clamp(e.bank, -1, 1) * 0.35, clamp(e.bank, -1, 1) * 0.4), A(sin(q) * 0.12, 0, clamp(e.bank, -1, 1) * 0.3)
+	return V(0, 2.5 + sin(now * 2 + e.phase) * 0.35, 0)
+end
+THING.gull = THING.pigeon
+local function hop(e, now, high, len) -- pops out and lands
+	local u = clamp((now - e.born) / len, 0, 1)
+	return sin(u * pi) * high, u
+end
+function THING.coin(_, e, now)
+	local y, u = hop(e, now, 3.2, 0.4)
+	return V(0, y + 0.4 + sin(now * 3 + e.phase) * 0.3 * u, 0) * A(0, now * 3 + e.phase + (1 - u) * 9, 0)
+end
+function THING.meal(_, e, now)
+	local y, u = hop(e, now, 3, 0.45)
+	return V(0, y + 0.7 + sin(now * 2.6 + e.phase) * 0.3 * u, 0) * A(0.16, now * 1.3 + e.phase, 0)
+end
+function THING.toolbox(_, e, now)
+	local y = hop(e, now, 5, 0.6)
+	local q = now % 1.6
+	local up = q < 0.45 and sin(q / 0.45 * pi) or 0 -- hops: pick me up
+	return V(0, y + up * 1.3, 0) * A(0, now * 0.8, up * sin(now * 34) * 0.12)
+end
+function THING.crate(_, e, now)
+	local u = clamp((now - e.born) / 0.5, 0, 1)
+	return V(0, (1 - u * u) * 14, 0) * A(0, 0, sin(u * pi * 5) * (1 - u) * 0.12)
+end
+function THING.banana(_, e, now)
+	local y, u = hop(e, now, 4.5, 0.42)
+	return V(0, y, 0) * A((1 - u) * 6.28, u * 2, 0)
+end
+function THING.glob(_, e, now)
+	local q = now * 13 + e.phase
+	return V(0, 2.2 + sin(q) * 0.25, 0) * A(q * 0.6, 0, sin(q * 0.8) * 0.5) * V(0, -2.2, 0)
+end
+function Animate.thing(J, e, now)
+	local fn = THING[e.kind]
+	return fn and fn(J, e, now) or CFrame.identity
+end
+return Animate
