@@ -2,7 +2,8 @@
 -- 1. Make each item in the Creator Dashboard (Monetization > Developer Products, or Passes for the two passes).
 -- 2. Paste its number into `id` below. Real prices are set there; `robux` here is only a suggestion and is shown while id is 0.
 -- While an id is 0 the item is free in Studio (to test it) and hidden in the published game.
--- Crate keys are not for sale on purpose: selling random rewards has extra Roblox rules and is banned in some countries.
+-- Crate keys and spins are not sold directly. VIP does double them, which makes it a "paid random item" for Roblox. So:
+-- all odds are shown in the game, and players that Roblox restricts (PolicyService) keep one spin and normal key gifts.
 local Store = {}
 
 Store.PRODUCTS = {
@@ -16,7 +17,7 @@ Store.PRODUCTS = {
 }
 Store.PASSES = {
 	double = { id = 0, robux = 249, name = "Double coins", text = "Every run pays twice the coins, forever", icon = "lunchbox" },
-	vip = { id = 0, robux = 199, name = "Street VIP", text = "Double daily gifts and patrol, and a gold name tag", icon = "hardhat" },
+	vip = { id = 0, robux = 199, name = "Street VIP", text = "Double daily gift, 2 spins a day, double patrol, gold name tag", limited = "Double coin and bolt gifts, double patrol, gold name tag", icon = "hardhat" },
 }
 Store.ORDER = { "starter", "double", "vip", "revives", "coins1", "coins2", "bolts1", "bolts2" }
 Store.MAX_REVIVES = 3 -- in one run

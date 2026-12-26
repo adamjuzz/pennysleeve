@@ -86,7 +86,7 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 		assert(hit, "no button " .. want) F.fire(hit.Activated) for _ = 1, 45 do F.step(1 / 30) end
 	end
 	press("Gear") dump("gear") press("Upgrade") press("Talents") press("Learn for") dump("talents") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
-	press("Daily") dump("daily") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
+	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
 end
 F.ask(F.me, "play", level)
 -- a simple player: runs in a big circle, and goes for bags

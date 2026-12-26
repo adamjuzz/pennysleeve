@@ -10,6 +10,7 @@ local Net = require(Shared.Net)
 local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
+local Policy = game:GetService("PolicyService")
 local Market = game:GetService("MarketplaceService")
 local STUDIO = RunService:IsStudio()
 local rng = Random.new()
@@ -401,10 +402,10 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 	elseif what == "kick" and phase == "run" then
 		sim:kick(player.UserId)
 	elseif type(what) == "string" and Progress.ACT[what] and (type(arg) ~= "number" or arg == arg) then -- gear, talents, crates, daily things
-		local got = Progress.ACT[what](P, arg, os.time(), rng)
+		local got, stop = Progress.ACT[what](P, arg, os.time(), rng)
 		if got then
 			P.dirty = true
-			tellProfile(player, { did = what, got = got })
+			tellProfile(player, { did = what, got = got, stop = stop })
 		end
 	elseif what == "revive" then
 		useRevive(player)
@@ -468,6 +469,19 @@ local function onPlayer(player)
 	P.passes = {}
 	profiles[player] = P
 	tellProfile(player)
+	task.spawn(function() -- may this player get random things for Robux? If Roblox does not answer: no
+		for try = 1, 3 do
+			local ok, info = pcall(function()
+				return Policy:GetPolicyInfoForPlayerAsync(player)
+			end)
+			if ok and info then
+				P.passes.random = info.ArePaidRandomItemsRestricted == false
+				tellProfile(player)
+				return
+			end
+			task.wait(try * 2)
+		end
+	end)
 	for key, Q in Store.PASSES do
 		if Q.id ~= 0 then
 			task.spawn(function()

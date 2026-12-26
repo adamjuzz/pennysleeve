@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 7
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 9
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -134,5 +134,29 @@ elseif part == "7" then
 local F, seen = world({ live = true }) F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.3)
 F.ask(F.me, "buy", "coins2") F.ask(F.me, "buy", "vip") F.ask(F.me, "buy", {}) F.ask(F.me, "buy", "zzz") run(F, 0.3)
 check("nothing is free in the real game", seen.profile.coins == 0 and not seen.profile.passes.vip and #F.prompts == 0)
+end
+if part == "8" then
+-- The daily spin, and what VIP may double
+local day = os.time() // 86400
+-- also: 8 no (Roblox restricts this player), 8 fail (Roblox does not answer)
+for _, q in { ({ no = { "no", 1, 1 }, fail = { "fail", 1, 1 } })[require("@lune/process").args[2]] or { "ok", 2, 2 } } do
+	local F, seen = world({ live = true, ids = true, pass = 109, policy = q[1], saved = { p1 = { ver = 2, streak = 2, giftDay = day - 1 } } })
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 1)
+	local n = 0
+	F.place:GetService("ReplicatedStorage").Msg.OnClientEvent:Connect(function(what, _, note) if what == "profile" and note and note.did == "spin" then n += 1 end end)
+	for _ = 1, 5 do F.ask(F.me, "spin") run(F, 0.2) end
+	check("VIP spins, random items " .. q[1], n == q[2], n)
+	local w = seen.profile.wood F.ask(F.me, "gift") run(F, 0.2) check("VIP key gift, random items " .. q[1], seen.profile.wood - w == q[3], seen.profile.wood - w)
+	check("the check itself is not saved", F.close() == nil and (F.saved.p1 == nil or F.saved.p1.passes == nil))
+end
+end
+if part == "9" then
+local F = Fake.new({}) local P0 = F.start(F.place:GetService("ReplicatedStorage").Shared.Progress, "t")
+local rng, now, sum, hits = F.env.Random.new(11), 1.8e9, 0, {}
+for i, e in P0.SPIN do sum += e.odds hits[i] = 0 end check("odds add up to 100", sum == 100, sum)
+local P = P0.clean(nil, now) check("one spin without VIP", P0.ACT.spin(P, nil, now, rng) ~= nil and P0.ACT.spin(P, nil, now, rng) == nil)
+check("used spin survives rejoining", P0.ACT.spin(P0.clean(P, now), nil, now, rng) == nil) check("new one the next day", P0.ACT.spin(P, nil, now + 86400, rng) ~= nil)
+for _ = 1, 40000 do P.spun, P.gear = 0, {} local _, i = P0.ACT.spin(P, nil, now + 86400, rng) hits[i] += 1 end
+local off = 0 for i, e in P0.SPIN do off = math.max(off, math.abs(hits[i] / 400 - e.odds)) end check("real chances match the ones shown", off < 1, off)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

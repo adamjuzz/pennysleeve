@@ -1,6 +1,6 @@
 -- Everything you keep between runs: neighbour rank, gear, talents, crates, stars, patrol and daily things.
 -- Only the server changes a profile. Clients use the same file to show names, prices and numbers.
--- What Robux can buy is in Store.luau. Crates only open with keys that are earned by playing.
+-- What Robux can buy is in Store.luau.
 local Data = require(script.Parent.Data)
 local Store = require(script.Parent.Store)
 local Progress = {}
@@ -93,12 +93,26 @@ Progress.QUESTS = {
 	{ text = "Clear 400 zombies", need = 400, k = "bolts", n = 12 },
 	{ text = "Win 2 levels", need = 2, k = "wood", n = 1 },
 }
+-- The daily wheel, in the order the prizes sit on it. Odds are percent and shown to the player
+Progress.SPIN = {
+	{ k = "coins", n = 150, odds = 28 }, { k = "bolts", n = 30, odds = 6 }, { k = "wood", n = 1, odds = 18 }, { k = "coins", n = 400, odds = 12 },
+	{ k = "bolts", n = 10, odds = 22 }, { k = "gold", n = 1, odds = 5 }, { k = "revives", n = 1, odds = 8 }, { gear = 4, odds = 1 },
+}
 Progress.GIFTS = { { k = "coins", n = 100 }, { k = "bolts", n = 10 }, { k = "wood", n = 1 }, { k = "coins", n = 250 }, { k = "bolts", n = 20 }, { k = "wood", n = 2 }, { k = "gold", n = 1 } }
-Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revives" }
+Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revive" }
 Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey", revives = "kit" }
 
 local function vip(P)
 	return P.passes and P.passes.vip and 2 or 1
+end
+local function vipRandom(P) -- extra keys and spins only where Roblox allows paid random items
+	return P.passes and P.passes.random and vip(P) or 1
+end
+function Progress.spinsLeft(P)
+	return max(0, vipRandom(P) - P.spun)
+end
+function Progress.giftSize(P, G)
+	return G.n * ((G.k == "wood" or G.k == "gold") and vipRandom(P) or vip(P))
 end
 function Progress.patrol(P, now) -- neighbours keep collecting while you are away, up to 8 hours
 	local h = math.clamp((now - P.patrolAt) / 3600, 0, 8)
@@ -125,7 +139,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
 		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
-		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), quests = {}, claimed = {},
+		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
 	for i, g in type(d.gear) == "table" and d.gear or {} do
 		if i <= Progress.MAX_GEAR + 20 and type(g) == "table" and type(g.k) == "string" and Progress.GEAR[g.k] then
@@ -174,7 +188,7 @@ end
 function Progress.newDay(P, now)
 	local day = floor(now / 86400)
 	if P.day ~= day then
-		P.day, P.quests, P.claimed = day, { 0, 0, 0 }, { false, false, false }
+		P.day, P.quests, P.claimed, P.spun = day, { 0, 0, 0 }, { false, false, false }, 0
 	end
 end
 
@@ -451,8 +465,27 @@ function ACT.gift(P, _, now)
 	P.streak = P.giftDay == day - 1 and P.streak % 7 + 1 or 1
 	P.giftDay = day
 	local G, got = Progress.GIFTS[P.streak], {}
-	give(P, got, G.k, G.n * vip(P))
+	give(P, got, G.k, Progress.giftSize(P, G))
 	return got
+end
+function ACT.spin(P, _, now, rng) -- also returns where the wheel stops
+	Progress.newDay(P, now)
+	if Progress.spinsLeft(P) < 1 then
+		return nil
+	end
+	P.spun += 1
+	local odds, got = {}, {}
+	for i, e in Progress.SPIN do
+		odds[i] = e.odds
+	end
+	local i = pick(odds, rng)
+	local e = Progress.SPIN[i]
+	if e.gear then
+		giveGear(P, got, e.gear, rng)
+	else
+		give(P, got, e.k, e.n)
+	end
+	return got, i
 end
 function ACT.quest(P, i, now)
 	Progress.newDay(P, now)

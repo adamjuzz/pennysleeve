@@ -93,6 +93,7 @@ function Fake.new(opt)
 	end)
 	m("RunService", "IsStudio", function() return not opt.live end)
 	F.prompts = {}
+	m("PolicyService", "GetPolicyInfoForPlayerAsync", function() if opt.policy == "fail" then error("500") end return { ArePaidRandomItemsRestricted = opt.policy == "no" } end)
 	event("MarketplaceService", "PromptProductPurchaseFinished") event("MarketplaceService", "PromptGamePassPurchaseFinished")
 	m("MarketplaceService", "PromptProductPurchase", function(_, p, id) table.insert(F.prompts, id) end)
 	m("MarketplaceService", "PromptGamePassPurchase", function(_, p, id) table.insert(F.prompts, id) end)

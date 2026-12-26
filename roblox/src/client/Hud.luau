@@ -257,7 +257,7 @@ function Hud.new(send)
 			p.Visible = k == name
 		end
 		for k, t in tabs do
-			t.b.BackgroundColor3 = k == name and SUN or SAND
+			t.b.BackgroundColor3 = (k == name or name == "Spin" and k == "Daily") and SUN or SAND
 		end
 		if show and self.profile then
 			show()
@@ -501,26 +501,28 @@ function Hud.new(send)
 	local dailyPage = pages.Daily
 	local function line(y, h)
 		local f = box(dailyPage, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(402, h), BackgroundColor3 = SAND }, 12)
-		return f, label(f, 12, 6, 270, 22, "", 17, INK, { TextXAlignment = LEFT }), label(f, 12, 28, 270, 18, "", 13, PLUM, { Font = BODY, TextXAlignment = LEFT })
+		return f, label(f, 12, 3, 270, 22, "", 17, INK, { TextXAlignment = LEFT }), label(f, 12, 25, 270, 18, "", 13, PLUM, { Font = BODY, TextXAlignment = LEFT })
 	end
 	local function name(k, n)
-		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold") and n > 1 and "s" or "")
+		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold" or k == "revives") and n > 1 and "s" or "")
 	end
 	local lines = {}
-	for i = 1, 5 do
-		local f, a, b = line((i - 1) * 66, 60)
-		local act = button(f, { Position = UDim2.fromOffset(292, 10), Size = UDim2.fromOffset(100, 40), Text = "Take", TextSize = 18 }, function()
+	for i = 1, 6 do
+		local f, a, b = line((i - 1) * 55, 50)
+		local act = button(f, { Position = UDim2.fromOffset(292, 7), Size = UDim2.fromOffset(100, 36), Text = "Take", TextSize = 18 }, function()
 			if i == 1 then
-				send("gift")
+				open("Spin")
 			elseif i == 2 then
+				send("gift")
+			elseif i == 3 then
 				send("patrol")
 			else
-				send("quest", i - 2)
+				send("quest", i - 3)
 			end
 		end)
 		lines[i] = { a = a, b = b, act = act }
 	end
-	label(dailyPage, 0, 330, 402, 18, "Finish all three jobs for a golden key", 13, PLUM, { Font = BODY })
+	label(dailyPage, 0, 331, 402, 18, "Finish all three jobs for a golden key", 13, PLUM, { Font = BODY })
 	local clockOff = 0 -- how far this device's clock is from the server's
 	local function setLine(i, a, b, can, word)
 		local l = lines[i]
@@ -534,20 +536,79 @@ function Hud.new(send)
 		local open_ = P.giftDay < day
 		local nextUp = open_ and (P.giftDay == day - 1 and P.streak % 7 + 1 or 1) or P.streak % 7 + 1
 		local G = Progress.GIFTS[nextUp]
-		local any = setLine(1, `Gift, day {nextUp} of 7`, (open_ and "" or "Tomorrow: ") .. name(G.k, G.n), open_, open_ and "Take" or "Taken")
+		local spins = Progress.spinsLeft(P)
+		local any = setLine(1, "Daily spin", spins > 0 and `{spins} free {spins == 1 and "spin" or "spins"} left today` or "Come back tomorrow", spins > 0, spins > 0 and "Spin" or "Look")
+		any = setLine(2, `Gift, day {nextUp} of 7`, (open_ and "" or "Tomorrow: ") .. name(G.k, Progress.giftSize(P, G)), open_, open_ and "Take" or "Taken") or any
 		local c, b, h = Progress.patrol(P, now)
-		any = setLine(2, "Neighbourhood patrol", `{c} coins, {b} bolts` .. (h >= 8 and " (full)" or `, {math.floor(h * 10) / 10} of 8 hours`), h >= 1 / 6, h >= 1 / 6 and "Take" or "Wait") and h >= 4 or any
+		any = setLine(3, "Neighbourhood patrol", `{c} coins, {b} bolts` .. (h >= 8 and " (full)" or `, {math.floor(h * 10) / 10} of 8 hours`), h >= 1 / 6, h >= 1 / 6 and "Take" or "Wait") and h >= 4 or any
 		for i, Q in Progress.QUESTS do
 			local ready = P.quests[i] >= Q.need and not P.claimed[i]
-			any = setLine(i + 2, Q.text, `{P.quests[i]} of {Q.need}, gives {name(Q.k, Q.n)}`, ready, P.claimed[i] and "Taken" or ready and "Take" or "Not yet") or any
+			any = setLine(i + 3, Q.text, `{P.quests[i]} of {Q.need}, gives {name(Q.k, Q.n)}`, ready, P.claimed[i] and "Taken" or ready and "Take" or "Not yet") or any
 		end
 		return any
 	end
 
-	-- Shop: things for Robux. Everything here is a fixed, known item
-	local shopPage, goods = pages.Shop, {}
-	local shelf = make("ScrollingFrame", { Size = UDim2.fromOffset(402, 324), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM }, shopPage)
-	label(shopPage, 0, 330, 402, 18, "You can finish every level without buying anything", 13, PLUM, { Font = BODY })
+	-- Spin: a wheel of eight prizes. The server picks; the wheel only turns to where it says
+	pages.Spin = make("Frame", { Name = "Spin", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
+	local wheel = edge(box(pages.Spin, { Position = UDim2.fromOffset(4, 20), Size = UDim2.fromOffset(240, 240), BackgroundColor3 = PLUM }, 120), 4)
+	box(wheel, { Position = UDim2.fromOffset(92, 92), Size = UDim2.fromOffset(56, 56), BackgroundColor3 = SUN }, 28)
+	box(pages.Spin, { Position = UDim2.fromOffset(117, 0), Size = UDim2.fromOffset(14, 34), BackgroundColor3 = RED, ZIndex = 8 }, 7)
+	label(pages.Spin, 256, 6, 146, 24, "Chances", 19)
+	local prizes, turn, spinning = {}, 0, false
+	for i, e in Progress.SPIN do
+		local what = e.gear and `{Progress.QUALITY[e.gear].name} gear` or name(e.k, e.n)
+		local c = e.gear and hue(e.gear) or i % 2 == 0 and PAPER or SAND
+		prizes[i] = tile(wheel, 0, 0, 56, e.gear and "toolbelt" or Progress.ICONS[e.k], c, e.n and e.n > 1 and tostring(e.n) or nil)
+		label(pages.Spin, 256, 10 + i * 27, 104, 22, what, 14, INK, { Font = BODY, TextXAlignment = LEFT })
+		label(pages.Spin, 356, 10 + i * 27, 44, 22, `{e.odds}%`, 14, INK, { Font = BODY, TextXAlignment = Enum.TextXAlignment.Right })
+	end
+	local function place() -- the first prize is under the pointer when turn is 0
+		for i, t in prizes do
+			local a = (i - 1) / #prizes * math.pi * 2 + turn
+			t.Position = UDim2.fromOffset(92 + math.sin(a) * 84, 92 - math.cos(a) * 84)
+		end
+	end
+	place()
+	local spinBtn = button(pages.Spin, { Position = UDim2.fromOffset(110, 282), Size = UDim2.fromOffset(292, 58), Text = "", TextSize = 24 }, function()
+		if not spinning and self.profile and Progress.spinsLeft(self.profile) > 0 then
+			send("spin")
+		end
+	end)
+	button(pages.Spin, { Position = UDim2.fromOffset(0, 282), Size = UDim2.fromOffset(100, 58), Text = "Back", TextSize = 20, BackgroundColor3 = SAND }, function()
+		open("Daily")
+	end)
+	local function showSpin()
+		local left = Progress.spinsLeft(self.profile)
+		spinBtn.Text = spinning and "Good luck" or left > 0 and `Spin ({left} left)` or "Next spin tomorrow"
+		spinBtn.BackgroundColor3 = left > 0 and not spinning and SUN or DULL
+	end
+	local function spinTo(i, done)
+		spinning = true
+		showSpin()
+		local from = turn % (math.pi * 2)
+		local to = -(i - 1) / #prizes * math.pi * 2 + math.pi * 2 * 5
+		local t0 = os.clock()
+		task.spawn(function()
+			while true do
+				local u = math.clamp((os.clock() - t0) / 3.2, 0, 1)
+				turn = from + (to - from) * (1 - (1 - u) ^ 3)
+				place()
+				if u >= 1 then
+					break
+				end
+				task.wait()
+			end
+			task.wait(0.4)
+			spinning = false
+			showSpin()
+			done()
+		end)
+	end
+
+	-- Shop: things for Robux
+	local shopPage, goods, about = pages.Shop, {}, {}
+	local shelf = make("ScrollingFrame", { Size = UDim2.fromOffset(402, 318), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM }, shopPage)
+	label(shopPage, 0, 322, 402, 28, "You can finish every level without buying anything. The odds for spins and crates are on the Daily and Crates pages", 11, PLUM, { Font = BODY, TextWrapped = true })
 	local spot = 0
 	for _, key in Store.ORDER do
 		local Q = Store.get(key)
@@ -555,7 +616,7 @@ function Hud.new(send)
 			local f = box(shelf, { Position = UDim2.fromOffset(spot % 2 * 198, spot // 2 * 132), Size = UDim2.fromOffset(190, 124), BackgroundColor3 = Q.once and Color3.fromHex("ffe7a3") or SAND }, 12)
 			Hud.icon(Q.icon, f, { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(46, 46), BackgroundTransparency = 1 })
 			label(f, 56, 6, 130, 22, Q.name, 17, INK, { TextXAlignment = LEFT })
-			label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
+			about[key] = label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
 			goods[key] = button(f, { Position = UDim2.fromOffset(10, 84), Size = UDim2.fromOffset(170, 32), Text = price(key), TextSize = 16 }, function()
 				send("buy", key)
 			end)
@@ -568,6 +629,9 @@ function Hud.new(send)
 	end
 	local function showShop()
 		local P = self.profile
+		if about.vip then
+			about.vip.Text = P.passes.random and Store.PASSES.vip.text or Store.PASSES.vip.limited
+		end
 		for key, b in goods do
 			local mine = P.passes[key] or Store.get(key).once and P.starter
 			b.Text, b.BackgroundColor3 = mine and "Yours" or price(key), mine and Color3.fromHex("a8dc86") or SUN
@@ -643,6 +707,8 @@ function Hud.new(send)
 			showTalents()
 		elseif current == "Crates" then
 			showCrates()
+		elseif current == "Spin" then
+			showSpin()
 		elseif current == "Shop" then
 			showShop()
 		end
@@ -683,7 +749,13 @@ function Hud.new(send)
 		clockOff = P.now - os.time()
 		showLevel()
 		show()
-		if note and #note.got > 0 and not self.inRun then
+		if note and note.did == "spin" and current == "Spin" and not self.inRun then
+			spinTo(note.stop, function()
+				if not self.inRun then
+					result("You won", INK, "", note.got)
+				end
+			end)
+		elseif note and #note.got > 0 and not self.inRun then
 			result(note.did == "open" and "You found" or note.did == "buy" and "Thank you" or (note.did == "merge" or note.did == "mergeall") and "Merged" or "Collected", INK, "", note.got)
 		end
 	end
