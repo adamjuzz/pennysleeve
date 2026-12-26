@@ -551,7 +551,7 @@ function moveVec() {
   if (stick.on) { x = (stick.x - stick.x0) / 46; z = (stick.y - stick.y0) / 46; if (hypot(x, z) < .15) x = z = 0; }
   const l = hypot(x, z); return l > 1 ? [x / l, z / l] : [x, z];
 }
-addEventListener('pointerdown', e => { if (e.isPrimary) stick.on = false; }, true); // the only finger down, so an older one was lost
+addEventListener('pointerdown', e => { if (e.isPrimary) stick.on = false; document.body.classList.remove('byKey'); }, true); // the only finger down, so an older one was lost
 addEventListener('pointermove', e => { if (e.pointerId === stick.id && e.pointerType === 'mouse' && !e.buttons) stick.on = false; });
 addEventListener('gesturestart', e => e.preventDefault()); // pinch zoom on iPhones
 addEventListener('dragstart', e => e.preventDefault());
@@ -760,6 +760,7 @@ $('sheet').tabIndex = -1;
 $('modal').addEventListener('click', e => { if ((state === 'pick' || state === 'chest') && performance.now() < armed) e.stopPropagation(); }, true);
 function moveFocus(d) {
   const on = [...(state === 'menu' ? $('menu') : $('sheet')).querySelectorAll('button:not(:disabled)')].filter(b => b.offsetParent), i = on.indexOf(document.activeElement);
+  document.body.classList.add('byKey');
   if (on.length) on[i < 0 ? d > 0 ? 0 : on.length - 1 : (i + d + on.length) % on.length].focus();
 }
 const goBack = () => { if (state === 'pause') resume(); else if (state === 'shop') [...$('sheet').querySelectorAll('button')].find(b => b.textContent === 'Done')?.click(); };

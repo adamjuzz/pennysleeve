@@ -135,3 +135,4 @@ button:disabled{opacity:.5;cursor:default}
 #sheet:focus{outline:none}#modal button:focus-visible{outline-color:var(--sun)}#menu button:focus-visible{outline-color:var(--ink)}
 .big:focus-visible,.card.evo:focus-visible,.card.com:focus-visible{outline:4px solid #fff!important}
 html{-webkit-touch-callout:none;-webkit-text-size-adjust:100%}img{-webkit-user-drag:none}
+.byKey button:focus{outline:4px solid var(--teal);outline-offset:3px}.byKey #modal button:focus{outline-color:var(--sun)}.byKey #modal .big:focus,.byKey #modal .card.evo:focus,.byKey #modal .card.com:focus{outline-color:#fff}
