@@ -233,3 +233,67 @@ const HATS = {
 // How high the top of each hero's head is
 const HEAD = { pip: 1.8, chef: 2.28, zip: 1.88, chief: 1.9, nova: 1.88, box: 1.98 };
 const SHOP_PIC = { atk: 'powder', hp: 'meat', armor: 'vest', pick: 'magnet', coin: 'coin', roll: 'clover', life: 'kit' };
+
+// Trophies pay out once. `of` names a lifetime counter, or a measure in trophyNow(); `pic` is a key in ICONS.
+const TROPHIES = {
+  Horde: {
+    kill1:  { name: 'Street sweeper', text: 'Defeat 500 zombies', of: 'kills', need: 500, pay: 60, pic: 'walker' },
+    kill2:  { name: 'Night shift', text: 'Defeat 5,000 zombies', of: 'kills', need: 5000, pay: 200, pic: 'runner' },
+    kill3:  { name: 'Last one standing', text: 'Defeat 30,000 zombies', of: 'kills', need: 30000, pay: 700, pic: 'brute' },
+    run1:   { name: 'On a roll', text: 'Reach a streak of 150', of: 'streak', need: 150, pay: 100, pic: 'shoes' },
+    run2:   { name: 'No brakes', text: 'Reach a streak of 500', of: 'streak', need: 500, pay: 500, pic: 'rocket' },
+    barrel: { name: 'Handle with care', text: 'Defeat 150 zombies with barrels', of: 'barrel', need: 150, pay: 150, pic: 'barrel' },
+  },
+  'Big game': {
+    boss1:  { name: 'Told the boss', text: 'Beat your first boss', of: 'bosses', need: 1, pay: 80, pic: 'bossA' },
+    boss2:  { name: 'Head hunter', text: 'Beat 25 bosses', of: 'bosses', need: 25, pay: 400, pic: 'bossB' },
+    boss3:  { name: 'Know your enemy', text: 'Beat every different boss', of: 'bossKinds', pay: 600, pic: 'bossE' },
+    elite:  { name: 'Elite company', text: 'Defeat 50 elites', of: 'elite', need: 50, pay: 200, pic: 'guard' },
+    gold1:  { name: 'Finders keepers', text: 'Catch a golden zombie', of: 'gold', need: 1, pay: 60, pic: 'coin' },
+    gold2:  { name: 'Gold rush', text: 'Catch 20 golden zombies', of: 'gold', need: 20, pay: 350, pic: 'coin' },
+  },
+  Arsenal: {
+    evo1:   { name: 'Bright idea', text: 'Evolve a weapon', of: 'evolve', need: 1, pay: 80, pic: 'nail' },
+    evo2:   { name: 'Mad scientist', text: 'Evolve 40 weapons', of: 'evolve', need: 40, pay: 400, pic: 'bolt' },
+    combo1: { name: 'Better together', text: 'Find 3 weapon combos', of: 'combos', need: 3, pay: 120, pic: 'saw' },
+    combo2: { name: 'Full cookbook', text: 'Find every weapon combo', of: 'combos', pay: 500, pic: 'book' },
+    button: { name: 'Button masher', text: 'Use abilities 300 times', of: 'ability', need: 300, pay: 200, pic: 'dash' },
+    master: { name: 'Old faithful', text: 'Bring one weapon to its top level in Gear', of: 'mastery', pay: 300, pic: 'clover' },
+  },
+  'Street life': {
+    help1:  { name: 'Good neighbour', text: 'Rescue 10 survivors', of: 'rescue', need: 10, pay: 100, pic: 'kit' },
+    help2:  { name: 'Whole block', text: 'Rescue 75 survivors', of: 'rescue', need: 75, pay: 400, pic: 'pip' },
+    clean:  { name: 'Not a scratch', text: 'Clear a level without losing any health', of: 'clean', need: 1, pay: 250, pic: 'shield' },
+    street: { name: 'Spotless', text: 'Get all 30 stars on one street', of: 'street', need: 30, pay: 400, pic: 'star' },
+    city:   { name: 'Key to the city', text: 'Clear all 50 levels', of: 'levels', need: 50, pay: 800, pic: 'truck' },
+    hero:   { name: 'Local legend', text: 'Raise a hero to level 10', of: 'heroLevel', need: 10, pay: 500, pic: 'vest' },
+  },
+};
+// Zombie book. A kind that is missing here gets a line worked out from its numbers.
+const BOOK = {
+  walker:   ['Walker', 'Slow and never alone. Keep moving and let them line up.'],
+  runner:   ['Runner', 'Quick but fragile. Turn back into them once they bunch up.'],
+  hound:    ['Hound', 'Faster than you are. Use a wall or a car to break up the pack.'],
+  spitter:  ['Spitter', 'Attacks from far away. Step sideways, then go and get it.'],
+  brute:    ['Brute', 'Takes a lot of hits and hardly gets pushed back. Do not get cornered.'],
+  bomber:   ['Bomber', 'Blows up when it reaches you. Defeat it at a distance.'],
+  splitter: ['Splitter', 'Breaks into two runners. Save some room for the second round.'],
+  guard:    ['Riot guard', 'Cannot be knocked back. Slowing and freezing work well.'],
+  gold:     ['Golden zombie', 'Runs away and drops coins. Cut it off before its time is up.'],
+  'The Foreman': [0, 'Charges in a straight line. Step aside at the last moment.'],
+  'Tyre King': [0, 'Fires in every direction, then charges. Stand between the shots.'],
+  'The Mayor': [0, 'Calls for help halfway through. Clear the crowd first.'],
+  'Crane Boss': [0, 'Slams the ground. Leave the marked circles early.'],
+  'The Ringmaster': [0, 'Shoots in spirals. Walk around with the gaps, not against them.'],
+  'The Apprentice': [0, 'Learned to charge from the Foreman, but not to turn.'],
+  'Beach Hound': [0, 'Charges twice in a row. Wait for the second one.'],
+  'Snow Chief': [0, 'Mixes shots with charges. Keep your distance.'],
+  'Scrap Dog': [0, 'Very fast, and slams where you stand. Do not stop.'],
+  'The Understudy': [0, 'Copies the Ringmaster. A good place to practise spirals.'],
+};
+// Heroes learn by playing: +1% damage a level, and one of two perks at levels 5 and 10
+const HERO_MAX = 10, heroNeed = l => 40 + l * 35;
+const PERKS = [
+  { at: 5, pick: [{ name: 'Quick hands', text: 'Reload 3% faster', add: { haste: .03 } }, { name: 'Packed lunch', text: '6% more health', hp: 1.06 }] },
+  { at: 10, pick: [{ name: 'Sharp eye', text: '3% more double hits', add: { crit: .03 } }, { name: 'Light feet', text: 'Move 4% faster', add: { speed: .04 } }] },
+];
