@@ -104,6 +104,22 @@ function Progress.stamp(P, k) -- cleared, the next goal (nil when full), what it
 	local kind, have = Data.FOES[k].boss and 2 or 1, P.stamps[k] or 0
 	return P.album[k] or 0, Progress.STAMPS[kind][have + 1], Progress.STAMP_PAY[kind][have + 1], have
 end
+-- ---------- Buddies ----------
+function Progress.buddyNeed(P, k) -- how far you are, how far you must be, in words
+	local what, n = Data.BUDDIES[k].need[1], Data.BUDDIES[k].need[2]
+	local have = 0
+	if what == "stamps" then
+		for _, q in P.stamps do
+			have += q
+		end
+	else
+		have = P[what]
+	end
+	return have, n, what == "level" and `Reach level {n}` or what == "stamps" and `Album stamps: {min(have, n)} of {n}` or what == "favs" and `Favours in runs: {min(have, n)} of {n}` or `Hold out {n // 60} minutes in All night`
+end
+function Progress.buddyCost(lv)
+	return 120 * lv + 30 * lv * lv
+end
 -- ---------- Daily ----------
 Progress.QUESTS = {
 	{ text = "Play 3 runs", need = 3, k = "coins", n = 120 },
@@ -154,10 +170,16 @@ function Progress.clean(d, now) -- never trust a save blindly
 		ver = 2, level = num(d.level, 1, top, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, top, 0),
 		bolts = num(d.bolts, 0, 1e9, 0), wood = num(d.wood, 0, 1e6, 0), gold = num(d.gold, 0, 1e6, 0), pity = num(d.pity, 0, 10, 0),
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
-		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, receipts = {},
+		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, buddies = {}, buddy = "", favs = num(d.favs, 0, 1e9, 0), receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
+	for k in Data.BUDDIES do
+		P.buddies[k] = num(type(d.buddies) == "table" and d.buddies[k], 0, Data.BUDDY_MAX, 0)
+	end
+	if type(d.buddy) == "string" and (P.buddies[d.buddy] or 0) > 0 then
+		P.buddy = d.buddy
+	end
 	for _, e in Data.ALBUM do
 		P.album[e[1]] = num(type(d.album) == "table" and d.album[e[1]], 0, 1e9, 0)
 		P.stamps[e[1]] = num(type(d.stamps) == "table" and d.stamps[e[1]], 0, 3, 0)
@@ -215,7 +237,7 @@ end
 
 -- ---------- What it all adds up to in a run ----------
 function Progress.power(P)
-	local s = { atk = 0, hp = 0, armor = 0, regen = 0, haste = 0, crit = 0, dur = 0, area = 0, speed = 0, coin = 0, roll = 0, life = 0, move = Progress.move(P), start = "nail", startLevel = 1 }
+	local s = { atk = 0, hp = 0, armor = 0, regen = 0, haste = 0, crit = 0, dur = 0, area = 0, speed = 0, coin = 0, roll = 0, life = 0, move = Progress.move(P), buddy = P.buddy ~= "" and P.buddy or nil, buddyLv = P.buddies[P.buddy], start = "nail", startLevel = 1 }
 	for i = 1, P.talents do
 		local T = Progress.TALENTS[i]
 		s[T.stat] += T.v
@@ -292,7 +314,8 @@ local function rankUp(P, got, xp)
 	return ups
 end
 
-function Progress.count(P, album) -- what a run adds to the album
+function Progress.count(P, album, favs) -- what a run adds to the album, and favours done
+	P.favs += favs or 0
 	for k, n in album or {} do
 		if P.album[k] then
 			P.album[k] += n
@@ -303,7 +326,7 @@ end
 function Progress.finish(P, r, now, rng)
 	Progress.newDay(P, now)
 	r.coinMult *= Progress.friendBonus(P)
-	Progress.count(P, r.album)
+	Progress.count(P, r.album, r.favs)
 	if r.level == 0 then -- an endless night: paid by the minute. r.secs: how long you were there
 		local got, secs, was = {}, floor(max(0, r.secs)), P.night
 		give(P, got, "coins", floor((r.coins * 0.5 + secs * 1.2) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
@@ -445,6 +468,26 @@ function ACT.move(P, k)
 		return nil
 	end
 	P.move = k
+	return {}
+end
+function ACT.buddy(P, k) -- the first time it moves in with you; after that it is just picked
+	if type(k) ~= "string" or not Data.BUDDIES[k] then
+		return nil
+	end
+	local have, need = Progress.buddyNeed(P, k)
+	if P.buddies[k] == 0 and have < need then
+		return nil
+	end
+	P.buddies[k], P.buddy = max(P.buddies[k], 1), k
+	return {}
+end
+function ACT.feed(P, k)
+	local lv = type(k) == "string" and P.buddies[k]
+	if not lv or lv < 1 or lv >= Data.BUDDY_MAX or P.coins < Progress.buddyCost(lv) then
+		return nil
+	end
+	P.coins -= Progress.buddyCost(lv)
+	P.buddies[k] = lv + 1
 	return {}
 end
 function ACT.stamp(P, k)

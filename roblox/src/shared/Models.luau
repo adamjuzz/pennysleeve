@@ -162,6 +162,19 @@ S.board = { { "box", "4bd5f0", 0, 0.7, 0, 1.4, 0.2, 4 }, { "cyl", "ff6fae", 0, 0
 S.gnome = { { "cyl", "4d8fd6", 0, 1.2, 0, 2.2, 2, 2.2 }, { "ball", "ffd0a8", 0, 2.8, 0, 1.6, 1.6, 1.6 }, { "ball", "ffffff", 0, 2.1, 0.7, 1.4, 1.7, 1 }, { "cyl", "e8432f", 0, 3.7, 0, 1.8, 0.8, 1.8 }, { "cyl", "e8432f", 0, 4.5, 0, 1.1, 1, 1.1 }, { "ball", "ff9a86", 0, 2.8, 0.85, 0.5, 0.5, 0.5 } }
 S.soda = { { "cyl", "4bd5f0", 0, 1.5, 0, 2, 2.6, 2 }, { "cyl", "fff6e6", 0, 1.5, 0, 2.05, 0.9, 2.05 }, { "ball", "e9fbff", 0, 3.2, 0, 1, 1, 1 } }
 S.pot = { { "cyl", "d9693f", 0, 0.8, 0, 2.2, 1.6, 2.2 }, { "cyl", "3f9a4a", 0, 2.3, 0, 0.3, 1.6, 0.3 }, { "ball", "ff6fae", 0, 3.4, 0, 1.6, 1, 1.6 }, { "ball", "ffd23e", 0, 3.6, 0, 0.8, 0.7, 0.8 } }
+local function pet(body, head, extra) -- the simple buddies: a round body, a round head, eyes
+	local out = { { "ball", body, 0, 1.2, 0, 1.6, 1.5, 2.4 }, { "ball", head, 0, 2.1, 1.1, 1.4, 1.3, 1.3 }, { "ball", "2c1a33", 0.35, 2.3, 1.7, 0.25, 0.3, 0.2 }, { "ball", "2c1a33", -0.35, 2.3, 1.7, 0.25, 0.3, 0.2 } }
+	for _, q in extra do
+		table.insert(out, q)
+	end
+	return out
+end
+S.cat = pet("8d93ad", "8d93ad", { { "box", "8d93ad", 0.4, 2.9, 1, 0.4, 0.6, 0.3 }, { "box", "8d93ad", -0.4, 2.9, 1, 0.4, 0.6, 0.3 }, { "cyl", "5c617d", 0, 2, -1.2, 0.3, 1.6, 0.3 } })
+S.hedgehog = pet("6b4a3a", "ecc9a0", { { "cyl", "ff8a1f", 0, 3, 1, 0.7, 0.9, 0.7 }, { "ball", "2c1a33", 0, 2, 1.85, 0.3, 0.3, 0.3 } })
+S.raccoon = pet("8b8794", "8b8794", { { "box", "3b3546", 0, 2.3, 1.55, 1.2, 0.4, 0.4 }, { "box", "e0a35c", 0, 2.3, -0.2, 1, 0.9, 0.9 }, { "ball", "3b3546", 0, 1.7, -1.5, 0.7, 0.7, 1.3 } })
+S.tortoise = pet("3f8f7a", "8fbf5a", { { "cyl", "ffd23e", 0, 0.9, 0, 2.4, 0.4, 2.4 } })
+S.duck = pet("ffd23e", "ffd23e", { { "box", "ff8a1f", 0, 2, 1.95, 0.7, 0.25, 0.5 } })
+S.parcel = { { "box", "d9a56b", 0, 1.1, 0, 2.6, 2.1, 2.1 }, { "box", "ff6fae", 0, 1.1, 0, 0.5, 2.2, 2.2 }, { "box", "ff6fae", 0, 1.1, 0, 2.7, 2.2, 0.5 } }
 -- Weapon pictures reuse the models
 S.saw, S.boom, S.mine, S.bowl, S.bird = S.mower, S.boombox, S.banana, S.ball, S.pigeon
 Models.list = S

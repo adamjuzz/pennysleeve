@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end, 45) then
@@ -787,6 +787,55 @@ function FX.twist(name, text)
 	hud.note(`{name}: {text}`)
 	play("bags")
 end
+local mark -- the tall light over a favour
+local beam
+function FX.fav(name, text)
+	hud.banner(name)
+	hud.note(`{name}: {text}. It pays a toolbox`)
+	play("bags")
+end
+function FX.spot(x, z, r, t)
+	FX.warn("circle", x, z, r, 0, t, SUN)
+	mark = { x = x, z = z, on = warns[#warns] }
+end
+function FX.thief(id)
+	mark = { id = id }
+end
+function FX.favEnd(won)
+	if mark and mark.on then
+		mark.on.life = 0
+	end
+	mark = nil
+	hud.banner(won and "Thank you! Here is a toolbox" or "Too late")
+	if won then
+		play("up")
+	end
+end
+local function drawMark()
+	local e = mark and mark.id and things[mark.id]
+	if not hud.inRun then
+		mark = nil
+	end
+	if not mark or mark.id and not e then
+		if beam then
+			beam.CFrame = AWAY
+		end
+		return
+	end
+	if not beam then
+		beam = Instance.new("Part")
+		beam.Anchored, beam.CanCollide, beam.CanQuery, beam.CanTouch, beam.CastShadow = true, false, false, false, false
+		beam.Shape, beam.Size = Enum.PartType.Cylinder, Vector3.new(60, 1.6, 1.6)
+		beam.Material, beam.Color, beam.Transparency = Enum.Material.Neon, SUN, 0.45
+		beam.Parent = world
+	end
+	beam.CFrame = CFrame.new(e and e.x or mark.x, 36, e and e.z or mark.z) * CFrame.Angles(0, 0, math.pi / 2)
+end
+function FX.shell(x, z)
+	ring(x, z, 5, Color3.fromHex("6fc7a4"), 0.35)
+	burst(x, 3, z, Color3.fromHex("6fc7a4"), 8, 16, 0.8)
+	play("take")
+end
 function FX.say(s)
 	hud.banner(s)
 end
@@ -1339,5 +1388,6 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("bags", drawBags, dt)
 	safe("effects", drawFx, dt)
 	safe("pots", drawPots, dt)
+	safe("mark", drawMark)
 	flush()
 end)

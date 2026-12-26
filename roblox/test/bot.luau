@@ -76,6 +76,8 @@ local function gearText()
 	return table.concat(t, " ")
 end
 local worst = 0
+local favN, favW = 0, 0
+if process.args[7] then P.buddy = process.args[7] P.buddies[P.buddy] = tonumber(process.args[8]) end
 if process.args[6] then Data.MOVES[process.args[6]].at = 1 P.move = process.args[6] end
 if process.args[5] then -- start as someone who has already reached this level
 	local lv = tonumber(process.args[5])
@@ -108,6 +110,7 @@ for lv = from, to do
 			local t0 = os.clock()
 			s:step(0.05)
 			worst = math.max(worst, os.clock() - t0)
+			for _, f in s.fx do if f[1] == "favEnd" then favN += 1 favW += f[2] and 1 or 0 end end
 			for _, p in s.players do p.out = {} end
 			s.fx = {}
 			peak = math.max(peak, #s:snapshot())
@@ -127,3 +130,5 @@ for lv = from, to do
 	until tries >= 8
 end
 print("slowest tick ms", math.floor(worst * 10000) / 10)
+
+print(`favours {favW} of {favN}`)

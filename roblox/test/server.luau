@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 13
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 14
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -259,5 +259,30 @@ do local s, p = fresh("soda") local e, b = put(s, "walker", 12, 0), put(s, "fore
 do local s, p = fresh("dash") local e = put(s, "walker", 14, 0) e.sp = 0 go(s, 0.5, function() p.x += 0.6 end) local x0 = p.x s:kick(1) local hp = p.hp go(s, 0.4, function() p.x += 3 end) check("the skateboard goes the way you walk and hits", math.abs(p.way - math.pi / 2) < 0.01 and e.hp < 1e6, p.way) end
 do local s, p = fresh("pots") local l = {} for i = 1, 6 do l[i] = put(s, "walker", 10 + i, i) l[i].sp = 0 end go(s, 0.1) s:kick(1) go(s, 1.5) local n = 0 for _, e in l do if e.hp < 1e6 then n += 1 end end check("pots hit the crowd", n >= 5, n) s:removePlayer(1) end
 do local s, p = fresh("pots") put(s, "walker", 10, 0) go(s, 0.1) s:kick(1) s:addPlayer(2, { start = "nail" }, 0, 0) s:removePlayer(1) go(s, 2) check("leaving under falling pots is fine", true) end
+end
+if part == "14" then
+-- Buddies and street favours
+local F, seen = world({ saved = { p1 = { ver = 2, level = 2, coins = 1000, favs = 14, buddy = "cat" } } })
+F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) local P = function() return seen.profile end
+check("a buddy you do not have is not with you", P().buddy == "") F.ask(F.me, "buddy", "cat") F.ask(F.me, "buddy", "raccoon") F.ask(F.me, "feed", "duck") F.ask(F.me, "buddy", {}) F.ask(F.me, "feed", {}) F.ask(F.me, "feed", "x") run(F, 0.3) check("closed ones stay closed", P().buddy == "" and P().coins == 1000)
+F.ask(F.me, "buddy", "duck") run(F, 0.2) check("adopted", P().buddy == "duck" and P().buddies.duck == 1) F.ask(F.me, "feed", "duck") run(F, 0.2) check("fed", P().buddies.duck == 2 and P().coins == 850, P().coins)
+local Rules, cur = F.server(F.place:GetService("ServerScriptService").Sim) local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
+F.ask(F.me, "play", 2) run(F, 4) cur.favT = 0 run(F, 0.3) check("a favour shows on screen", seen.me.fav and #seen.me.fav.text > 5) cur.fav.done = 1e9 run(F, 0.3) check("done", seen.me.fav == nil and cur.players[1].favs == 1) F.ask(F.me, "leave") run(F, 1) check("counted and saved", P().favs == 15 and F.saved.p1.favs == 15 and F.saved.p1.buddies.duck == 2) F.ask(F.me, "buddy", "raccoon") run(F, 0.2) check("raccoon moves in", P().buddy == "raccoon") check("no errors", #F.errors == 0)
+local D = F.server(F.place:GetService("ReplicatedStorage").Shared.Data)
+local function fresh(b, lv) local s = make(5, 5) s:addPlayer(1, { start = "nail", buddy = b, buddyLv = lv or 1 }, 0, 0) s.t = 1 s.spawnT, s.eliteT, s.hordeT, s.crateT, s.vanT, s.favT = 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 return s, s.players[1] end
+local function put(s, k, x, z) local e = s:spawn(k, x, z) e.rise, e.hp, e.max, e.sp = 0, 1e6, 1e6, 0 return e end
+local function go(s, t, each) for _ = 1, t * 20 do for _, p in s.players do p.cds.nail = 9 end if each then each() end s:step(0.05) end end
+do local s, p = fresh("duck") go(s, 25) check("duck finds coins", p.coins >= 5 or #s.props > 1, p.coins) end
+do local s, p = fresh("cat") local e = put(s, "walker", 14, 0) go(s, 5) check("cat scratches", e.hp < 1e6) end
+do local s, p = fresh("hedgehog") local e = put(s, "walker", 6, 0) go(s, 6) check("hedgehog bumps", e.hp < 1e6) end
+do local s, p = fresh("raccoon") p.hp = p.max * 0.5 go(s, 8) check("raccoon brings lunch", p.hp > p.max * 0.6 or #s.props > 1) end
+do local s, p = fresh("tortoise") go(s, 5) p.safe = 0 local hp = p.hp s:hurtPlayer(p, 10) check("tortoise blocks one", p.hp == hp and not p.shell) p.hurt = 0 s:hurtPlayer(p, 10) check("not the next", p.hp < hp) end
+for _, k in D.FAVOUR_ORDER do for _, win in { true, false } do
+	local s, p = fresh() while true do for i = #s.props, 1, -1 do s.props[i] = nil end for _, e in s.foes do e.dead = true end s.fav, s.favT, s.lastFav = nil, 0, nil s:step(0.05) if s.fav.k == k then break end end
+	local f = s.fav local n = 0 for _, o in s.props do if o.k == "parcel" then n += 1 end end if k == "parcels" then check("five parcels", n == 5, n) end
+	go(s, 26, function() p.hp = p.max if win and s.fav == f then if k == "lamp" then p.x, p.z = f.x, f.z elseif k == "thief" then p.x, p.z = f.e.x, f.e.z f.e.hp = 1 s:hit(f.e, 5, p) elseif k == "clear" then local e = put(s, "walker", 40, 0) s:hit(e, 2e6, p) else for _, o in s.props do if o.k == "parcel" then p.x, p.z = o.x, o.z end end end else p.x, p.z = 0, 0 end end)
+	local left = 0 for _, o in s.props do if o.k == "parcel" then left += 1 end end for _, e in s.foes do if e.thief and not e.dead then left += 1 end end
+	if k ~= "parcels" or win then check(k .. (win and " done" or " missed"), s.fav == nil and p.favs == (win and 1 or 0) and left == 0, p.favs) else check("parcels are gone after", left == 0) end
+end end
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

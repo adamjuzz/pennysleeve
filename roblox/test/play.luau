@@ -85,7 +85,7 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 		end
 		assert(hit, "no button " .. want) F.fire(hit.Activated) for _ = 1, 45 do F.step(1 / 30) end
 	end
-	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Special moves") dump("moves") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
+	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Moves") dump("moves") press("Buddies") press("Adopt") press("Feed") dump("buddies") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
 	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night")
 end
@@ -95,6 +95,12 @@ if process.args[9] == "boss" then -- meet the boss early, van early, and take li
 	F.server(F.place:GetService("ServerScriptService").Sim).new = (function(old) return function(...) local s = old(...) s.vanT = 14 local add = s.addPlayer s.addPlayer = function(...) local p = add(...) p.inv.dog, p.inv.rocket = 4, 4 return p end return s end end)(F.server(F.place:GetService("ServerScriptService").Sim).new)
 end
 if process.args[10] then F.ask(F.me, "move", process.args[10]) for _ = 1, 9 do F.step(1 / 30) end end
+if process.args[11] then -- a buddy and a favour of your choice
+	local Rules, D = F.server(F.place:GetService("ServerScriptService").Sim), F.server(F.place:GetService("ReplicatedStorage").Shared.Data)
+	local old = Rules.new
+	Rules.new = function(...) local s = old(...) s.favT = 5 local add = s.addPlayer s.addPlayer = function(q, id, own, ...) own.buddy, own.buddyLv = process.args[11], 5 return add(q, id, own, ...) end return s end
+	table.clear(D.FAVOUR_ORDER) table.insert(D.FAVOUR_ORDER, process.args[12]) table.insert(D.FAVOUR_ORDER, process.args[12])
+end
 F.ask(F.me, "play", level)
 -- a simple player: runs in a big circle, and goes for bags
 local want, shots, near = nil, {}, 0

@@ -32,6 +32,7 @@ function Sim.new(level, seed)
 	self.t, self.done, self.kills, self.streak, self.streakT = -2.5, 0, 0, 0, 0
 	self.foes, self.props, self.players, self.warns, self.later, self.lures = {}, {}, {}, {}, {}, {}
 	self.spawnT, self.eliteT, self.crateT, self.hordeT, self.vanT, self.nextId = 0, 14, 10, 40, 34, 0
+	self.favT, self.fav, self.lastFav, self.pace = 20, nil, nil, 0 -- pace: zombies cleared lately
 	self.fx, self.over, self.won, self.boss = {}, false, false, nil
 	self.numbers = 0
 	return self
@@ -60,13 +61,16 @@ function Sim:addPlayer(id, own, x, z)
 		best = max(best, q.lvl + q.pending)
 	end
 	local p = {
-		id = id, move = own.move or "kick", album = {}, px = x or 0, pz = z or 0, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
+		id = id, move = own.move or "kick", album = {}, favs = 0, px = x or 0, pz = z or 0, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
 		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
 	}
 	p.pending = floor(best * 0.6) -- someone who joins late catches up
 	self.players[id] = p
 	self:stats(p)
 	p.hp = p.max
+	if own.buddy then
+		self:own(p, "buddy", own.buddy, p.x - 3, p.z - 3, { b = own.buddy, lv = own.buddyLv, cd = 3, s = 1.4 })
+	end
 	for _, q in self.players do
 		self:showGear(q)
 	end
@@ -129,6 +133,11 @@ end
 
 function Sim:hurtPlayer(p, dmg)
 	if p.down or p.hurt > 0 or p.safe > 0 or self.over then
+		return
+	end
+	if p.shell then -- the tortoise was ready for this one
+		p.shell, p.hurt = nil, 0.6
+		self:show("shell", floor(p.x * 10) / 10, floor(p.z * 10) / 10)
 		return
 	end
 	p.hp -= dmg * self.L.dmg * (1 - p.st.armor)
@@ -312,6 +321,10 @@ function Sim:kill(e, p)
 	self.kills += 1
 	self.streak += 1
 	self.streakT = 2.6
+	self.pace += 1
+	if self.fav and (self.fav.k == "clear" or self.fav.e == e) then
+		self.fav.done += 1
+	end
 	if p then
 		p.kills += 1
 	end
@@ -1083,6 +1096,10 @@ function Sim:lootStep(o, dt)
 				end
 				p.hp = min(p.max, p.hp + p.max * 0.35)
 				table.insert(p.out, { "say", "Hot meal" })
+			elseif o.k == "parcel" then
+				if self.fav == o.fav then
+					self.fav.done += 1
+				end
 			else -- coins and toolboxes are for everyone
 				for _, q in self.players do
 					q.coins += (o.k == "coin" and 5 or 25) * q.st.coin
@@ -1096,7 +1113,172 @@ function Sim:lootStep(o, dt)
 			return true
 		end
 	end
+	if o.fav and self.fav ~= o.fav then -- too late, or all found
+		return true
+	end
 	return o.t > 60 and o.k ~= "toolbox" and (not o.by or o.by.gone)
+end
+
+-- ---------- Buddies ----------
+local HELP = {} -- what each one does when it is ready. True: it did something
+function HELP.duck(self, o)
+	self:drop("coin", o.x + self:rnd(-2, 2), o.z + self:rnd(-2, 2))
+	return true
+end
+function HELP.cat(self, o, p)
+	local e = o.aim
+	if e and dist(o.x, o.z, e.x, e.z) < e.r + 3 then
+		self:shove(e, e.x - o.x, e.z - o.z, 22, 0)
+		self:hit(e, Data.buddy("cat", "dmg", o.lv), p)
+		o.aim = nil
+		return true
+	end
+	return false
+end
+function HELP.hedgehog(self, o, p)
+	local near = self:within(o.x, o.z, 7)
+	if #near == 0 then
+		return false
+	end
+	for _, e in near do
+		self:shove(e, e.x - o.x, e.z - o.z, 42, 0)
+		self:hit(e, Data.buddy("hedgehog", "dmg", o.lv), p)
+	end
+	self:show("ring", floor(o.x), floor(o.z), 7, "e0a35c")
+	return true
+end
+function HELP.raccoon(self, o, p)
+	if p.hp > p.max * 0.65 then
+		return false
+	end
+	self:drop("meal", o.x, o.z)
+	table.insert(p.out, { "say", "The raccoon found lunch" })
+	return true
+end
+function HELP.tortoise(self, _, p)
+	if p.shell then
+		return false
+	end
+	p.shell = true
+	return true
+end
+function MOVE.buddy(self, o, dt, p)
+	o.cd -= dt
+	o.busy = (o.busy or 0) - dt
+	local tx, tz, near = p.x, p.z, 5
+	local far = o.b == "cat" and 26 or o.b == "hedgehog" and o.cd < 0.8 and 13
+	if far and not p.down then
+		local e = o.aim
+		if not e or e.dead or e.under or dist(e.x, e.z, p.x, p.z) > far then
+			e = self:nearestFoe(o.x, o.z, far - 6) or self:nearestFoe(p.x, p.z, far - 2)
+			o.aim = e
+		end
+		if e and dist(e.x, e.z, p.x, p.z) <= far then
+			tx, tz, near = e.x, e.z, e.r + 1
+		end
+	end
+	local dx, dz = tx - o.x, tz - o.z
+	local m = sqrt(dx * dx + dz * dz)
+	if m > 60 then -- lost: it finds a short cut
+		o.x, o.z = p.x - 3, p.z - 3
+	elseif m > near then
+		local go = min(m - near * 0.9, (m > 14 and 42 or 27) * dt)
+		o.x += dx / m * go
+		o.z += dz / m * go
+		o.rot = atan2(dx, dz)
+	end
+	push(o, 1)
+	if not p.down and o.cd <= 0 and HELP[o.b](self, o, p) then
+		o.cd, o.busy = Data.buddy(o.b, "cd", o.lv), 0.35
+	end
+	o.a = o.busy > 0 and 1 or o.b == "tortoise" and p.shell and 2 or 0
+end
+
+-- ---------- Street favours ----------
+local FAV = {}
+function FAV.parcels(self, f)
+	for _ = 1, f.need do
+		local x, z = self:spot(12, 24)
+		self:drop("parcel", x, z).fav = f
+	end
+end
+function FAV.lamp(self, f)
+	local o = { x = 0, z = 0 }
+	o.x, o.z = self:spot(12, 24)
+	push(o, 4)
+	f.x, f.z = floor(o.x), floor(o.z)
+	self:show("spot", f.x, f.z, 8, f.t)
+end
+function FAV.clear(self, f)
+	f.need = clamp(floor(self.pace / 8 * f.t * 1.1), 12, 220)
+end
+function FAV.thief(self, f)
+	local x, z = self:spot(16, 22)
+	f.e = self:spawn("runner", x, z, { hp = 9, s = 1.25 })
+	f.e.thief, f.e.rise = true, 0
+	self:show("thief", f.e.id, f.t)
+end
+function Sim:favours(dt)
+	self.pace *= math.exp(-dt / 8)
+	local f = self.fav
+	if not f then
+		self.favT -= dt
+		if self.favT > 0 or self.boss then
+			return
+		end
+		local k
+		repeat
+			k = Data.FAVOUR_ORDER[self.rng:NextInteger(1, #Data.FAVOUR_ORDER)]
+		until k ~= self.lastFav
+		local F = Data.FAVOURS[k]
+		f = { k = k, t = F.secs, need = F.need, done = 0 }
+		self.fav, self.lastFav = f, k
+		self:show("fav", F.name, F.text)
+		FAV[k](self, f)
+		return
+	end
+	f.t -= dt
+	if f.k == "lamp" then
+		for _, p in self.players do
+			if not p.down and dist(p.x, p.z, f.x, f.z) < 8 then
+				f.done += dt
+			end
+		end
+	end
+	local won = f.done >= f.need
+	if not won and f.t > 0 and not self.boss and not (f.e and f.e.dead) then
+		return
+	end
+	self.fav, self.favT = nil, 34
+	if f.e and not f.e.dead then -- got away
+		f.e.dead = true
+	end
+	self:show("favEnd", won)
+	if won then
+		local p = self:nearestPlayer(f.x or 0, f.z or 0)
+		if p then
+			self:drop("toolbox", clamp(p.x + self:rnd(-7, 7), -Data.HALF + 3, Data.HALF - 3), clamp(p.z + 7, -Data.HALF + 3, Data.HALF - 3))
+		end
+		for _, q in self.players do
+			if not q.quit then
+				q.favs += 1
+			end
+		end
+		if f.k == "lamp" then -- the light is so bright that they dance
+			for _, e in self:within(f.x, f.z, 45) do
+				if not e.T.boss and not e.under then
+					e.dance = 3
+				end
+			end
+		end
+	end
+end
+function Sim:favourText()
+	local f = self.fav
+	if f then
+		return { text = Data.FAVOURS[f.k].text, done = clamp(f.done / f.need, 0, 1), n = f.need > 1 and `{min(floor(f.done), f.need)}/{f.need}` or "", t = max(0, math.ceil(f.t)) }
+	end
+	return nil
 end
 
 -- ---------- Special moves ----------
@@ -1371,7 +1553,11 @@ function Sim:foeStep(e, dt)
 		e.rot += dt * 7
 	elseif p and fast < 26 then
 		local a = atan2(p.x - e.x, p.z - e.z)
-		if e.T.boss then
+		if e.thief then -- runs away from you, and turns before the end of the street
+			local ax, az = (e.x - p.x) / max(d, 1) - (e.x / Data.HALF) ^ 3 * 1.6, (e.z - p.z) / max(d, 1) - (e.z / Data.HALF) ^ 3 * 1.6
+			a = atan2(ax, az) + sin(self.t * 1.3) * 0.5
+			sp = d < 34 and 17 or 5
+		elseif e.T.boss then
 			e.hold = (e.hold or 0) - dt
 			if e.charge and e.charge > 0 then
 				e.charge -= dt
@@ -1446,7 +1632,7 @@ function Sim:foeStep(e, dt)
 			e.x += sin(a) * sp * dt
 			e.z += cos(a) * sp * dt
 		end
-		if d < e.r + 2 and e.bite <= 0 and e.k ~= "bomber" and not e.under and not lure then
+		if d < e.r + 2 and e.bite <= 0 and e.k ~= "bomber" and not e.under and not lure and not e.thief then
 			e.bite = 0.8
 			self:hurtPlayer(p, e.T.dmg * (e.elite and 1.5 or 1))
 		end
@@ -1543,6 +1729,7 @@ function Sim:director(dt)
 		local x, z = self:spot(22, 40)
 		self:drop("crate", x, z)
 	end
+	self:favours(dt)
 	self.vanT -= dt
 	if self.vanT <= 0 then
 		self.vanT = self.twist == "vans" and 8 or 52

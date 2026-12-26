@@ -14,7 +14,7 @@ Data.KINDS = {
 	"mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre",
 	"coin", "meal", "toolbox", "crate",
 	"lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van",
-	"gnome",
+	"gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -116,6 +116,29 @@ Data.MOVES = {
 	pots = { at = 13, cd = 13, name = "Flower pots", short = "Pots", icon = "pot", text = "The neighbours drop flower pots on the crowd" },
 }
 Data.MOVE_ORDER = { "kick", "dash", "gnome", "soda", "pots" }
+-- Buddies follow you and help. You earn each one by playing; coins make them better, up to level 10.
+-- need: what opens it. cd and dmg: at level 1 and at level 10
+Data.BUDDIES = {
+	duck = { name = "Duckling", need = { "level", 2 }, cd = { 11, 5 }, text = "Finds coins on the street" },
+	cat = { name = "Alley cat", need = { "level", 7 }, cd = { 1.3, 0.8 }, dmg = { 16, 60 }, text = "Pounces on the nearest zombie" },
+	hedgehog = { name = "Hedgehog", need = { "stamps", 6 }, cd = { 3.4, 2 }, dmg = { 16, 52 }, text = "Rolls up and bumps zombies away" },
+	raccoon = { name = "Raccoon", need = { "favs", 15 }, cd = { 40, 22 }, text = "Brings a hot meal when you need one" },
+	tortoise = { name = "Tortoise", need = { "night", 300 }, cd = { 24, 11 }, text = "Blocks a hit for you, again and again" },
+}
+Data.BUDDY_ORDER = { "duck", "cat", "hedgehog", "raccoon", "tortoise" }
+Data.BUDDY_MAX = 10
+function Data.buddy(k, stat, lv) -- a number between level 1 and level 10
+	local a = Data.BUDDIES[k][stat]
+	return a[1] + (a[2] - a[1]) * (lv - 1) / (Data.BUDDY_MAX - 1)
+end
+-- Street favours: small jobs in the middle of a run. Each one pays a toolbox
+Data.FAVOURS = {
+	parcels = { name = "Lost parcels", text = "Pick up the parcels", secs = 24, need = 5 },
+	lamp = { name = "Broken lamp", text = "Stand in the yellow circle", secs = 24, need = 4 },
+	clear = { name = "Make some room", text = "Clear zombies, quick", secs = 14 },
+	thief = { name = "Stop the thief", text = "Catch the runner with the light", secs = 22, need = 1 },
+}
+Data.FAVOUR_ORDER = { "parcels", "lamp", "clear", "thief" }
 -- The album: who, how many for each of the three stamps
 Data.ALBUM = {
 	{ "walker", "Walker" }, { "runner", "Runner" }, { "spitter", "Spitter" }, { "brute", "Brute" }, { "bomber", "Bomber" }, { "lid", "Bin man" }, { "mole", "Mole" }, { "coach", "Coach" },

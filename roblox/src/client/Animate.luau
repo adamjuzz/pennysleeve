@@ -280,6 +280,35 @@ function THING.dog(J, e, now)
 	J.tail = A(-0.2 * go, sin(now * (e.a == 2 and 26 or 17)) * 0.75, 0)
 	return V(0, e.jump * 0.5 * e.m.scale, 0)
 end
+-- Buddies: the cat, hedgehog, raccoon and tortoise trot on four legs, each at its own pace
+local function trot(step, high, roll)
+	return function(J, e, now)
+		local go = clamp(e.v / 10, 0, 1)
+		local q = e.gone / (step * e.m.scale)
+		local a, b = sin(q) * 0.8 * go, sin(q + pi) * 0.8 * go
+		J.fl, J.br, J.fr, J.bl = A(-a, 0, 0), A(-a, 0, 0), A(-b, 0, 0), A(-b, 0, 0)
+		e.jump = mix(e.jump or 0, e.a == 1 and 1 or 0, 0.25)
+		local idle = 1 - go
+		J.body = V(0, abs(sin(q)) * high * go, 0) * A(-e.jump * 0.25, 0, sin(q) * 0.05 * go + sin(now * 2 + e.phase) * 0.015)
+		J.head = A(sin(q * 2) * 0.06 * go + (e.a == 2 and 0.15 or 0), sin(now * 1.3 + e.phase) * 0.45 * idle, sin(now * 0.9 + e.phase) * 0.12 * idle)
+		J.tail = A(sin(now * 3 + e.phase) * 0.12, sin(now * 4.5 + e.phase) * 0.45, 0)
+		J.earL, J.earR = A(0, 0, sin(now * 5) > 0.93 and -0.3 or 0), A(0, 0, sin(now * 4.1 + 1) > 0.93 and 0.3 or 0)
+		return V(0, e.jump * high * 5, 0) * (roll and V(0, 1.2, 0) * A(e.jump * now * 22 % (2 * pi), 0, 0) * V(0, -1.2, 0) or CFrame.identity)
+	end
+end
+THING.cat, THING.raccoon, THING.hedgehog, THING.tortoise = trot(0.62, 0.3), trot(0.5, 0.2), trot(0.3, 0.12, true), trot(0.4, 0.08)
+function THING.duck(J, e, now)
+	local go = clamp(e.v / 10, 0, 1)
+	local q = e.gone / (0.32 * e.m.scale)
+	J.fl, J.fr = A(-sin(q) * 0.8 * go, 0, 0), A(sin(q) * 0.8 * go, 0, 0)
+	e.jump = mix(e.jump or 0, e.a == 1 and 1 or 0, 0.25)
+	local flap = e.jump * abs(sin(now * 28)) * 1.4 + abs(sin(q)) * 0.25 * go
+	J.wingL, J.wingR = A(0, 0, flap), A(0, 0, -flap)
+	J.body = A(0, 0, sin(q) * 0.2 * go)
+	J.head = A(0, sin(now * 1.6 + e.phase) * 0.5 * (1 - go), -sin(q) * 0.12 * go)
+	J.tail = A(0, sin(now * 11) * 0.35, 0)
+	return V(0, e.jump * 1.6, 0)
+end
 function THING.rocket(_, e, now) -- up, over and down, nose first
 	local u = clamp(((e.a or 0) + (now - (e.aAt or now)) * 133) / 100, 0, 1)
 	return V(0, sin(u * pi) * 15, 0) * A(0.25 + u * 2.6, 0, 0) * A(0, now * 14, 0) * V(0, -2.2, 0)
@@ -339,6 +368,7 @@ function THING.toolbox(_, e, now)
 	local up = q < 0.45 and sin(q / 0.45 * pi) or 0 -- hops: pick me up
 	return V(0, y + up * 1.3, 0) * A(0, now * 0.8, up * sin(now * 34) * 0.12)
 end
+THING.parcel = THING.toolbox
 function THING.crate(_, e, now)
 	local u = clamp((now - e.born) / 0.5, 0, 1)
 	return V(0, (1 - u * u) * 14, 0) * A(0, 0, sin(u * pi * 5) * (1 - u) * 0.12)

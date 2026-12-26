@@ -119,6 +119,16 @@ function Hud.new(send)
 	end
 	local streak = text(hud, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 82), Size = UDim2.fromOffset(300, 28), TextSize = 22, TextColor3 = SUN, TextStrokeTransparency = 0, TextStrokeColor3 = INK, Text = "" })
 
+	-- A street favour: what to do, how far you are, how long you have
+	local fav = edge(box(hud, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 82), Size = UDim2.fromOffset(300, 34), BackgroundColor3 = PAPER, Visible = false }), 3)
+	local favFill = box(fav, { Position = UDim2.new(0, 8, 1, -9), Size = UDim2.new(0, 0, 0, 5), BackgroundColor3 = GREEN }, 3)
+	local favText = text(fav, { Position = UDim2.fromOffset(10, 3), Size = UDim2.new(1, -96, 0, 22), TextSize = 15, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+	local favSide = text(fav, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 3), Size = UDim2.fromOffset(84, 22), TextSize = 15, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Right })
+	local upright = false
+	local function topRow() -- the row in a row, below the favour when there is one
+		streak.Position = UDim2.new(0.5, upright and 112 or 0, 0, (upright and 90 or 82) + (fav.Visible and 38 or 0))
+	end
+
 	-- Banner, tip, and what is in the nearest bag
 	local banner = text(hud, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.new(1, -40, 0, 44), TextSize = 36, TextStrokeTransparency = 0, TextStrokeColor3 = INK, Text = "", TextTransparency = 1 })
 	local tip = edge(round(text(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -120), Size = UDim2.fromOffset(350, 54), BackgroundTransparency = 0, BackgroundColor3 = PAPER, TextColor3 = INK, Font = BODY, TextSize = 16, TextWrapped = true, Visible = false })), 3)
@@ -515,9 +525,9 @@ function Hud.new(send)
 		end
 	end
 	local subDot = {}
-	for n, k in { "Talents", "Moves", "Album" } do
+	for n, k in { "Talents", "Moves", "Buddies", "Album" } do
 		subs[k] = make("Frame", { Name = k, Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(402, 312), BackgroundTransparency = 1, Visible = k == skillTab }, skills)
-		subBtn[k] = button(skills, { Position = UDim2.fromOffset((n - 1) * 136, 0), Size = UDim2.fromOffset(130, 30), Text = ({ "Talents", "Special moves", "Album" })[n], TextSize = 16, BackgroundColor3 = k == skillTab and SUN or SAND }, function()
+		subBtn[k] = button(skills, { Position = UDim2.fromOffset((n - 1) * 102, 0), Size = UDim2.fromOffset(96, 30), Text = k, TextSize = 16, BackgroundColor3 = k == skillTab and SUN or SAND }, function()
 			pickSub(k)
 		end)
 		subDot[k] = edge(box(subBtn[k], { Position = UDim2.new(1, -12, 0, -4), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = RED, Visible = false }, 7), 2)
@@ -577,6 +587,48 @@ function Hud.new(send)
 			local at, mine = Data.MOVES[k].at, Progress.move(P) == k
 			b.Text = mine and "Chosen" or P.level >= at and "Choose" or `Level {at}`
 			b.BackgroundColor3 = mine and Color3.fromHex("a8dc86") or P.level >= at and SUN or DULL
+		end
+	end
+	-- Buddies: one of them comes along
+	local pals = {}
+	for i, k in Data.BUDDY_ORDER do
+		local B = Data.BUDDIES[k]
+		local f = box(subs.Buddies, { Position = UDim2.fromOffset(0, (i - 1) * 62), Size = UDim2.fromOffset(402, 57), BackgroundColor3 = SAND }, 12)
+		Hud.icon(k, f, { Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1 })
+		pals[k] = {
+			name = label(f, 60, 4, 160, 20, "", 16, INK, { TextXAlignment = LEFT }),
+			text = label(f, 60, 23, 150, 32, B.text, 11, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top }),
+			feed = button(f, { Position = UDim2.fromOffset(214, 11), Size = UDim2.fromOffset(84, 35), Text = "", TextSize = 12 }, function()
+				send("feed", k)
+			end),
+			pick = button(f, { Position = UDim2.fromOffset(306, 11), Size = UDim2.fromOffset(88, 35), Text = "", TextSize = 16 }, function()
+				send("buddy", k)
+			end),
+		}
+	end
+	local function buddyReady(P)
+		for k in Data.BUDDIES do
+			local have, need = Progress.buddyNeed(P, k)
+			if P.buddies[k] == 0 and have >= need then
+				return true
+			end
+		end
+		return false
+	end
+	local function showBuddies()
+		local P = self.profile
+		for k, q in pals do
+			local lv = P.buddies[k]
+			local have, need, words = Progress.buddyNeed(P, k)
+			local open_ = lv > 0 or have >= need
+			q.name.Text = lv > 0 and `{Data.BUDDIES[k].name} {lv}` or Data.BUDDIES[k].name
+			q.text.Text = open_ and Data.BUDDIES[k].text or words
+			q.feed.Visible, q.pick.Visible = lv > 0, open_
+			local cost = lv > 0 and lv < Data.BUDDY_MAX and Progress.buddyCost(lv)
+			q.feed.Text = cost and `Feed: {cost}` or "Full grown"
+			q.feed.BackgroundColor3 = cost and P.coins >= cost and SUN or DULL
+			q.pick.Text = lv == 0 and "Adopt" or P.buddy == k and "With you" or "Take"
+			q.pick.BackgroundColor3 = P.buddy == k and Color3.fromHex("a8dc86") or SUN
 		end
 	end
 	-- Album: everyone you have met. Tap a full one for its reward
@@ -852,7 +904,8 @@ function Hud.new(send)
 		local T = Progress.TALENTS[P.talents + 1]
 		subDot.Talents.Visible = T ~= nil and P.rank >= T.rank and P.coins >= T.cost
 		subDot.Album.Visible = albumReady(P)
-		tabs.Skills.dot.Visible = subDot.Talents.Visible or subDot.Album.Visible
+		tabs.Skills.dot.Visible = subDot.Talents.Visible or subDot.Album.Visible or buddyReady(P)
+		subDot.Buddies.Visible = buddyReady(P)
 		tabs.Crates.dot.Visible = P.wood + P.gold > 0
 		tabs.Daily.dot.Visible = showDaily()
 		local todo = false
@@ -866,6 +919,7 @@ function Hud.new(send)
 		elseif current == "Skills" then
 			showTalents()
 			showMoves()
+			showBuddies()
 			showAlbum()
 		elseif current == "Crates" then
 			showCrates()
@@ -919,7 +973,11 @@ function Hud.new(send)
 			bar = GuiService:GetGuiInset().Y
 		end)
 		left.Position = UDim2.fromOffset(0, math.max(up and 26 or 0, (bar + 6) / k - 66))
-		streak.Position, banner.Position = UDim2.new(0.5, up and 100 or 0, 0, up and 90 or 82), UDim2.new(0.5, 0, 0, up and 280 or 112)
+		upright = up
+		fav.Position, fav.Size = UDim2.new(0.5, up and 112 or 0, 0, up and 88 or 82), UDim2.fromOffset(up and 214 or 300, 34)
+		favText.TextSize = up and 12 or 15
+		topRow()
+		banner.Position = UDim2.new(0.5, 0, 0, up and 280 or 144)
 		banner.TextSize = up and 30 or 36
 		-- upright there is no room beside the bag panel, so the kick button moves up
 		kick.Position = size.X < size.Y and UDim2.new(1, -20, 1, -170) or UDim2.new(1, -28, 1, -36)
@@ -955,6 +1013,14 @@ function Hud.new(send)
 		hpText.Text = m.down and (m.up > 0 and `Getting up {math.floor(m.up * 100)}%` or m.quit and "Waiting for friends" or "Down: a friend can help") or `{m.hp} / {m.max}`
 		coins.Text = `{m.coins} coins   {m.kills} cleared`
 		goal.Text = m.goal
+		if fav.Visible ~= (m.fav ~= nil) then
+			fav.Visible = m.fav ~= nil
+			topRow()
+		end
+		if m.fav then
+			favText.Text, favSide.Text = m.fav.text, `{m.fav.n}  {m.fav.t}s`
+			favFill.Size = UDim2.new(m.fav.done, -16 * m.fav.done, 0, 5)
+		end
 		goalFill.Size = UDim2.fromScale(m.done, 1)
 		goalFill.BackgroundColor3 = m.boss and RED or SUN
 		runner.Position = UDim2.fromScale(m.thanks, 0.5)
@@ -1063,7 +1129,12 @@ function Hud.new(send)
 			self.reset()
 		end
 	end
-	local function newMove(lv) -- did this level open a special move?
+	local function newMove(lv) -- did this level open a special move or a buddy?
+		for _, B in Data.BUDDIES do
+			if B.need[1] == "level" and B.need[2] == lv then
+				return ` {B.name} wants to join you. Look under Skills, Buddies.`
+			end
+		end
 		for _, M in Data.MOVES do
 			if M.at == lv then
 				return ` New special move: {M.name}, under Skills.`
