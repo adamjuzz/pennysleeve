@@ -138,6 +138,7 @@ button:disabled{opacity:.5;cursor:default}
 #sheet h3{margin:8px 2px 0;font:700 24px/1 "Passion One",Impact,sans-serif;display:flex;justify-content:space-between;align-items:baseline}#sheet h3 span{font:500 14px Rubik,sans-serif;color:#e6cfe0}
 #allT{background:var(--sun)}.trophy.todo img{filter:grayscale(1);opacity:.55}.trophy.won{background:#ffe9a8}.trophy.won img{filter:none;opacity:1}.trophy>em{font-style:normal;font-size:14px;font-weight:700;text-align:center;color:#17706c}.trophy button:disabled{background:var(--soft);opacity:1;color:#6d5262;box-shadow:none}
 .sum.recs{row-gap:14px}.sum.recs b{font-size:28px}.sum.recs span{display:block;font-size:13px;line-height:1.2}.fav{animation:none!important;min-height:0}
-.gear.zed{grid-template-columns:72px minmax(0,1fr)}.zed .n{font-weight:700;color:#17706c;margin-top:3px}.zed.gold:not(.lock) img{filter:sepia(1) saturate(5) hue-rotate(5deg)}
+.gear.zed{grid-template-columns:72px minmax(0,1fr)}.zed .n{font-weight:700;color:#17706c;margin-top:3px}
 .grow{grid-column:1/-1;display:grid;gap:8px}.lv{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}.lv .bar{margin:0}.lv span{font-size:13px;font-weight:700;color:#17706c}
 .perks{display:grid;grid-template-columns:1fr 1fr;gap:8px}.perks button{padding:7px 8px;text-align:left;background:var(--soft);line-height:1.2;box-shadow:none}.perks button b{font-size:14px}.perks button span{font-size:13px;line-height:1.2}.perks.wait button{outline:2px solid var(--coral)}
+#sheet:has(.jobs){align-self:start}.sum.recs{column-gap:8px}

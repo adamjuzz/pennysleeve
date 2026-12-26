@@ -885,6 +885,7 @@ function loadLog(s) {
   for (const k in meta.log) if (typeof meta.log[k] === 'number') meta.log[k] = num(s.log?.[k]);
   for (const k in WEAPONS) if (num(s.log?.dmg?.[k])) meta.log.dmg[k] = num(s.log.dmg[k]);
   for (const k of [...Object.keys(ENEMIES), 'gold', ...[...MINI_BOSSES, ...LEVEL_BOSSES, ...BOSSES].map(b => b.name)]) if (num(s.log?.foes?.[k])) meta.log.foes[k] = floor(num(s.log.foes[k]));
+  if (!s.log) meta.stars.forEach((m, L) => { const b = m & 1 && levelInfo(L).boss; if (b) { meta.log.bosses++; meta.log.foes[b.name] = 1; } }); // older saves: bosses on cleared levels count once
   for (const g of Object.values(TROPHIES)) for (const k in g) if ([1, 2].includes(s.trophies?.[k])) meta.trophies[k] = s.trophies[k];
   for (const k in HEROES) { meta.heroXp[k] = floor(num(s.heroXp?.[k])); meta.perks[k] = PERKS.map((_, i) => [0, 1].includes(s.perks?.[k]?.[i]) ? s.perks[k][i] : -1); }
 }
@@ -896,7 +897,7 @@ function heroBonus(s) { s.atk *= 1 + (heroAtLevel(kit.hero).l - 1) * .01; for (c
 
 function logKill(e) {
   const k = e.boss ? e.boss.name : e.gold ? 'gold' : e.k, L = meta.log; L.kills++; if (e.boss) L.bosses++; if (e.gold) L.gold++;
-  if (!L.foes[k]) toast('In the zombie book', bookName(k), ICONS[k === 'gold' ? 'walker' : e.geo]);
+  if (!L.foes[k] && k !== 'walker') toast('In the zombie book', bookName(k), ICONS[k === 'gold' ? k : e.geo]);
   L.foes[k] = (L.foes[k] || 0) + 1;
 }
 function logCoins(n) { meta.log.coins += max(0, floor(+n || 0)); }
@@ -963,8 +964,8 @@ function book() {
   $('menu').hidden = true; const f = meta.log.foes, kinds = [...bookKinds, 'gold'], met = [...kinds, ...allBosses.map(b => b.name)].filter(k => f[k]).length;
   const where = k => { if (k === 'gold') return 'Turns up once in a while on any street'; const c = CAST.find(q => q[0] === k); return c ? `Look out for it from level ${c[1] + 1}` : 'Still out there somewhere'; };
   const bossAt = b => { const w = LEVEL_BOSSES.findIndex(q => q.name === b.name), m = MINI_BOSSES.findIndex(q => q.name === b.name); return w >= 0 ? `Waits on level ${w * 10 + GOALS.indexOf('boss') + 1}` : m >= 0 ? `Waits on level ${m * 10 + GOALS.indexOf('mini') + 1}` : 'Found on long runs'; };
-  const row = (k, pic, hint) => `<div class="gear zed ${f[k] ? '' : 'lock'} ${k === 'gold' ? 'gold' : ''}"><img alt="" src="${ICONS[pic] || ICONS.walker}"><div><b>${f[k] ? bookName(k) : 'Not met yet'}</b><span>${f[k] ? bookText(k) : hint}</span>${f[k] ? `<span class="n">${nice(f[k])} defeated</span>` : ''}</div></div>`;
-  sheet(`<h2>Zombie book</h2><p>${met} of ${kinds.length + allBosses.length} pages filled. Defeat something once to add it.</p><h3>On the street</h3>${kinds.map(k => row(k, k === 'gold' ? 'walker' : k, where(k))).join('')}<h3>Bosses</h3>${allBosses.map(b => row(b.name, b.geo, bossAt(b))).join('')}<button id="home">Done</button>`, 'shop');
+  const row = (k, pic, hint) => `<div class="gear zed ${f[k] ? '' : 'lock'}"><img alt="" src="${ICONS[pic] || ICONS.walker}"><div><b>${f[k] ? bookName(k) : 'Not met yet'}</b><span>${f[k] ? bookText(k) : hint}</span>${f[k] ? `<span class="n">${nice(f[k])} defeated</span>` : ''}</div></div>`;
+  sheet(`<h2>Zombie book</h2><p>${met} of ${kinds.length + allBosses.length} pages filled. Defeat something once to add it.</p><h3>On the street</h3>${kinds.map(k => row(k, k, where(k))).join('')}<h3>Bosses</h3>${allBosses.map(b => row(b.name, b.geo, bossAt(b))).join('')}<button id="home">Done</button>`, 'shop');
   jobTabs('z');
 }
 function heroLevels() { // adds the level bar and perks to each hero on the Heroes screen
@@ -973,7 +974,7 @@ function heroLevels() { // adds the level bar and perks to each hero on the Hero
     d.innerHTML = `<div class="lv"><b>Level ${h.l}</b><div class="bar"><i style="width:${h.need ? h.x / h.need * 100 : 100}%"></i></div><span>${h.l > 1 ? `+${h.l - 1}% damage` : `${h.x} of ${h.need}`}</span></div>${PERKS.map((p, i) => h.l < p.at ? '' : `<div class="perks ${meta.perks[k][i] < 0 ? 'wait' : ''}">${p.pick.map((q, j) => `<button data-p="${k},${i},${j}" class="${meta.perks[k][i] === j ? 'sel' : ''}" aria-pressed="${meta.perks[k][i] === j}"><b>${q.name}</b><span>${q.text}</span></button>`).join('')}</div>`).join('')}`;
     rows[n].append(d);
   });
-  const p = document.createElement('p'); p.textContent = 'Heroes level up as you play them. Each level adds 1% damage, and levels 5 and 10 let you pick a perk. You can swap perks here any time.'; $('sheet').querySelector('p').after(p);
+  const p = document.createElement('p'); p.textContent = 'Heroes level up as you play them. Pick a perk at levels 5 and 10, and swap it any time.'; $('sheet').querySelector('p').after(p);
   $('sheet').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const [k, i, j] = b.dataset.p.split(','), y = $('modal').scrollTop; meta.perks[k][i] = +j; save(); Sound.play('tap'); heroes(); $('modal').scrollTop = y; });
 }
 
@@ -1236,6 +1237,7 @@ function shootIcons() {
   const models = { ...Object.fromEntries(Object.entries(GEO.icons).filter(([, v]) => v).map(([k, v]) => [k, merge(v, false)])), meat: GEO.meat, coin: GEO.coin, chest: GEO.chest, parcel: GEO.parcel, truck: GEO.truck, ...Object.fromEntries(Object.keys(ENEMIES).filter(k => GEO[k]).map(k => [k, GEO[k]])), ...Object.fromEntries([...Object.keys(HEROES), ...Object.keys(PETS), ...Object.keys(HATS).map(k => 'hat_' + k)].map(k => [k, GEO[k]])) };
   for (const b of LEVEL_BOSSES) if (GEO[b.geo]) models[b.geo] = GEO[b.geo];
   for (const [k, g] of Object.entries(models)) { const q = g.clone(); q.center(); q.computeBoundingSphere(); const m = new THREE.Mesh(q, mat), R = q.boundingSphere.radius; m.rotation.set(HEROES[k] ? .1 : .35, HEROES[k] ? .35 : k === 'nail' || k === 'shoes' || k === 'rocket' ? 1.1 : -.5, 0); s.add(m); c.position.set(0, 0, R * (HEROES[k] ? 3.3 : 3.75)); c.lookAt(0, 0, 0); r.render(s, c); ICONS[k] = r.domElement.toDataURL(); s.remove(m); q.dispose(); }
+  { const q = GEO.walker.clone(); q.center(); q.computeBoundingSphere(); mat.color.set('#ffd23e'); mat.emissive.set('#a86a00'); const m = new THREE.Mesh(q, mat); m.rotation.set(.35, -.5, 0); s.add(m); c.position.set(0, 0, q.boundingSphere.radius * 3.75); c.lookAt(0, 0, 0); r.render(s, c); ICONS.gold = r.domElement.toDataURL(); q.dispose(); } // the golden zombie
   r.dispose(); r.forceContextLoss();
 }
 shootIcons(); resize(); applySettings(); fillMissions(); menuUI(); street(meta.world); $('load').hidden = true; offerRun();

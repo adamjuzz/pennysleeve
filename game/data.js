@@ -249,8 +249,8 @@ const TROPHIES = {
     boss2:  { name: 'Head hunter', text: 'Beat 25 bosses', of: 'bosses', need: 25, pay: 400, pic: 'bossB' },
     boss3:  { name: 'Know your enemy', text: 'Beat every different boss', of: 'bossKinds', pay: 600, pic: 'bossE' },
     elite:  { name: 'Elite company', text: 'Defeat 50 elites', of: 'elite', need: 50, pay: 200, pic: 'guard' },
-    gold1:  { name: 'Finders keepers', text: 'Catch a golden zombie', of: 'gold', need: 1, pay: 60, pic: 'coin' },
-    gold2:  { name: 'Gold rush', text: 'Catch 20 golden zombies', of: 'gold', need: 20, pay: 350, pic: 'coin' },
+    gold1:  { name: 'Finders keepers', text: 'Catch a golden zombie', of: 'gold', need: 1, pay: 60, pic: 'gold' },
+    gold2:  { name: 'Gold rush', text: 'Catch 20 golden zombies', of: 'gold', need: 20, pay: 350, pic: 'gold' },
   },
   Arsenal: {
     evo1:   { name: 'Bright idea', text: 'Evolve a weapon', of: 'evolve', need: 1, pay: 80, pic: 'nail' },
