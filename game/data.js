@@ -60,10 +60,10 @@ const ENEMIES = {
   bomber:  { hp: 14, sp: 3.1, dmg: 18, r: .45, s: 1, xp: 2 },
   splitter:{ hp: 34, sp: 1.5, dmg: 9, r: .6, s: 1.15, xp: 2 },
   guard:   { hp: 60, sp: 1.8, dmg: 11, r: .5, s: 1.15, xp: 4 },
-  leaper:  { hp: 24, sp: 1.9, dmg: 11, r: .42, s: 1.05, xp: 3 },
+  leaper:  { hp: 22, sp: 1.9, dmg: 10, r: .42, s: 1.05, xp: 3 },
   drummer: { hp: 40, sp: 1.8, dmg: 7, r: .48, s: 1.12, xp: 6 },
-  digger:  { hp: 42, sp: 1.6, dmg: 12, r: .5, s: 1.1, xp: 4 },
-  thrower: { hp: 34, sp: 1.6, dmg: 10, r: .48, s: 1.1, xp: 4 },
+  digger:  { hp: 38, sp: 1.6, dmg: 10, r: .5, s: 1.1, xp: 4 },
+  thrower: { hp: 32, sp: 1.6, dmg: 8, r: .48, s: 1.1, xp: 4 },
   barrel:  { hp: 1, sp: 0, dmg: 0, r: .5, s: 1.1, xp: 0 },
   crate:   { hp: 1, sp: 0, dmg: 0, r: .55, s: 1, xp: 0 },
 };
@@ -101,7 +101,7 @@ const MINI_BOSSES = [
   { name: 'The Understudy', geo: 'splitter', sp: 2.6, dmg: 13, s: 2.6, moves: ['spiral', 'slam', 'charge'] },
 ];
 // Level each enemy first shows up on, and how common it is
-const CAST = [['walker', 0, 5], ['runner', 1, 3], ['hound', 4, 2.5], ['spitter', 7, .7], ['brute', 9, .8], ['leaper', 10, .7], ['bomber', 12, 1.1], ['splitter', 17, 1], ['drummer', 20, .35], ['guard', 23, 1], ['digger', 30, .6], ['thrower', 40, .5]];
+const CAST = [['walker', 0, 5], ['runner', 1, 3], ['hound', 4, 2.5], ['spitter', 7, .7], ['brute', 9, .8], ['leaper', 10, .7], ['bomber', 12, 1.1], ['splitter', 17, 1], ['drummer', 20, .35], ['guard', 23, 1], ['digger', 30, .5], ['thrower', 40, .28]];
 // Shown once, the first time each kind is on screen
 const KIND_TIPS = {
   spitter: 'Spitters keep their distance. Sidestep the green blobs',
@@ -140,8 +140,9 @@ function levelInfo(L, goal = GOALS[L % 10]) {
   if (mix.runner && mix.hound && mix.bomber) delete mix.hound; // three fast kinds at once leaves no way out
   if (mix.hound && mix.runner && mix.leaper) delete mix.hound;
   if (mix.hound && mix.bomber && L >= 30) delete mix.bomber;
-  const aim = ['spitter', 'leaper', 'digger', 'thrower'].filter(k => mix[k]); while (aim.length > 2) delete mix[aim.shift()]; // at most two kinds that aim at you
+  const aim = ['spitter', 'leaper', 'drummer', 'digger', 'thrower'].filter(k => mix[k]); while (aim.length > 2) delete mix[aim.splice(L % (aim.length - 1), 1)[0]]; // at most two tricky kinds, always the newest
   q.mix = mix; q.hpx = 1.1 + L * .105; q.dmgx = 1.1 + L * .026;
+  if (w === 4) q.hpx *= .9; // the last street mixes the most kinds
   q.pay = 60 + L * 9 + (goal === 'boss' ? 150 : goal === 'mini' ? 60 : 0);
   const slot = [1, 3, 6, 8].indexOf(i); q.twist = L >= 3 && slot >= 0 ? TWIST_ORDER[(w * 5 + slot) % TWIST_ORDER.length] : null;
   return q;

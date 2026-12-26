@@ -226,7 +226,7 @@ function near(x, z, r, f) {
 const seen = (e, m = 0) => abs(e.x - G.p.x) < view.w + m && e.z - G.p.z > -view.top - m && e.z - G.p.z < view.bot + m;
 function nearest(x, z, rmax = 99) {
   let best = null, d = rmax * rmax;
-  for (const e of G.foes) { if (e.dead || e.under > 0 || !seen(e)) continue; let q = (e.x - x) ** 2 + (e.z - z) ** 2; if (e.gold || e.k === 'drummer') q *= .3; if (e.still) q = q * 3 + (e.k === 'barrel' ? 60 : 25); if (q < d) { d = q; best = e; } }
+  for (const e of G.foes) { if (e.dead || e.under > 0 || !seen(e)) continue; let q = (e.x - x) ** 2 + (e.z - z) ** 2; if (e.gold) q *= .3; if (e.k === 'drummer') q *= .6; if (e.still) q = q * 3 + (e.k === 'barrel' ? 60 : 25); if (q < d) { d = q; best = e; } }
   return best;
 }
 
@@ -469,7 +469,7 @@ function foes(dt) {
       }
       let v = e.sp * (e.slow ? .55 : 1) * (e.fuse ? .3 : 1);
       if (e.affix) trick(e, dt, d);
-      if (e.hype > 0) { e.hype -= dt; v *= 1.3; }
+      if (e.hype > 0) { e.hype -= dt; v *= 1.22; }
       if (HABITS[e.k]) { const m = HABITS[e.k](e, dt, goal, d); if (m === null) continue; v *= m; }
       if (e.k === 'spitter') { if (d < 6.5) v *= d < 5 ? -.5 : 0; if (d < 10 && (e.cool -= dt) <= 0) { e.cool = e.elite ? 1.4 : 3.2; const a = atan2(dx, dz); for (const q of e.elite ? [-.3, 0, .3] : [0]) glob(e.x, e.z, a + q, 6, e.dmg); } }
       e.x += (dx / d * v + e.kx) * dt; e.z += (dz / d * v + e.kz) * dt;
@@ -507,7 +507,7 @@ const HABITS = {
   drummer(e, dt, goal, d) {
     if ((e.cool -= dt) <= 0 && d < 14) {
       e.cool = 3; e.beat = 1; G.fx.push({ k: 'ring', x: e.x, z: e.z, r: 4.6, t: 0, life: .55, c: col.yellow, a: 1 });
-      near(e.x, e.z, 4.6, o => { if (o === e || o.still || o.boss) return; o.hype = 3.1; o.hp = min(o.max, o.hp + o.max * (o.elite ? .03 : .2)); });
+      near(e.x, e.z, 4.6, o => { if (o === e || o.still || o.boss) return; o.hype = 3.1; o.hp = min(o.max, o.hp + o.max * (o.elite ? .03 : .15)); });
     }
     e.beat = max(0, (e.beat || 0) - dt * 3); return d < 5 ? -.6 : d < 6.5 ? 0 : 1;
   },
@@ -523,7 +523,7 @@ const HABITS = {
   },
   thrower(e, dt, goal, d) {
     if ((e.cool -= dt) <= 0 && d < 11) {
-      if (aimed('thrower') > 2) e.cool = .7;
+      if (aimed('thrower') > 1) e.cool = .7;
       else { e.cool = rnd(3.6, 4.6); const x = goal.x + rnd(-.6, .6), z = goal.z + rnd(-.6, .6); G.marks.push({ x, z, r: 1.6, t: 1.3, dmg: e.dmg, kind: 'thrower' }); if (G.hz.length < 24) G.hz.push({ k: 'goo', x, z, r: 1.6, t: 1.3, life: 3.2, x0: e.x, z0: e.z }); }
     }
     return d < 6 ? -.6 : d < 8 ? 0 : 1;
