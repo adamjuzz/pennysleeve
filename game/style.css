@@ -143,3 +143,7 @@ button:disabled{opacity:.5;cursor:default}
 .grow{grid-column:1/-1;display:grid;gap:8px}.lv{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}.lv .bar{margin:0}.lv span{font-size:13px;font-weight:700;color:#17706c}
 .perks{display:grid;grid-template-columns:1fr 1fr;gap:8px}.perks button{padding:7px 8px;text-align:left;background:var(--soft);line-height:1.2;box-shadow:none}.perks button b{font-size:14px}.perks button span{font-size:13px;line-height:1.2}.perks.wait button{outline:2px solid var(--coral)}
 #sheet:has(.jobs){align-self:start}.sum.recs{column-gap:8px}
+#sheet:focus{outline:none}#modal button:focus-visible{outline-color:var(--sun)}#menu button:focus-visible{outline-color:var(--ink)}
+.big:focus-visible,.card.evo:focus-visible,.card.com:focus-visible{outline:4px solid #fff!important}
+html{-webkit-touch-callout:none;-webkit-text-size-adjust:100%}img{-webkit-user-drag:none}
+.byKey button:focus{outline:4px solid var(--teal);outline-offset:3px}.byKey #modal button:focus{outline-color:var(--sun)}.byKey #modal .big:focus,.byKey #modal .card.evo:focus,.byKey #modal .card.com:focus{outline-color:#fff}

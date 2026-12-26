@@ -246,6 +246,7 @@ const Sound = (() => {
     intensity(v) { want = v < 0 ? 0 : v > 1 ? 1 : v; },
     // share of health left: a heartbeat below 28%, quicker as it drops
     danger(v) { if (v > 0 && v < .28 && ac && ac.currentTime - (last.heart ?? -9) > .62 + v * 1.6) play('heart'); },
+    hush(v) { if (ac) (v ? ac.suspend() : ac.resume()).catch(() => {}); },
     set(v) { on = v; if (master) master.gain.setTargetAtTime(v ? 1 : 0, ac.currentTime, .015); beat(); }, get on() { return on; },
   };
 })();
