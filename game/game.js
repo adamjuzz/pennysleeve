@@ -243,7 +243,7 @@ function flock(i, j, cx, cz, t) { // birds pecking on the pavements until someon
 const TALL = { tree: 1.5, pine: 1.4, palm: 1.7, balloons: 1.1, container: 1.9, umbrella: 1.5 }, alarmCol = new THREE.Color('#ffb020');
 let frameDt = 0;
 function dressProp(p, cx, cz) {
-  if (p.k === 'lamp') { if (!G || state === 'menu') return false; const x = p.x + cos(p.ry) * .8, z = p.z - sin(p.ry) * .8, k = G.tw.night ? .75 : mood.glow; B.glow.add(x, .045, z, 0, 3.6, { c: glowCol.lamp, a: k }); B.glow.add(x, 3.2, z, 0, .8, { c: glowCol.lamp, a: min(1, k * 1.7) }); return false; }
+  if (p.k === 'lamp') { if (!G || state === 'menu' || G.tw.night) return false; const x = p.x + cos(p.ry) * .8, z = p.z - sin(p.ry) * .8, k = mood.glow; B.glow.add(x, .045, z, 0, 3.6, { c: glowCol.lamp, a: k }); B.glow.add(x, 3.2, z, 0, .8, { c: glowCol.lamp, a: min(1, k * 1.7) }); return false; }
   if (p.k === 'car' && p.alarm > 0) { // rocks on its springs with the lights flashing
     p.alarm -= frameDt; const on = calm || p.alarm * 2.5 % 1 < .5, s = sin(p.ry), c = cos(p.ry);
     if (on) for (let i = 0; i < 4; i++) { const u = i & 1 ? .75 : -.75, v = i & 2 ? 2.1 : -2.1; B.glow.add(p.x + c * u + s * v, .85, p.z - s * u + c * v, 0, .95, { c: alarmCol, a: .95 }); }
@@ -272,7 +272,7 @@ function drawLife(dt, p, T) {
     const X = i * TILE, Z = j * TILE; if (abs(X - p.x) > view.w + 28 || Z - p.z < -view.top - 28 || Z - p.z > view.bot + 28) continue; const t = tileProps(i, j);
     for (const m of t.list) if (m.mark && abs(m.x - p.x) < view.w + 7 && m.z - p.z > -view.top - 6 && m.z - p.z < view.bot + 7) drawMark(m, T, fast);
     if (fast) continue;
-    if (mood.bulbs && abs(X - p.x) < view.w + 9) for (const s of [-1, 1]) { const b = .2 + .1 * sin(T * 3 + s); if (seen({ x: p.x, z: Z + s * 7.6 }, 5)) B.bulbs.add(X, 0, Z + s * 7.6, 0, 1, { b }); B.bulbs.add(X + s * 7.6, 0, Z, PI / 2, 1, { b }); }
+    if (mood.bulbs && abs(X - p.x) < view.w + 9) for (const s of [-1, 1]) { const b = N ? 0 : .2 + .1 * sin(T * 3 + s); if (seen({ x: p.x, z: Z + s * 7.6 }, 5)) B.bulbs.add(X, 0, Z + s * 7.6, 0, 1, { b }); B.bulbs.add(X + s * 7.6, 0, Z, PI / 2, 1, { b }); }
     for (const b of t.birds) {
       if (b.t > 0) { b.t += dt; if (b.t > 24 && !seen(b, 6)) b.t = 0; if (b.t > 4) continue; }
       else { const dx = b.x - p.x, dz = b.z - p.z; if (dx * dx + dz * dz < 17) { b.t = .001; b.dir = atan2(dx, dz) + sin(b.v * 9) * .5; } }
@@ -286,7 +286,7 @@ function drawLife(dt, p, T) {
     stepAt = T; const s = printN % 2 ? .17 : -.17, x = p.x + cos(p.dir) * s, z = p.z - sin(p.dir) * s; if (!fast) puff(x - sin(p.dir) * .35, z - cos(p.dir) * .35, p.boost > 0 ? .7 : .36);
     const q = prints[printN++ % prints.length]; q.x = x; q.z = z; q.a = p.dir; q.t = mood.steps && !(p.ride > 0) ? 0 : 9;
   }
-  for (const q of prints) if (q.t < 6) { q.t += dt; B.disc.add(q.x, .024, q.z, q.a, .12, { sz: .2, c: glowCol.steps, a: .75 * min(1, (6 - q.t) / 2) }); }
+  for (const q of prints) if (q.t < 6) { q.t += dt; B.disc.add(q.x, .024, q.z, q.a, .17, { sz: .27, c: glowCol.steps, a: .75 * min(1, (6 - q.t) / 2) }); }
   for (const q of puffs) if (q.t < .55) { q.t += dt; const u = q.t / .55; B.disc.add(q.x, .1 + u * .5, q.z, 0, q.r * (.45 + u), { c: glowCol.dust, a: .42 * (1 - u) }); }
   for (const q of scorch) if (q.t < 7) { q.t += dt; B.disc.add(q.x, .021, q.z, 0, q.r, { c: col.ink, a: .3 * min(1, (7 - q.t) / 2) }); B.disc.add(q.x, .023, q.z, 0, q.r * .55, { c: col.ink, a: .25 * min(1, (7 - q.t) / 2) }); if (q.t < .4) B.glow.add(q.x, .6, q.z, 0, q.r * 2.7, { c: col.orange, a: .7 * (1 - q.t / .4) }); }
   for (const i of G.items) if (i.k === 'chest' && seen(i, 2)) { B.glow.add(i.x, .06, i.z, 0, 2.6 + .3 * sin(T * 4), { c: col.yellow, a: .6 }); B.beam.add(i.x, 2.6, i.z, T, .5, { sy: 5.2, c: col.yellow, a: .16 }); }
@@ -1235,7 +1235,7 @@ function drawMenu(dt) {
   menuT += dt; const T = menuT, tall = W / H < .8;
   const side = W > H ? 1.35 : 0; camera.position.set(side + sin(T * .22) * .5, tall ? 2.7 : 2.1, tall ? 9 : 5.7); camera.lookAt(side, tall ? .15 : 1, -1); camera.updateMatrixWorld();
   torch.visible = false; hemi.intensity = 1.7; sun.intensity = 2.6; scene.fog.near = 9; scene.fog.far = 62; sunAt(0, -5, 18); ground.position.set(0, 0, 0);
-  hemi.intensity = mood.hemi; sun.intensity = mood.sun;
+  hemi.intensity = mood.hemi + .4; sun.intensity = 2.6; sun.position.z += 20; sun.position.y = 30; // light the hero's face
   weather(0, -3, T); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const k = STREETS[world].swap.tree || 'tree'; B[k].add(s * (8.8 + i % 2), 0, -2.5 - i * 5, i * 2, 1.5, { c: k === 'tree' ? leaf : null }); }
   if (meta.pet) B[meta.pet].add(-1, (meta.pet === 'owl' ? .9 : 0) + abs(sin(T * 3)) * .05, .75, .35, 1.15, { a: meta.pet === 'owl' ? T * 9 : sin(T * 4) * .2 });
   heroAt(meta.hero, 0, abs(sin(T * 2.6)) * .025, .5, .3 + sin(T * .7) * .12, meta.hat ? 2.12 / (HEAD[meta.hero] + .45) : 1.12, { a: sin(T * 1.3) * .12 });

@@ -176,7 +176,7 @@ const STREETS = [
 const MOODS = [
   { sky: '#fff0e2', low: '#b0647c', hemi: 1.45, sun: 2.95, y: 23, lamp: '#ffb765', glow: .3, bird: '#b9b4cc', dust: '#ffd9b0' },
   { sky: '#f2fdff', low: '#c9a06a', hemi: 1.7, sun: 2.75, y: 34, lamp: '#fff0b8', glow: .16, bird: '#ffffff', dust: '#fff0c4' },
-  { sky: '#dfe8ff', low: '#8d8fce', hemi: 1.6, sun: 2.2, y: 25, lamp: '#ffb04a', glow: .24, bird: '#ff7a5c', dust: '#ffffff', steps: '#8f9bd0', bulbs: 1 },
+  { sky: '#dfe8ff', low: '#8d8fce', hemi: 1.6, sun: 2.2, y: 25, lamp: '#ff9a3a', glow: .15, bird: '#ff7a5c', dust: '#ffffff', steps: '#8f9bd0', bulbs: 1 },
   { sky: '#ffe2c8', low: '#7c4152', hemi: 1.4, sun: 2.7, y: 24, lamp: '#ff9a4a', glow: .38, bird: '#544a63', dust: '#d9a58a' },
   { sky: '#d3c8ff', low: '#6b3fa0', hemi: 1.45, sun: 1.85, y: 30, lamp: '#ff9adf', glow: .6, bird: '#ffd0ea', dust: '#cbb8ff', bulbs: 1 },
 ];
