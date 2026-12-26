@@ -5,7 +5,7 @@ const Sound = (() => {
   function start() {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      ac = new AC(); master = ac.createGain(); master.gain.value = on ? .5 : 0;
+      ac = new AC(); master = ac.createGain(); master.gain.value = on ? .95 : 0;
       const c = ac.createDynamicsCompressor(); master.connect(c); c.connect(ac.destination);
       noise = ac.createBuffer(1, ac.sampleRate * .5, ac.sampleRate);
       const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -32,7 +32,7 @@ const Sound = (() => {
     hurt: () => tone(190, 80, .16, .22, 'sawtooth'), glass: () => hiss(.2, .16, 3000, undefined, 'highpass'),
     level: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, .12, 'triangle', ac.currentTime + i * .07)),
     evo: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, .3, .13, 'triangle', ac.currentTime + i * .08)),
-    warn: () => [0, .3, .6].forEach(d => tone(330, 240, .24, .2, 'sawtooth', ac.currentTime + d)),
+    jump: () => tone(240, 900, .3, .16, 'sine'), warn: () => [0, .3, .6].forEach(d => tone(330, 240, .24, .2, 'sawtooth', ac.currentTime + d)),
     lose: () => [392, 330, 262, 196].forEach((f, i) => tone(f, f * .97, .35, .16, 'triangle', ac.currentTime + i * .2)), tap: () => tone(500, 700, .05, .08, 'triangle'),
   };
   const gap = { nail: .06, hit: .05, die: .06, gem: .05, boom: .1, zap: .1, hurt: .2, coin: .08 };
@@ -54,5 +54,5 @@ const Sound = (() => {
       step++; next += .125;
     }
   }
-  return { start, play, music: v => { music = v; }, set(v) { on = v; if (master) master.gain.value = v ? .5 : 0; }, get on() { return on; } };
+  return { start, play, music: v => { music = v; }, set(v) { on = v; if (master) master.gain.value = v ? .95 : 0; }, get on() { return on; } };
 })();

@@ -60,6 +60,7 @@ const ENEMIES = {
   bomber:  { hp: 14, sp: 3.1, dmg: 18, r: .45, s: 1, xp: 2 },
   splitter:{ hp: 34, sp: 1.5, dmg: 9, r: .6, s: 1.15, xp: 2 },
   guard:   { hp: 60, sp: 1.8, dmg: 11, r: .5, s: 1.15, xp: 4 },
+  barrel:  { hp: 1, sp: 0, dmg: 0, r: .5, s: 1.1, xp: 0 },
   crate:   { hp: 1, sp: 0, dmg: 0, r: .55, s: 1, xp: 0 },
 };
 // from second, enemies on the street, mix of kinds
@@ -139,3 +140,21 @@ const SHOP = {
 const ICONS = {};
 const xpFor = l => Math.round(3 + l * 2.4 + Math.pow(l, 1.9) * 0.44);
 const hpScale = t => 1 + t / 60 * .3 + Math.pow(t / 60, 2) * .1 + Math.pow(t / 60, 3) * .045;
+
+// Heroes are earned with stars. `add` changes the same numbers passive items do.
+const HEROES = {
+  pip:   { name: 'Pip', stars: 0, text: 'Learns 10% faster', add: { xp: .1 } },
+  chef:  { name: 'Chef Bo', stars: 12, text: 'Food heals twice as much, areas are 12% bigger', add: { area: .12 }, food: 2 },
+  zip:   { name: 'Zip', stars: 28, text: '18% faster, but 15% less health', add: { speed: .18 }, hp: .85 },
+  chief: { name: 'Chief Ember', stars: 48, text: 'Takes 12% less damage, and fire and explosions do 25% more', add: { armor: .12 }, boost: { fire: 1.25, rocket: 1.25, mine: 1.25, barrel: 1.25, strike: 1.25 } },
+  nova:  { name: 'Nova', stars: 75, text: 'Abilities recharge 30% faster', add: {}, cool: .7 },
+  box:   { name: 'Sir Cardboard', stars: 105, text: '30% more damage, but 20% less health', add: { atk: .3 }, hp: .8 },
+};
+// What makes each street different: scenery swaps, the thing on the ground, and the weather
+const STREETS = [
+  { swap: {}, air: ['#ff9a3d', '#ffc31f'] },
+  { swap: { tree: 'palm', bench: 'umbrella' }, pad: 'boost', r: 1.3, tip: 'Teal pads give you a burst of speed', air: ['#ffffff'] },
+  { swap: { tree: 'pine', bench: 'snowman' }, pad: 'ice', r: 3.1, tip: 'Ice is slippery for you, but slows zombies down', air: ['#ffffff'] },
+  { swap: { tree: 'scrap', bench: 'tyres', planter: 'container' }, pad: 'oil', r: 2.6, tip: 'Oil slows everyone. An explosion sets it on fire', air: ['#ff8a1f', '#ffd23e'] },
+  { swap: { tree: 'balloons', planter: 'stall' }, pad: 'spring', r: 1.15, tip: 'Trampolines throw you over the crowd', air: ['#ff6d92', '#4bd5f0', '#ffd23e'] },
+];
