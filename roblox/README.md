@@ -3,11 +3,14 @@
 `HordeStreet.rbxl` is the finished place. Open it in Roblox Studio (File > Open from File) and press Play.
 
 - `src/shared/Data.luau`: every number to tune (levels, weapons, items, zombies, prices).
-- `src/shared/Models.luau`: every model, built from Roblox parts. `Street.luau` builds the street.
+- `src/shared/Mesh/`: the smooth models, made from the web game's models by `node tools/export-models.js`. `Meshes.luau` rebuilds them in the game.
+- `src/shared/Models.luau`: simple part versions, used if Roblox does not allow the smooth ones. `Street.luau` builds the street.
 - `src/server/Sim.luau`: the rules of a run. `Main.server.luau`: players, saving, messages.
 - `src/client/Main.client.luau`: drawing, camera, sound. `Hud.luau`: menus and bars.
 
 You can edit scripts in Studio directly. To rebuild the place from these files instead, run `./build.sh` (needs `rojo` and `lune`); it overwrites `HordeStreet.rbxl`, so anything changed only in Studio is lost.
+
+The smooth models work in Studio straight away. In a published game the owner must be ID verified and turn on "Allow Mesh / Image APIs" in Game Settings > Security. The Output window says whether they are on, and why not.
 
 Checks, run from this folder: `lune run test/server 1` (also 2, 3, 4), `lune run test/bot 1 10`, `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
 

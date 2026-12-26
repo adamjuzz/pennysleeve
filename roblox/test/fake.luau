@@ -60,7 +60,7 @@ function Fake.new(opt)
 	end
 	F.event = function(inst, name) return inst[name] end
 	event("Players", "PlayerAdded") event("Players", "PlayerRemoving") event("Player", "CharacterAdded") event("GuiButton", "Activated")
-	event("RunService", "Heartbeat")
+	event("RunService", "Heartbeat") event("RunService", "Stepped")
 	F.players = {}
 	local chars = {}
 	local input = svc("UserInputService")
@@ -98,6 +98,49 @@ function Fake.new(opt)
 			UpdateAsync = function(_, k, fn) F.saved[k] = fn(F.saved[k]) end,
 		}
 	end)
+	-- meshes made by scripts
+	F.meshes = {}
+	local function editable()
+		local e = { v = {}, n = {}, c = {}, f = {}, fn = {}, fc = {} }
+		function e:AddVertex(q) table.insert(e.v, q) return #e.v end
+		function e:AddNormal(q) table.insert(e.n, q) return #e.n end
+		function e:AddColor(q, a) assert(a == 1) table.insert(e.c, q) return #e.c end
+		function e:AddTriangle(a, b, c) assert(a ~= b and b ~= c and e.v[a] and e.v[b] and e.v[c]) table.insert(e.f, { a, b, c }) return #e.f end
+		function e:SetFaceNormals(f, l) assert(#l == 3) e.fn[f] = l end
+		function e:SetFaceColors(f, l) assert(#l == 3) e.fc[f] = l end
+		function e:Destroy() end
+		return e
+	end
+	m("AssetService", "CreateEditableMesh", function() if opt.nomesh then error("not allowed here") end return editable() end)
+	m("AssetService", "CreateEditableMeshAsync", function(_, c) return c.object end)
+	m("AssetService", "CreateMeshPartAsync", function(_, c)
+		local e, lo, hi = c.object, roblox.Vector3.one * 1e9, roblox.Vector3.one * -1e9
+		for _, q in e.v do lo, hi = lo:Min(q), hi:Max(q) end
+		assert(((lo + hi) / 2).Magnitude < 0.02, "mesh is not centred")
+		table.insert(F.meshes, e)
+		local p = roblox.Instance.new("MeshPart")
+		p.Size, p.MeshId = hi - lo, "mesh" .. #F.meshes
+		e.size = hi - lo
+		return p
+	end)
+	-- every mesh as flat lists, for the pictures
+	function F.meshList()
+		local out = {}
+		for i, e in F.meshes do
+			local q = { p = {}, n = {}, c = {}, s = { e.size.X, e.size.Y, e.size.Z } }
+			for f, t in e.f do
+				for k = 1, 3 do
+					local v, n, c = e.v[t[k]], e.fn[f][k], e.fc[f][k]
+					n, c = e.n[n], e.c[c]
+					for _, x in { v.X, v.Y, v.Z } do table.insert(q.p, math.round(x * 1000) / 1000) end
+					for _, x in { n.X, n.Y, n.Z } do table.insert(q.n, math.round(x * 100) / 100) end
+					for _, x in { c.R, c.G, c.B } do table.insert(q.c, math.round(x * 255) / 255) end
+				end
+			end
+			out[i] = q
+		end
+		return out
+	end
 	-- remotes: one server, and one client (F.me); other players are only counted
 	local toClient, toServer = {}, {}
 	for _, n in { "Msg", "Snap" } do toClient[n], toServer[n] = signal(), signal() end
@@ -118,11 +161,13 @@ function Fake.new(opt)
 		m(class, "FireAllClients", got)
 		m(class, "FireServer", function(i, ...) fire(toServer[i.Name], F.me, ...) end)
 	end
+	function F.tell(...) fire(toClient.Msg, ...) end
 	function F.ask(p, ...) fire(toServer.Msg, p, ...) end
 
 	-- running scripts
 	local env = {}
 	for _, k in { "Instance", "Enum", "CFrame", "Vector3", "Vector2", "Color3", "UDim2", "UDim", "Font", "ColorSequence", "NumberSequence" } do env[k] = roblox[k] end
+	env.Content = { fromObject = function(o) return { object = o } end }
 	env.TweenInfo = { new = function(...) return { ... } end }
 	env.task, env.game, env.workspace = task, place, ws
 	env.warn = function(...) table.insert(F.errors, "warn") print("WARN", ...) end
@@ -146,6 +191,28 @@ function Fake.new(opt)
 		return luau.load(s.Source, { debugName = s.Name, environment = e })()
 	end
 	F.start = start
+	function F.use(q) -- the same copy the scripts get
+		if cache["g" .. q:GetFullName()] == nil then cache["g" .. q:GetFullName()] = start(q, "g") end
+		return cache["g" .. q:GetFullName()]
+	end
+	local limbs = {} -- body parts and where they sit on the root
+	function F.settle() -- what Roblox does with joints and welds
+		for q, e in limbs do
+			if not q.Parent then limbs[q] = nil continue end
+			if not e.arm then q.CFrame = e.root.CFrame * e.at end
+		end
+		for q, e in limbs do
+			if e.arm == 1 then
+				local j = q:FindFirstChildOfClass("Motor6D")
+				q.CFrame = j.Part0.CFrame * j.C0 * (pcall(function() return j.Transform.X end) and j.Transform or roblox.CFrame.new()) * j.C1:Inverse()
+			end
+		end
+		for q, e in limbs do if e.arm == 2 then q.CFrame = e.root.CFrame * roblox.CFrame.new(0, -1.1, 0) end end
+		for _, w in svc("Workspace"):GetDescendants() do
+			if w.ClassName == "Weld" and w.Part0 and w.Part1 then w.Part1.CFrame = w.Part0.CFrame * w.C0 end
+		end
+	end
+	F.limbs = limbs
 	function F.runServer() task.spawn(function() start(svc("ServerScriptService").Main, "s") end) end
 	function F.runClient()
 		svc("Players").LocalPlayer = F.me
@@ -158,6 +225,22 @@ function Fake.new(opt)
 		c.Name = p.Name
 		local h, r = roblox.Instance.new("Humanoid"), roblox.Instance.new("Part")
 		r.Name, r.Size, r.CFrame = "HumanoidRootPart", roblox.Vector3.new(2, 2, 1), roblox.CFrame.new(x or 0, 3, z or 0)
+		-- a simple R15 body, enough to hold things
+		local function limb(n, sx, sy, sz, x0, y0, z0, col)
+			local q = roblox.Instance.new("Part")
+			q.Name, q.Size, q.CFrame, q.Color = n, roblox.Vector3.new(sx, sy, sz), r.CFrame * roblox.CFrame.new(x0, y0, z0), roblox.Color3.fromHex(col)
+			q.Parent = c
+			limbs[q] = { root = r, at = roblox.CFrame.new(x0, y0, z0) }
+			return q
+		end
+		r.Transparency = 1
+		local torso = limb("UpperTorso", 2, 1.7, 1, 0, 0.25, 0, "4f8fd6")
+		limb("Head", 1.2, 1.2, 1.2, 0, 1.7, 0, "ffd7a8") limb("LeftHand", 0.9, 2, 0.9, -1.45, 0, 0, "ffd7a8") limb("LeftFoot", 0.95, 2, 1, -0.5, -1.7, 0, "33415c") limb("RightFoot", 0.95, 2, 1, 0.5, -1.7, 0, "33415c")
+		local arm, hand = limb("RightUpperArm", 0.9, 1.4, 0.9, 1.45, 0.3, 0, "4f8fd6"), limb("RightHand", 0.8, 0.8, 0.8, 1.45, -0.8, 0, "ffd7a8")
+		local j = roblox.Instance.new("Motor6D")
+		j.Name, j.Part0, j.Part1, j.C0, j.C1 = "RightShoulder", torso, arm, roblox.CFrame.new(1.45, 0.65, 0), roblox.CFrame.new(0, 0.6, 0)
+		j.Parent = arm
+		limbs[arm].arm, limbs[hand].arm, limbs[hand].root = 1, 2, arm
 		h.Parent, r.Parent, c.Parent = c, c, ws
 		r.Position = r.CFrame.Position
 		table.insert(chars, { p = p, c = c, r = r })
@@ -188,6 +271,7 @@ function Fake.new(opt)
 			end
 		end
 		fire(svc("RunService").Heartbeat, dt)
+		if not noclient then fire(svc("RunService").Stepped, F.t, dt) end
 		if F.render and not noclient then run(coroutine.create(F.render), dt) end
 	end
 	return F

@@ -17,6 +17,9 @@ local function load(p)
 	return luau.load(fs.readFile(p), { debugName = p, environment = env })()
 end
 local place = roblox.deserializePlace(fs.readFile("HordeStreet.rbxl"))
-load("src/shared/Street.luau").build(load("src/shared/Data.luau"), load("src/shared/Models.luau")).Parent = place:GetService("Workspace")
+env.script = { Parent = {} }
+env.require = function() return { clone = function() return nil end } end
+local models = load("src/shared/Models.luau")
+load("src/shared/Street.luau").build(load("src/shared/Data.luau"), models).Parent = place:GetService("Workspace")
 fs.writeFile("HordeStreet.rbxl", roblox.serializePlace(place))
 print("street parts: " .. #place:GetService("Workspace"):GetDescendants())

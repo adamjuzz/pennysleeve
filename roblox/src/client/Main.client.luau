@@ -29,6 +29,27 @@ pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 end)
 
+-- Smooth models first. This takes a second or two; the message says so
+local Meshes = require(Shared.Meshes)
+do
+	local gui = Instance.new("ScreenGui")
+	gui.Name, gui.IgnoreGuiInset, gui.DisplayOrder = "Loading", true, 50
+	local note = Instance.new("TextLabel")
+	note.Size, note.BackgroundColor3, note.TextColor3 = UDim2.fromScale(1, 1), Color3.fromHex("2c1a33"), Color3.fromHex("ffd23e")
+	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
+	note.Parent = gui
+	gui.Parent = me:WaitForChild("PlayerGui")
+	local names = { "bag", "nail", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	if Meshes.load(names, function(u)
+		note.Text = `Horde Street\n{math.floor(u * 100)}%`
+	end) then
+		print("Horde Street: smooth models are on")
+	else
+		warn("Horde Street: smooth models are off, using simple ones. Reason: " .. tostring(Meshes.why))
+	end
+	gui:Destroy()
+end
+
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local hud = Hud.new(function(...)
 	Msg:FireServer(...)
@@ -61,9 +82,43 @@ local haze = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmos
 haze.Density, haze.Offset, haze.Glare, haze.Haze = 0.18, 0, 0, 1
 haze.Parent = Lighting
 local tint = Instance.new("ColorCorrectionEffect")
-tint.Saturation, tint.Contrast = 0.15, 0.06
+tint.Saturation, tint.Contrast = 0.12, 0.08
 tint.Parent = Lighting
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity, bloom.Size, bloom.Threshold = 0.35, 18, 1.6
+bloom.Parent = Lighting
 local painted
+local dressed, wantLook, tall = {}, nil, {} -- tall: shops and trees that turn see-through when you walk behind them
+local function dress(n) -- builds the smooth street for a look the first time it is needed
+	wantLook = n
+	if not Meshes.on then
+		return
+	end
+	task.spawn(function()
+		if not dressed[n] then
+			local need = Street.needs(Data, n)
+			for i, f in dressed do -- one look at a time, so phones keep enough memory
+				Meshes.free(Street.needs(Data, i), need)
+				f:Destroy()
+				dressed[i] = nil
+			end
+			tall = {}
+			Street.strip(street, false)
+			Street.paint(street, Data.LOOKS[n], Models)
+			if not Meshes.load(need) then
+				warn("Horde Street: simple street, because " .. tostring(Meshes.why))
+				return
+			end
+			if wantLook ~= n or dressed[n] then -- the look changed again while this one was loading
+				Meshes.free(need, Street.needs(Data, wantLook))
+				return
+			end
+			dressed[n], tall = Street.dress(Data, Models, n)
+			dressed[n].Parent = workspace
+			Street.strip(street, true)
+		end
+	end)
+end
 local function paint(lv)
 	local L = Data.look(lv)
 	if painted == L then
@@ -73,6 +128,8 @@ local function paint(lv)
 	Lighting.ClockTime, Lighting.Brightness = L.clock, L.bright
 	Lighting.Ambient, Lighting.OutdoorAmbient = Models.hex(L.ambient), Models.hex(L.outdoor)
 	haze.Color, haze.Decay = Models.hex(L.haze), Models.hex(L.haze)
+	tint.TintColor = Models.hex(L.tint)
+	dress(table.find(Data.LOOKS, L))
 	Street.paint(street, L, Models)
 end
 hud.onLevel = function(lv)
@@ -85,13 +142,13 @@ end
 local AWAY = CFrame.new(0, -200, 0) -- under the street (Roblox deletes parts below -500)
 local pools, things = {}, {}
 local moveParts, moveTo = {}, {} -- filled each frame, then moved in one call
-local function get(name, scale)
-	local key = name .. math.floor(scale * 20 + 0.5)
+local function get(name, scale, hue)
+	local key = name .. math.floor(scale * 20 + 0.5) .. (hue or "")
 	local pool = pools[key]
 	if pool and #pool > 0 then
 		return table.remove(pool)
 	end
-	local m = Models.build(name, scale, world)
+	local m = Models.build(name, scale, world, hue)
 	m.key = key
 	m.colors = {}
 	for i, p in m.parts do
@@ -99,12 +156,19 @@ local function get(name, scale)
 	end
 	return m
 end
+local function blink(m, on) -- a white flash when something is hit
+	m.white = on or nil
+	for i, p in m.parts do
+		if m.smooth then
+			p.Material = on and Enum.Material.Neon or Enum.Material.SmoothPlastic
+		else
+			p.Color = on and Color3.new(1, 1, 1) or m.colors[i]
+		end
+	end
+end
 local function put(m)
 	if m.white then
-		for i, p in m.parts do
-			p.Color = m.colors[i]
-		end
-		m.white = nil
+		blink(m, false)
 	end
 	for _, p in m.parts do
 		table.insert(moveParts, p)
@@ -113,16 +177,21 @@ local function put(m)
 	pools[m.key] = pools[m.key] or {}
 	table.insert(pools[m.key], m)
 end
-local function pose(m, base, joints)
+local function pose(m, base, joints, swing, up)
 	for i, p in m.parts do
 		local j = joints and joints[m.groups[i]]
+		local q = m.swing and m.swing[i]
+		if q and swing then
+			local a = q.arm and up and up * (q.by > 0 and 1 or 0.8) or swing * q.by
+			j = q.pivot * (q.side and CFrame.Angles(0, 0, a) or CFrame.Angles(a, 0, 0)) * q.back
+		end
 		table.insert(moveParts, p)
 		table.insert(moveTo, (j and base * j or base) * m.offs[i])
 	end
 end
 
 local ZOMBIE = { walker = 1, runner = 1.5, brute = 0.7, spitter = 1, bomber = 1.6, foreman = 0.7, tyreking = 0.65 }
-local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.25, foreman = 2.1, tyreking = 2.1 }
+local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1 }
 local now = 0
 
 Snap.OnClientEvent:Connect(function(b)
@@ -221,7 +290,114 @@ local function number(x, z, n, big)
 	table.insert(texts, { l = l, x = x + math.random() * 2 - 1, y = 6, z = z, t = 0.6 })
 end
 
-local guns = {} -- the nail gun every player carries: [user id] = { m, a }
+-- ---------- Weapons on the avatar ----------
+-- The nail gun is held in the right hand, the arm points where it shoots, and the body turns that way too.
+-- Everything else you own is carried on your back, hips and shoulder.
+local worn = {} -- [user id] = { char, gun, extras, aim, t, list }
+local CARRY = {
+	boom = { "boombox", 0.5, CFrame.new(0, 0.1, 0.95) * CFrame.Angles(-0.1, 0, 0) },
+	bowl = { "ball", 0.36, CFrame.new(1.2, -1.55, 0.6) },
+	mine = { "banana", 0.45, CFrame.new(-1.15, -0.9, 0.1) * CFrame.Angles(0, 0, 1.2) },
+	bird = { "pigeon", 0.55, CFrame.new(-1.05, -1.15, 0) * CFrame.Angles(0, math.pi, 0) },
+}
+local function wornBy(id)
+	worn[id] = worn[id] or { aim = 0, t = -9, list = { "nail" }, extras = {} }
+	return worn[id]
+end
+local function stick(name, scale, to, at) -- weld a model to a body part, so it never lags behind
+	local m = Models.build(name, scale, nil)
+	for i, p in m.parts do
+		p.CFrame = to.CFrame * at * m.offs[i]
+		p.Anchored, p.Massless, p.CanCollide = false, true, false
+		local w = Instance.new("Weld")
+		w.Part0, w.Part1, w.C0 = to, p, at * m.offs[i]
+		w.Parent = p
+		p.Parent = world
+	end
+	return m
+end
+local function undress(w)
+	for _, m in w.extras do
+		for _, p in m.parts do
+			p:Destroy()
+		end
+	end
+	w.extras, w.char = {}, nil
+end
+local function dressUp(id, w, char)
+	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+	local body = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+	if not hand or not body then
+		return
+	end
+	undress(w)
+	w.char, w.r15 = char, hand.Name == "RightHand"
+	-- in the hand: the gun's front points along the arm, its top faces away from the body
+	table.insert(w.extras, stick("nail", 0.85, hand, CFrame.fromMatrix(Vector3.new(0, w.r15 and -0.15 or -0.95, -0.1), -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis)))
+	for _, k in w.list do
+		local q = CARRY[k]
+		if q then
+			table.insert(w.extras, stick(q[1], q[2], body, q[3]))
+		end
+	end
+end
+-- Turns one joint so that the part it moves gets this world rotation
+local function bend(joint, turn)
+	local a, b, c0, c1
+	if joint:IsA("Motor6D") then
+		a, b, c0, c1 = joint.Part0, joint.Part1, joint.C0, joint.C1
+	else -- newer avatars use attachments
+		a, b, c0, c1 = joint.Attachment0.Parent, joint.Attachment1.Parent, joint.Attachment0.CFrame, joint.Attachment1.CFrame
+	end
+	if a and b then
+		joint.Transform = ((a.CFrame * c0).Rotation:Inverse() * turn * c1.Rotation).Rotation
+	end
+end
+local function find(char, limb, name)
+	local p = char:FindFirstChild(limb)
+	return p and p:FindFirstChild(name)
+end
+RunService.Stepped:Connect(function(_, dt) -- after the walk animation, before anything is drawn
+	if not hud.inRun then
+		return
+	end
+	for id, w in worn do
+		local player = Players:GetPlayerByUserId(id)
+		local char = player and player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local h = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not h or h.PlatformStand then
+			continue
+		end
+		if w.char ~= char then
+			dressUp(id, w, char)
+		end
+		local aiming = now - w.t < 1.2
+		if player == me then
+			h.AutoRotate = not aiming
+			if aiming then -- face what you are shooting at
+				local look = root.CFrame.LookVector
+				local yaw = math.atan2(-look.X, -look.Z)
+				local turn = (w.aim + math.pi - yaw + math.pi) % TAU - math.pi
+				root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw + turn * min(1, dt * 16), 0)
+			end
+		end
+		local shoulder = find(char, "RightUpperArm", "RightShoulder") or find(char, "Torso", "Right Shoulder")
+		if shoulder then
+			local a = root.CFrame.LookVector
+			local kick = max(0, 0.1 - (now - w.t)) * 2.5
+			local dir = Vector3.new(a.X, (aiming and 0.02 or -0.55) + kick, a.Z).Unit
+			local side = dir:Cross(Vector3.yAxis).Unit
+			bend(shoulder, CFrame.fromMatrix(Vector3.zero, side, -dir, side:Cross(-dir)))
+			for _, q in { find(char, "RightLowerArm", "RightElbow") or false, find(char, "RightHand", "RightWrist") or false } do
+				if q then
+					q.Transform = CFrame.identity
+				end
+			end
+		end
+	end
+end)
+
 local WHITE, SUN, RED = Color3.new(1, 1, 1), Color3.fromHex("ffc62e"), Color3.fromHex("ff5a4a")
 local shake = 0
 local warns, freeWarns = {}, {}
@@ -230,11 +406,16 @@ local function near(x, z)
 	return abs(x - f.X) < 80 and abs(z - f.Z) < 80
 end
 
+local function rootOf(player)
+	local c = player and player.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+local BLOOD = { walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
 local FX = {}
 function FX.pop(id)
 	local e = drop(id)
 	if e and near(e.x, e.z) then
-		burst(e.x, 3 * e.s, e.z, e.m.colors[2], e.s > 1.4 and 14 or 6, 15, 0.9 * e.s)
+		burst(e.x, 3 * e.s, e.z, BLOOD[e.kind] or SUN, e.s > 1.4 and 14 or 6, 15, 0.9 * e.s)
 		play("pop")
 	end
 end
@@ -242,10 +423,15 @@ function FX.n(x, z, n, big)
 	number(x, z, n, big)
 end
 function FX.nail(x, z, a, id)
+	local r = id and rootOf(Players:GetPlayerByUserId(id))
+	if r then -- out of the barrel, not out of your chest
+		local at = r.CFrame.Position
+		x, z = at.X + sin(a) * 3.6 - cos(a) * 1.1, at.Z + cos(a) * 3.6 + sin(a) * 1.1
+	end
 	nail(x, z, a, id)
 	if id then
-		guns[id] = guns[id] or { m = get("nail", 0.8) }
-		guns[id].a, guns[id].t = a, now
+		local w = wornBy(id)
+		w.aim, w.t = a, now
 		if id == me.UserId then
 			play("shot")
 		end
@@ -309,6 +495,10 @@ function FX.warn(kind, x, z, a, b, t)
 	end
 	table.insert(warns, { p = p, kind = kind, x = x, z = z, a = a, b = b, t = 0, life = t })
 end
+function FX.gear(id, list)
+	local w = wornBy(id)
+	w.list, w.char = list, nil -- dressed again on the next step
+end
 function FX.say(s)
 	hud.banner(s)
 end
@@ -370,7 +560,7 @@ local function setBags(list, gold, form)
 		end
 		local arrow = Hud.icon(q.items[1].k, hud.labels, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(44, 44), Visible = false }, c)
 		arrow:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
-		bags[i] = { x = q.x, z = q.z, land = now + q.land, items = q.items, m = get("bag", 1), c = get("chute", 1), disc = disc, label = label, arrow = arrow, scale = size, got = 0 }
+		bags[i] = { x = q.x, z = q.z, land = now + q.land, items = q.items, m = get("bag", 1), c = get("chute", 1, gold and "ffc62e" or ({ "4bd5f0", "ff8fc0", "9be05a" })[i]), disc = disc, label = label, arrow = arrow, scale = size, got = 0 }
 	end
 	hud.banner(gold and "Golden groceries" or form and `{form}: choose its final form` or "Groceries coming down")
 	hud.tip("bags", "The neighbours sent food and tools. Stand on the bag you want")
@@ -390,6 +580,9 @@ function ON.start(r)
 	painted = painted or nil
 	paint(r.level)
 	hud.setRun(true)
+	for _, player in Players:GetPlayers() do
+		wornBy(player.UserId)
+	end
 	hud.banner(Data.goalText(r.level))
 	hud.tip("move", UserInputService.TouchEnabled and "Drag on the left to move. Your weapons fire by themselves" or "Move with WASD or the arrow keys. Your weapons fire by themselves")
 end
@@ -438,9 +631,13 @@ local function sweep()
 	for id in things do
 		drop(id)
 	end
-	for id, g in guns do
-		put(g.m)
-		guns[id] = nil
+	for id, w in worn do
+		undress(w)
+		worn[id] = nil
+	end
+	local h = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+	if h then
+		h.AutoRotate = true
 	end
 end
 function ON.over(r)
@@ -469,10 +666,6 @@ end, false, Enum.KeyCode.Q, Enum.KeyCode.Space, Enum.KeyCode.ButtonX, Enum.KeyCo
 
 -- ---------- Every frame ----------
 local focus = Vector3.zero
-local function rootOf(player)
-	local c = player and player.Character
-	return c and c:FindFirstChild("HumanoidRootPart")
-end
 
 local function drawThings(dt)
 	local k = 1 - math.exp(-14 * dt)
@@ -508,22 +701,20 @@ local function drawThings(dt)
 				local lean = CFrame.Angles(0.1, 0, swing * 0.08)
 				joints = { leg = hip * CFrame.Angles(swing * 0.75, 0, 0) * back, leg2 = hip * CFrame.Angles(-swing * 0.75, 0, 0) * back, body = lean, arm = lean * CFrame.Angles(sin(w + 1) * 0.07, 0, 0), arm2 = lean * CFrame.Angles(-sin(w + 1) * 0.07, 0, 0) }
 			end
-			pose(m, base, joints)
+			if m.smooth then
+				pose(m, e.dance and base or base * CFrame.Angles(0.06, 0, swing * 0.07), nil, swing, e.dance and -1.5 + sin(now * 12 + e.phase) * 0.5 or nil)
+			else
+				pose(m, base, joints)
+			end
 			if e.flash then -- a white blink when hit
 				e.flash -= dt
 				if e.flash <= 0 then
 					e.flash = nil
 					if m.white then
-						m.white = nil
-						for i, p in m.parts do
-							p.Color = m.colors[i]
-						end
+						blink(m, false)
 					end
 				elseif not m.white and not lite then
-					m.white = true
-					for _, p in m.parts do
-						p.Color = WHITE
-					end
+					blink(m, true)
 				end
 			end
 		else
@@ -544,18 +735,7 @@ local function drawThings(dt)
 			elseif kind == "mower" or kind == "robot" then
 				y = abs(sin(now * 40)) * 0.08
 			end
-			pose(m, CFrame.new(e.x, y, e.z) * CFrame.Angles(0, turn, 0), joints)
-		end
-	end
-	for id, g in guns do -- guns float beside whoever fires them
-		local r = rootOf(Players:GetPlayerByUserId(id))
-		if r and now - g.t < 3 then
-			local a, at = g.a, r.Position
-			local kick = max(0, 0.12 - (now - g.t)) * 5
-			pose(g.m, CFrame.new(at.X + sin(a) * (2.4 - kick) + cos(a) * 1.2, at.Y - 0.8, at.Z + cos(a) * (2.4 - kick) - sin(a) * 1.2) * CFrame.Angles(0, a, 0))
-		else
-			put(g.m)
-			guns[id] = nil
+			pose(m, CFrame.new(e.x, y, e.z) * CFrame.Angles(0, turn, 0), joints, (kind == "pigeon" or kind == "gull") and (e.a == 1 and 0.3 or sin(now * 26 + e.phase)) or nil)
 		end
 	end
 end
@@ -678,7 +858,7 @@ local function drawBags(dt)
 		if inside then
 			b.scale.Scale = k * (b == best and 1.12 or 0.95)
 			b.label.ZIndex = b == best and 3 or 1
-			b.label.Position = UDim2.fromOffset(v.X, v.Y)
+			b.label.Position = UDim2.fromOffset(v.X, max(v.Y, size.Y * 0.3)) -- never under the top bar
 		else -- off the screen: a round picture on the edge, pointing the way
 			local f = camera.Focus.Position
 			local dx, dz = b.x - f.X, b.z - f.Z
@@ -687,6 +867,19 @@ local function drawBags(dt)
 		end
 	end
 	hud.setOffer(best and best.items or nil)
+end
+
+local function seeThrough(x, z)
+	for _, q in tall do
+		local back = q.z - z
+		local on = abs(q.x - x) < q.w and back > 0 and back < q.d
+		if on ~= q.on then
+			q.on = on
+			for _, p in q.parts do
+				p.LocalTransparencyModifier = on and 0.65 or 0
+			end
+		end
+	end
 end
 
 local function flush()
@@ -722,6 +915,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	camera.CFrame = CFrame.lookAt(spot + Vector3.new(0, 52, 34) * far, spot + Vector3.new(0, 0, 1))
 	camera.Focus = CFrame.new(spot)
 	drawThings(dt)
+	seeThrough(spot.X, spot.Z)
 	drawBags(dt)
 	drawFx(dt)
 	flush()

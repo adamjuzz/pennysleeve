@@ -1,7 +1,9 @@
--- Every model in the game, built from plain Roblox parts. Models face +Z and stand on y = 0.
+-- Every model in the game. The smooth versions come from Meshes.luau; the ones below are built from plain Roblox parts
+-- and are used while those load, or if Roblox does not allow meshes made by scripts. Models face +Z and stand on y = 0.
 -- A piece is { shape, colour, x, y, z, sx, sy, sz, options }.
 --   shape: "box", "ball" (stretches), "cyl" (stands up), "wedge"
 --   options: rx, ry, rz (radians), g (moving group), neon, clear
+local Meshes = require(script.Parent.Meshes)
 local Models = {}
 
 local function flip(list, piece) -- the same piece on both sides
@@ -122,7 +124,7 @@ S.bag = {
 }
 S.chute = { { "ball", "ffffff", 0, 8.4, 0, 6.4, 3, 6.4 }, { "ball", "tint", 0, 8.5, 0, 3.2, 3.05, 6.45 }, { "cyl", "fff8ec", 1.4, 5.7, 0, 0.1, 5, 0.1, { rz = -0.5 } }, { "cyl", "fff8ec", -1.4, 5.7, 0, 0.1, 5, 0.1, { rz = 0.5 } }, { "cyl", "fff8ec", 0, 5.7, 1.4, 0.1, 5, 0.1, { rx = 0.5 } }, { "cyl", "fff8ec", 0, 5.7, -1.4, 0.1, 5, 0.1, { rx = -0.5 } } }
 S.nail = {
-	{ "box", "e23b2e", 0, 1, 0, 0.8, 0.9, 2.2 }, { "box", "33283c", 0, 1, 1.35, 0.4, 0.45, 0.7 }, { "box", "33283c", 0, 0.2, -0.5, 0.55, 1.2, 0.6, { rx = 0.2 } }, { "box", "ffd23e", 0, 0.35, 0.45, 0.45, 1.1, 0.7 },
+	{ "box", "e23b2e", 0, 0.8, 0.5, 0.8, 0.9, 2.2 }, { "box", "33283c", 0, 0.8, 1.85, 0.4, 0.45, 0.7 }, { "box", "33283c", 0, 0, 0, 0.55, 1.2, 0.6, { rx = 0.2 } }, { "box", "ffd23e", 0, 0.15, 0.95, 0.45, 1.1, 0.7 },
 }
 S.coffee = { { "cyl", "fff8ec", 0, 1.3, 0, 1.7, 2.4, 1.7 }, { "cyl", "8a5a3a", 0, 1.3, 0, 1.8, 0.9, 1.8 }, { "cyl", "33283c", 0, 2.6, 0, 1.9, 0.3, 1.9 } }
 S.battery = { { "cyl", "33283c", 0, 1.2, 0, 1.6, 2.4, 1.6 }, { "cyl", "9be05a", 0, 1.7, 0, 1.66, 1, 1.66 }, { "cyl", "ffc31f", 0, 2.55, 0, 0.7, 0.3, 0.7 } }
@@ -176,6 +178,14 @@ end
 -- Builds a model. Returns { parts, offs, groups }, ready to be moved in one go
 function Models.build(name, scale, parent, tint)
 	scale = scale or 1
+	local smooth = Meshes.clone(name, scale, tint)
+	if smooth then
+		for i, p in smooth.parts do
+			p.CFrame = smooth.offs[i]
+			p.Parent = parent
+		end
+		return smooth
+	end
 	local out = { parts = {}, offs = {}, groups = {}, name = name, scale = scale }
 	for i, q in S[name] do
 		local p = Models.part(q, scale, tint)

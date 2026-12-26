@@ -1,0 +1,105 @@
+// Turns the web game's models (../game/models.js) into small text files that Roblox rebuilds as smooth meshes.
+// Run: node tools/export-models.js
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const web = path.join(__dirname, '../../game'), out = path.join(__dirname, '../src/shared/Mesh');
+const warn = console.warn; console.warn = () => {}; const T = globalThis.THREE = require(path.join(web, 'three.min.js')); console.warn = warn;
+vm.runInThisContext(fs.readFileSync(path.join(web, 'models.js'), 'utf8') + '\n;globalThis.K = { GEO, LEAN, merge, P, box, ball, cyl, blob, tor, cap, lathe, solid, pip5 };');
+const { GEO, LEAN, merge, P, box, ball, cyl, blob, solid, pip5 } = K;
+fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+
+const clean = g => { const c = g.clone(); return c; };
+const icon = k => merge(GEO.icons[k], false);
+// name: [shape, studs per metre, { up: lift, turn, group: whole model rolls, at: [x,y,z] in metres that becomes the middle }]
+const L = {
+  walker: [LEAN.walker, 2.9], runner: [LEAN.runner, 2.9], brute: [LEAN.brute, 2.9], spitter: [LEAN.spitter, 2.9], bomber: [LEAN.bomber, 2.9], foreman: [GEO.bossA, 2.9], tyreking: [GEO.bossB, 2.9],
+  mower: [GEO.mower, 3.6], ball: [GEO.bowl, 3.5, { up: 1.75, group: 'roll' }], boombox: [GEO.boombox, 3.6], pigeon: [GEO.pigeon, 3.6, { up: 3.8, turn: -Math.PI / 2 }], gull: [GEO.gull, 5.2, { up: 3.8, turn: -Math.PI / 2 }],
+  banana: [GEO.skin, 3.6], glob: [GEO.glob, 3.2, { up: 2.2 }], tyre: [GEO.tyre, 2.5, { up: 2.25, group: 'roll' }], coin: [GEO.coin, 3.6], meal: [GEO.meat, 3], toolbox: [GEO.chest, 3.1], crate: [GEO.crate, 3.1], bag: [GEO.bag, 3], chute: [GEO.chute, 3.6, { up: 3.4 }],
+  nail: [icon('nail'), 2.5, { at: [0, 0.42, -0.25] }],
+  ...Object.fromEntries(['coffee', 'battery', 'fuel', 'powder', 'shoes', 'vest', 'kit', 'clover'].map(k => [k, [icon(k), 3]])),
+  robot: [merge([P(cyl(0.95, 1.02, 0.3, 20), '#33283c', 0, 0.3, 0), P(ball(0.92, 20, 12), '#4bd5f0', 0, 0.42, 0, { sy: 0.72 }), P(tor(0.93, 0.07, 22), '#ffc31f', 0, 0.45, 0, { rx: 1.571 }), ...[-1, 1].flatMap(s => [P(ball(0.24, 12, 9), '#ffffff', s * 0.3, 0.78, 0.66), P(ball(0.12, 9, 7), '#2c1a33', s * 0.28, 0.8, 0.85), P(cyl(0.3, 0.3, 0.2, 12), '#241d2c', s * 0.92, 0.3, -0.2, { rz: 1.571 })]), P(cap(0.035, 0.4), '#33283c', 0, 1.3, -0.25), P(ball(0.12, 10, 8), '#ff5a4a', 0, 1.6, -0.25)]), 1.7],
+  car: [LEAN.car, 3.1], bus: [GEO.bus, 4], van: [LEAN.van, 3.7], tree: [GEO.tree, 3.5], palm: [LEAN.palm, 3.9], pine: [LEAN.pine, 3.6], balloons: [GEO.balloons, 3.3], lamp: [GEO.lamp, 3.3], bench: [GEO.bench, 3.1], umbrella: [GEO.umbrella, 3.3], snowman: [LEAN.snowman, 2.8], stall: [LEAN.stall, 3.3], hydrant: [GEO.hydrant, 3.2], planter: [LEAN.planter, 3.1], barrier: [LEAN.barrier, 3.6], bulbs: [LEAN.bulbs, 3.9], tower: [LEAN.tower, 3.4],
+  ...Object.fromEntries([0, 1, 2, 3, 5].map(i => ['shop' + i, [GEO['shop' + i], 3.8]])), mark0: [GEO.shopMark0, 3.8], mark1: [GEO.shopMark1, 3.8], mark2: [GEO.shopMark2, 3.8], mark4: [GEO.shopMark4, 3.8], wheel: [LEAN.wheel, 3.8], cabin: [LEAN.cabin, 3.8],
+};
+
+// ---------- The ground of each street, in studs ----------
+let seed = 7; const R = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (a - b) * (seed / 2147483647); };
+const rr = (a, b) => R(b, a), C = new T.Color(), mixc = (a, b, t) => '#' + new T.Color(a).lerp(new T.Color(b), t).getHexString();
+const ROAD = 20, WALK = 31, END = 176, YARD = 128;
+const flat = (pts, y) => { const pos = [], nor = [], tri = []; for (const [x, z] of pts) { pos.push(x, y, z); nor.push(0, 1, 0); } for (let i = 1; i < pts.length - 1; i++) tri.push([0, i, i + 1]); return solid(pos, nor, tri); };
+const rect = (x, z, w, d, y, a = 0) => { const c = Math.cos(a), s = Math.sin(a); return flat([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [x + p * w / 2 * c + q * d / 2 * s, z - p * w / 2 * s + q * d / 2 * c]), y); };
+const disc = (x, z, r, y, n = 12, wob = 0, sq = 1) => flat([...Array(n)].map((_, i) => { const a = i / n * 6.2832, q = r * (1 + wob * R(1, -1)); return [x + Math.cos(a) * q, z + Math.sin(a) * q * sq]; }), y);
+const hoop = (x, z, r, w, y, n = 36) => { const pos = [], nor = [], tri = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832; for (const q of [r - w / 2, r + w / 2]) { pos.push(x + Math.cos(a) * q, y, z + Math.sin(a) * q); nor.push(0, 1, 0); } if (i < n) tri.push([i * 2, i * 2 + 1, i * 2 + 2], [i * 2 + 1, i * 2 + 3, i * 2 + 2]); } return solid(pos, nor, tri); };
+const starF = (x, z, r, y, n = 5, k = 0.45) => { const pos = [x, y, z], nor = [0, 1, 0], tri = []; for (let i = 0; i < n * 2; i++) { const a = i / n * Math.PI, q = i % 2 ? r * k : r; pos.push(x + Math.sin(a) * q, y, z - Math.cos(a) * q); nor.push(0, 1, 0); tri.push([0, i + 1, (i + 1) % (n * 2) + 1]); } return solid(pos, nor, tri); };
+const blade = (x, z, h, a) => { const w = 0.28, c = Math.cos(a), s = Math.sin(a), l = h * 0.35; return solid([x - c * w, 0, z + s * w, x + c * w, 0, z - s * w, x + s * l, h, z + c * l], [0, 1, 0, 0, 1, 0, 0, 1, 0], [[0, 1, 2]]); }; // seen from the camera side
+const LOOKS = [
+  { road: '#6d5a72', line: '#ffe2a8', walk: '#e0a584', lawn: '#c9864f', tuft: ['#e0a05c', '#b8703f', '#dc9650'], bits: ['#ff9a3d', '#e8663d', '#ffc64a', '#a8503c'] },
+  { road: '#4e93a0', line: '#fff3cf', walk: '#f1dcae', lawn: '#e9b96c', tuft: ['#7cc47a', '#5fae6e', '#a5d684'], bits: ['#fff6e6', '#ff9f7a', '#f6dca0', '#fff6e6'] },
+  { road: '#7d83ad', line: '#ffffff', walk: '#e3e4f4', lawn: '#e2e6f8', tuft: ['#b9c4ea', '#cdd6f4', '#a9b6e2'], bits: ['#ffffff', '#f6f8ff', '#cfd8f4', '#ffffff'] },
+  { road: '#4a4078', line: '#ff9fd0', walk: '#957bc0', lawn: '#5b55a0', tuft: ['#7a72c8', '#6a62b4', '#8f7fe0'], bits: ['#ff8fc0', '#7fdcf5', '#ffd766', '#c9a8ff'] },
+];
+LOOKS.forEach((c, i) => {
+  // Road markings, repairs, covers and the painted emblem in the middle
+  let m = []; const put = (g, col) => m.push(P(g, col)), dark = mixc(c.road, '#000000', 0.16), pale = mixc(c.road, '#ffffff', 0.1);
+  for (let n = 0; n < 34; n++) { const v = n % 2, a = rr(-ROAD + 3, ROAD - 3), b = rr(-END, END), g = n % 3 ? disc(v ? a : b, v ? b : a, rr(2, 5), 0.05 + n * 0.003, 9, 0.22, rr(0.5, 1)) : rect(v ? a : b, v ? b : a, rr(4, 9), rr(4, 8), 0.05 + n * 0.003, rr(-0.1, 0.1)); put(g, n % 3 === 2 ? pale : dark); }
+  for (let n = 0; n < 30; n++) { let v = n % 2, x = rr(-ROAD + 2, ROAD - 2), z = rr(-END, END); for (let q = 0; q < 5; q++) { const a = rr(-0.7, 0.7), l = rr(1.2, 2.6), nx = x + Math.sin(a) * l, nz = z + Math.cos(a) * l; put(v ? rect((x + nx) / 2, (z + nz) / 2, 0.16, l, 0.165, a) : rect((z + nz) / 2, (x + nx) / 2, l, 0.16, 0.165, -a), mixc(c.road, '#000000', 0.34)); x = nx; z = nz; } }
+  const em = mixc(c.road, c.line, 0.3);
+  put(hoop(0, 0, 13, 0.9, 0.18, 48), em); put(hoop(0, 0, 11.6, 0.35, 0.18, 48), em);
+  if (i === 0) { put(hoop(0, 0, 3.6, 1.1, 0.18), em); for (let n = 0; n < 12; n++) { const a = n / 12 * 6.2832, l = n % 2 ? 3 : 4.4, q = 5.4 + l / 2; put(rect(Math.sin(a) * q, Math.cos(a) * q, 0.9, l, 0.18, a), em); } }
+  if (i === 1) { put(starF(0, 0, 10.4, 0.18, 4, 0.22), em); put(starF(0, 0, 5, 0.184, 8, 0.5), mixc(c.road, c.line, 0.45)); }
+  if (i === 2) for (let n = 0; n < 6; n++) { const a = n / 6 * 6.2832; put(rect(Math.sin(a) * 5, Math.cos(a) * 5, 0.7, 10, 0.18, a), em); for (const s of [-1, 1]) put(rect(Math.sin(a) * 7.6 + Math.sin(a + s * 0.8) * 1.3, Math.cos(a) * 7.6 + Math.cos(a + s * 0.8) * 1.3, 0.6, 3, 0.183, a + s * 0.8), em); }
+  if (i === 3) put(starF(0, 0, 10.6, 0.18), em);
+  for (let q = -END; q < END; q += 10) if (Math.abs(q) > WALK + 5) { put(rect(0, q, 0.7, 5, 0.2), c.line); put(rect(q, 0, 5, 0.7, 0.2), c.line); }
+  for (const s of [-1, 1]) {
+    for (let q = -ROAD + 2.4; q < ROAD - 1; q += 4.4) { put(rect(q, s * 25.5, 2.5, 7.4, 0.2), c.line); put(rect(s * 25.5, q, 7.4, 2.5, 0.2), c.line); }
+    for (const v of [0, 1]) for (const e of [-1, 1]) { const len = END - 33, mid = e * (33 + len / 2), a = s * (ROAD - 1.6); put(v ? rect(a, mid, 0.35, len, 0.2) : rect(mid, a, len, 0.35, 0.2), mixc(c.road, c.line, 0.55)); }
+  }
+  for (const [x, z] of [[12, -45], [-9, 62], [58, 8], [-70, -11], [-46, 10], [9, 92]]) { put(disc(x, z, 2.3, 0.2, 18), dark); put(hoop(x, z, 1.9, 0.3, 0.23, 18), mixc(c.road, '#ffffff', 0.3)); for (let q = -1; q <= 1; q++) put(rect(x, z + q * 0.8, 2.4, 0.26, 0.23), mixc(c.road, '#000000', 0.42)); }
+  L['road' + (i + 1)] = [merge(m, false), 1];
+  // One corner: kerb, paving stones, grass or sand or snow, and things lying about. It is turned to make all four
+  for (let half = 0; half < 2; half++) {
+    m = []; const lip = mixc(c.walk, '#ffffff', 0.35), gap = mixc(c.walk, '#5a3a4a', 0.32);
+    if (!half) {
+      for (const v of [0, 1]) { const len = END - ROAD, g = box(1.1, 0.5, len, 0.12); if (v) g.rotateY(Math.PI / 2); g.translate(v ? ROAD + len / 2 : ROAD + 0.55, 0, v ? ROAD + 0.55 : ROAD + len / 2); m.push(P(g, lip)); }
+      const w = WALK - ROAD - 1.1; m.push(P(rect(ROAD + 1.1 + w / 2, (ROAD + END) / 2 + 0.55, w, END - ROAD - 1.1, 0.08), gap), P(rect((WALK + END) / 2, ROAD + 1.1 + w / 2, END - WALK, w, 0.08), gap));
+      const s = w / 3; for (let a = 0; a < 3; a++) for (let b = 0; b * s < END - ROAD - 1.1; b++) { const u = ROAD + 1.1 + s * (a + 0.5), q = ROAD + 1.1 + s * (b + 0.5); m.push(P(rect(u, q, s - 0.22, s - 0.22, 0.14), mixc(mixc(c.walk, '#ffffff', rr(0, 0.16)), '#8a5a6a', rr(0, 0.12)))); if (b > 2) m.push(P(rect(q, u, s - 0.22, s - 0.22, 0.14), mixc(mixc(c.walk, '#ffffff', rr(0, 0.16)), '#8a5a6a', rr(0, 0.12)))); }
+      const e = mixc(c.lawn, '#2c1a33', 0.25); m.push(P(rect(WALK + 0.3, (WALK + END) / 2, 0.6, END - WALK, 0.1), e), P(rect((WALK + END) / 2, WALK + 0.3, END - WALK, 0.6, 0.1), e));
+    } else {
+      for (let n = 0; n < 46; n++) m.push(P(disc(rr(WALK + 6, YARD - 4), rr(WALK + 6, YARD - 4), rr(3, 9), 0.06 + n * 0.002, 11, 0.16, rr(0.55, 1)), n % 2 ? mixc(c.lawn, '#ffffff', 0.1) : mixc(c.lawn, '#4a2a4a', 0.09)));
+      for (let n = 0; n < 24; n++) m.push(P(disc(WALK + 3 + n * 4, WALK + 26 + Math.sin(n * 0.7) * 3, rr(1.4, 1.9), 0.17, 9, 0.12, 0.8), mixc(c.walk, '#ffffff', rr(0, 0.2))));
+      for (let n = 0; n < 120; n++) { const x = rr(WALK + 2, YARD - 3), z = rr(WALK + 2, YARD - 3); for (let q = 0; q < 4; q++) m.push(P(blade(x + rr(-0.6, 0.6), z + rr(-0.6, 0.6), rr(0.7, 1.7), rr(0, 6.28)), c.tuft[q % 3])); }
+      for (let n = 0; n < 26; n++) { const x = rr(WALK + 4, YARD - 6), z = rr(WALK + 4, YARD - 6), r = rr(1.5, 4); for (let q = 0; q < 7; q++) { const a = rr(0, 6.28), d = Math.sqrt(R()) * r; m.push(P(i === 2 ? disc(x + Math.cos(a) * d, z + Math.sin(a) * d, rr(0.7, 2), 0.2 + q * 0.004, 9, 0.1, 0.6) : rect(x + Math.cos(a) * d, z + Math.sin(a) * d, 0.7, 0.45, 0.2 + q * 0.004, rr(0, 3)), c.bits[q % 4])); } }
+      for (let n = 0; n < 9; n++) { const g = blob(rr(0.7, 1.5), n, 0.12, 9); m.push(P(g, mixc(c.walk, '#6a5a70', 0.35), rr(WALK + 3, YARD - 8), 0.25, rr(WALK + 3, YARD - 8), { sy: 0.65 })); }
+    }
+    L[(half ? 'yard' : 'pave') + (i + 1)] = [merge(m, false), 1];
+  }
+});
+
+// ---------- Writing ----------
+let total = 0, tris = 0;
+for (const [name, [geo, scale, o = {}]] of Object.entries(L)) {
+  const g = clean(geo); if (o.at) g.translate(-o.at[0], -o.at[1], -o.at[2]); if (o.turn) g.rotateY(o.turn);
+  const A = g.attributes, I = g.index ? g.index.array : [...Array(A.position.count).keys()], groups = new Map();
+  for (let t = 0; t < I.length; t += 3) {
+    const q = I[t], k = A.aSwing ? [A.aSwing.getX(q), A.aSwing.getY(q), A.aSwing.getZ(q)] : [0, 0, 0], key = k.map(v => v.toFixed(2)).join();
+    if (!groups.has(key)) groups.set(key, { k, idx: [] }); groups.get(key).idx.push(I[t], I[t + 1], I[t + 2]);
+  }
+  const rows = [];
+  for (const { k, idx } of groups.values()) {
+    const map = new Map(), V = [], F = [], pal = new Map(), at = i => {
+      const c = new T.Color(A.color.getX(i), A.color.getY(i), A.color.getZ(i)).convertLinearToSRGB(), rgb = [c.r, c.g, c.b].map(v => Math.max(0, Math.min(255, Math.round(v * 255 / 3) * 3)));
+      const v = [A.position.getX(i) * scale, A.position.getY(i) * scale + (o.up || 0), A.position.getZ(i) * scale], n = [A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)].map(q => Math.max(-127, Math.min(127, Math.round(q * 126))));
+      const key = [...v.map(q => q.toFixed(3)), ...n.map(q => Math.round(q / 5)), ...rgb].join(); if (!map.has(key)) { map.set(key, V.length); const ck = rgb.join(); if (!pal.has(ck)) pal.set(ck, pal.size); V.push({ v, n, c: pal.get(ck) }); } return map.get(key);
+    };
+    for (let t = 0; t < idx.length; t += 3) { const f = [at(idx[t]), at(idx[t + 1]), at(idx[t + 2])]; if (f[0] !== f[1] && f[1] !== f[2] && f[0] !== f[2]) F.push(f); }
+    if (!F.length) continue; if (V.length > 60000 || F.length > 19500) throw Error(name + ' is too big');
+    const lo = [0, 1, 2].map(a => Math.min(...V.map(q => q.v[a]))), hi = [0, 1, 2].map(a => Math.max(...V.map(q => q.v[a]))), mid = lo.map((v, a) => (v + hi[a]) / 2), half = Math.max(...lo.map((v, a) => (hi[a] - v) / 2), 0.001);
+    const b = Buffer.alloc(6 + pal.size * 3 + V.length * 11 + F.length * 6); let p = 0; const u16 = v => { b.writeUInt16LE(v, p); p += 2; };
+    u16(V.length); u16(F.length); u16(pal.size); for (const c of pal.keys()) for (const v of c.split(',')) b[p++] = +v;
+    for (const q of V) { for (let a = 0; a < 3; a++) { b.writeInt16LE(Math.round((q.v[a] - mid[a]) / half * 32000), p); p += 2; } for (let a = 0; a < 3; a++) b.writeInt8(q.n[a], p++); u16(q.c); }
+    for (const f of F) for (const v of f) u16(v);
+    tris += F.length; const f3 = v => +v.toFixed(3), side = !!o.turn;
+    rows.push(`\t{ swing = ${f3(k[0])}, py = ${f3(k[1] * scale + (o.up || 0))}, pz = ${f3(side ? 0 : k[2] * scale)}, px = ${f3(side ? -k[2] * scale : 0)}, side = ${side}, roll = ${o.group === 'roll'}, x = ${f3(mid[0])}, y = ${f3(mid[1])}, z = ${f3(mid[2])}, half = ${half.toFixed(5)}, data = "${b.toString('base64')}" },`);
+  }
+  const text = `-- Made by tools/export-models.js. Do not edit by hand.\nreturn {\n${rows.join('\n')}\n}\n`; total += text.length; if (text.length > 190000) console.log('big', name, text.length); fs.writeFileSync(path.join(out, name + '.luau'), text);
+}
+console.log(Object.keys(L).length + ' models, ' + tris + ' triangles, ' + Math.round(total / 1024) + ' KB');

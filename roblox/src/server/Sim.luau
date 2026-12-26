@@ -59,6 +59,9 @@ function Sim:addPlayer(id, shop, x, z)
 	self.players[id] = p
 	self:stats(p)
 	p.hp = p.max
+	for _, q in self.players do
+		self:showGear(q)
+	end
 	return p
 end
 
@@ -492,6 +495,14 @@ function Sim:give(p, o)
 		p.coins += 20 * p.st.coin
 	end
 	self:stats(p)
+	self:showGear(p)
+end
+function Sim:showGear(p) -- everyone sees what you carry
+	local list = {}
+	for k in p.inv do
+		table.insert(list, k)
+	end
+	self:show("gear", p.id, list)
 end
 
 function Sim:bagStep(p, dt)
@@ -647,7 +658,7 @@ function Sim:weapons(p, dt)
 			local have = self:owned(p, k)
 			for _ = #have + 1, w.n do
 				local a = self:rnd(0, TAU)
-				self:own(p, k, k == "saw" and "mower" or "pigeon", p.x + sin(a) * 5, p.z + cos(a) * 5, { dir = 1, row = self:rnd(-20, 20), cd = 0 })
+				self:own(p, k, k == "saw" and "mower" or "pigeon", p.x + sin(a) * 5, p.z + cos(a) * 5, { cd = 0 })
 			end
 			for i, o in have do
 				o.w, o.i = w, i
@@ -719,21 +730,19 @@ function MOVE.saw(self, o, dt, p)
 		o.x += sin(o.rot) * sp * 0.9 * dt
 		o.z += cos(o.rot) * sp * 0.9 * dt
 	else
-		o.z += o.dir * sp * dt
-		local gone = (o.z - p.z) * o.dir
-		if gone > 30 or abs(o.z) > Data.HALF - 3 then
-			o.dir = -o.dir
-			o.row += w.r * 2 * (o.i % 2 == 0 and -1 or 1)
-			if abs(o.row) > 26 then
-				o.row = -26 * math.sign(o.row)
-			end
-			if gone > 60 then
-				o.z = p.z - o.dir * 30
-			end
+		-- circles its owner, moving in and out so no gap stays safe
+		local far = 12.5 + sin(self.t * 0.7 + o.i * 2.1) * 5.5
+		o.th = (o.th or 0) + sp / far * dt
+		local a = o.th + o.i / w.n * TAU
+		local tx, tz = p.x + sin(a) * far, p.z + cos(a) * far
+		local dx, dz = tx - o.x, tz - o.z
+		local m = sqrt(dx * dx + dz * dz)
+		local go = min(m, (sp + 40) * dt)
+		if m > 0.01 then
+			o.x += dx / m * go
+			o.z += dz / m * go
 		end
-		local dx = p.x + o.row - o.x
-		o.x += clamp(dx, -sp * dt, sp * dt)
-		o.rot = o.dir > 0 and 0 or math.pi
+		o.rot = a + math.pi / 2
 	end
 	o.x, o.z = clamp(o.x, -Data.HALF, Data.HALF), clamp(o.z, -Data.HALF, Data.HALF)
 	for _, e in self:within(o.x, o.z, w.r * 0.9) do

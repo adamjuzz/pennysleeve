@@ -3,7 +3,7 @@
   "tree": {
     "$className": "DataModel",
     "Workspace": { "$properties": { "StreamingEnabled": false, "Gravity": 196.2 } },
-    "Lighting": { "$properties": { "GlobalShadows": true, "EnvironmentDiffuseScale": 0.4, "EnvironmentSpecularScale": 0.3, "ClockTime": 17.3 } },
+    "Lighting": { "$properties": { "GlobalShadows": true, "ShadowSoftness": 0.25, "ExposureCompensation": 0.1, "GeographicLatitude": 35, "Technology": "ShadowMap", "EnvironmentDiffuseScale": 0.4, "EnvironmentSpecularScale": 0.3, "ClockTime": 17.3 } },
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" },
       "Msg": { "$className": "RemoteEvent" },

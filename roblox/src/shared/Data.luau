@@ -32,7 +32,7 @@ Data.WEAPONS = {
 	saw = {
 		name = "Lawnmower", weight = 1,
 		dmg = { 24, 28, 33, 38, 46 }, n = { 1, 1, 2, 2, 3 }, r = { 3.2, 3.7, 3.7, 4.2, 4.2 },
-		text = { "Drives itself up and down the street, one row at a time", "Wider and sharper", "A second mower", "Wider and sharper", "A third mower" },
+		text = { "Drives circles around you and mows down whatever comes close", "Wider and sharper", "A second mower", "Wider and sharper", "A third mower" },
 		evo = {
 			{ name = "Ride-on mower", text = "Two enormous mowers that throw zombies aside", dmg = 100, n = 2, r = 7 },
 			{ name = "Robot mowers", text = "Seven small ones that go looking for zombies", dmg = 56, n = 7, r = 3.2 },
@@ -138,10 +138,14 @@ end
 
 -- One look per five levels
 Data.LOOKS = {
-	{ name = "Sunset Avenue", clock = 17.3, road = "6d5a72", line = "ffe2a8", walk = "e0a584", lawn = "c9864f", leaf = "ff9a3d", ambient = "8a6a70", outdoor = "b08a80", haze = "f7ab78", bright = 2.4 },
-	{ name = "Market Street", clock = 13, road = "5b6673", line = "fff3cf", walk = "e8d7b4", lawn = "7dbb58", leaf = "43a05a", ambient = "8a8f96", outdoor = "a3a8ae", haze = "bfe3f0", bright = 2.8 },
-	{ name = "Whiteout Square", clock = 10, road = "7d83ad", line = "ffffff", walk = "e3e4f4", lawn = "eef1fb", leaf = "ffffff", ambient = "8f90b0", outdoor = "a9acd0", haze = "d9d6ee", bright = 2.2 },
-	{ name = "Midnight Fair", clock = 0, road = "4a4078", line = "ff9fd0", walk = "957bc0", lawn = "5b55a0", leaf = "ff7fc0", ambient = "8577b8", outdoor = "9485c9", haze = "7a4596", bright = 1.6 },
+	{ name = "Sunset Avenue", clock = 15.8, road = "6d5a72", line = "ffe2a8", walk = "e0a584", lawn = "c9864f", leaf = "ff9a3d", ambient = "8c6f74", outdoor = "c49a94", haze = "ffc79a", bright = 2.6, tint = "fff0e0",
+		tree = "tree", bench = "bench", pot = "planter", mark = "mark0", shops = { "shop0", "shop1", "shop1" } },
+	{ name = "Palm Boardwalk", clock = 13.2, road = "4e93a0", line = "fff3cf", walk = "f1dcae", lawn = "e9b96c", leaf = "2fa58c", ambient = "8f9490", outdoor = "c4c8c0", haze = "c9ece4", bright = 2.7, tint = "fffaf0",
+		tree = "palm", bench = "umbrella", pot = "planter", mark = "mark1", shops = { "shop2", "shop0", "shop1" } },
+	{ name = "Whiteout Square", clock = 14.6, road = "7d83ad", line = "ffffff", walk = "e3e4f4", lawn = "e2e6f8", leaf = "dfe8ff", ambient = "8f90b4", outdoor = "b4b8dc", haze = "e2def4", bright = 2, tint = "f4f4ff",
+		tree = "pine", bench = "snowman", pot = "planter", mark = "mark2", shops = { "shop5", "shop5", "shop1" }, bulbs = true },
+	{ name = "Midnight Fair", clock = 14.4, road = "4a4078", line = "ff9fd0", walk = "957bc0", lawn = "5b55a0", leaf = "ff7fc0", ambient = "7d6cb4", outdoor = "9a86cf", haze = "7a4596", bright = 1.5, tint = "e6dcff",
+		tree = "balloons", bench = "bench", pot = "stall", mark = "mark4", shops = { "shop3", "shop2", "shop3" }, bulbs = true, wheel = true },
 }
 function Data.look(lv)
 	return Data.LOOKS[math.clamp(math.ceil(lv / 5), 1, #Data.LOOKS)]
@@ -172,20 +176,36 @@ end
 
 -- Things zombies walk around: x, z, radius. The street is built from the same list.
 Data.CARS = {
-	{ x = -34, z = 14, a = 0.1, c = "7a5bb0" }, { x = 30, z = -16, a = 1.45, c = "2f8f83" }, { x = 14, z = 52, a = 0, c = "e2a321" },
-	{ x = -14, z = -58, a = 3.2, c = "d9482f" }, { x = 66, z = 13, a = 1.7, c = "4f8fd6" }, { x = -74, z = -13, a = 1.5, c = "f0ede4" },
+	{ x = -15, z = 40, a = 0.12, c = "7d6aa8" }, { x = 15.5, z = -44, a = 3.05, c = "4e9bb8" }, { x = 48, z = 14.5, a = 1.5, c = "f3c14b" },
+	{ x = -52, z = -14.5, a = 4.6, c = "e35d4a" }, { x = 84, z = -13, a = 1.75, c = "63ab86" }, { x = -14, z = -86, a = 0.05, c = "f4ede4" }, { x = -84, z = 13, a = 1.4, c = "4e9bb8" }, { x = 14, z = 88, a = 3.2, c = "e35d4a" },
 }
 Data.TREES = {
-	{ -40, -40 }, { -64, -48 }, { -46, -72 }, { 42, -42 }, { 70, -56 }, { 50, -78 }, { -42, 44 }, { -70, 60 }, { -52, 80 }, { 44, 42 }, { 62, 70 }, { 82, 46 }, { -84, -80 }, { 86, 84 },
+	{ -40, -78 }, { -78, -42 }, { -86, -78 }, { 42, -82 }, { 80, -40 }, { 88, -74 }, { -38, 88 }, { -80, 40 }, { -88, 72 }, { 40, 90 }, { 78, 42 }, { 90, 82 }, { -66, 94 }, { 66, -94 },
 }
+-- Four shops stand inside the street, one on each corner. Their fronts face the camera
+Data.SHOPS = { { -54, -52 }, { 54, -52 }, { -54, 58 }, { 54, 58 } }
+Data.BENCHES = { { -34, 42, 1.571 }, { 34, -68, -1.571 }, { -34, -76, 1.571 }, { 34, 80, -1.571 }, { 76, 34, 0 }, { -72, -33, 3.142 } }
+Data.POTS = { { -58, 34 }, { 62, -33 }, { -94, 34 }, { 96, 34 }, { 34, 36 }, { -36, -34 } }
+Data.LAMPS = { { -24, -24, 0 }, { 24, -24, 3.142 }, { -24, 24, 0 }, { 24, 24, 3.142 }, { -24, 78, 0 }, { 24, -80, 3.142 } }
+Data.HYDRANTS = { { 23.5, 50 }, { -23.5, -58 } }
 Data.BLOCKS = {}
 for _, c in Data.CARS do
 	local sx, sz = math.sin(c.a), math.cos(c.a)
-	table.insert(Data.BLOCKS, { c.x + sx * 3.2, c.z + sz * 3.2, 4 })
-	table.insert(Data.BLOCKS, { c.x - sx * 3.2, c.z - sz * 3.2, 4 })
+	for _, q in { -3.8, 0, 3.8 } do
+		table.insert(Data.BLOCKS, { c.x + sx * q, c.z + sz * q, 3.4 })
+	end
 end
 for _, t in Data.TREES do
-	table.insert(Data.BLOCKS, { t[1], t[2], 2 })
+	table.insert(Data.BLOCKS, { t[1], t[2], 1.6 })
+end
+for _, s in Data.SHOPS do
+	for _, q in { -7, 7 } do
+		table.insert(Data.BLOCKS, { s[1] + q, s[2] - 1, 11 })
+	end
+	table.insert(Data.BLOCKS, { s[1], s[2] - 1, 11 })
+end
+for _, q in Data.POTS do
+	table.insert(Data.BLOCKS, { q[1], q[2], 2.6 })
 end
 
 -- What is written on a grocery bag: name, what it does, and a short tag

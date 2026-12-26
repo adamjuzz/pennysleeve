@@ -64,7 +64,7 @@ function Hud.fill(v, name)
 	local m = Models.build(name, 1, v)
 	local lo, hi = Vector3.new(1e9, 1e9, 1e9), Vector3.new(-1e9, -1e9, -1e9)
 	for i, p in m.parts do
-		local at, half = m.offs[i].Position, p.Size.Magnitude * 0.36
+		local at, half = m.offs[i].Position, p.Size.Magnitude * (m.smooth and 0.3 or 0.36)
 		lo, hi = lo:Min(at - Vector3.one * half), hi:Max(at + Vector3.one * half)
 	end
 	local mid, size = (lo + hi) / 2, (hi - lo).Magnitude

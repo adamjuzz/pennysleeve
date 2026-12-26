@@ -5,7 +5,7 @@ local serde = require("@lune/serde")
 local Fake = require("./fake")
 local dir, level, secs, w, h, touch = process.args[1], tonumber(process.args[2]), tonumber(process.args[3]), tonumber(process.args[4]), tonumber(process.args[5]), process.args[6] == "touch"
 local V2 = require("@lune/roblox").Vector2
-local F = Fake.new({ size = V2.new(w, h), touch = touch, saved = { p7 = { level = 20, coins = 700, kills = 4210, shop = { atk = 4, hp = 6 } } } })
+local F = Fake.new({ size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", saved = { p7 = { level = 20, coins = 700, kills = 4210, shop = { atk = 4, hp = 6 } } } })
 F.runServer()
 F.me = F.addPlayer("Tester", 7)
 F.runClient()
@@ -13,14 +13,15 @@ F.apply = true
 local function n(x) return math.floor(x * 100 + 0.5) / 100 end
 local function hex(c) return string.format("#%02x%02x%02x", math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255)) end
 local function partOut(p)
-	if p.ClassName ~= "Part" or p.Transparency >= 1 or p.CFrame.Position.Y < -100 then return nil end
+	if not p:IsA("BasePart") or p.ClassName == "Terrain" or p.ClassName == "SpawnLocation" or p.Transparency >= 1 or p.CFrame.Position.Y < -100 then return nil end
 	local mesh = p:FindFirstChildOfClass("SpecialMesh")
-	local kind = mesh and "ball" or p.Shape.Name
+	local kind = p.ClassName == "MeshPart" and p.MeshId or mesh and "ball" or p.Shape.Name
 	local c, s = { p.CFrame:GetComponents() }, p.Size
 	for i, v in c do c[i] = math.floor(v * 1000) / 1000 end
 	return { k = kind, m = c, s = { n(s.X), n(s.Y), n(s.Z) }, c = hex(p.Color), o = 1 - p.Transparency, n = p.Material.Name == "Neon", sh = p.CastShadow }
 end
 local function dump(name)
+	F.settle()
 	local parts, gui = {}, {}
 	for _, p in F.place:GetService("Workspace"):GetDescendants() do
 		local q = partOut(p)
@@ -67,7 +68,7 @@ local function dump(name)
 	for _, g in pg:GetChildren() do walk(g, 0, 0, w, h, 1, 0) end
 	local L = F.place:GetService("Lighting")
 	local r = F.root(F.me).CFrame.Position
-	fs.writeFile(`{dir}/{name}.json`, serde.encode("json", { w = w, h = h, cam = { F.cam.CFrame:GetComponents() }, fov = F.cam.FieldOfView, parts = parts, gui = gui, clock = L.ClockTime, bright = L.Brightness, amb = hex(L.OutdoorAmbient), me = { r.X, r.Z } }))
+	fs.writeFile(`{dir}/{name}.json`, serde.encode("json", { w = w, h = h, cam = { F.cam.CFrame:GetComponents() }, fov = F.cam.FieldOfView, parts = parts, meshes = F.meshList(), gui = gui, clock = L.ClockTime, bright = L.Brightness, amb = hex(L.OutdoorAmbient), me = { r.X, r.Z } }))
 end
 for _ = 1, 20 do F.step(1 / 30) end
 dump("menu")
@@ -85,7 +86,7 @@ for i = 1, secs * 30 do
 	local tx, tz = math.sin(a) * 40, math.cos(a) * 40
 	if want then tx, tz = want[1].x, want[1].z end
 	local d = require("@lune/roblox").Vector3.new(tx - p.X, 0, tz - p.Z)
-	if d.Magnitude > 1 then r.CFrame = require("@lune/roblox").CFrame.new(p + d.Unit * 21 / 30) end
+	if d.Magnitude > 1 then r.CFrame = require("@lune/roblox").CFrame.new(p + d.Unit * 21 / 30) * r.CFrame.Rotation end
 	local t0 = os.clock()
 	F.step(1 / 30)
 	local ms = (os.clock() - t0) * 1000
@@ -99,6 +100,8 @@ for i = 1, secs * 30 do
 	end
 	if #F.errors > 3 then break end
 end
+F.tell("fx", { { "gear", 7, { "nail", "boom", "bowl", "mine", "bird" } } })
+for _ = 1, 3 do F.step(1 / 30) end
 dump("end")
 print(`errors {#F.errors} | average frame {n(sum / count)} ms, worst {n(worst)} | parts moved per frame {F.moved} | {math.floor(F.bytes / secs / 1000)} KB/s fast, {math.floor(F.reliable / secs / 1000)} KB/s sure`)
 local s = {}

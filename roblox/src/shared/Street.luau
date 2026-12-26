@@ -2,6 +2,19 @@
 -- Parts named road, line, walk, lawn and leaf change colour with the level.
 local Street = {}
 
+-- Shops around the outside: x, z, turn
+function Street.edges(Data)
+	local out, H = {}, Data.HALF
+	for _, x in { -108, -78, -48, 48, 78, 108 } do
+		table.insert(out, { x, -H - 12, 0 })
+	end
+	for _, z in { -78, -48, 48, 78 } do
+		table.insert(out, { -H - 12, z, math.pi / 2 })
+		table.insert(out, { H + 12, z, -math.pi / 2 })
+	end
+	return out
+end
+
 function Street.build(Data, Models)
 	local root = Instance.new("Model")
 	root.Name = "Street"
@@ -45,24 +58,22 @@ function Street.build(Data, Models)
 	-- Ground: pavement everywhere, two roads crossing, grass in the corners
 	local ground = group("Ground")
 	part(ground, "walk", "e0a584", 0, -2, 0, 420, 4, 420, { solid = true, shadow = false })
-	local W = 26
+	local W = 20
 	part(ground, "road", "6d5a72", 0, 0, 0, W * 2, 0.06, 420, { shadow = false, mat = Enum.Material.Asphalt })
 	part(ground, "road", "6d5a72", 0, 0, 0, 420, 0.05, W * 2, { shadow = false, mat = Enum.Material.Asphalt })
 	for i = -10, 10 do
-		if math.abs(i) > 2 then
+		if math.abs(i) > 3 then
 			part(ground, "line", "ffe2a8", 0, 0.03, i * 10, 0.8, 0.06, 5, { shadow = false })
 			part(ground, "line", "ffe2a8", i * 10, 0.03, 0, 5, 0.06, 0.8, { shadow = false })
 		end
 	end
 	for _, s in { -1, 1 } do
 		for i = -4, 4 do -- crossings
-			part(ground, "line", "ffe2a8", i * 5.4, 0.035, s * 31, 2.8, 0.06, 6, { shadow = false })
-			part(ground, "line", "ffe2a8", s * 31, 0.035, i * 5.4, 6, 0.06, 2.8, { shadow = false })
+			part(ground, "line", "ffe2a8", i * 4.4, 0.035, s * 25.5, 2.5, 0.06, 7.4, { shadow = false })
+			part(ground, "line", "ffe2a8", s * 25.5, 0.035, i * 4.4, 7.4, 0.06, 2.5, { shadow = false })
 		end
 		for _, q in { -1, 1 } do
-			part(ground, "lawn", "c9864f", s * 70, 0, q * 70, 62, 0.08, 62, { shadow = false, mat = Enum.Material.Grass })
-			part(ground, "path", "e8d7b4", s * 70, 0.01, q * 70, 7, 0.1, 62, { shadow = false })
-			part(ground, "path", "e8d7b4", s * 70, 0.012, q * 70, 62, 0.1, 7, { shadow = false })
+			part(ground, "lawn", "c9864f", s * 120.5, 0, q * 120.5, 179, 0.08, 179, { shadow = false })
 		end
 	end
 	for _, d in { { 13, -9 }, { -17, 6 }, { 60, -8 }, { -52, 12 }, { 9, 74 }, { -12, -84 } } do
@@ -96,8 +107,8 @@ function Street.build(Data, Models)
 	end
 
 	-- Trees
-	for i, t in Data.TREES do
-		local tree, k = group("Tree"), 0.9 + (i * 37 % 10) / 28
+	for _, t in Data.TREES do
+		local tree, k = group("Tree"), 1
 		part(tree, "trunk", "8a5a3a", t[1], 4 * k, t[2], 1.7, 8 * k, 1.7, { shape = "cyl", solid = true })
 		part(tree, "leaf", "ff9a3d", t[1], 10.5 * k, t[2], 10 * k, 7.5 * k, 10 * k, { shape = "ball" })
 		part(tree, "leaf", "ff9a3d", t[1] + 2.6 * k, 9 * k, t[2] + 1.8 * k, 6.5 * k, 5 * k, 6.5 * k, { shape = "ball" })
@@ -109,9 +120,9 @@ function Street.build(Data, Models)
 	local walls = { "e8795a", "f0b45c", "6fb6a8", "c98ac0", "7f93d6", "e6c9a0", "d96a7a", "8fbf7a" }
 	local signs = { "PIZZA", "BOOKS", "TOYS", "DINER", "MARKET", "MUSIC", "BAKERY", "ARCADE", "FLOWERS", "LAUNDRY" }
 	local count = 0
-	local function building(x, z, w, d, turn)
+	local function building(x, z, w, d, turn, tall)
 		count += 1
-		local b, h = group("Building"), rng:NextInteger(3, 5) * 9
+		local b, h = group("Building"), tall or rng:NextInteger(2, 3) * 9
 		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, turn, 0)
 		local col = walls[count % #walls + 1]
 		local function bit(c, bx, y, bz, sx, sy, sz, o)
@@ -153,13 +164,18 @@ function Street.build(Data, Models)
 			bit("b9b3c4", -w / 5, h + 2.4, 0, 6, 3, 5)
 		end
 	end
-	local out = H + 15
-	for _, x in { -88, -58.5, 58.5, 88 } do
-		building(x, -out, 28, 26, 0)
+	for _, q in Street.edges(Data) do
+		building(q[1], q[2], 27, 20, q[3])
 	end
-	for _, z in { -88, -58.5, 58.5, 88 } do
-		building(-out, z, 28, 26, math.pi / 2)
-		building(out, z, 28, 26, -math.pi / 2)
+	for _, q in Data.SHOPS do
+		building(q[1], q[2] - 1, 27, 19, 0, 14)
+	end
+	for _, q in Data.POTS do
+		part(root, "pot", "b5563c", q[1], 1, q[2], 7, 2, 3.4, { solid = true })
+		part(root, "leaf", "ff9a3d", q[1], 2.6, q[2], 6.6, 2.6, 3.4, { shape = "ball" })
+	end
+	for _, q in Data.BENCHES do
+		part(root, "bench", "b86a42", q[1], 1.4, q[2], 5.6, 0.4, 1.6, { ry = q[3] })
 	end
 
 	-- Road ends: a bus and barriers
@@ -197,20 +213,13 @@ function Street.build(Data, Models)
 	for i = -10, 10 do
 		part(near, "leaf", "ff9a3d", i * 10, 1.6, H + 4, 11, 4, 4.5, { shape = "ball" })
 	end
-	for _, s in { -1, 1 } do
-		for _, q in { -1, 1 } do
-			local l, x, z = group("Lamp"), s * 32, q * 32
-			part(l, "pole", "33283c", x, 7, z, 0.6, 14, 0.6, { shape = "cyl" })
-			local bulb = part(l, "bulb", "ffe9a8", x, 14.4, z, 2.4, 2.4, 2.4, { shape = "ball", mat = Enum.Material.Neon })
-			local light = Instance.new("PointLight")
-			light.Color, light.Range, light.Brightness = hex("ffdf9a"), 44, 0.9
-			light.Parent = bulb
-		end
-		for _, q in { { 40, 70 }, { 70, 40 }, { 100, 70 } } do
-			for _, z in { -1, 1 } do
-				part(root, "bench", "9c6432", s * q[1], 1.3, z * q[2], 1.6, 0.4, 6)
-			end
-		end
+	for _, q in Data.LAMPS do
+		local l, x, z = group("Lamp"), q[1], q[2]
+		part(l, "pole", "4b3b57", x, 5, z, 0.6, 10, 0.6, { shape = "cyl" })
+		local bulb = part(l, "bulb", "ffe9a3", x + math.cos(q[3]) * 2.6, 9.3, z, 1.4, 1.4, 1.4, { shape = "ball", mat = Enum.Material.Neon })
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = hex("ffdf9a"), 30, 0.7
+		light.Parent = bulb
 	end
 
 	-- Invisible walls keep players on the street
@@ -232,6 +241,136 @@ function Street.paint(root, look, Models)
 		if c then
 			p.Color = Models.hex(c)
 		end
+	end
+end
+
+-- ---------- The smooth street ----------
+-- Which models one look needs
+function Street.needs(Data, n)
+	local L, set, out = Data.LOOKS[n], {}, {}
+	local function add(k)
+		if not set[k] then
+			set[k] = true
+			table.insert(out, k)
+		end
+	end
+	add("road" .. n) add("pave" .. n) add("yard" .. n)
+	for _, k in L.shops do add(k) end
+	add(L.mark) add(L.bench) add("lamp") add("hydrant") add("bus") add("van") add("barrier") add("tower")
+	add(L.tree == "tree" and "tree/" .. L.leaf or L.tree)
+	add(L.pot == "planter" and "planter/" .. L.leaf or L.pot)
+	add("planter/" .. L.leaf)
+	for _, c in Data.CARS do add("car/" .. c.c) end
+	if L.bulbs then add("bulbs") end
+	if L.wheel then add("wheel") for _, c in { "e35d4a", "f3c14b", "4e9bb8" } do add("cabin/" .. c) end end
+	return out
+end
+
+-- Dresses the street in one look. Returns a folder and the tall things in it; the models must be loaded
+function Street.dress(Data, Models, n)
+	local L, H, f = Data.LOOKS[n], Data.HALF, Instance.new("Folder")
+	f.Name = L.name
+	local tall = {}
+	local function put(name, x, z, ry, s, tint, y, shadow)
+		local m = Models.build(name, s or 1, nil, tint)
+		local base = CFrame.new(x, y or 0, z) * CFrame.Angles(0, ry or 0, 0)
+		for i, p in m.parts do
+			p.CFrame = base * m.offs[i]
+			p.CastShadow = shadow ~= false
+			p.Parent = f
+		end
+		return m
+	end
+	put("road" .. n, 0, 0, 0, 1, nil, 0, false)
+	for i = 0, 3 do
+		put("pave" .. n, 0, 0, i * math.pi / 2, 1, nil, 0, false)
+		put("yard" .. n, 0, 0, i * math.pi / 2, 1, nil, 0, false)
+	end
+	for i, q in Data.SHOPS do
+		local m = put(i == 2 and L.mark or L.shops[i % 3 + 1], q[1], q[2], 0, 1)
+		table.insert(tall, { x = q[1], z = q[2], w = 15, d = 24, parts = m.parts })
+	end
+	for i, q in Street.edges(Data) do
+		put(L.shops[i % 3 + 1], q[1], q[2], q[3], 1)
+	end
+	for _, c in Data.CARS do
+		put("car", c.x, c.z, c.a, 1, c.c)
+	end
+	for i, t in Data.TREES do
+		local m = put(L.tree, t[1], t[2], i * 1.7, 0.9 + (i * 37 % 10) / 28, L.tree == "tree" and L.leaf or nil)
+		table.insert(tall, { x = t[1], z = t[2], w = 6, d = 11, parts = m.parts })
+	end
+	for _, q in Data.BENCHES do
+		put(L.bench, q[1], q[2], L.bench == "bench" and q[3] or q[1])
+	end
+	for _, q in Data.POTS do
+		put(L.pot, q[1], q[2], 0, 1, L.pot == "planter" and L.leaf or nil)
+	end
+	for _, q in Data.HYDRANTS do
+		put("hydrant", q[1], q[2])
+	end
+	for _, q in Data.LAMPS do
+		put("lamp", q[1], q[2], q[3])
+		local glow = Instance.new("Part")
+		glow.Anchored, glow.CanCollide, glow.CanQuery, glow.Transparency, glow.Size = true, false, false, 1, Vector3.one
+		glow.CFrame = CFrame.new(q[1] + math.cos(q[3]) * 2.6, 8.8, q[2])
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = Models.hex(n == 4 and "ff9adf" or "ffcf8a"), 30, n == 4 and 1.6 or 0.6
+		light.Parent = glow
+		glow.Parent = f
+	end
+	-- Road ends, and a low hedge on the side nearest the camera
+	put("bus", 0, -H - 8, 0) put("van", -H - 7, 4, math.pi / 2) put("van", H + 7, -4, -math.pi / 2)
+	for i = -2, 2 do
+		put("barrier", i * 8, -H, 0) put("barrier", -H, i * 8, math.pi / 2) put("barrier", H, i * 8, math.pi / 2)
+	end
+	for i = -11, 11 do
+		put("planter", i * 9.4, H + 4, 0, 1.15, L.leaf)
+	end
+	put("tower", -92, -H - 34) put("tower", 60, -H - 36)
+	if L.bulbs then
+		for _, q in { -1, 1 } do
+			put("bulbs", 0, q * 31, 0, 1.06, nil, 0, false) put("bulbs", q * 31, 0, math.pi / 2, 1.06, nil, 0, false)
+		end
+	end
+	if L.wheel then
+		local x, z = Data.SHOPS[2][1], Data.SHOPS[2][2]
+		put("wheel", x, z, math.pi / 2, 1, nil, 15.2)
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			put("cabin", x + math.cos(a) * 10.8, z, 0, 0.95, ({ "e35d4a", "f3c14b", "4e9bb8" })[i % 3 + 1], 15.2 + math.sin(a) * 10.8)
+		end
+	end
+	return f, tall
+end
+-- With the smooth street up, the part version only keeps its walls and the flat ground
+local hidden = {}
+function Street.strip(root, on)
+	local kept = hidden[root]
+	if on and not kept then
+		kept = { root = root, walls = {}, rest = {} }
+		for _, p in root:GetDescendants() do
+			if p:IsA("BasePart") and p.Name ~= "road" and p.Name ~= "walk" and p.Name ~= "lawn" and not p:IsA("SpawnLocation") then
+				if p.CanCollide then
+					kept.walls[p] = p.Transparency
+					p.Transparency = 1
+				else
+					kept.rest[p] = p.Parent
+				end
+			end
+		end
+		for p in kept.rest do
+			p.Parent = nil
+		end
+		hidden[root] = kept
+	elseif kept and not on then
+		for p, t in kept.walls do
+			p.Transparency = t
+		end
+		for p, parent in kept.rest do
+			p.Parent = parent
+		end
+		hidden[root] = nil
 	end
 end
 
