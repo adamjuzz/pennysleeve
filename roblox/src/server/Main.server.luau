@@ -153,6 +153,9 @@ local function tellProfile(player, note)
 			stats.Rank.Value = P.rank
 			stats.Zombies.Value = P.kills
 		end
+		if player:GetAttribute("Hat") ~= P.hat then -- everyone's device puts it on
+			player:SetAttribute("Hat", P.hat)
+		end
 	end
 end
 
@@ -285,6 +288,9 @@ local function lie(player, down) -- knocked over, or back up
 	end
 end
 
+local function news(player) -- what a run is, for someone who joins it
+	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId, look = sim.daily and select(3, Data.daily(sim.daily)) or nil })
+end
 local function join(player)
 	local P = profiles[player]
 	if not (sim and P and ready[player]) or sim.players[player.UserId] then
@@ -299,7 +305,7 @@ local function join(player)
 		end
 	end
 	sim:addPlayer(player.UserId, own, r and r.Position.X, r and r.Position.Z)
-	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId })
+	news(player)
 end
 
 local function canOffer(p, P) -- may this fallen player still get back up?
@@ -332,8 +338,8 @@ local function waiting()
 	return false
 end
 
-local function start(level)
-	sim = Sim.new(level)
+local function start(level, base)
+	sim = Sim.new(level, nil, base, math.floor(os.time() / 86400))
 	sim.wait = waiting
 	phase = "run"
 	for player in profiles do
@@ -348,14 +354,14 @@ local function stop()
 		local p = sim.players[player.UserId]
 		if p then
 			local r = Progress.finish(P, {
-				level = sim.level, won = sim.won, done = sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
+				level = sim.level, base = sim.base, won = sim.won, done = sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
 				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max, secs = (p.quitAt or sim.t) - p.since, album = p.album, favs = p.favs,
 			}, os.time(), rng)
 			if r.record then
 				task.spawn(sendNight, player, r.secs)
 			end
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first })
 			tellProfile(player)
 			task.spawn(save, player)
 		end
@@ -566,14 +572,14 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 		if phase == "run" and not p then
 			join(player)
 		elseif p then
-			Msg:FireClient(player, "start", { level = sim.level, id = player.UserId })
+			news(player)
 			if p.bags then
 				sim:tellBags(p)
 			end
 		end
-	elseif what == "play" and type(arg) == "number" and arg == math.floor(arg) and (arg >= 1 and arg <= P.level or arg == 0 and P.level >= Data.NIGHT_FROM) then
+	elseif what == "play" and type(arg) == "number" and arg == math.floor(arg) and (arg >= 1 and arg <= P.level or arg == 0 and P.level >= Data.NIGHT_FROM or arg == -1 and P.level >= Data.DAILY_FROM) then
 		if phase == "lobby" or (phase == "over" and overT < 4) then
-			start(arg)
+			start(arg, P.level)
 		end
 	elseif what == "kick" and phase == "run" then
 		sim:kick(player.UserId)

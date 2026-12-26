@@ -275,7 +275,7 @@ function Hud.new(send)
 			p.Visible = k == name
 		end
 		for k, t in tabs do
-			t.b.BackgroundColor3 = (k == name or name == "Spin" and k == "Daily" or name == "Night" and k == "Street") and SUN or SAND
+			t.b.BackgroundColor3 = (k == name or name == "Spin" and k == "Daily" or (name == "Night" or name == "Today") and k == "Street") and SUN or SAND
 		end
 		if show and self.profile then
 			show()
@@ -357,9 +357,41 @@ function Hud.new(send)
 
 	-- All night: endless, with the world's longest nights
 	pages.Night = make("Frame", { Name = "Night", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
-	local nightBtn = button(home, { Position = UDim2.fromOffset(264, 242), Size = UDim2.fromOffset(138, 64), Text = "All night", TextSize = 22, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
+	local nightBtn = button(home, { Position = UDim2.fromOffset(264, 277), Size = UDim2.fromOffset(138, 29), Text = "All night", TextSize = 16, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
 		open("Night")
 	end)
+	-- Today: the daily challenge
+	pages.Today = make("Frame", { Name = "Today", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
+	local todayBtn = button(home, { Position = UDim2.fromOffset(264, 242), Size = UDim2.fromOffset(138, 29), Text = "Daily challenge", TextSize = 14, BackgroundColor3 = Color3.fromHex("ff9a3d") }, function()
+		open("Today")
+	end)
+	label(pages.Today, 0, 0, 402, 32, "Daily challenge", 28, PLUM)
+	label(pages.Today, 0, 32, 402, 20, `Survive {Data.DAILY_SECS} seconds with two twists. The whole world plays the same one`, 12, PLUM, { Font = BODY })
+	local tw = {}
+	for i = 1, 2 do
+		local f = box(pages.Today, { Position = UDim2.fromOffset(0, 60 + (i - 1) * 78), Size = UDim2.fromOffset(402, 70), BackgroundColor3 = SAND }, 14)
+		label(f, 14, 8, 60, 54, i == 1 and "First" or "Then", 16, BROWN, { TextXAlignment = LEFT })
+		tw[i] = { a = label(f, 78, 8, 310, 26, "", 20, INK, { TextXAlignment = LEFT }), b = label(f, 78, 34, 310, 28, "", 13, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top }) }
+	end
+	local tPrize = label(box(pages.Today, { Position = UDim2.fromOffset(0, 218), Size = UDim2.fromOffset(402, 60), BackgroundColor3 = PLUM }, 14), 10, 0, 382, 60, "", 15, PAPER, { TextWrapped = true })
+	button(pages.Today, { Position = UDim2.fromOffset(0, 288), Size = UDim2.fromOffset(100, 58), Text = "Back", TextSize = 20, BackgroundColor3 = SAND }, function()
+		open("Street")
+	end)
+	local todayPlay = button(pages.Today, { Position = UDim2.fromOffset(110, 288), Size = UDim2.fromOffset(292, 58), Text = "", TextSize = 26 }, function()
+		if self.profile and self.profile.level >= Data.DAILY_FROM then
+			send("play", -1)
+		end
+	end)
+	local function showToday(day)
+		local P = self.profile
+		local yes, won = P.level >= Data.DAILY_FROM, P.dailyDay >= day
+		for i, T in { (Data.daily(day)) , (select(2, Data.daily(day))) } do
+			tw[i].a.Text, tw[i].b.Text = T.name, T.text:sub(1, 1):upper() .. T.text:sub(2)
+		end
+		tPrize.Text = won and `Won today! Come back tomorrow for a new one. Won so far: {P.dailies}` or `First win of the day: a golden key and double coins. Won so far: {P.dailies}`
+		todayPlay.Text = not yes and `Opens at level {Data.DAILY_FROM}` or won and "Play again" or "Start"
+		todayPlay.BackgroundColor3 = yes and SUN or DULL
+	end
 	label(pages.Night, 0, 0, 402, 32, "All night", 28, PLUM)
 	local nBox = box(pages.Night, { Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(196, 240), BackgroundColor3 = SAND }, 14)
 	label(nBox, 12, 8, 172, 66, "No end. Every minute brings a twist, every second minute a boss.", 13, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top })
@@ -535,9 +567,9 @@ function Hud.new(send)
 	end
 	self.pickSub = pickSub
 	local subDot = {}
-	for n, k in { "Talents", "Moves", "Buddies", "Album" } do
+	for n, k in { "Talents", "Moves", "Buddies", "Album", "Hats" } do
 		subs[k] = make("Frame", { Name = k, Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(402, 312), BackgroundTransparency = 1, Visible = k == skillTab }, skills)
-		subBtn[k] = button(skills, { Position = UDim2.fromOffset((n - 1) * 102, 0), Size = UDim2.fromOffset(96, 30), Text = k, TextSize = 16, BackgroundColor3 = k == skillTab and SUN or SAND }, function()
+		subBtn[k] = button(skills, { Position = UDim2.fromOffset((n - 1) * 81.5, 0), Size = UDim2.fromOffset(76, 30), Text = k, TextSize = 14, BackgroundColor3 = k == skillTab and SUN or SAND }, function()
 			pickSub(k)
 		end)
 		subDot[k] = edge(box(subBtn[k], { Position = UDim2.new(1, -12, 0, -4), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = RED, Visible = false }, 7), 2)
@@ -639,6 +671,27 @@ function Hud.new(send)
 			q.feed.BackgroundColor3 = cost and P.coins >= cost and SUN or DULL
 			q.pick.Text = lv == 0 and "Adopt" or P.buddy == k and "With you" or "Take"
 			q.pick.BackgroundColor3 = P.buddy == k and Color3.fromHex("a8dc86") or SUN
+		end
+	end
+	-- Hats: tap to wear, tap again to take it off
+	local hatTiles = {}
+	for i, T in Data.HATS do
+		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 3 * 136, (i - 1) // 3 * 104), Size = UDim2.fromOffset(130, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, subs.Hats)
+		round(f, 12)
+		f.Activated:Connect(function()
+			send("hat", T.k)
+		end)
+		Hud.icon("hat" .. T.k, f, { Position = UDim2.fromOffset(39, 3), Size = UDim2.fromOffset(52, 50), BackgroundTransparency = 1, Active = false })
+		label(f, 0, 53, 130, 16, T.name, 13)
+		hatTiles[T.k] = { f = f, T = T, n = label(f, 4, 69, 122, 27, "", 10, PLUM, { Font = BODY, TextWrapped = true }) }
+	end
+	local function showHats()
+		local P = self.profile
+		for k, q in hatTiles do
+			local have, need, words = Progress.need(P, q.T.need)
+			local mine = P.hats[k] or have >= need
+			q.n.Text = P.hat == k and "Wearing it" or P.hats[k] and "Tap to wear" or mine and "Yours! Tap to wear" or words
+			q.f.BackgroundColor3 = P.hat == k and Color3.fromHex("a8dc86") or mine and SUN or SAND
 		end
 	end
 	-- Album: everyone you have met. Tap a full one for its reward
@@ -906,6 +959,7 @@ function Hud.new(send)
 		homeNote.Text = P.saving and ((P.friends or 0) > 0 and `Friends here: {math.floor(Progress.friendBonus(P) * 100 - 99.5)}% more coins` or "Play with friends for up to 30% more coins") or "Progress is not being saved here"
 		quiet.Text = P.mute and "Sound off" or "Sound on"
 		soundBtn.Text = P.mute and "Sound off" or "Sound on"
+		todayBtn.BackgroundTransparency = P.level >= Data.DAILY_FROM and 0 or 0.45
 		nightBtn.BackgroundTransparency = P.level >= Data.NIGHT_FROM and 0 or 0.45
 		if self.onSound then
 			self.onSound(not P.mute)
@@ -914,7 +968,8 @@ function Hud.new(send)
 		local T = Progress.TALENTS[P.talents + 1]
 		subDot.Talents.Visible = T ~= nil and P.rank >= T.rank and P.coins >= T.cost
 		subDot.Album.Visible = albumReady(P)
-		tabs.Skills.dot.Visible = subDot.Talents.Visible or subDot.Album.Visible or buddyReady(P)
+		tabs.Skills.dot.Visible = subDot.Talents.Visible or subDot.Album.Visible or buddyReady(P) or Progress.hatReady(P) ~= nil
+		subDot.Hats.Visible = Progress.hatReady(P) ~= nil
 		subDot.Buddies.Visible = buddyReady(P)
 		tabs.Crates.dot.Visible = P.wood + P.gold > 0
 		tabs.Daily.dot.Visible = showDaily()
@@ -939,12 +994,15 @@ function Hud.new(send)
 			showMoves()
 			showBuddies()
 			showAlbum()
+			showHats()
 		elseif current == "Crates" then
 			showCrates()
 		elseif current == "Spin" then
 			showSpin()
 		elseif current == "Night" then
 			showNight()
+		elseif current == "Today" then
+			showToday(math.floor((os.time() + clockOff) / 86400))
 		elseif current == "Shop" then
 			showShop()
 		end
@@ -965,7 +1023,7 @@ function Hud.new(send)
 		while gui.Parent do
 			task.wait(0.25)
 			local pad = Input:GetLastInputType().Name:sub(1, 7) == "Gamepad"
-			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or current == "Night" and nightPlay or tabs[current == "Spin" and "Daily" or current].b)) or nil
+			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or current == "Night" and nightPlay or current == "Today" and todayPlay or tabs[current == "Spin" and "Daily" or current].b)) or nil
 			local now_ = GuiService.SelectedObject
 			local area = upBox.Visible and upBox or menu.Visible and (over.Visible and over or panel) or nil
 			if want and not (now_ and area and now_:IsDescendantOf(area)) then
@@ -1175,7 +1233,12 @@ function Hud.new(send)
 				return `Adopt: {Data.BUDDIES[k].name}`, "Skills", "Buddies"
 			end
 		end
-		if tabs.Gear.dot.Visible then
+		local hat = Progress.hatReady(P)
+		if hat then
+			return `New hat: {hat.name}`, "Skills", "Hats"
+		elseif P.level >= Data.DAILY_FROM and P.dailyDay < math.floor((os.time() + clockOff) / 86400) then
+			return "Today's challenge", "Today"
+		elseif tabs.Gear.dot.Visible then
 			return "Make your gear better", "Gear"
 		elseif subDot.Talents.Visible then
 			return "Learn a new talent", "Skills", "Talents"
@@ -1203,8 +1266,10 @@ function Hud.new(send)
 	end
 	function self.setOver(r)
 		self.setRun(false)
-		open(r.level == 0 and "Night" or "Street")
-		if r.level == 0 then
+		open(r.level == 0 and "Night" or r.level == -1 and "Today" or "Street")
+		if r.level == -1 then
+			result(r.won and "Challenge won" or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.first and " That was your first win today!" or r.won and "" or " You can try again as often as you like."), r.got)
+		elseif r.level == 0 then
 			result(r.record and "New record" or "Morning came early", r.record and Color3.fromHex("2f8f4a") or PLUM, `You held out for {Data.clock(r.secs)} and cleared {r.kills} zombies.` .. (r.record and "" or ` Your best is {Data.clock(self.profile and self.profile.night or r.secs)}.`), r.got)
 		else
 		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.opened and newMove(r.level + 1) or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)

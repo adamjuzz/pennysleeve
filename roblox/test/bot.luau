@@ -89,7 +89,7 @@ for lv = from, to do
 	repeat
 		tries += 1
 		spend()
-		local s = Sim.new(lv, lv * 100 + tries + 10000 * (tonumber(process.args[4]) or 0))
+		local s = Sim.new(lv, lv * 100 + tries + 10000 * (tonumber(process.args[4]) or 0), P.level, tonumber(process.args[4]) or 0) -- level -1: the luck number is the day
 		for i = 1, n do s:addPlayer(i, Progress.power(P), i * 4, 0) end
 		local sp, dirs, kicks = Data.WALK, {}, 0
 		local peak = 0

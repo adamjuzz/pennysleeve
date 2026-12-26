@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end, 45) then
@@ -467,6 +467,26 @@ local function dressUp(id, w, char)
 		local q = CARRY[k]
 		if q then
 			table.insert(w.extras, stick(q[1], q[2], body, q[3]))
+		end
+	end
+end
+-- Hats: on everyone, also between runs. The server says who wears what
+local hats = {}
+local function drawHats()
+	for player, w in hats do
+		if player.Parent ~= Players or player.Character ~= w.char or player:GetAttribute("Hat") ~= w.k or not w.head.Parent then
+			for _, p in w.m.parts do
+				p:Destroy()
+			end
+			hats[player] = nil
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		local k = player:GetAttribute("Hat")
+		local head = player.Character and player.Character:FindFirstChild("Head")
+		if not hats[player] and head and k and k ~= "" and Models.list["hat" .. k] then
+			local size = math.clamp(head.Size.X / 1.2, 0.7, 1.6)
+			hats[player] = { k = k, char = player.Character, head = head, m = stick("hat" .. k, size, head, CFrame.new(0, head.Size.Y / 2, 0) * CFrame.Angles(0, math.pi, 0)) }
 		end
 	end
 end
@@ -954,7 +974,7 @@ function ON.start(r)
 	end
 	clearBags()
 	painted = painted or nil
-	paint(r.level)
+	paint(r.look or r.level)
 	hud.setRun(true)
 	foldChat()
 	for _, player in Players:GetPlayers() do
@@ -1426,5 +1446,8 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("effects", drawFx, dt)
 	safe("pots", drawPots, dt)
 	safe("mark", drawMark)
+	if frame % 20 == 0 then
+		safe("hats", drawHats)
+	end
 	flush()
 end)

@@ -87,7 +87,7 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 	end
 	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Moves") dump("moves") press("Buddies") press("Adopt") press("Feed") dump("buddies") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
-	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night")
+	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night") press("Back") press("Daily challenge") dump("today") press("Back") press("Skills") press("Hats") F.ask(F.me, "hat", "propeller") for _ = 1, 45 do F.step(1 / 30) end dump("hats")
 end
 if process.args[9] == "boss" then -- meet the boss early, van early, and take little damage, to look at the fight
 	local L = F.server(F.place:GetService("ReplicatedStorage").Shared.Data).LEVELS[level]
@@ -98,9 +98,10 @@ if process.args[10] then F.ask(F.me, "move", process.args[10]) for _ = 1, 9 do F
 if process.args[11] then -- a buddy and a favour of your choice
 	local Rules, D = F.server(F.place:GetService("ServerScriptService").Sim), F.server(F.place:GetService("ReplicatedStorage").Shared.Data)
 	local old = Rules.new
-	Rules.new = function(...) local s = old(...) s.favT = 5 local add = s.addPlayer s.addPlayer = function(q, id, own, ...) own.buddy, own.buddyLv = process.args[11], 5 local p = add(q, id, own, ...) if process.args[13] then p.inv = { nail = 3, rocket = 2, dog = 5, bird = 2 } p.items = { kit = 5, clover = 5, battery = 5, shoes = 5 } p.pending = 2 end return p end return s end
+	Rules.new = function(...) local s = old(...) s.favT = 5 local add = s.addPlayer s.addPlayer = function(q, id, own, ...) own.buddy, own.buddyLv = process.args[11], 5 local p = add(q, id, own, ...) if process.args[13] == "teams" then p.inv = { nail = 3, rocket = 2, dog = 5, bird = 2 } p.items = { kit = 5, clover = 5, battery = 5, shoes = 5 } p.pending = 2 end return p end return s end
 	table.clear(D.FAVOUR_ORDER) table.insert(D.FAVOUR_ORDER, process.args[12]) table.insert(D.FAVOUR_ORDER, process.args[12])
 end
+if process.args[14] then F.me:SetAttribute("Hat", process.args[14]) end
 F.ask(F.me, "play", level)
 -- a simple player: runs in a big circle, and goes for bags
 local want, shots, near = nil, {}, 0
@@ -125,7 +126,7 @@ for i = 1, secs * 30 do
 	if want and want[1].land and not tapped[want] and i > secs * 15 then tapped[want] = 0 end
 	if want and tapped[want] then
 		tapped[want] += 1
-		if tapped[want] == 26 and process.args[13] and not shots.near then shots.near = true dump("near") end
+		if tapped[want] == 26 and process.args[13] == "teams" and not shots.near then shots.near = true dump("near") end
 		if tapped[want] == 16 and not shots.air then shots.air = true dump("air") end
 		if tapped[want] == 36 and not shots.bags then shots.bags = true dump("bags") end
 	end

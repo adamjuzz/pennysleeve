@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 15
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 16
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -30,7 +30,7 @@ F.ask(F.me, "open", "wood") run(F, 0.2) check("a key opens a crate once", #seen.
 F.ask(F.me, "gift") run(F, 0.2) local c1 = seen.profile.coins F.ask(F.me, "gift") run(F, 0.2) check("one gift a day", c1 == 206 and seen.profile.coins == 206, c1)
 F.ask(F.me, "patrol") F.ask(F.me, "quest", 1) run(F, 0.2) check("nothing for free", seen.profile.coins == 206)
 F.ask(F.me, "up", seen.profile.worn.tool) run(F, 0.2) check("upgrading needs bolts, and uses them", seen.profile.bolts == 2 and seen.profile.coins == 187, seen.profile.bolts)
-for _, junk in { { "play", 9 }, { "play", 0 / 0 }, { "play", 1.5 }, { "play", "x" }, { "play", -1 }, { "buy", "nope" }, { "wear", 999 }, { "wear", {} }, { "up", 0 / 0 }, { "merge", "x" }, { "merge", 1 }, { "mergeall" }, { "open", "nope" }, { "open", {} }, { "quest", 9 }, { "quest", 1.5 }, { "quest", {} }, { "talent", {} }, { "clean", 1 }, { {}, {} }, { nil }, { "kick" }, { "leave" } } do F.ask(F.me, junk[1], junk[2]) run(F, 0.1) end
+for _, junk in { { "play", 9 }, { "play", 0 / 0 }, { "play", 1.5 }, { "play", "x" }, { "play", -2 }, { "buy", "nope" }, { "wear", 999 }, { "wear", {} }, { "up", 0 / 0 }, { "merge", "x" }, { "merge", 1 }, { "mergeall" }, { "open", "nope" }, { "open", {} }, { "quest", 9 }, { "quest", 1.5 }, { "quest", {} }, { "talent", {} }, { "clean", 1 }, { {}, {} }, { nil }, { "kick" }, { "leave" } } do F.ask(F.me, junk[1], junk[2]) run(F, 0.1) end
 check("junk messages do nothing", seen.start == nil and #F.errors == 0)
 
 -- Two players, one joins late, one falls and is helped up
@@ -300,5 +300,20 @@ for _, T in D.TEAMS do
 end
 -- the first run
 F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 1) run(F, 30) check("no favours on level 1", seen.me.fav == nil) check("no errors", #F.errors == 0)
+end
+if part == "16" then
+-- The daily challenge and hats
+local F, seen = world({ saved = { p1 = { ver = 2, level = 2, coins = 0 }, p2 = { ver = 2, level = 9, coins = 0, hat = "crown", kills = 5000, dailies = 6 } } })
+F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", -1) run(F, 0.5) check("closed before level 3", seen.start == nil)
+local two = F.addPlayer("Two", 2) F.me = two F.ask(two, "hello") run(F, 0.5) local P = function() return seen.profile end check("a hat you did not earn stays off", P().hat == "")
+for _, bad_ in { "crown", "", "x", {}, 5 } do F.ask(two, "hat", bad_) end run(F, 0.5) check("and cannot be taken", P().hat == "" and next(P().hats) == nil)
+F.ask(two, "hat", "pan") run(F, 0.3) check("on", P().hat == "pan" and two:GetAttribute("Hat") == "pan") F.ask(two, "hat", "pan") run(F, 0.3) check("off again, still yours", P().hat == "" and P().hats.pan == true and two:GetAttribute("Hat") == "")
+local Rules, cur = F.server(F.place:GetService("ServerScriptService").Sim) local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
+F.ask(two, "play", -1) run(F, 4) check("the challenge starts", seen.start and seen.start.level == -1 and seen.start.look >= 1 and cur.base == 9 and cur.twist ~= nil, cur and cur.twist) local one_ = cur.twist check("a friend plays along", cur.players[1] ~= nil)
+cur.t = 51 run(F, 0.3) check("second twist", cur.twist ~= one_, cur.twist) local gold = P().gold cur.t = 99.9 for _, p in cur.players do p.hp = p.max end run(F, 1) check("won", seen.over and seen.over.won and seen.over.first == true) check("a golden key, once", P().dailies == 7 and P().gold == gold + 1, P().gold) check("no level is opened", P().level == 9)
+run(F, 6) F.ask(two, "play", -1) run(F, 4) cur.t = 99.9 run(F, 1) check("the second win pays less", P().dailies == 7 and P().gold == gold + 1 and seen.over.first ~= true) run(F, 1) check("saved", F.saved.p2.dailies == 7 and F.saved.p2.hats.pan == true and F.saved.p1.dailies == 1) F.ask(two, "hat", "fish") run(F, 0.3) check("seven wins: the goldfish bowl", P().hat == "fish")
+check("no errors", #F.errors == 0, #F.errors)
+local D = F.server(F.place:GetService("ReplicatedStorage").Shared.Data) local fine, used = true, {} for day = 20000, 20200 do local a, b, look = D.daily(day) fine = fine and a ~= nil and b ~= nil and a ~= b and D.look(look) ~= nil used[a.k .. b.k] = true end local n = 0 for _ in used do n += 1 end check("every day has two different twists", fine) check("and there is variety", n > 25, n) check("the shared levels are untouched", D.LEVELS[9].mix.bomber ~= 5)
+for day = 0, 6 do local s = Rules.new(-1, 1, 5, day) s:addPlayer(1, { start = "nail", hp = 1000 }, 0, 0) for _ = 1, 20 * 110 do s.players[1].hp = s.players[1].max s:step(0.05) end if not (s.over and s.won) then check("day " .. day .. " can be finished", false) end end check("all seven days end", true)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

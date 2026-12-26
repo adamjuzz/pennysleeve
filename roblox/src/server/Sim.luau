@@ -19,10 +19,17 @@ local function dist(ax, az, bx, bz)
 end
 
 -- `solo` starts right away; `seed` makes a run repeatable for tests
-function Sim.new(level, seed)
+function Sim.new(level, seed, base, day) -- base and day: only for the daily challenge
 	local self = setmetatable({}, Sim)
 	self.level, self.L = level, Data.LEVELS[level]
+	self.base = level
 	self.tier = level -- how tough elites and crowds are; it grows during an endless night
+	if self.L.goal == "daily" then -- as hard as the level you are on, with today's twists
+		self.base = base or 5
+		self.tier, self.daily = floor(self.base * 0.75), day or 0
+		local like = Data.LEVELS[max(2, floor(self.base * 0.75))] -- a little easier than your own level: the twists make up for it
+		self.L = { goal = "survive", need = Data.DAILY_SECS, alive = like.alive, hp = like.hp, dmg = like.dmg, mix = table.clone(like.mix) }
+	end
 	if self.L.goal == "night" then
 		self.L = table.clone(self.L)
 		self.L.mix = table.clone(self.L.mix)
@@ -1698,8 +1705,17 @@ function Sim:foeStep(e, dt)
 	push(e, e.r * 0.8)
 end
 
-function Sim:night(dt) -- a new minute: more of everything, and another twist
-	local L, m = self.L, floor(self.t / 60)
+function Sim:setTwist(T, mix)
+	self.twist, self.twistName = T.k, T.name
+	self:show("twist", T.name, T.text)
+	mix.bomber = T.k == "fuses" and 5 or mix.bomber
+	if T.k == "big" then
+		self.eliteT = 2
+	elseif T.k == "vans" then
+		self.vanT = 2
+	end
+end
+function Sim:party(dt)
 	self.disco = (self.disco or 0) - dt
 	if self.twist == "disco" and self.disco <= 0 then
 		self.disco = 8
@@ -1711,6 +1727,10 @@ function Sim:night(dt) -- a new minute: more of everything, and another twist
 		self:show("say", "Everybody dance")
 		self:show("s", "bags", 0, 0)
 	end
+end
+function Sim:night(dt) -- a new minute: more of everything, and another twist
+	local L, m = self.L, floor(self.t / 60)
+	self:party(dt)
 	if m <= self.minute then
 		return
 	end
@@ -1727,15 +1747,7 @@ function Sim:night(dt) -- a new minute: more of everything, and another twist
 	repeat
 		new = Data.TWISTS[self.rng:NextInteger(1, #Data.TWISTS)]
 	until new.k ~= self.twist
-	self.twist, self.twistName = new.k, new.name
-	self:show("twist", new.name, new.text)
-	if new.k == "fuses" then
-		L.mix.bomber = 5
-	elseif new.k == "big" then
-		self.eliteT = 2
-	elseif new.k == "vans" then
-		self.vanT = 2
-	end
+	self:setTwist(new, L.mix)
 	if m % 2 == 0 and not self.boss then
 		local kind = Data.NIGHT_BOSSES[(m // 2 - 1) % #Data.NIGHT_BOSSES + 1]
 		L.bossHp = 2300 * Data.hpScale(self.t)
@@ -1749,6 +1761,15 @@ function Sim:director(dt)
 	local L, t = self.L, self.t
 	if L.goal == "night" then
 		self:night(dt)
+	elseif self.daily then
+		self:party(dt)
+		local one, two = Data.daily(self.daily)
+		if not self.twist then
+			self:setTwist(one, L.mix)
+		elseif t > L.need / 2 and self.twist ~= two.k then
+			L.mix.bomber = one.k == "fuses" and 0.5 or L.mix.bomber
+			self:setTwist(two, L.mix)
+		end
 	end
 	local grow = clamp(0.4 + t / 55, 0.4, 1)
 	local want = min(120, L.alive * grow * self:crowd())
@@ -1824,7 +1845,7 @@ end
 function Sim:progress()
 	local L = self.L
 	if L.goal == "survive" then
-		return clamp(self.t / L.need, 0, 1), `{max(0, math.ceil(L.need - max(0, self.t)))}s left`
+		return clamp(self.t / L.need, 0, 1), `{max(0, math.ceil(L.need - max(0, self.t)))}s left` .. (self.daily and self.twistName and `  {self.twistName}` or "")
 	elseif L.goal == "kills" then
 		local need = floor(L.need * self:crowd()) -- a bigger team has more to do
 		return min(1, self.done / need), `{min(self.done, need)} / {need} cleared`

@@ -105,17 +105,48 @@ function Progress.stamp(P, k) -- cleared, the next goal (nil when full), what it
 	return P.album[k] or 0, Progress.STAMPS[kind][have + 1], Progress.STAMP_PAY[kind][have + 1], have
 end
 -- ---------- Buddies ----------
-function Progress.buddyNeed(P, k) -- how far you are, how far you must be, in words
-	local what, n = Data.BUDDIES[k].need[1], Data.BUDDIES[k].need[2]
+local WORDS = {
+	level = function(n)
+		return `Reach level {n}`
+	end,
+	stamps = function(n, have)
+		return `Album stamps: {have} of {n}`
+	end,
+	favs = function(n, have)
+		return `Favours in runs: {have} of {n}`
+	end,
+	night = function(n)
+		return `Hold out {n // 60} minutes in All night`
+	end,
+	kills = function(n, have)
+		return `Zombies cleared: {have} of {n}`
+	end,
+	dailies = function(n, have)
+		return n == 1 and "Win a daily challenge" or `Daily challenges won: {have} of {n}`
+	end,
+}
+function Progress.need(P, N) -- how far you are, how far you must be, in words. N: what and how much, like { "level", 7 }
 	local have = 0
-	if what == "stamps" then
+	if N[1] == "stamps" then
 		for _, q in P.stamps do
 			have += q
 		end
 	else
-		have = P[what]
+		have = P[N[1]]
 	end
-	return have, n, what == "level" and `Reach level {n}` or what == "stamps" and `Album stamps: {min(have, n)} of {n}` or what == "favs" and `Favours in runs: {min(have, n)} of {n}` or `Hold out {n // 60} minutes in All night`
+	return have, N[2], WORDS[N[1]](N[2], min(have, N[2]))
+end
+function Progress.buddyNeed(P, k)
+	return Progress.need(P, Data.BUDDIES[k].need)
+end
+function Progress.hatReady(P) -- a hat you earned and did not take yet
+	for _, H in Data.HATS do
+		local have, need = Progress.need(P, H.need)
+		if not P.hats[H.k] and have >= need then
+			return H
+		end
+	end
+	return nil
 end
 function Progress.buddyCost(lv)
 	return 120 * lv + 30 * lv * lv
@@ -170,10 +201,18 @@ function Progress.clean(d, now) -- never trust a save blindly
 		ver = 2, level = num(d.level, 1, top, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, top, 0),
 		bolts = num(d.bolts, 0, 1e9, 0), wood = num(d.wood, 0, 1e6, 0), gold = num(d.gold, 0, 1e6, 0), pity = num(d.pity, 0, 10, 0),
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
-		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, buddies = {}, buddy = "", favs = num(d.favs, 0, 1e9, 0), receipts = {},
+		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, buddies = {}, buddy = "", hats = {}, hat = "", dailies = num(d.dailies, 0, 1e6, 0), dailyDay = num(d.dailyDay, -1, 1e9, -1), favs = num(d.favs, 0, 1e9, 0), receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
+	for _, H in Data.HATS do
+		if type(d.hats) == "table" and d.hats[H.k] == true then
+			P.hats[H.k] = true
+		end
+	end
+	if type(d.hat) == "string" and P.hats[d.hat] then
+		P.hat = d.hat
+	end
 	for k in Data.BUDDIES do
 		P.buddies[k] = num(type(d.buddies) == "table" and d.buddies[k], 0, Data.BUDDY_MAX, 0)
 	end
@@ -344,6 +383,24 @@ function Progress.finish(P, r, now, rng)
 		end
 		return { got = got, ups = ups, rank = P.rank, secs = secs, record = secs > was }
 	end
+	if r.level == -1 then -- the daily challenge: a golden key for the first win of the day
+		local got, lv, day = {}, min(r.base or P.level, P.level), floor(now / 86400)
+		local done = r.won and 1 or 0.35 * math.clamp(r.done, 0, 1)
+		local first = r.won and P.dailyDay ~= day
+		give(P, got, "coins", floor((r.coins + Data.pay(lv) * done * (first and 2 or 0.6)) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
+		give(P, got, "bolts", floor((3 + lv / 2) * done + 0.5))
+		if first then
+			P.dailyDay = day
+			P.dailies += 1
+			give(P, got, "gold", 1)
+		end
+		P.kills += r.kills
+		local ups = rankUp(P, got, floor((20 + lv * 6) * done))
+		for i, n in { 1, r.kills, r.won and 1 or 0 } do
+			P.quests[i] = min(Progress.QUESTS[i].need, P.quests[i] + n)
+		end
+		return { got = got, ups = ups, rank = P.rank, first = first }
+	end
 	local got, lv, done = {}, r.level, r.won and 1 or math.clamp(r.done, 0, 1)
 	give(P, got, "coins", floor(r.coins + Data.pay(lv) * (r.won and 1 or 0.35 * done) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
 	give(P, got, "bolts", floor((3 + lv / 2) * (r.won and 1 or done * 0.6) + 0.5))
@@ -480,6 +537,20 @@ function ACT.buddy(P, k) -- the first time it moves in with you; after that it i
 	end
 	P.buddies[k], P.buddy = max(P.buddies[k], 1), k
 	return {}
+end
+function ACT.hat(P, k) -- put it on, or take it off again
+	if P.hat == k and k ~= "" then
+		P.hat = ""
+		return {}
+	end
+	for _, H in Data.HATS do
+		local have, need = Progress.need(P, H.need)
+		if H.k == k and (P.hats[k] or have >= need) then
+			P.hats[k], P.hat = true, k
+			return {}
+		end
+	end
+	return nil
 end
 function ACT.feed(P, k)
 	local lv = type(k) == "string" and P.buddies[k]

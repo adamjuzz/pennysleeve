@@ -168,6 +168,18 @@ function Data.buddy(k, stat, lv) -- a number between level 1 and level 10
 	local a = Data.BUDDIES[k][stat]
 	return a[1] + (a[2] - a[1]) * (lv - 1) / (Data.BUDDY_MAX - 1)
 end
+-- Hats: worn on your own character, and everybody sees them. Earned by playing
+Data.HATS = {
+	{ k = "cone", name = "Traffic cone", need = { "level", 3 } },
+	{ k = "party", name = "Party hat", need = { "dailies", 1 } },
+	{ k = "pan", name = "Frying pan", need = { "kills", 3000 } },
+	{ k = "nightcap", name = "Nightcap", need = { "night", 180 } },
+	{ k = "lamp", name = "Lampshade", need = { "favs", 10 } },
+	{ k = "propeller", name = "Propeller cap", need = { "level", 15 } },
+	{ k = "bananas", name = "Banana crown", need = { "stamps", 12 } },
+	{ k = "fish", name = "Goldfish bowl", need = { "dailies", 7 } },
+	{ k = "crown", name = "Street crown", need = { "level", 30 } },
+}
 -- Street favours: small jobs in the middle of a run. Each one pays a toolbox
 Data.FAVOURS = {
 	parcels = { name = "Lost parcels", text = "Pick up the parcels", secs = 24, need = 5 },
@@ -247,6 +259,16 @@ Data.TWISTS = {
 	{ k = "ice", name = "Slippery street", text = "everything you hit slides twice as far" },
 	{ k = "disco", name = "Street party", text = "the zombies cannot help dancing" },
 }
+-- The daily challenge: a street and two twists, the same for everyone in the world until midnight UTC. Played as "level -1"
+Data.DAILY_FROM = 3
+Data.DAILY_SECS = 100
+Data.LEVELS[-1] = { goal = "daily" }
+function Data.daily(day) -- first twist, second twist, and a level whose street it borrows
+	local n = #Data.TWISTS
+	local a = day % n
+	local b = (a + 1 + day // n % (n - 1)) % n
+	return Data.TWISTS[a + 1], Data.TWISTS[b + 1], day % #Data.LOOKS * 5 + 1
+end
 function Data.clock(s)
 	return string.format("%d:%02d", s // 60, s % 60)
 end
@@ -258,6 +280,9 @@ function Data.goalText(lv)
 		return `Clear {L.need} zombies`
 	elseif L.goal == "hunt" then
 		return `Find and beat {L.need} elites`
+	end
+	if L.goal == "daily" then
+		return `Survive for {Data.DAILY_SECS} seconds`
 	end
 	if L.goal == "night" then
 		return "Hold out as long as you can"
