@@ -47,6 +47,7 @@ const LOOKS = [
   { road: '#4e93a0', line: '#fff3cf', walk: '#f1dcae', lawn: '#e9b96c', tuft: ['#7cc47a', '#5fae6e', '#a5d684'], bits: ['#fff6e6', '#ff9f7a', '#f6dca0', '#fff6e6'] },
   { road: '#7d83ad', line: '#ffffff', walk: '#e3e4f4', lawn: '#e2e6f8', tuft: ['#b9c4ea', '#cdd6f4', '#a9b6e2'], bits: ['#ffffff', '#f6f8ff', '#cfd8f4', '#ffffff'] },
   { road: '#4a4078', line: '#ff9fd0', walk: '#957bc0', lawn: '#5b55a0', tuft: ['#7a72c8', '#6a62b4', '#8f7fe0'], bits: ['#ff8fc0', '#7fdcf5', '#ffd766', '#c9a8ff'] },
+  { road: '#4a4c92', line: '#4bf0e0', walk: '#7a78c0', lawn: '#3f8088', tuft: ['#3f8f8f', '#357a86', '#52ab9f'], bits: ['#ff5fb0', '#ffe27a', '#4bf0e0', '#ff8fd0'] },
 ];
 LOOKS.forEach((c, i) => {
   // Road markings, repairs, covers and the painted emblem in the middle
@@ -58,6 +59,7 @@ LOOKS.forEach((c, i) => {
   if (i === 0) { put(hoop(0, 0, 3.6, 1.1, 0.18), em); for (let n = 0; n < 12; n++) { const a = n / 12 * 6.2832, l = n % 2 ? 3 : 4.4, q = 5.4 + l / 2; put(rect(Math.sin(a) * q, Math.cos(a) * q, 0.9, l, 0.18, a), em); } }
   if (i === 1) { put(starF(0, 0, 10.4, 0.18, 4, 0.22), em); put(starF(0, 0, 5, 0.184, 8, 0.5), mixc(c.road, c.line, 0.45)); }
   if (i === 2) for (let n = 0; n < 6; n++) { const a = n / 6 * 6.2832; put(rect(Math.sin(a) * 5, Math.cos(a) * 5, 0.7, 10, 0.18, a), em); for (const s of [-1, 1]) put(rect(Math.sin(a) * 7.6 + Math.sin(a + s * 0.8) * 1.3, Math.cos(a) * 7.6 + Math.cos(a + s * 0.8) * 1.3, 0.6, 3, 0.183, a + s * 0.8), em); }
+  if (i === 4) for (let a = -4; a < 4; a++) for (let b = -4; b < 4; b++) if (Math.hypot(a + 0.5, b + 0.5) < 4.3) put(rect(a * 2.6 + 1.3, b * 2.6 + 1.3, 2.3, 2.3, 0.18), mixc(c.road, ['#ff5fb0', '#4bf0e0', '#ffe27a', '#8a5af0'][(a + b * 3 + 40) % 4], 0.6)); // a dance floor
   if (i === 3) put(starF(0, 0, 10.6, 0.18), em);
   for (let q = -END; q < END; q += 10) if (Math.abs(q) > WALK + 5) { put(rect(0, q, 0.7, 5, 0.2), c.line); put(rect(q, 0, 5, 0.7, 0.2), c.line); }
   for (const s of [-1, 1]) {
@@ -86,8 +88,8 @@ LOOKS.forEach((c, i) => {
 });
 
 // ---------- Jointed models take the place of the web ones ----------
-const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
-for (const [name, { geo, joints }] of Object.entries(RIGS_)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }), ...(name === 'snowball' && { up: 2.7, group: 'roll' }), ...((name === 'star' || name === 'rocket') && { up: 2.2 }) }];
+const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
+for (const [name, { geo, joints }] of Object.entries(RIGS_)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }), ...(name === 'snowball' && { up: 2.7, group: 'roll' }), ...((name === 'star' || name === 'rocket' || name === 'record') && { up: 2.2 }) }];
 
 L.workgloves = [merge([...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateZ(0.12); geo.translate(-0.42, 0, 0); return { ...q, geo }; }), ...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateY(Math.PI); geo.rotateZ(-0.12); geo.translate(0.42, 0, -0.1); return { ...q, geo }; })], false), 2.6];
 

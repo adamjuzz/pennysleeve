@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 16
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 17
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -315,5 +315,20 @@ run(F, 6) F.ask(two, "play", -1) run(F, 4) cur.t = 99.9 run(F, 1) check("the sec
 check("no errors", #F.errors == 0, #F.errors)
 local D = F.server(F.place:GetService("ReplicatedStorage").Shared.Data) local fine, used = true, {} for day = 20000, 20200 do local a, b, look = D.daily(day) fine = fine and a ~= nil and b ~= nil and a ~= b and D.look(look) ~= nil used[a.k .. b.k] = true end local n = 0 for _ in used do n += 1 end check("every day has two different twists", fine) check("and there is variety", n > 25, n) check("the shared levels are untouched", D.LEVELS[9].mix.bomber ~= 5)
 for day = 0, 6 do local s = Rules.new(-1, 1, 5, day) s:addPlayer(1, { start = "nail", hp = 1000 }, 0, 0) for _ = 1, 20 * 110 do s.players[1].hp = s.players[1].max s:step(0.05) end if not (s.over and s.won) then check("day " .. day .. " can be finished", false) end end check("all seven days end", true)
+end
+if part == "17" then
+-- The night shift: trench coat, nurse, the last boss, the last street
+local F = world() local Rules = F.server(F.place:GetService("ServerScriptService").Sim) local D = F.server(F.place:GetService("ReplicatedStorage").Shared.Data) local Pr = F.server(F.place:GetService("ReplicatedStorage").Shared.Progress)
+local function fresh(lv) local s = Rules.new(lv, 7) s:addPlayer(1, { start = "nail", hp = 5000 }, 0, 0) s.director = function() end s.t = 5 return s, s.players[1] end
+do local s, p = fresh(21) local e = s:spawn("trench", 20, 0) s:gridUp() s:kill(e, p) check("two small ones run out", #s.foes == 3 and s.foes[2].k == "runner" and s.foes[2].s < 0.8 and s.foes[3].x ~= s.foes[2].x) check("they count for the album", p.album.trench == 1) end
+do local s, p = fresh(24) p.weapons_ = nil s.weapons = function() end local n = s:spawn("nurse", 30, 0) local w = s:spawn("walker", 34, 4) local ok_ = s:spawn("walker", 33, -4) w.hp = w.max * 0.3 n.act = 0 n.rise, w.rise, ok_.rise = 0, 0, 0 for _ = 1, 6 do s:step(0.05) end check("the nurse helps the hurt one", w.hp > w.max * 0.6, w.hp / w.max) check("nobody gets more than full", ok_.hp == ok_.max and w.hp <= w.max) local seen = 0 for _, f in s.fx do if f[1] == "heal" then seen += 1 end end check("you can see it", seen == 1, seen) end
+do local s, p = fresh(40) s.weapons = function() end check("DJ Moan waits at level 40", s.L.boss == "dj" and D.LEVELS[20].boss == "ringmaster") s.met = true s.boss = s:spawn("dj", 25, 0) local seen, rec, floors = {}, 0, 0 for _ = 1, 20 * 40 do p.hp = p.max s:step(0.05) for _, o in s.props do if o.k == "record" then rec += 1 end end for _, f in s.fx do if f[1] == "act" and f[2] == s.boss.id then seen[f[3]] = true elseif f[1] == "floor" then floors += 1 end end s.fx = {} end check("all three moves", seen.scratch and seen.floor and seen.crowd) check("records fly", rec > 0) check("the floor lights up", floors >= 4, floors) check("not endless fans", #s.foes < 130, #s.foes) end
+do -- the dance floor: standing still on one tile hurts on two of the four beats, changing tiles with the beat never does
+	for _, dancer in { false, true } do local s, p = fresh(40) s.weapons = function() end local boss = s:spawn("dj", 60, 60) boss.sp = 0 boss.act = 1e9 s.boss = boss p.x, p.z = 6, 6 local hurt = 0 s.hurtPlayer = function() hurt += 1 end s:step(0.05) local acts = boss.T.moves boss.turn = 1 boss.act = 0 local last = nil
+		for _ = 1, 20 * 5.5 do s:step(0.05) for _, f in s.fx do if f[1] == "floor" then last = f end end s.fx = {} if dancer and last then local bad_ = (0 + 0 + last[4]) % 2 == 0 p.x = bad_ and 18 or 6 p.z = 6 end end
+		check(dancer and "dancing keeps you safe" or "standing still does not", dancer and hurt == 0 or not dancer and hurt == 2, hurt) end end
+check("the last street", D.look(36).name == "Neon Row" and D.look(40).name == "Neon Row" and D.look(35).name ~= "Neon Row" and D.look(20).name == "Midnight Fair" and D.look(21).name == "Sunset Avenue" and D.look(0) ~= nil)
+check("nobody new before level 21", D.LEVELS[20].mix.trench == nil and D.LEVELS[21].mix.trench > 0 and D.LEVELS[21].mix.nurse == nil and D.LEVELS[24].mix.nurse > 0)
+local P = Pr.clean({ ver = 2, level = 40, album = { dj = 1, trench = 12 } }, 0) check("headphones for beating the boss", Pr.ACT.hat(P, "phones") ~= nil and P.hat == "phones") check("detective hat not yet", Pr.ACT.hat(P, "detective") == nil) check("words", select(3, Pr.need(P, { "trench", 60 })) == "Trench coats cleared: 12 of 60")
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

@@ -352,6 +352,14 @@ function Sim:kill(e, p)
 	for _, q in self.players do
 		q.xp += thanks
 	end
+	if e.k == "trench" and #self.foes < 130 then -- it was two of them all along
+		self:show("split", floor(e.x), floor(e.z))
+		for g = -1, 1, 2 do
+			local o = { x = e.x + g * 1.6, z = e.z }
+			push(o, 1.5)
+			self:spawn("runner", o.x, o.z, { s = 0.74, hp = 0.6 }).rise = 0.5
+		end
+	end
 	if e.k == "bomber" then
 		self:explode(e.x, e.z, 8, 26 * self.L.hp, p)
 	end
@@ -1108,14 +1116,14 @@ function MOVE.glob(self, o, dt)
 	for _, p in self.players do
 		if not p.down and dist(o.x, o.z, p.x, p.z) < o.r + 1.3 then
 			self:hurtPlayer(p, o.dmg)
-			if o.k == "glob" or o.k == "star" then
+			if o.k == "glob" or o.k == "star" or o.k == "record" then
 				return true
 			end
 		end
 	end
 	return o.life <= 0 or abs(o.x) > Data.HALF or abs(o.z) > Data.HALF
 end
-MOVE.tyre, MOVE.snowball, MOVE.star = MOVE.glob, MOVE.glob, MOVE.glob
+MOVE.tyre, MOVE.snowball, MOVE.star, MOVE.record = MOVE.glob, MOVE.glob, MOVE.glob, MOVE.glob
 
 function Sim:throw(k, x, z, a, sp, dmg, life)
 	table.insert(self.props, { id = self:id(), kind = Data.KIND_ID[k], k = k, x = x, z = z, dx = sin(a), dz = cos(a), rot = a, sp = sp, dmg = dmg, life = life, r = k == "tyre" and 2.4 or k == "snowball" and 2.8 or 1, s = 1 })
@@ -1409,7 +1417,7 @@ function Sim:warn(kind, x, z, a, b, t, fn)
 	table.insert(self.later, { t = t, fn = fn })
 end
 local ACT = {}
-local WIND = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9 } -- how long each one takes to wind up, for the animation
+local WIND = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, scratch = 0.9, floor = 1, crowd = 0.9 } -- how long each one takes to wind up, for the animation
 function ACT.charge(self, e, p)
 	local a = atan2(p.x - e.x, p.z - e.z)
 	e.rot, e.hold = a, 0.9
@@ -1544,6 +1552,70 @@ function ACT.hat(self, e) -- pulls a crowd out of the hat
 	end })
 	return 3.6
 end
+function ACT.scratch(self, e, p) -- rings of records, each with one opening
+	e.hold = 2.6
+	self:warn("circle", e.x, e.z, 7, 0, 0.9, function() end)
+	local a = atan2(p.x - e.x, p.z - e.z)
+	for ring = 0, 2 do
+		local open = a + (ring - 1) * 0.7 * (self.rng:NextNumber() < 0.5 and 1 or -1)
+		table.insert(self.later, { t = 0.9 + ring * 0.75, fn = function()
+			if not e.dead then
+				self:show("beat", floor(e.x), floor(e.z), 8)
+				for i = 3, 21 do -- 24 places, and nothing in five of them
+					self:throw("record", e.x, e.z, open + i / 24 * TAU, 19, e.T.dmg * 0.6, 3)
+				end
+			end
+		end })
+	end
+	return 5
+end
+function ACT.floor(self, e) -- the street becomes a dance floor: every beat the other half of the tiles lights up
+	e.hold = 4.4
+	local T = Data.TILE
+	for beat = 0, 3 do
+		table.insert(self.later, { t = 0.05 + beat * 1.1, fn = function()
+			if e.dead then
+				return
+			end
+			for _, q in self.players do
+				if not q.down then
+					self:show("floor", floor(q.x / T), floor(q.z / T), beat % 2, 1)
+				end
+			end
+			table.insert(self.later, { t = 1, fn = function()
+				for _, q in self.players do
+					local ix, iz = floor(q.x / T), floor(q.z / T)
+					local mx, mz = abs(q.x / T - ix - 0.5), abs(q.z / T - iz - 0.5)
+					if not e.dead and not q.down and (ix + iz + beat) % 2 == 0 and max(mx, mz) < 0.44 then -- the edge is safe
+						self:hurtPlayer(q, e.T.dmg * 0.8)
+					end
+				end
+			end })
+		end })
+	end
+	return 6.2
+end
+function ACT.crowd(self, e) -- calls the fans, and everybody goes faster
+	e.hold = 1.4
+	table.insert(self.later, { t = 0.9, fn = function()
+		if e.dead then
+			return
+		end
+		self:show("hype", floor(e.x), floor(e.z), 30)
+		for _, q in self:within(e.x, e.z, 30) do
+			if q ~= e then
+				q.hype = 3
+			end
+		end
+		for i = 1, #self.foes < 120 and 6 or 0 do
+			local a = i / 6 * TAU
+			local o = { x = e.x + sin(a) * 10, z = e.z + cos(a) * 10 }
+			push(o, 2)
+			self:spawn(i % 2 == 0 and "trench" or "runner", o.x, o.z)
+		end
+	end })
+	return 3.4
+end
 
 -- ---------- One tick ----------
 function Sim:foeStep(e, dt)
@@ -1659,6 +1731,26 @@ function Sim:foeStep(e, dt)
 				for _, q in self:within(e.x, e.z, 17) do
 					if q ~= e and not q.T.boss then
 						q.hype = 2.4
+					end
+				end
+			end
+		elseif e.k == "nurse" then -- keeps behind the others and patches them up
+			e.act -= dt
+			sp *= d < 16 and -0.7 or d < 24 and 0 or 1
+			if e.act <= 0 then
+				e.act = 0.6
+				local list = {}
+				for _, q in self:within(e.x, e.z, 16) do
+					if q ~= e and not q.dead and not q.under and not q.T.boss and q.hp < q.max * 0.9 and #list < 5 then
+						table.insert(list, q)
+					end
+				end
+				if #list > 0 then -- only when somebody needs it
+					e.act = 3
+					self:show("act", e.id, "heal", 0.7)
+					for _, q in list do
+						q.hp = min(q.max, q.hp + q.max * 0.4)
+						self:show("heal", floor(q.x), floor(q.z), floor(e.x), floor(e.z))
 					end
 				end
 			end

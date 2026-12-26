@@ -676,14 +676,14 @@ function Hud.new(send)
 	-- Hats: tap to wear, tap again to take it off
 	local hatTiles = {}
 	for i, T in Data.HATS do
-		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 3 * 136, (i - 1) // 3 * 104), Size = UDim2.fromOffset(130, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, subs.Hats)
+		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 4 * 101.5, (i - 1) // 4 * 104), Size = UDim2.fromOffset(97, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, subs.Hats)
 		round(f, 12)
 		f.Activated:Connect(function()
 			send("hat", T.k)
 		end)
-		Hud.icon("hat" .. T.k, f, { Position = UDim2.fromOffset(39, 3), Size = UDim2.fromOffset(52, 50), BackgroundTransparency = 1, Active = false })
-		label(f, 0, 53, 130, 16, T.name, 13)
-		hatTiles[T.k] = { f = f, T = T, n = label(f, 4, 69, 122, 27, "", 10, PLUM, { Font = BODY, TextWrapped = true }) }
+		Hud.icon("hat" .. T.k, f, { Position = UDim2.fromOffset(25, 2), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1, Active = false })
+		label(f, 0, 50, 97, 16, T.name, 12)
+		hatTiles[T.k] = { f = f, T = T, n = label(f, 4, 67, 89, 28, "", 10, PLUM, { Font = BODY, TextWrapped = true }) }
 	end
 	local function showHats()
 		local P = self.profile
@@ -697,16 +697,16 @@ function Hud.new(send)
 	-- Album: everyone you have met. Tap a full one for its reward
 	local album = {}
 	for i, e in Data.ALBUM do
-		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 4 * 101.5, (i - 1) // 4 * 104), Size = UDim2.fromOffset(97, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, subs.Album)
+		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 5 * 81.2, (i - 1) // 5 * 104), Size = UDim2.fromOffset(77, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, subs.Album)
 		round(f, 12)
 		f.Activated:Connect(function()
 			send("stamp", e[1])
 		end)
-		Hud.icon(e[1], f, { Position = UDim2.fromOffset(24, 3), Size = UDim2.fromOffset(49, 49), BackgroundTransparency = 1, Active = false })
-		label(f, 0, 51, 97, 15, e[2], 12)
-		local q = { f = f, n = label(f, 0, 66, 97, 14, "", 10, PLUM, { Font = BODY }), dots = {} }
+		Hud.icon(e[1], f, { Position = UDim2.fromOffset(15, 2), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1, Active = false })
+		label(f, 0, 49, 77, 15, e[2], 11)
+		local q = { f = f, n = label(f, 2, 64, 73, 22, "", 10, PLUM, { Font = BODY, TextWrapped = true }), dots = {} }
 		for s = 1, 3 do
-			q.dots[s] = box(f, { Position = UDim2.fromOffset(12 + (s - 1) * 26, 84), Size = UDim2.fromOffset(21, 7), BackgroundColor3 = DULL }, 4)
+			q.dots[s] = box(f, { Position = UDim2.fromOffset(8 + (s - 1) * 21, 88), Size = UDim2.fromOffset(18, 7), BackgroundColor3 = DULL }, 4)
 		end
 		album[e[1]] = q
 	end

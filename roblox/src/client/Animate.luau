@@ -1,7 +1,7 @@
 -- How everything moves. Each function fills J (joint name -> CFrame) and returns how the whole model is moved.
 -- Limbs hang straight down at rest: a negative angle swings them forward. Models face +Z.
 local Animate = {}
-local sin, cos, min, max, abs, clamp, pi = math.sin, math.cos, math.min, math.max, math.abs, math.clamp, math.pi
+local sin, cos, min, max, abs, clamp, floor, pi = math.sin, math.cos, math.min, math.max, math.abs, math.clamp, math.floor, math.pi
 local A, V = CFrame.Angles, CFrame.new
 
 -- leg: length in studs. amp: size of a step. arms: how high they are held. wild: how much they swing about
@@ -17,6 +17,9 @@ local GAIT = {
 	mole = { leg = 1.16, amp = 0.6, knee = 0.7, lean = 0.3, sway = 0.16, arm = -1.0, arm2 = -1.0, fore = -0.5, wild = 0.4, limp = 0, head = 0.14, wide = 0.25 },
 	coach = { leg = 1.62, amp = 0.6, knee = 0.9, lean = 0.08, sway = 0.07, arm = -0.3, arm2 = -0.5, fore = -0.9, wild = 0.4, limp = 0, head = 0.1, hop = 0.15 },
 	frost = { leg = 1.33, amp = 0.45, knee = 0.45, lean = 0.08, sway = 0.24, arm = -0.45, arm2 = -0.45, fore = -0.6, wild = 0.35, limp = 0, head = 0.1, wide = 0.45 },
+	trench = { leg = 1.8, amp = 0.32, knee = 0.45, lean = 0.02, sway = 0.24, arm = -0.6, arm2 = -0.4, fore = -0.9, wild = 0.2, limp = 0, head = 0.22, wide = 0.12 },
+	nurse = { leg = 1.62, amp = 0.55, knee = 0.8, lean = 0.12, sway = 0.08, arm = -0.6, arm2 = -0.3, fore = -0.8, wild = 0.3, limp = 0, head = 0.12, hop = 0.12 },
+	dj = { leg = 1.74, amp = 0.5, knee = 0.6, lean = -0.04, sway = 0.16, arm = -0.6, arm2 = -0.6, fore = -1.1, wild = 0.4, limp = 0, head = 0.16, wide = 0.3, hop = 0.35 },
 	ringmaster = { leg = 2.1, amp = 0.6, knee = 0.8, lean = -0.06, sway = 0.1, arm = -0.5, arm2 = -0.6, fore = -0.8, wild = 0.5, limp = 0, head = 0.12, wide = 0.12, hop = 0.12 },
 }
 Animate.GAIT = GAIT
@@ -131,7 +134,35 @@ function ACTS.shout(J, t, len, s, p) -- megaphone up
 	legs(J, -0.15, 0.25 * u, 0.1, 0.1, 0.12)
 	return V(0, abs(sin(t * 15)) * 0.4 * s * u, 0)
 end
-Animate.LINGER = { snowballs = 0.35, spikes = 0.45, juggle = 1.1, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
+function ACTS.heal(J, t, len, s) -- both arms up, a quick hop
+	local u = ease(t / 0.16) * (1 - ease((t - len + 0.15) / 0.15))
+	arms(J, (-2.7 + sin(t * 22) * 0.2) * u, (-2.7 - sin(t * 22) * 0.2) * u, -0.3, -0.3, 0.35 * u)
+	J.body, J.head = A(-0.18 * u, 0, sin(t * 22) * 0.06), A(-0.2 * u, 0, 0)
+	legs(J, -0.15 * u, 0.2 * u, 0.15, 0.15, 0.12)
+	return V(0, abs(sin(t * 11)) * 0.7 * s * u, 0)
+end
+function ACTS.scratch(J, t, len, s, p) -- one hand on the headphones, the other scratches the record
+	local u = ease(t / 0.2) * (1 - ease((t - len - 1.5) / 0.3))
+	local q = t * 17
+	arms(J, -2.5 * u, (-0.95 + sin(q) * 0.3) * u, -1.5 * u, (-0.75 - sin(q) * 0.35) * u, 0.35 * u)
+	J.body, J.head = A(0.16 * u, sin(q) * 0.14 * u, 0), A(0.1 + abs(sin(q * 0.5)) * 0.3 * u, 0, 0.3 * u)
+	legs(J, -abs(sin(q * 0.5)) * 0.3 * u, 0, abs(sin(q * 0.5)) * 0.6 * u, 0.1, p.wide)
+	return V(0, abs(sin(q * 0.5)) * 0.25 * s * u, 0)
+end
+function ACTS.floor(J, t, len, s, p) -- points at the sky and at the ground, once for each beat
+	local u = ease(t / 0.2) * (1 - ease((t - len - 3.2) / 0.3))
+	local beat = t / 1.1
+	local g, k = floor(beat) % 2 == 0 and 1 or -1, ease((beat % 1) / 0.25)
+	local a = mix(-g, g, k)
+	arms(J, mix(-0.6, -2.8, (a + 1) / 2) * u, mix(-0.6, -2.8, (1 - a) / 2) * u, -0.1, -0.1, 0.7 * u)
+	J.body, J.head = A(-0.05, a * 0.5 * u, a * 0.16 * u), A(-0.1, -a * 0.3 * u, 0)
+	legs(J, a * 0.25 * u, -a * 0.25 * u, 0.25, 0.25, p.wide)
+	return V(0, sin(min(1, k) * pi) * 0.8 * s * u, 0)
+end
+function ACTS.crowd(J, t, len, s, p)
+	return ACTS.burst(J, t, len, s, p)
+end
+Animate.LINGER = { heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.35, spikes = 0.45, juggle = 1.1, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
 
 local function dance(J, e, now, s)
 	local style, b = e.id % 3, now * 7.4 + e.phase * 0.05
@@ -319,6 +350,9 @@ function THING.gnome(_, e, now) -- sings with its whole body
 end
 function THING.star(_, e, now)
 	return V(0, sin(now * 6 + e.phase) * 0.3, 0) * A(0, now * 7, 0) * V(0, 2.2, 0) * A(0, 0, now * 9) * V(0, -2.2, 0)
+end
+function THING.record(_, e, now)
+	return V(0, 2.2, 0) * A(sin(now * 8 + e.phase) * 0.14, now * 15, 0) * V(0, -2.2, 0)
 end
 function THING.van(_, e, now)
 	return V(0, abs(sin(now * 21)) * 0.3, 0) * A(0, -pi / 2, 0) * A(sin(now * 13) * 0.03, 0, sin(now * 9) * 0.02 + 0.02)

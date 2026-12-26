@@ -184,6 +184,12 @@ S.hatpropeller = { { "ball", "4d8fd6", 0, 0, 0, 1.5, 1.2, 1.5 }, { "cyl", "8390a
 S.hatfish = { { "ball", "aee6f7", 0, 0.5, 0, 1.7, 1.3, 1.7 }, { "ball", "ff8a1f", 0, 0.5, 0.75, 0.6, 0.4, 0.3 } }
 S.hatnightcap = { { "cyl", "fff6e6", 0, 0, 0, 1.7, 0.3, 1.7 }, { "ball", "5a4a9a", 0, 0.4, 0, 1.3, 1.4, 1.3 }, { "ball", "ffd23e", 0.8, 0.5, 0, 0.4, 0.4, 0.4 } }
 S.hatcrown = { { "cyl", "ffc31f", 0, 0.15, 0, 1.6, 0.45, 1.6 }, { "ball", "c9264e", 0, 0.35, 0, 1.3, 0.9, 1.3 }, { "box", "ffc31f", 0.7, 0.6, 0, 0.2, 0.6, 0.3 }, { "box", "ffc31f", -0.7, 0.6, 0, 0.2, 0.6, 0.3 }, { "box", "ffc31f", 0, 0.6, 0.7, 0.3, 0.6, 0.2 } }
+S.trench = zombie({ skin = "9fd86a", hair = "7a5230", shirt = "c79a62", shirtDark = "a87c48", pants = "c79a62" }, 1.05, { { "cyl", "7a5230", 0, 5.3, 0, 3.2, 0.2, 3.2 }, { "cyl", "7a5230", 0, 5.8, 0, 2, 1, 2 } })
+S.nurse = zombie({ skin = "a8dcc0", hair = "7a3f8f", shirt = "eafff6", shirtDark = "ff8fc0", pants = "58c9b0" }, 1, { { "cyl", "ffffff", 0, 5.7, 0, 1.9, 0.8, 1.9 }, { "ball", "e8432f", 0, 5.8, 0.95, 0.5, 0.5, 0.3 } })
+S.dj = zombie({ skin = "7fd0a0", hair = "ff5fb0", shirt = "2b2350", shirtDark = "4bf0e0", pants = "3a2f78" }, 1.5, { { "box", "241a3c", 2.2, 5, 0, 1.5, 2, 1.3 }, { "box", "241a3c", -2.2, 5, 0, 1.5, 2, 1.3 }, { "ball", "ff5fb0", 0, 6.2, 0, 2.2, 1.8, 2.2 } })
+S.record = { { "cyl", "1c1430", 0, 2.2, 0, 2.4, 0.2, 2.4 }, { "cyl", "4bf0e0", 0, 2.2, 0, 1, 0.24, 1 } }
+S.hatphones = { { "box", "ffe27a", 0, 0.15, 0, 1.5, 0.15, 0.25 }, { "box", "ff5fb0", 0.75, -0.5, 0, 0.3, 0.8, 0.7 }, { "box", "ff5fb0", -0.75, -0.5, 0, 0.3, 0.8, 0.7 } }
+S.hatdetective = { { "cyl", "7a5230", 0, 0, 0, 2.1, 0.1, 2.1 }, { "cyl", "7a5230", 0, 0.35, 0, 1.35, 0.65, 1.35 }, { "cyl", "e8432f", 0, 0.14, 0, 1.4, 0.18, 1.4 } }
 -- Weapon pictures reuse the models
 S.saw, S.boom, S.mine, S.bowl, S.bird = S.mower, S.boombox, S.banana, S.ball, S.pigeon
 Models.list = S

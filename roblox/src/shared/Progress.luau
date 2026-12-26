@@ -121,6 +121,12 @@ local WORDS = {
 	kills = function(n, have)
 		return `Zombies cleared: {have} of {n}`
 	end,
+	trench = function(n, have)
+		return `Trench coats cleared: {have} of {n}`
+	end,
+	dj = function()
+		return "Beat DJ Moan"
+	end,
 	dailies = function(n, have)
 		return n == 1 and "Win a daily challenge" or `Daily challenges won: {have} of {n}`
 	end,
@@ -132,7 +138,7 @@ function Progress.need(P, N) -- how far you are, how far you must be, in words. 
 			have += q
 		end
 	else
-		have = P[N[1]]
+		have = P[N[1]] or P.album[N[1]] or 0 -- a number you keep, or how many of one zombie you cleared
 	end
 	return have, N[2], WORDS[N[1]](N[2], min(have, N[2]))
 end

@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end, 45) then
@@ -280,16 +280,18 @@ local function poseRig(m, base)
 	end
 end
 
-local ZOMBIE = { walker = 1, runner = 1.5, brute = 0.7, spitter = 1, bomber = 1.6, foreman = 0.7, tyreking = 0.65, lid = 0.9, mole = 1.2, coach = 1.1, frost = 0.6, ringmaster = 0.9 }
-local BOSS = { foreman = true, tyreking = true, frost = true, ringmaster = true }
+local ZOMBIE = { walker = 1, runner = 1.5, brute = 0.7, spitter = 1, bomber = 1.6, foreman = 0.7, tyreking = 0.65, lid = 0.9, mole = 1.2, coach = 1.1, frost = 0.6, ringmaster = 0.9, trench = 0.8, nurse = 1.3, dj = 0.8 }
+local BOSS = { foreman = true, tyreking = true, frost = true, ringmaster = true, dj = true }
 local TIPS = {
 	lid = "The bin lid stops nails from the front. Use your special move, or get behind it",
 	mole = "Moles dig towards you. Keep moving, and watch for the soil",
 	coach = "The coach makes the others run faster. Get that one first",
+	trench = "That is not a tall man. When the coat falls, two small ones run out",
+	nurse = "The nurse patches the others up. Get that one first",
 	spitter = "Spitters keep their distance. Step out of the way of the slime",
 	bomber = "When a red circle appears, a bomber is about to blow. Get out of it",
 }
-local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2 }
+local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, trench = 1, nurse = 1, dj = 2 }
 local now = 0
 local focus = Vector3.zero -- where the camera looks
 
@@ -576,7 +578,7 @@ local function rootOf(player)
 	local c = player and player.Character
 	return c and c:FindFirstChild("HumanoidRootPart")
 end
-local BLOOD = { lid = Color3.fromHex("a5cf62"), mole = Color3.fromHex("a98468"), coach = Color3.fromHex("8fcf8a"), frost = Color3.fromHex("eef7ff"), ringmaster = Color3.fromHex("ffd23e"), walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
+local BLOOD = { lid = Color3.fromHex("a5cf62"), mole = Color3.fromHex("a98468"), coach = Color3.fromHex("8fcf8a"), frost = Color3.fromHex("eef7ff"), ringmaster = Color3.fromHex("ffd23e"), trench = Color3.fromHex("c79a62"), nurse = Color3.fromHex("a8dcc0"), dj = Color3.fromHex("ff5fb0"), walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
 local FX = {}
 local safe
 function FX.pop(id)
@@ -664,6 +666,39 @@ function FX.hype(x, z, r)
 	if near(x, z) then
 		play("shout")
 	end
+end
+function FX.split(x, z)
+	ring(x, z, 4, Color3.fromHex("c79a62"), 0.35)
+	burst(x, 3, z, Color3.fromHex("c79a62"), 12, 18, 1.3)
+	if near(x, z) then
+		play("slip")
+	end
+end
+local MINT = Color3.fromHex("6df0b8")
+function FX.heal(x, z, fx, fz) -- a green trail from the nurse to the one who feels better
+	ring(x, z, 3, MINT, 0.5, 0.2)
+	burst(x, 4, z, MINT, 5, 9, 0.9)
+	for i = 1, 3 do
+		burst(fx + (x - fx) * i / 4, 3, fz + (z - fz) * i / 4, MINT, 1, 4, 0.7)
+	end
+end
+local NEON = { Color3.fromHex("ff3f9f"), Color3.fromHex("ff8a1f") }
+function FX.floor(ix, iz, odd, t) -- the tiles that are about to hurt, around one player
+	local T, H = Data.TILE, Data.HALF
+	for i = -2, 2 do
+		for k = -2, 2 do
+			local x, z = (ix + i + 0.5) * T, (iz + k + 0.5) * T
+			if (ix + i + iz + k + odd) % 2 == 0 and abs(x) < H and abs(z) < H then
+				FX.warn("tile", x, z, T - 0.8, 0, t, NEON[odd + 1])
+			end
+		end
+	end
+	hud.tip("floor", "Step onto a tile that is not lit, every beat")
+	play("beat")
+	task.delay(t, function()
+		shake = max(shake, 0.3)
+		play("beat")
+	end)
 end
 function FX.van(x, z, a, len, t)
 	FX.warn("line", x, z, a, len, t, SUN)
@@ -1317,6 +1352,12 @@ local function drawFx(dt)
 				local d = w.a * 2 * (q == 1 and 1 or max(0.05, u))
 				p.Shape, p.Size = Enum.PartType.Cylinder, Vector3.new(0.12, d, d)
 				p.CFrame = CFrame.new(w.x, 0.1 + q * 0.03, w.z) * CFrame.Angles(0, 0, math.pi / 2)
+			end
+		elseif w.kind == "tile" then
+			for q, p in w.p do
+				local d = w.a * (q == 1 and 1 or max(0.05, u))
+				p.Shape, p.Size = Enum.PartType.Block, Vector3.new(d, 0.12, d)
+				p.CFrame = CFrame.new(w.x, 0.1 + q * 0.03, w.z)
 			end
 		else
 			for q, p in w.p do

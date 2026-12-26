@@ -7,6 +7,7 @@ Data.TICK = 1 / 20
 Data.SLOTS = 4 -- how many weapons, and how many items, one player can carry
 Data.HOLD = 0.35 -- how long to stand on a grocery bag to take it
 Data.WALK = 21
+Data.TILE = 12 -- one square of the last boss's dance floor
 
 -- Order matters: the server sends the number, the client looks up the name
 Data.KINDS = {
@@ -15,6 +16,7 @@ Data.KINDS = {
 	"coin", "meal", "toolbox", "crate",
 	"lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van",
 	"gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel",
+	"trench", "nurse", "dj", "record",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -179,6 +181,8 @@ Data.HATS = {
 	{ k = "bananas", name = "Banana crown", need = { "stamps", 12 } },
 	{ k = "fish", name = "Goldfish bowl", need = { "dailies", 7 } },
 	{ k = "crown", name = "Street crown", need = { "level", 30 } },
+	{ k = "detective", name = "Detective hat", need = { "trench", 60 } },
+	{ k = "phones", name = "Headphones", need = { "dj", 1 } },
 }
 -- Street favours: small jobs in the middle of a run. Each one pays a toolbox
 Data.FAVOURS = {
@@ -190,8 +194,8 @@ Data.FAVOURS = {
 Data.FAVOUR_ORDER = { "parcels", "lamp", "clear", "thief" }
 -- The album: who, how many for each of the three stamps
 Data.ALBUM = {
-	{ "walker", "Walker" }, { "runner", "Runner" }, { "spitter", "Spitter" }, { "brute", "Brute" }, { "bomber", "Bomber" }, { "lid", "Bin man" }, { "mole", "Mole" }, { "coach", "Coach" },
-	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" },
+	{ "walker", "Walker" }, { "runner", "Runner" }, { "spitter", "Spitter" }, { "brute", "Brute" }, { "bomber", "Bomber" }, { "lid", "Bin man" }, { "mole", "Mole" }, { "coach", "Coach" }, { "trench", "Trench coat" }, { "nurse", "Nurse" },
+	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" }, { "dj", "DJ Moan" },
 }
 Data.FOES = {
 	walker = { hp = 10, sp = 8, dmg = 6, r = 1.5, xp = 1 },
@@ -203,10 +207,14 @@ Data.FOES = {
 	lid = { hp = 20, sp = 7.4, dmg = 8, r = 1.8, xp = 4 },
 	mole = { hp = 20, sp = 10, dmg = 9, r = 1.6, xp = 4 },
 	coach = { hp = 34, sp = 8.5, dmg = 6, r = 1.6, xp = 6 },
+	-- Only on the night shift (level 21 and up). trench: two zombies in one coat, so be ready for the second fight. nurse: patches the others up
+	trench = { hp = 30, sp = 7.6, dmg = 9, r = 1.8, xp = 3 },
+	nurse = { hp = 34, sp = 8.5, dmg = 5, r = 1.6, xp = 6 },
 	foreman = { hp = 3200, sp = 10, dmg = 18, r = 4, xp = 0, heavy = true, boss = "The Foreman", moves = { "charge", "girders" } },
 	tyreking = { hp = 6500, sp = 9.5, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Tyre King", moves = { "tyres", "burst", "charge" } },
 	frost = { hp = 8000, sp = 9, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Mister Frost", moves = { "snowballs", "spikes", "charge" } },
 	ringmaster = { hp = 10000, sp = 10, dmg = 20, r = 3.8, xp = 0, heavy = true, boss = "The Ringmaster", moves = { "juggle", "vanish", "hat" } },
+	dj = { hp = 12000, sp = 9, dmg = 20, r = 4.2, xp = 0, heavy = true, boss = "DJ Moan", moves = { "scratch", "floor", "crowd" } },
 }
 
 -- goal: survive (seconds) | kills | hunt (elites) | boss
@@ -243,13 +251,20 @@ for i = 1, 20 do
 	if B.goal == "boss" then
 		L.bossHp = 9000 + i * 900
 	end
+	L.mix.trench = i % 2 == 1 and 0.6 or 0.3 -- somebody new on the night shift
+	if i >= 3 and i % 5 ~= 0 then
+		L.mix.nurse = i % 2 == 0 and 0.2 or 0.1
+	end
+	if i == 20 then
+		L.boss = "dj"
+	end
 	Data.LEVELS[20 + i] = L
 end
 -- All night: no end, a twist every minute, a boss every second one. It opens at level 5 and is played as "level 0"
 Data.NIGHT_FROM = 5
 Data.LEVELS[0] = { goal = "night", alive = 34, hp = 1.15, dmg = 0.95, mix = { walker = 4, runner = 1.5 } }
-Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 } } -- after how many minutes, who, how many
-Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster" }
+Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 }, { 6, "trench", 0.5 }, { 7, "nurse", 0.12 } } -- after how many minutes, who, how many
+Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster", "dj" }
 Data.TWISTS = {
 	{ k = "pay", name = "Pay day", text = "zombies drop far more coins" },
 	{ k = "rush", name = "Rush hour", text = "they run faster, but groceries come sooner" },
@@ -267,7 +282,7 @@ function Data.daily(day) -- first twist, second twist, and a level whose street 
 	local n = #Data.TWISTS
 	local a = day % n
 	local b = (a + 1 + day // n % (n - 1)) % n
-	return Data.TWISTS[a + 1], Data.TWISTS[b + 1], day % #Data.LOOKS * 5 + 1
+	return Data.TWISTS[a + 1], Data.TWISTS[b + 1], day % #Data.LOOKS == 4 and Data.NEON or day % #Data.LOOKS * 5 + 1
 end
 function Data.clock(s)
 	return string.format("%d:%02d", s // 60, s % 60)
@@ -303,9 +318,13 @@ Data.LOOKS = {
 		tree = "pine", bench = "snowman", pot = "planter", mark = "mark2", shops = { "shop5", "shop5", "shop1" }, bulbs = true },
 	{ name = "Midnight Fair", clock = 14.4, road = "4a4078", line = "ff9fd0", walk = "957bc0", lawn = "5b55a0", leaf = "ff7fc0", ambient = "7d6cb4", outdoor = "9a86cf", haze = "7a4596", bright = 1.5, tint = "e6dcff",
 		tree = "balloons", bench = "bench", pot = "stall", mark = "mark4", shops = { "shop3", "shop2", "shop3" }, bulbs = true, wheel = true },
+	{ name = "Neon Row", clock = 14.4, road = "4a4c92", line = "4bf0e0", walk = "7a78c0", lawn = "3f8088", leaf = "ff5fb0", ambient = "6a6cb8", outdoor = "8088cc", haze = "2f4f96", bright = 1.7, tint = "eaf0ff",
+		tree = "palm", bench = "bench", pot = "balloons", mark = "mark4", shops = { "shop2", "shop3", "shop0" }, bulbs = true },
 }
+Data.NEON = 36 -- the last five levels have a street of their own; the others take turns
 function Data.look(lv)
-	return Data.LOOKS[math.clamp((math.ceil(lv / 5) - 1) % #Data.LOOKS + 1, 1, #Data.LOOKS)]
+	local n = #Data.LOOKS
+	return Data.LOOKS[lv >= Data.NEON and n or (math.ceil(math.max(lv, 1) / 5) - 1) % (n - 1) + 1]
 end
 
 Data.THANKS = 1 -- how thankful the neighbours are for one zombie
