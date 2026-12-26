@@ -2,7 +2,7 @@
 const CHAPTERS = [
   { name: 'Sunset Avenue', hp: 1, dmg: 1, sky: ['#ff8a5c', '#ffd08a'], fog: '#f7ab78', sun: '#ffe0b0', road: '#6d5a72', line: '#ffe2a8', walk: '#e0a584', slab: '#d29474', lawn: '#c9864f', leaf: '#ff9a3d' },
   { name: 'Palm Boardwalk', hp: 1.6, dmg: 1.35, sky: ['#3fb9c4', '#fbeec2'], fog: '#b6e0d4', sun: '#fff3cf', road: '#4e93a0', line: '#fff3cf', walk: '#f1dcae', slab: '#e4c98f', lawn: '#e9b96c', leaf: '#2fa58c' },
-  { name: 'Whiteout Square', hp: 2.4, dmg: 1.75, sky: ['#7b7fc4', '#f4d9e6'], fog: '#cfc9e8', sun: '#fff0f2', road: '#7d83ad', line: '#ffffff', walk: '#e3e4f4', slab: '#cdd0ea', lawn: '#f6f4fb', leaf: '#ffffff' },
+  { name: 'Whiteout Square', hp: 2.4, dmg: 1.75, sky: ['#7b7fc4', '#f4d9e6'], fog: '#cfc9e8', sun: '#fff0f2', road: '#7d83ad', line: '#ffffff', walk: '#e3e4f4', slab: '#cdd0ea', lawn: '#e2e6f8', leaf: '#ffffff' },
   { name: 'Rust Yard', hp: 3, dmg: 2, sky: ['#a8402f', '#f0b27a'], fog: '#d98d68', sun: '#ffdcb8', road: '#57474f', line: '#ffcf6b', walk: '#b9806a', slab: '#a46c58', lawn: '#8c4f43', leaf: '#d9a441' },
   { name: 'Midnight Fair', hp: 3.6, dmg: 2.3, sky: ['#2a1a5e', '#d65a9c'], fog: '#7a4596', sun: '#e2d8ff', road: '#4a4078', line: '#ff9fd0', walk: '#957bc0', slab: '#846ab0', lawn: '#5b55a0', leaf: '#ff7fc0' },
 ];
@@ -170,6 +170,15 @@ const STREETS = [
   { swap: { tree: 'pine', bench: 'snowman' }, shops: [5, 5, 1], pad: 'ice', r: 3.1, tip: 'Ice is slippery for you, but slows zombies down', air: ['#ffffff'] },
   { swap: { tree: 'scrap', bench: 'tyres', planter: 'container' }, shops: [4, 4, 0], pad: 'oil', r: 2.6, tip: 'Oil slows everyone. An explosion sets it on fire', air: ['#ff8a1f', '#ffd23e'] },
   { swap: { tree: 'balloons', planter: 'stall' }, shops: [3, 2, 3], pad: 'spring', r: 1.15, tip: 'Trampolines throw you over the crowd', air: ['#ff6d92', '#4bd5f0', '#ffd23e'] },
+];
+
+// Light and dressing per street: sky light, ground bounce, their strength, sun height, lamp glow, birds, landing dust, landmark glow
+const MOODS = [
+  { sky: '#fff0e2', low: '#b0647c', hemi: 1.45, sun: 2.95, y: 23, lamp: '#ffb765', glow: .3, bird: '#b9b4cc', dust: '#ffd9b0' },
+  { sky: '#f2fdff', low: '#c9a06a', hemi: 1.7, sun: 2.75, y: 34, lamp: '#fff0b8', glow: .16, bird: '#ffffff', dust: '#fff0c4' },
+  { sky: '#dfe8ff', low: '#8d8fce', hemi: 1.6, sun: 2.2, y: 25, lamp: '#ffc46b', glow: .42, bird: '#ff7a5c', dust: '#ffffff', steps: '#8f9bd0', bulbs: 1 },
+  { sky: '#ffe2c8', low: '#7c4152', hemi: 1.4, sun: 2.7, y: 24, lamp: '#ff9a4a', glow: .38, bird: '#544a63', dust: '#d9a58a' },
+  { sky: '#d3c8ff', low: '#6b3fa0', hemi: 1.45, sun: 1.85, y: 30, lamp: '#ff9adf', glow: .6, bird: '#ffd0ea', dust: '#cbb8ff', bulbs: 1 },
 ];
 
 // Missions run in the background, three at a time: text, how many, reward weight
