@@ -111,6 +111,8 @@ const disc = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), ring = new THREE.
 B.disc = new Batch(disc, 200, { fx: true }); B.ring = new Batch(ring, 80, { fx: true });
 B.beam = new Batch(new THREE.BoxGeometry(1, 1, 1), 260, { fx: true }); B.orb = new Batch(new THREE.SphereGeometry(1, 14, 10), 60, { fx: true });
 B.flame = new Batch(new THREE.ConeGeometry(.5, 1, 6).translate(0, .5, 0), 260, { fx: true });
+for (const [k, n] of Object.entries({ wreck: 2, link: 40, pop: 40, gnome: 12, pot: 50 })) B[k] = new Batch(GEO[k], n, { shadow: k === 'wreck' || k === 'gnome' });
+B.duck = new Batch(GEO.hat_duck, 9, { shadow: true }); B.spark = new Batch(new THREE.OctahedronGeometry(1), 420, { fx: true });
 const col = Object.fromEntries(Object.entries({ white: '#fff', red: '#ff3b2f', orange: '#ff8a1f', yellow: '#ffd23e', blue: '#4bd5f0', deep: '#1f7bea', green: '#8ed04f', acid: '#c5e02c', violet: '#a98bff', goo: '#4c7a2c', mad: '#ff8f80', pink: '#ff6d92', ink: '#2c1a33', plum: '#8a35d6', ice: '#6fc4ff', g1: '#35c6e8', g2: '#7be04b', g3: '#ffb51f' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const paint = ['#e35d4a', '#f3c14b', '#4e9bb8', '#f4ede4', '#7d6aa8', '#63ab86'].map(c => new THREE.Color(c));
 const tints = ['#ffffff', '#ffe3d2', '#d9ecff', '#f3ffd8'].map(c => new THREE.Color(c));
@@ -321,6 +323,7 @@ function weapons(dt) {
   for (const k in G.inv) {
     const w = G.w[k] || (G.w[k] = { t: .3, a: 0 }), evo = G.evo[k], dmg = lvOf(k, 'dmg'), n = lvOf(k, 'n'), cd = lvOf(k, 'cd') * rate, r = (lvOf(k, 'r') || 0) * S.area;
     w.t -= dt; w.a += dt;
+    if (SHED[k]) { SHED[k](w, dt, dmg, n, cd, r, evo); continue; }
     if (k === 'nail' && w.t <= 0) {
       const e = nearest(p.x, p.z); if (!e) continue; w.t = cd; const a = atan2(e.x - p.x, e.z - p.z); p.aim = a; p.aimT = .35;
       for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * .13 + (evo ? rnd(-.06, .06) : 0); G.shots.push({ k, x: p.x + sin(a) * .8, y: 1, z: p.z + cos(a) * .8, vx: sin(q) * 19, vz: cos(q) * 19, life: 1.1, dmg, pierce: lvOf(k, 'pierce') + S.pierce, hit: [] }); }
@@ -382,6 +385,126 @@ function weapons(dt) {
     }
   }
 }
+// ---------- Weapons from the shed ----------
+const FESTIVE = [col.yellow, col.pink, col.blue, col.green, col.orange, col.violet], JET = 12;
+const SHED = {
+  hose(w, dt, dmg, n, cd, r, evo) { // the jet bends because each stretch of it left the nozzle a little earlier
+    const p = G.p, S = G.st, R = r, e = nearest(p.x, p.z, R + 1), want = e ? 1 : 0, first = !w.trail;
+    if (first) { w.trail = new Float32Array(JET); w.dir = p.dir; w.on = 0; w.st = w.tick = 0; }
+    if (e) { const q = atan2(e.x - p.x, e.z - p.z) - w.dir; w.dir += w.on < .05 ? q : clamp(atan2(sin(q), cos(q)), -dt * 2.8, dt * 2.8); if (w.on < .05) w.trail.fill(w.dir); p.aim = w.dir; p.aimT = .2; }
+    w.on = clamp(w.on + (want ? dt * 5 : -dt * 4), 0, 1);
+    for (w.st += dt; w.st > .025; w.st -= .025) { w.trail.copyWithin(1, 0, JET - 1); w.trail[0] = w.dir + sin(w.a * 5) * .3; }
+    w.len = R * w.on; w.n = n; w.wide = (evo ? .5 : .34) * S.area; if (w.on < .2 || (w.tick -= dt) > 0) return;
+    w.tick = .15 / (1 + S.haste + (G.ab.rage > 0 ? 1 : 0));
+    for (const e of G.foes) {
+      if (e.dead) continue; const dx = e.x - p.x, dz = e.z - p.z, d = hypot(dx, dz); if (d > w.len + e.r) continue; const a = w.trail[min(JET - 1, floor(d / R * JET))];
+      for (let i = 0; i < n; i++) {
+        const b = a + jetAngle(i, n), sx = sin(b), cz = cos(b), f = dx * sx + dz * cz; if (f < 0 || abs(dx * cz - dz * sx) > e.r + w.wide) continue;
+        if (evo) e.slow = max(e.slow, .6); hit(e, dmg, 'hose', sx * 2.1, cz * 2.1);
+        if (G.com.live && !e.still && random() < .1) { let m = 0; near(e.x, e.z, 3.6, q => { if (q !== e && !q.still && m++ < 3) { zap(e.x, .9, e.z, q.x, .9, q.z, .08); hit(q, lvOf('bolt', 'dmg') * .45, 'combo'); } }); if (m) Sound.play('zap'); }
+        break;
+      }
+    }
+    if (G.com.steam) for (const f of G.fires) {
+      if (f.gas || (f.wet || 0) > G.t0) continue; const dx = f.x - p.x, dz = f.z - p.z, d = hypot(dx, dz); if (d > w.len + f.r) continue; const b = w.trail[min(JET - 1, floor(d / R * JET))];
+      if (d > 1 && (dx * sin(b) + dz * cos(b) < 0 || abs(dx * cos(b) - dz * sin(b)) > f.r + .3)) continue;
+      f.wet = G.t0 + .9; G.fx.push({ k: 'steam', x: f.x, z: f.z, r: f.r * 1.5, t: 0, life: .7 }); near(f.x, f.z, f.r * 1.5, (e, x, z) => { const l = hypot(x, z) || 1; hit(e, f.dmg * 2, 'combo', x / l * 5, z / l * 5); }); Sound.play('glass');
+    }
+  },
+  wreck(w, dt, dmg, n, cd, r, evo) {
+    const p = G.p, L = evo ? 3.5 : 3; if (!w.balls || w.balls.length !== n) w.balls = Array.from({ length: n }, (_, i) => ({ x: p.x + (i ? L : -L), z: p.z, vx: 0, vz: 0, shook: 0 }));
+    for (const b of w.balls) {
+      let dx = b.x - p.x, dz = b.z - p.z, d = hypot(dx, dz) || .01; if (d > 25) { b.x = p.x - L; b.z = p.z; b.vx = b.vz = 0; continue; }
+      dx /= d; dz /= d; const spin = dx * (b.vz - p.vz) - dz * (b.vx - p.vx), way = spin < 0 ? -1 : 1, least = evo ? 9 : 7.5; // it never quite stops swinging, and always the way it was going
+      const push = (abs(spin) < least ? 26 : 0) * dt * way, out = d < L * .92 ? 22 * dt : 0, drag = Math.exp(-.7 * dt);
+      b.vx = b.vx * drag - dz * push + dx * out; b.vz = b.vz * drag + dx * push + dz * out;
+      b.x += b.vx * dt; b.z += b.vz * dt; dx = b.x - p.x; dz = b.z - p.z; d = hypot(dx, dz) || .01;
+      if (d > L) { dx /= d; dz /= d; b.x = p.x + dx * L; b.z = p.z + dz * L; const o = (b.vx - p.vx) * dx + (b.vz - p.vz) * dz; if (o > 0) { b.vx -= dx * o; b.vz -= dz * o; } }
+      const v = b.v = min(18, hypot(b.vx, b.vz)), D = dmg * (.5 + v / 12);
+      near(b.x, b.z, r, (e, x, z) => { if (e.wreck > G.t0) return; e.wreck = G.t0 + .32; hit(e, D, 'wreck', b.vx * .7 + x * 3, b.vz * .7 + z * 3); if (evo && v > 6 && b.shook < G.t0) b.boom = true; });
+      if (b.boom) { b.boom = false; b.shook = G.t0 + .7; G.fx.push({ k: 'ring', x: b.x, z: b.z, r: 3.2, t: 0, life: .4, c: col.yellow, a: 1 }); near(b.x, b.z, 3, (e, x, z) => { const l = hypot(x, z) || 1; hit(e, dmg * .5, 'wreck', x / l * 5, z / l * 5); }); shake = max(shake, .14); Sound.play('boom'); }
+      if (G.com.opener) for (let i = 0; i < 2; i++) { const a = G.t0 * 7 + i * PI, R = r + .75; near(b.x + cos(a) * R, b.z + sin(a) * R, .5, e => { if (e.can > G.t0) return; e.can = G.t0 + .3; hit(e, lvOf('saw', 'dmg') * .9, 'combo'); }); }
+    }
+  },
+  pop(w, dt, dmg, n, cd, r) {
+    if (w.t > 0) return; const c = G.foes.filter(e => !e.dead && !e.still && seen(e)); if (!c.length) return; w.t = cd; const p = G.p;
+    for (let i = 0; i < n; i++) { const e = pick(c); G.shots.push({ k: 'pop', x: p.x, y: 1, z: p.z, x0: p.x, z0: p.z, x1: e.x + rnd(-.5, .5), z1: e.z + rnd(-.5, .5), h: 5, t: -i * .16, life: 9, dmg, r, c: FESTIVE[floor(random() * 6)] }); }
+    Sound.play('jump');
+  },
+  gnome(w, dt, dmg, n, cd, r, evo) {
+    if (w.t > 0) return; w.t = cd; const p = G.p, on = G.shots.filter(s => s.k === 'gnome'); for (let i = 0; i < on.length + n - 10; i++) on[i].life = 0;
+    for (let i = 0; i < n; i++) {
+      const a = p.dir + PI + (i - (n - 1) / 2) * 1.1, d = n > 1 ? 1.5 : .8, x = p.x + sin(a) * d, z = p.z + cos(a) * d; G.shots.push({ k: 'gnome', x, z, dir: a, t: 0, cool: .3 + i * .15, life: 8 * G.st.dur, dmg, r, evo });
+      if (G.com.lawn) for (let j = 0; j < 3; j++) { const q = a + j * TAU / 3; G.shots.push({ k: 'mine', src: 'combo', x: x + sin(q) * 1.3, z: z + cos(q) * 1.3, life: 8, arm: .4, dmg: lvOf('mine', 'dmg') * .5, r: lvOf('mine', 'r') * G.st.area * .8, size: .8 }); }
+      bits(x, .3, z, col.green, 6, 2);
+    }
+    Sound.play('jump');
+  },
+};
+const jetAngle = (i, n) => n === 2 ? i * PI : (i - (n - 1) / 2) * .55;
+function popBurst(x, z, r, d, src, made, mini) {
+  near(x, z, r, (e, dx, dz) => hit(e, d, src, dx * 2, dz * 2));
+  G.fx.push({ k: 'pop', x, z, r, t: 0, life: calm ? .6 : 1, c: FESTIVE[floor(random() * 6)], c2: FESTIVE[floor(random() * 6)], n: mini ? 9 : 20 }); made.push({ k: 'glow', src, x, z, r: r * .9, dmg: d * .22, life: .95, tick: .3 }); Sound.play('boom');
+}
+function shedShot(s, dt, made) { // true when the shot was one of these
+  if (s.k === 'pop') {
+    s.t += dt / (s.mini ? .4 : .7); if (s.t < 0) return true; const t = min(1, s.t); s.x = s.x0 + (s.x1 - s.x0) * t; s.z = s.z0 + (s.z1 - s.z0) * t; s.y = 1 + (s.mini ? 2.4 * (1 - t) + sin(t * PI) * 1.5 : sin(t * PI * .75) * s.h);
+    if (!s.mini && random() < dt * 40) G.bits.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 1, vz: 0, t: 0, life: .35, c: s.c, s: .8, r: 0 });
+    if (s.t >= 1) {
+      s.life = 0; popBurst(s.x, s.z, s.r, s.dmg, 'pop', made, s.mini);
+      if (G.evo.pop && !s.mini) { const o = random() * TAU; for (let i = 0; i < 3; i++) { const a = o + i * TAU / 3; made.push({ k: 'pop', mini: true, x: s.x, y: 3, z: s.z, x0: s.x, z0: s.z, x1: s.x + cos(a) * s.r * 1.1, z1: s.z + sin(a) * s.r * 1.1, t: 0, life: 9, dmg: s.dmg * .4, r: s.r * .6, c: FESTIVE[i] }); } }
+    }
+  } else if (s.k === 'glow') { if ((s.tick -= dt) <= 0) { s.tick = .25; near(s.x, s.z, s.r, e => hit(e, s.dmg, s.src)); }
+  } else if (s.k === 'gnome') {
+    s.t += dt; if ((s.cool -= dt) <= 0) { const e = nearest(s.x, s.z, 8); s.cool = e ? .75 / (1 + G.st.haste + (G.ab.rage > 0 ? 1 : 0)) : .25; if (e) { s.dir = atan2(e.x - s.x, e.z - s.z); s.throwT = s.t; made.push({ k: 'pot', x: s.x, z: s.z, x0: s.x, z0: s.z, x1: e.x, z1: e.z, t: 0, life: 9, dmg: s.dmg, r: s.r }); } }
+    if (G.com.garden && (s.spray = (s.spray ?? .5) - dt) <= 0) { s.spray = 1.1; let m = 0; near(s.x, s.z, 2.3, (e, dx, dz) => { const l = hypot(dx, dz) || 1; m++; hit(e, lvOf('hose', 'dmg') * 2, 'combo', dx / l * 9, dz / l * 9); }); if (m) G.fx.push({ k: 'steam', wet: true, x: s.x, z: s.z, r: 2.4, t: 0, life: .5 }); }
+    if (s.life <= 0) { if (s.evo && s.t > 2) blast(s.x, s.z, 2.6, s.dmg * 1.6, 'gnome'); else bits(s.x, .5, s.z, col.red, 8, 3); }
+  } else if (s.k === 'pot') {
+    s.t += dt / .42; const t = min(1, s.t); s.x = s.x0 + (s.x1 - s.x0) * t; s.z = s.z0 + (s.z1 - s.z0) * t; s.y = .9 + sin(t * PI) * 1.7 - t * .6;
+    if (t >= 1) { s.life = 0; near(s.x, s.z, s.r, (e, dx, dz) => hit(e, s.dmg, 'gnome', dx * 2, dz * 2)); bits(s.x, .3, s.z, col.orange, 5, 3, .8); bits(s.x, .4, s.z, col.pink, 2, 2); G.fx.push({ k: 'ring', x: s.x, z: s.z, r: s.r, t: 0, life: .25, c: col.orange, a: .8 }); }
+  } else return false;
+  return true;
+}
+function shedAbilities(A, p, dt) {
+  if (A.flop && !p.jump) { blast(p.x, p.z, 5, A.flop.pow, 'flop'); G.fx.push({ k: 'ring', x: p.x, z: p.z, r: 7.5, t: 0, life: .55, c: col.blue, a: 1 }); p.safe = max(p.safe, .6); shake = max(shake, .4); A.flop = null; }
+  const D = A.ducks; if (!D) return; D.x += D.d * 13 * dt;
+  for (let i = 0; i < 9; i++) near(D.x - D.d * (i % 2) * 1.4, duckZ(D, i), 1.35, e => { if (e.duck === D.id) return; e.duck = D.id; hit(e, D.pow, 'ducks', D.d * 15, rnd(-3, 3)); });
+  if ((D.end - D.x) * D.d < 0) A.ducks = null;
+}
+const duckZ = (D, i) => D.z - view.top + 1 + i / 8 * (view.top + view.bot - 1.5);
+function drawShed(p, T) {
+  const h = G.w.hose;
+  if (h?.len > .3 && G.inv.hose) for (let j = 0; j < h.n; j++) {
+    const o = jetAngle(j, h.n), seg = h.len / JET; let x0 = p.x + sin(h.trail[0] + o) * .5, z0 = p.z + cos(h.trail[0] + o) * .5, y0 = 1.05;
+    for (let i = 1; i <= JET; i++) {
+      const a = h.trail[i - 1] + o, d = .5 + seg * i, u = i / JET, x = p.x + sin(a) * d, z = p.z + cos(a) * d, y = 1.05 + sin(u * PI) * .35 - u * u * .85, q = h.wide * (.5 + u * .55), ex = x + (x - x0) * .3, ez = z + (z - z0) * .3; // overlap a little so the bends have no gaps
+      B.beam.line(x0, y0, z0, ex, y, ez, q, col.ice, 1); B.beam.line(x0, y0 + q * .3, z0, ex, y + q * .3, ez, q * .6, col.blue, 1); if (i < 10) B.beam.line(x0, y0 + q * .55, z0, ex, y + q * .55, ez, q * .22, col.white, 1);
+      x0 = x; z0 = z; y0 = y;
+    }
+    B.disc.add(x0, .05, z0, 0, h.wide * 2.6, { c: col.blue, a: .45 }); B.ring.add(x0, .06, z0, 0, h.wide * (2 + (T * 4 + j) % 1 * 2.4), { c: col.white, a: 1 - (T * 4 + j) % 1 });
+    for (let i = 0; i < 9; i++) { const u = (T * 2.6 + i / 9) % 1, a = i * 2.4 + j; B.spark.add(x0 + cos(a) * u * 1.5, .1 + sin(u * PI) * .8, z0 + sin(a) * u * 1.5, a, .12 * (1.1 - u), { c: i % 2 ? col.white : col.blue, a: .95 }); }
+  }
+  if (G.inv.wreck && G.w.wreck?.balls) { const r = lvOf('wreck', 'r') * G.st.area; for (const b of G.w.wreck.balls) {
+    const dx = b.x - p.x, dz = b.z - p.z, d = hypot(dx, dz) || 1, a = atan2(dx, dz), n = 11;
+    B.wreck.add(b.x, r, b.z, a, r * 2, { rx: 1.2 }); for (let i = 0; i < n; i++) { const u = (i + .5) / n, q = .5 + u * (d - .5 - r * .9); B.link.add(p.x + dx / d * q, .85 + (r - .85) * u - sin(u * PI) * .25, p.z + dz / d * q, a + PI / 2, 1.05, { rx: i % 2 ? 1.57 : 0 }); }
+    if (b.v > 8) for (let i = 1; i < 4; i++) B.disc.add(b.x - b.vx * i * .035, .05 + i * .002, b.z - b.vz * i * .035, 0, r * (1 - i * .15), { c: col.yellow, a: .3 - i * .06 });
+    if (G.com.opener) for (let i = 0; i < 2; i++) { const q = T * 7 + i * PI; B.saw.add(b.x + cos(q) * (r + .75), .7, b.z + sin(q) * (r + .75), T * 24, .85); }
+  } }
+  for (const s of G.shots) {
+    if (s.k === 'pop' && s.t >= 0) B.pop.add(s.x, s.y, s.z, atan2(s.x1 - s.x0, s.z1 - s.z0), s.mini ? .55 : 1.15, { rx: min(1, s.t) * 1.9, b: .25 });
+    else if (s.k === 'pot') B.pot.add(s.x, s.y, s.z, s.t * 5, 1.15, { rx: s.t * 7 });
+    else if (s.k === 'gnome') { const k = min(1, s.t * 5, s.life * 4), t = s.t - (s.throwT ?? -9), hop = t < .25 ? sin(t / .25 * PI) : 0; B.gnome.add(s.x, hop * .3, s.z, s.dir, 1.25 * k, { rx: hop * .25, b: s.evo && s.life < 1 ? .5 + .5 * sin(T * 30) : 0 }); B.ring.add(s.x, .05, s.z, 0, .62 * k, { c: col.green, a: .7 }); }
+  }
+  for (const f of G.fx) {
+    const u = f.t / f.life;
+    if (f.k === 'pop') {
+      const e = 1 - (1 - u) ** 4, fall = u * u * 2.6; if (u < .14) B.orb.add(f.x, 2.4, f.z, 0, f.r * (.25 + u), { c: f.c, a: .55 * (1 - u * 7) }); B.disc.add(f.x, .05, f.z, 0, f.r, { c: f.c, a: .32 * (1 - u) });
+      for (let i = 0; i < f.n; i++) { const a = i * 2.39996, q = sqrt((i + .5) / f.n), y = 2.6 + (1 - q) * 1.6 * e - fall, x = f.x + cos(a) * q * f.r * e * 1.1, z = f.z + sin(a) * q * f.r * e * 1.1; B.spark.add(x, max(.1, y), z, a, .2 * (1.15 - u), { sy: .42 * (1.15 - u), c: i % 3 ? i % 2 ? f.c : f.c2 : col.white, a: 1 }); }
+    }
+    if (f.k === 'steam') { B.disc.add(f.x, .06, f.z, 0, f.r * sqrt(u), { c: f.wet ? col.blue : col.white, a: .6 * (1 - u) }); for (let i = 0; i < 5 && B.orb.n < 50; i++) { const a = i * 1.257; B.orb.add(f.x + cos(a) * f.r * .6 * sqrt(u), .3 + u * (f.wet ? .5 : 2), f.z + sin(a) * f.r * .6 * sqrt(u), 0, f.r * .32 * (.4 + u), { c: f.wet ? col.blue : col.white, a: .5 * (1 - u) }); } }
+  }
+  const D = G.ab.ducks; if (D) for (let i = 0; i < 9; i++) { const x = D.x - D.d * (i % 2) * 1.4, z = duckZ(D, i), q = sin(T * 13 + i * 2); B.duck.add(x, abs(q) * .35, z, D.d * PI / 2, 3.4, { rx: q * .12 }); B.ring.add(x - D.d, .06, z, 0, 1.2 + abs(q) * .5, { c: col.blue, a: .5 }); }
+}
 function zap(x, y, z, x2, y2, z2, w) {
   const pts = [[x, y, z]], n = 6; for (let i = 1; i < n; i++) { const t = i / n; pts.push([x + (x2 - x) * t + rnd(-.5, .5), y + (y2 - y) * t, z + (z2 - z) * t + rnd(-.3, .3)]); } pts.push([x2, y2, z2]);
   G.fx.push({ k: 'zap', pts, w, t: 0, life: .18 });
@@ -390,6 +513,7 @@ function shots(dt) {
   const p = G.p, made = [];
   for (const s of G.shots) {
     s.life -= dt;
+    if (shedShot(s, dt, made)) continue;
     if (s.hit) {
       s.x += s.vx * dt; s.z += s.vz * dt;
       near(s.x, s.z, .22, e => { if (s.hit.includes(e)) return; s.hit.push(e); if (s.cold) { e.slow = 2; if (s.cold > 1) e.frozen = 1.2; } const h = .1 * (s.push || 1); hit(e, s.dmg, s.k, s.vx * h, s.vz * h); if (s.k === 'shot' && G.com.shells && random() < .25) { let o = null; near(e.x, e.z, 4, q => { if (q !== e && !q.still && random() < .4) { o = q; return false; } }); if (o) { zap(e.x, .9, e.z, o.x, .9, o.z, .08); hit(o, lvOf('bolt', 'dmg') * .6, 'combo'); } } if (--s.pierce <= 0) { s.life = 0; return false; } });
@@ -399,7 +523,7 @@ function shots(dt) {
     } else if (s.k === 'rocket') {
       s.sp += 26 * dt; const l = hypot(s.vx, s.vz); s.x += s.vx / l * s.sp * dt; s.z += s.vz / l * s.sp * dt;
       if (random() < dt * 60) G.bits.push({ x: s.x, y: 1, z: s.z, vx: 0, vy: 1, vz: 0, t: 0, life: .3, c: random() < .5 ? col.orange : col.white, s: 1.1, r: 0 });
-      let b = s.life <= 0; near(s.x, s.z, .4, () => { b = true; return false; }); if (b) { s.life = 0; blast(s.x, s.z, s.r, s.dmg, s.k); if (G.com.chain) for (let i = 0; i < 2; i++) { const a = random() * TAU; made.push({ k: 'mine', src: 'combo', x: s.x + cos(a) * 1.3, z: s.z + sin(a) * 1.3, life: 6, arm: .35, dmg: lvOf('mine', 'dmg') * .7, r: lvOf('mine', 'r') * G.st.area * .85, size: .9 }); } }
+      let b = s.life <= 0; near(s.x, s.z, .4, () => { b = true; return false; }); if (b) { s.life = 0; blast(s.x, s.z, s.r, s.dmg, s.k); if (G.com.party) popBurst(s.x, s.z, lvOf('pop', 'r') * G.st.area, lvOf('pop', 'dmg') * .8, 'combo', made); if (G.com.chain) for (let i = 0; i < 2; i++) { const a = random() * TAU; made.push({ k: 'mine', src: 'combo', x: s.x + cos(a) * 1.3, z: s.z + sin(a) * 1.3, life: 6, arm: .35, dmg: lvOf('mine', 'dmg') * .7, r: lvOf('mine', 'r') * G.st.area * .85, size: .9 }); } }
     } else if (s.k === 'rang') {
       s.v -= 24 * dt; if (s.v < 0) { const dx = p.x - s.x, dz = p.z - s.z, d = hypot(dx, dz) || 1; if (d < .9) s.life = 0; s.x -= dx / d * s.v * dt; s.z -= dz / d * s.v * dt; } else { s.x += s.dx * s.v * dt; s.z += s.dz * s.v * dt; }
       near(s.x, s.z, .5 * s.size * G.st.area, e => { if (e.rang < G.t0) { e.rang = G.t0 + .22; hit(e, s.dmg, s.src || s.k, s.dx * 2, s.dz * 2); } });
@@ -534,10 +658,13 @@ function useAbility(i) {
   if (k === 'decoy') { G.ab.decoy = { x: p.x, z: p.z, t: 4.5, pow }; Sound.play('coin'); }
   if (k === 'rage') { G.ab.rage = v; Sound.play('evo'); }
   if (k === 'heal') { p.hp = min(G.st.max, p.hp + G.st.max * v / 100 * (HEROES[kit.hero].food || 1)); bits(p.x, 1, p.z, col.green, 24, 4); Sound.play('level'); }
+  if (k === 'flop') { const [x, z] = moveVec(), a = hypot(x, z) > .1 ? atan2(x, z) : p.dir; if (!(p.ride > 0)) p.jump = { t: 0, x: sin(a), z: cos(a) }; G.ab.flop = { pow }; Sound.play('jump'); }
+  if (k === 'ducks') { const d = sin(p.dir) < 0 ? -1 : 1, w = view.w + 3; G.ab.ducks = { d, x: p.x - d * w, end: p.x + d * w, z: p.z, pow, id: G.t0 }; Sound.play('engine'); Sound.play('jump'); }
   if (k === 'hole') { const e = nearest(p.x, p.z, 9); G.ab.hole = { x: e ? e.x : p.x, z: e ? e.z : p.z, t: 3.2, tick: 0, pow }; Sound.play('boom'); }
 }
 function abilities(dt) {
   const A = G.ab, p = G.p; for (const i of [0, 1]) G.cds[i] = max(0, G.cds[i] - dt);
+  shedAbilities(A, p, dt);
   A.shield = max(0, (A.shield || 0) - dt); A.rage = max(0, (A.rage || 0) - dt);
   if (A.dash) { const d = A.dash; p.x += d.x * 27 * dt; p.z += d.z * 27 * dt; near(p.x, p.z, 1.3, e => { if (d.hit.includes(e)) return; d.hit.push(e); hit(e, d.pow, 'dash', d.x * 9, d.z * 9); }); bits(p.x, .5, p.z, col.yellow, 2, 1.5); if ((d.t -= dt) <= 0) A.dash = null; }
   if (A.strike && (A.strike.t -= dt) <= 0) { const s = A.strike; s.t = .11; const c = G.foes.filter(e => !e.dead && seen(e)), e = c.length && random() < .7 ? pick(c) : null, x = e ? e.x : p.x + rnd(-1, 1) * min(view.w, 12), z = e ? e.z : p.z + rnd(-view.top, view.bot) * .85; blast(x, z, 2.8, s.pow, 'strike'); if (--s.n <= 0) A.strike = null; }
@@ -1077,6 +1204,7 @@ function drawGame(dt) {
   if (G.w.saw?.on > .02) { const n = lvOf('saw', 'n'), R = lvOf('saw', 'r') * G.st.area * G.w.saw.on; for (let i = 0; i < n; i++) { const a = T * 3.1 + i / n * TAU; B.saw.add(p.x + cos(a) * R, .75, p.z + sin(a) * R, T * 22, G.st.area * G.w.saw.on * 1.05); } }
   if (G.w.drone?.pos) G.w.drone.pos.forEach(([x, z], i) => B.drone.add(x, 2 + sin(T * 3 + i) * .12, z, G.w.drone.dir?.[i] || 0, 1.15));
   if (G.inv.boom) B.disc.add(p.x, .035, p.z, 0, lvOf('boom', 'r') * G.st.area, { c: col.pink, a: .16 });
+  drawShed(p, T);
   for (const s of G.globs) B.glob.add(s.x, .75, s.z, atan2(s.vx, s.vz), 1 + sin(T * 14) * .1);
   for (const b of G.bits) B.bit.add(b.x, b.y, b.z, b.r + b.t * 5, b.s * (1 - b.t / b.life), { rx: b.t * 8, c: b.c });
   for (const f of G.fx) {
