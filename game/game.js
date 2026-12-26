@@ -51,7 +51,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true, pow
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .5, 220);
 const hemi = new THREE.HemisphereLight('#fff', '#a07a8c', 1.7), sun = new THREE.DirectionalLight('#fff', 2.6);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .055;
 const torch = new THREE.PointLight('#ffd9a0', 0, 17, 1.1); torch.visible = false;
 scene.add(hemi, sun, sun.target, torch);
 scene.fog = new THREE.Fog('#fff', 40, 90);
@@ -66,6 +66,15 @@ lit.onBeforeCompile = s => {
     .replace('#include <begin_vertex>', `vec3 transformed = position;
       float sw = sin(iAnim.x) * aSwing.x; float sc = cos(sw), ss = sin(sw);
       vec2 q = transformed.yz - aSwing.yz; transformed.yz = aSwing.yz + vec2(q.x * sc - q.y * ss, q.x * ss + q.y * sc);`);
+  // A soft edge light and a gentle shine, so round things look round
+  s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+    vec3 eye = normalize(vViewPosition); float edge = 1. - max(0., dot(normal, eye));
+    outgoingLight += (diffuseColor.rgb * .5 + .05) * edge * edge * edge;
+    #if NUM_DIR_LIGHTS > 0
+      float shine = max(0., dot(normal, normalize(eye + directionalLights[0].direction))); shine *= shine; shine *= shine; shine *= shine; shine *= shine; shine *= shine;
+      outgoingLight += directionalLights[0].color * shine * .055;
+    #endif
+    #include <opaque_fragment>`);
 };
 const flat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -75,7 +84,7 @@ const flat = new THREE.ShaderMaterial({
 
 // One Batch draws every copy of one model with a single draw call. It is refilled each frame.
 class Batch {
-  constructor(geo, cap, { fx = false, shadow = !fx } = {}) {
+  constructor(geo, cap, { fx = false, shadow = !fx, lean = null } = {}) {
     this.cap = cap; this.n = 0; geo = geo.clone();
     this.anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
     geo.setAttribute('iAnim', this.anim);
@@ -84,6 +93,12 @@ class Batch {
     for (const a of [m.instanceMatrix, m.instanceColor, this.anim]) a.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = !fx; if (fx) m.renderOrder = 2;
     scene.add(m);
+    if (!lean) return;
+    // The light twin casts the shadow, and stands in for the full model in a huge crowd or on a slow phone
+    lean = lean.clone(); lean.setAttribute('iAnim', this.anim); this.full = geo; this.lean = lean;
+    if (!shadow) return; m.castShadow = false;
+    const t = this.twin = new THREE.InstancedMesh(lean, lit, cap); t.instanceMatrix = m.instanceMatrix; t.instanceColor = m.instanceColor; t.castShadow = true; t.frustumCulled = false; t.count = 0;
+    t.onBeforeShadow = () => { t.count = m.count; }; t.onAfterShadow = () => { t.count = 0; }; scene.add(t);
   }
   tail(i, c, a, b) {
     const C = this.mesh.instanceColor.array, A = this.anim.array;
@@ -103,14 +118,16 @@ class Batch {
     this.add((x + x2) / 2, (y + y2) / 2, (z + z2) / 2, atan2(dx, dz), w, { rx: -atan2(dy, h), sz: L, c, a });
   }
   flush() {
-    const m = this.mesh, n = m.count = this.n; m.visible = n > 0;
+    const m = this.mesh, n = m.count = this.n; m.visible = n > 0; if (this.twin) this.twin.visible = n > 0;
+    if (this.lean) m.geometry = plain || (packed && CROWD.has(this.k)) ? this.lean : this.full;
     if (n) for (const [a, k] of [[m.instanceMatrix, 16], [m.instanceColor, 3], [this.anim, 2]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
     this.n = 0;
   }
 }
 const B = {};
+let plain = false, packed = false; const CROWD = new Set(['walker', 'runner', 'hound', 'spitter', 'brute', 'bomber', 'splitter', 'guard', 'leaper', 'drummer', 'digger', 'thrower']);
 for (const [k, n] of Object.entries({ dare: 1, leaper: 160, drummer: 90, digger: 120, thrower: 120, tyre: 8, jam: 24, pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, bus: 1, van: 1, ...Object.fromEntries(Object.keys(HATS).map(k => ['hat_' + k, 1])), dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, mower: 8, pole: 6, trolley: 20, pigeon: 16, gull: 8, hook: 14, skin: 60, lens: 8, snowball: 16, boombox: 6, sofa: 6, fridge: 6, piano: 6, lights: 1, castle: 1, blanket: 1, basket: 1, drain: 1, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 300, saw: 10, bowl: 24, glob: 160, bit: 520 }))
-  B[k] = new Batch(GEO[k === 'decoy' ? 'pip' : k], n, { shadow: !['skin', 'hook', 'pigeon', 'gull', 'drain', 'blanket', 'gem', 'nail', 'bit', 'glob', 'coin'].includes(k) });
+  B[k] = new Batch(GEO[k === 'decoy' ? 'pip' : k], n, { lean: LEAN[k === 'decoy' ? 'pip' : k], shadow: !['skin', 'hook', 'pigeon', 'gull', 'drain', 'blanket', 'gem', 'nail', 'bit', 'glob', 'coin'].includes(k) });
 const disc = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), ring = new THREE.RingGeometry(.86, 1, 40).rotateX(-PI / 2);
 B.disc = new Batch(disc, 200, { fx: true }); B.ring = new Batch(ring, 80, { fx: true });
 B.beam = new Batch(new THREE.BoxGeometry(1, 1, 1), 260, { fx: true }); B.orb = new Batch(new THREE.SphereGeometry(1, 14, 10), 60, { fx: true });
@@ -118,7 +135,8 @@ B.flame = new Batch(new THREE.ConeGeometry(.5, 1, 6).translate(0, .5, 0), 260, {
 for (const [k, n] of Object.entries({ wreck: 4, link: 60, pop: 40, gnome: 12, pot: 50 })) B[k] = new Batch(GEO[k], n, { shadow: k === 'wreck' || k === 'gnome' });
 B.duck = new Batch(GEO.hat_duck, 9, { shadow: true }); B.spark = new Batch(new THREE.OctahedronGeometry(1), 420, { fx: true });
 // Street dressing. `glow` is a soft additive pool of light: every lamp, burst and landmark shares this one draw call.
-for (const [k, n] of Object.entries({ shopMark0: 6, shopMark1: 6, shopMark2: 6, shopMark3: 6, shopMark4: 6, jib: 6, wheel: 6, cabin: 48, bulbs: 24, bird: 60 })) B[k] = new Batch(GEO[k], n, { shadow: !['cabin', 'bulbs'].includes(k) });
+for (const [k, n] of Object.entries({ shopMark0: 6, shopMark1: 6, shopMark2: 6, shopMark3: 6, shopMark4: 6, jib: 6, wheel: 6, cabin: 48, bulbs: 24, bird: 60 })) B[k] = new Batch(GEO[k], n, { lean: LEAN[k], shadow: !['cabin', 'bulbs'].includes(k) });
+for (const k in B) B[k].k = k;
 B.glow = new Batch(new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), 90, { fx: true });
 B.glow.mesh.material = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -1470,7 +1488,7 @@ const SETTINGS = { sound: ['Sound', 'All effects and music'], music: ['Music', '
 const setOn = k => k === 'sound' ? meta.sound : meta.set[k];
 function applySettings() {
   Sound.set(meta.sound); Sound.tune(meta.set.music); document.body.classList.toggle('left', meta.set.left);
-  if (sun.castShadow === meta.set.fast) { sun.castShadow = !meta.set.fast; dpr = meta.set.fast ? 1 : min(devicePixelRatio || 1, 2); resize(); }
+  if (sun.castShadow === meta.set.fast) { sun.castShadow = !meta.set.fast; plain = meta.set.fast; dpr = meta.set.fast ? 1 : min(devicePixelRatio || 1, 2); resize(); }
 }
 function settings(back) {
   $('menu').hidden = true;
@@ -2012,20 +2030,20 @@ function drawHud() {
 let last = 0, slow = 0, frames = 0;
 function render(dt) {
   if (G && state !== 'menu') { drawGame(dt); drawHud(); } else drawMenu(dt);
-  for (const k in B) B[k].flush(); renderer.render(scene, camera); drawOver();
+  packed = !!G && G.foes.length > (packed ? 90 : 115); for (const k in B) B[k].flush(); renderer.render(scene, camera); drawOver();
 }
 function loop(now) {
   padStep(now);
   requestAnimationFrame(loop); const raw = last ? (now - last) / 1000 : 1 / 60, dt = min(.05, raw); last = now;
   if (state === 'play' && !window.__bot) { const q = G.slowmo > 0 && !calm ? .3 : 1; G.slowmo -= dt; const n = dt > .026 ? 2 : 1; for (let i = 0; i < n && state === 'play'; i++) step(dt * q / n); }
   render(state === 'play' || state === 'menu' || state === 'shop' ? dt : 0);
-  if (raw < .2) { slow += raw; if (++frames === 90) { if (slow / 90 > .024 && !meta.set.fast) { if (dpr > 1) { dpr = max(1, dpr - .5); resize(); } else if (sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } } slow = frames = 0; } } // step quality down on slow devices
+  if (raw < .2) { slow += raw; if (++frames === 90) { if (slow / 90 > .024 && !meta.set.fast) { if (!plain) plain = true; else if (dpr > 1) { dpr = max(1, dpr - .5); resize(); } else if (sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } } slow = frames = 0; } } // step quality down on slow devices
 }
 
 // Item pictures are photographs of the real 3D models.
 function shootIcons() {
   const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(30, 1, .1, 20), l = new THREE.DirectionalLight('#fff', 3.2); l.position.set(-2, 4, 4); s.add(new THREE.HemisphereLight('#fff', '#c9a3b0', 2.4), l);
-  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(144, 144); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(144, 144); const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.onBeforeCompile = lit.onBeforeCompile;
   const models = { ...Object.fromEntries(Object.entries(GEO.icons).filter(([, v]) => v).map(([k, v]) => [k, merge(v, false)])), meat: GEO.meat, coin: GEO.coin, chest: GEO.chest, parcel: GEO.parcel, truck: GEO.truck, dare: GEO.dare, bus: GEO.bus, van: GEO.van, ...Object.fromEntries(Object.keys(ENEMIES).filter(k => GEO[k]).map(k => [k, GEO[k]])), ...Object.fromEntries([...Object.keys(HEROES), ...Object.keys(PETS), ...Object.keys(HATS).map(k => 'hat_' + k)].map(k => [k, GEO[k]])) };
   for (const b of LEVEL_BOSSES) if (GEO[b.geo]) models[b.geo] = GEO[b.geo];
   for (const [k, g] of Object.entries(models)) { const q = g.clone(); q.center(); q.computeBoundingSphere(); const m = new THREE.Mesh(q, mat), R = q.boundingSphere.radius; m.rotation.set(HEROES[k] ? .1 : .35, HEROES[k] ? .35 : k === 'nail' || k === 'shoes' || k === 'rocket' ? 1.1 : -.5, 0); s.add(m); c.position.set(0, 0, R * (HEROES[k] ? 3.3 : 3.75)); c.lookAt(0, 0, 0); r.render(s, c); ICONS[k] = r.domElement.toDataURL(); s.remove(m); q.dispose(); }
@@ -2033,6 +2051,6 @@ function shootIcons() {
   r.dispose(); r.forceContextLoss();
 }
 shootIcons(); resize(); applySettings(); fillMissions(); menuUI(); street(meta.world); $('load').hidden = true; offerRun();
-if (location.hash === '#dev') window.__hs = { get G() { return G; }, get state() { return state; }, step, play, apply, render, options, event, keys, meta, near, useAbility, has, drop, tileAt, heroOpen, checkpoint, dailyLevel, playDay: d => play('daily', null, d), daily, track, get kit() { return kit; }, get world() { return world; }, levelInfo, win, rescues, get view() { return view; }, renderer, set chapter(c) { meta.world = c; } };
+if (location.hash === '#dev') window.__lit = lit, window.__hs = { set lean(v) { plain = v; }, get G() { return G; }, get state() { return state; }, step, play, apply, render, options, event, keys, meta, near, useAbility, has, drop, tileAt, heroOpen, checkpoint, dailyLevel, playDay: d => play('daily', null, d), daily, track, get kit() { return kit; }, get world() { return world; }, levelInfo, win, rescues, get view() { return view; }, renderer, set chapter(c) { meta.world = c; } };
 requestAnimationFrame(loop);
 }
