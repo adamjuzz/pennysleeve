@@ -81,7 +81,7 @@ const BOSSES = [
 ];
 // ---------- Campaign: 5 streets, 10 levels each ----------
 const LEVELS = 50;
-const GOALS = ['survive', 'kills', 'survive', 'hunt', 'mini', 'collect', 'survive', 'kills', 'hunt', 'boss'];
+const GOALS = ['survive', 'kills', 'race', 'hunt', 'mini', 'collect', 'defend', 'kills', 'hunt', 'boss'];
 const LEVEL_BOSSES = [
   { name: 'The Foreman', geo: 'bossA', sp: 2.5, dmg: 17, s: 2, moves: ['charge'] },
   { name: 'Tyre King', geo: 'bossB', sp: 2.4, dmg: 17, s: 2.2, moves: ['burst', 'charge'] },
@@ -113,12 +113,14 @@ const TWIST_ORDER = ['rush', 'night', 'barrels', 'giants', 'payday', 'fog', 'tin
 function levelInfo(L, goal = GOALS[L % 10]) {
   const w = Math.floor(L / 10), i = L % 10, q = { L, w, i, goal };
   if (goal === 'survive') q.need = 90 + i * 8 + w * 11;
+  if (goal === 'race') q.need = 7 + w;
+  if (goal === 'defend') q.need = 75 + w * 10;
   if (goal === 'kills') q.need = Math.round((200 + i * 25) * (1 + w * .6) / 10) * 10;
   if (goal === 'hunt') q.need = 3 + Math.ceil(w / 2);
   if (goal === 'collect') q.need = 8 + w;
   if (goal === 'mini') { q.boss = MINI_BOSSES[w]; q.at = 70 + w * 8; q.hp = 1900 * (1 + L * .3); }
   if (goal === 'boss') { q.boss = LEVEL_BOSSES[w]; q.at = 110 + w * 10; q.hp = 4500 * (1 + L * .3); }
-  q.text = { survive: `Survive ${Math.floor((q.need || 0) / 60)}:${String((q.need || 0) % 60).padStart(2, '0')}`, kills: `Defeat ${q.need} zombies`, hunt: `Hunt ${q.need} elites`, collect: `Collect ${q.need} parcels`, mini: `Beat ${q.boss?.name}`, boss: `Beat ${q.boss?.name}` }[goal];
+  q.text = { race: 'Catch the bus', defend: 'Guard the ice cream van', survive: `Survive ${Math.floor((q.need || 0) / 60)}:${String((q.need || 0) % 60).padStart(2, '0')}`, kills: `Defeat ${q.need} zombies`, hunt: `Hunt ${q.need} elites`, collect: `Collect ${q.need} parcels`, mini: `Beat ${q.boss?.name}`, boss: `Beat ${q.boss?.name}` }[goal];
   const open = CAST.filter(c => c[1] <= L), mix = {};
   open.forEach(([k, at, f], n) => { if (n === 0 || n === open.length - 1 || (n * 5 + L * 3) % 7 < 4) mix[k] = f; });
   if (mix.runner && mix.hound && mix.bomber) delete mix.hound; // three fast kinds at once leaves no way out
