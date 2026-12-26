@@ -8,6 +8,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // ---------- Saved progress ----------
 const SAVE = 'horde-street-v1';
 const meta = { coins: 0, level: 0, sel: 0, best: [0, 0, 0, 0, 0], stars: Array(LEVELS).fill(0), crowns: Array(LEVELS).fill(0), dark: false, combos: {}, hats: {}, hat: null, set: { music: true, shake: true, nums: true, buzz: true, fast: false, left: false }, shop: {}, mastery: {}, ability: { dash: 1 }, start: 'nail', equip: ['dash', null], old: false, hero: 'pip', pet: null, pets: {}, tips: {}, missions: [], lastMission: null, daily: { day: '', run: 0 }, sound: true };
+Object.assign(meta, { log: { kills: 0, bosses: 0, elite: 0, gold: 0, barrel: 0, evolve: 0, ability: 0, rescue: 0, clean: 0, streak: 0, time: 0, coins: 0, dmg: {}, foes: {} }, trophies: {}, heroXp: {}, perks: {} });
 const OLD = ['nail', 'saw', 'fire', 'bolt', 'rocket', 'bowl', 'boom', 'drone'];
 const lockOf = k => { for (const l in UNLOCKS) if (UNLOCKS[l] === k) return +l; return 0; }; // level number to clear, 0 if always yours
 function has(k) { return meta.level >= lockOf(k) || (meta.old && OLD.includes(k)); }
@@ -37,7 +38,9 @@ try {
   if (has(s.start) && WEAPONS[s.start]) meta.start = s.start;
   if (Array.isArray(s.equip)) meta.equip = [0, 1].map(i => ABILITIES[s.equip[i]] && has(s.equip[i]) ? s.equip[i] : null); if (!meta.equip[0]) meta.equip[0] = 'dash';
   for (const k in SHOP) meta.shop[k] = clamp(floor(+s.shop?.[k] || 0), 0, SHOP[k].max);
+  loadLog(s);
 } catch { /* first visit, or storage is off */ }
+if (!meta.perks.pip) loadLog({});
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(meta)); } catch { /* storage is off */ } };
 const owned = k => meta.shop[k] || 0;
 Sound.set(meta.sound);
@@ -193,7 +196,7 @@ function collide(o, r, onlyWalls) { // returns the wall it bumped into, if any
 // ---------- Game state ----------
 let state = 'menu', G = null, menuT = 0, shake = 0;
 let kit = { pet: meta.pet, hero: meta.hero, start: meta.start, equip: [...meta.equip] };
-const heroMax = () => 100 * (1 + owned('hp') * .1) * (HEROES[kit.hero].hp || 1);
+const heroMax = () => 100 * (1 + owned('hp') * .1) * (HEROES[kit.hero].hp || 1) * heroHp();
 function newRun(lv) {
   G = {
     t: 0, lv, chapter: lv ? lv.w : meta.world, done: 0, count: 0, elites: 0, nextElite: lv?.goal === 'hunt' ? 16 : 42, nextHorde: 68, ab: {}, cds: [0, 0], marks: [], corpses: [], streak: 0, streakT: 0, nextStreak: 75, truckT: rnd(28, 45), friends: [], lost: null, helpT: 14, goldT: rnd(48, 62), splats: [], pet: null, barrelT: 5, slowmo: 0, gotStar: false, ev: 0, kills: 0, coins: 0, lvl: 1, xp: 0, pending: 0, rolls: 1 + owned('roll'), life: owned('life'),
@@ -211,6 +214,7 @@ function stats() {
   const s = { atk: (1 + owned('atk') * .06) * (1 + crowns() * .01), haste: 0, dur: 1, area: 1, pick: 1.9 * (1 + owned('pick') * .15), speed: 1, armor: owned('armor') * .04, regen: 0, crit: .1, critx: 2, xp: 1, pierce: 0, coin: 1 + owned('coin') * .15 }, base = s.pick;
   for (const k in G.pas) for (const [q, v] of Object.entries(PASSIVES[k].add)) s[q] += (q === 'pick' ? base * v : v) * G.pas[k];
   for (const [q, v] of Object.entries(HEROES[kit.hero].add)) s[q] += v;
+  heroBonus(s);
   s.max = heroMax(); return s;
 }
 
@@ -275,7 +279,9 @@ function kill(e, quiet, src) {
   if (e.k === 'crate') { bits(e.x, .5, e.z, col.orange, 8); Sound.play('glass'); return drop(pick(['meat', 'meat', 'coin', 'coin', 'magnet', 'bomb']), e.x, e.z); }
   if (e.k === 'barrel') { if (!quiet && !G.ending) blast(e.x, e.z, 3.3, 70 * hpScale(min(G.t, 210)), 'barrel'); return; }
   G.kills++; track('kill'); if (e.elite) track('elite'); if (e.boss) track('boss'); if (!quiet) Sound.play('die');
+  logKill(e);
   if (!quiet && !G.ending) { G.streak++; G.streakT = 1.6; if (G.streak === G.nextStreak) { if (G.streak === 75) track('streak'); G.nextStreak += 150; G.ab.rage = max(G.ab.rage || 0, 4); const s = $('streak'); s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); Sound.play('evo'); tip('streak', 'Long kill streaks set you on fire for a few seconds'); } }
+  meta.log.streak = max(meta.log.streak, G.streak);
   if (!e.boss && G.corpses.length < 70 && seen(e, 2)) { const p = G.p, l = hypot(e.x - p.x, e.z - p.z) || 1, v = rnd(4, 8); G.corpses.push({ geo: e.geo, x: e.x, y: .2, z: e.z, vx: (e.x - p.x) / l * v + e.kx * .4, vy: rnd(5, 8.5), vz: (e.z - p.z) / l * v + e.kz * .4, t: 0, s: e.s, dir: e.dir, tint: e.tint, spin: rnd(7, 13) }); }
   if (e.boss) G.slowmo = 1.1;
   bits(e.x, .8 * e.s, e.z, col.green, e.boss ? 60 : e.elite ? 24 : 3, e.boss ? 9 : 4, e.s);
@@ -305,6 +311,7 @@ function drop(k, x, z) { const i = { k, x, z, t: 0 }; for (let n = 0; n < 3; n++
 function hurtHero(d) {
   const p = G.p; if (p.safe > 0 || G.ab.shield > 0 || p.jump || p.ride > 0 || G.ending || G.over) return;
   if (G.pet?.k === 'turtle' && G.pet.cool <= 0) { G.pet.cool = PETS.turtle.p[meta.pets.turtle - 1]; p.safe = .6; G.fx.push({ k: 'ring', x: p.x, z: p.z, r: 2.2, t: 0, life: .4, c: col.green, a: 1 }); Sound.play('coin'); return; }
+  G.scratched = true;
   p.hp -= d * max(.25, 1 - G.st.armor); p.hurt = 1; shake = max(shake, .18); Sound.play('hurt'); if (!calm && meta.set.buzz) try { navigator.vibrate?.(25); } catch { /* not allowed here */ }
   if (p.hp <= 0) {
     if (G.life) { G.life = 0; p.hp = G.st.max * .5; p.safe = 3; blast(p.x, p.z, 7, 200, 'nail'); banner('Second wind'); Sound.play('evo'); }
@@ -760,6 +767,7 @@ function rescues(dt) {
   const s = G.lost; if (s) {
     const d = hypot(p.x - s.x, p.z - s.z); s.dir = atan2(p.x - s.x, p.z - s.z); s.got = clamp(s.got + (d < 2.4 ? dt / 1.6 : -dt / 4), 0, 1);
     if (s.got >= 1) { addFriend(s.k, s.x, s.z); G.lost = null; G.helpT = rnd(32, 42); banner(`${HEROES[s.k].name} joins you`); Sound.play('evo'); G.fx.push({ k: 'ring', x: s.x, z: s.z, r: 5, t: 0, life: .5, c: col.yellow, a: 1 }); near(s.x, s.z, 5, (e, dx, dz) => { const l = hypot(dx, dz) || 1; e.kx += dx / l * 14; e.kz += dz / l * 14; }); }
+    if (s.got >= 1) meta.log.rescue++;
     else if (d > 55) { G.lost = null; G.helpT = 6; }
   }
   const pow = 8 * hpScale(min(G.t, 210)) * (G.lv ? G.lv.hpx ** .7 : 1);
@@ -797,6 +805,7 @@ function coach() {
 // ---------- One step of the game ----------
 function step(dt) {
   G.clock += dt; G.t0 = G.clock; const p = G.p, S = G.st;
+  meta.log.time += dt; if (G.clock > (G.trophyT || 1)) { G.trophyT = G.clock + 1; trophyCheck(true); }
   if (G.ending) { G.ending -= dt; if (G.ending <= 0) return finish(); }
   Sound.intensity(G.foes.length / 80 + (G.boss ? .4 : 0)); Sound.danger(G.ending ? 1 : p.hp / S.max);
   const [mx, mz] = G.over ? [0, 0] : moveVec(), sp = 4.9 * S.speed * (G.ab.rage > 0 ? 1.25 : 1);
@@ -945,6 +954,7 @@ function finish() {
   $('banner').classList.remove('on'); $('tip').classList.remove('on');
   Sound.music(false); dropRun(); if (G.won && G.lv) { track('clear'); if (G.p.hp >= G.st.max / 2) track('healthy'); }
   Sound.menu();
+  logRun();
   if (!G.lv) return finishLong(); if (G.lv.daily) return finishDaily();
   const L = G.lv.L, won = !!G.won, starsWere = totalStars(), before = meta.stars[L]; let gain = won ? round(G.lv.pay * (before & 1 ? .5 : 1)) : round(min(1, G.lv.need ? G.done / G.lv.need : G.t / G.lv.at) * G.lv.pay * .3), fresh = null, now = 0;
   if (won) {
@@ -953,6 +963,7 @@ function finish() {
   }
   const crown = won && G.lv.dark && !meta.crowns[L]; if (G.lv.dark) gain = round(won ? G.lv.pay * (crown ? 1 : .5) : gain); if (crown) meta.crowns[L] = 1; const opened = won && L === LEVELS - 1 && !(before & 1);
   const total = G.coins + gain; meta.coins += total; meta.sel = won ? min(L + 1, meta.level) : L; save();
+  logCoins(total);
   const joined = Object.keys(HEROES).filter(k => HEROES[k].stars > starsWere && heroOpen(k));
   const pal = won && !(before & 1) && Object.keys(PETS).find(k => PETS[k].level === L + 1 && petOpen(k)); if (pal && !meta.pet) { meta.pet = pal; save(); }
   const f = fresh && thing(fresh), row = [['Clear the level', 1], ['Finish with half your health', 2], ['Find the star', 4]];
@@ -964,17 +975,20 @@ function finish() {
   ${missionNote()}<button class="big" id="again">${won && L < LEVELS - 1 ? 'Next level' : 'Try again'}</button><div class="row"><button id="toGear" class="${canGear() ? 'dotted' : ''}">Gear</button><button id="toShop" class="${canShop() ? 'dotted' : ''}">Upgrades</button></div><button id="home">Home</button>${won ? '' : damageHTML()}`, 'end');
   celebrate(won); $('again').onclick = () => play(); $('home').onclick = home; $('toGear').onclick = () => { home(); gear('w'); }; $('toShop').onclick = () => { home(); shop(); };
 }
-const missionNote = () => ready() ? `<p class="note">${ready()} mission${ready() > 1 ? 's' : ''} ready to collect at home</p>` : '';
+const missionNote = () => (ready() ? `<p class="note">${ready()} mission${ready() > 1 ? 's' : ''} ready to collect at home</p>` : '') + endNotes();
 function finishDaily() {
   const won = !!G.won, day = G.lv.daily, first = won && meta.daily.day !== day, total = G.coins + (first ? dailyPay() : 0);
   if (first) meta.daily = { day, run: meta.daily.day === yesterday() ? meta.daily.run + 1 : 1 }; if (meta.daily.run >= HATS.halo.days) meta.hats.halo = 1; meta.coins += total; save();
   sheet(`<h2>${won ? 'Challenge won' : G.why || 'Overrun'}</h2><p>${first ? meta.daily.run > 1 ? `That makes ${meta.daily.run} days in a row.` : 'Come back tomorrow for a new one.' : won ? 'You already had the reward for this one.' : 'You can try again as often as you like today.'}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${missionNote()}<button class="big" id="again">${won ? 'Home' : 'Try again'}</button>${won ? '' : '<button id="home">Home</button>'}`, 'end');
+  logCoins(total);
+  sheet(`<h2>${won ? 'Challenge won' : 'Overrun'}</h2><p>${first ? meta.daily.run > 1 ? `That makes ${meta.daily.run} days in a row.` : 'Come back tomorrow for a new one.' : won ? 'You already had the reward for this one.' : 'You can try again as often as you like today.'}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${missionNote()}<button class="big" id="again">${won ? 'Home' : 'Try again'}</button>${won ? '' : '<button id="home">Home</button>'}`, 'end');
   celebrate(won); $('again').onclick = () => won ? home() : play('daily'); if (!won) $('home').onclick = home;
 }
 function finishLong() {
   const won = !!G.won, i = G.chapter, total = G.coins + round(G.t / 6 + (won ? 200 * (i + 1) : 0)), best = G.t > meta.best[i];
   meta.coins += total; meta.best[i] = max(meta.best[i], floor(G.t)); save();
-  sheet(`<h2>${won ? 'Street cleared' : 'Overrun'}</h2><p>${best ? 'Your longest run on this street.' : `Your best here is ${mmss(meta.best[i])}.`}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>survived</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${damageHTML()}<button class="big" id="again">Play again</button><button id="home">Home</button>`, 'end');
+  logCoins(total);
+  sheet(`<h2>${won ? 'Street cleared' : 'Overrun'}</h2><p>${best ? 'Your longest run on this street.' : `Your best here is ${mmss(meta.best[i])}.`}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>survived</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${endNotes()}${damageHTML()}<button class="big" id="again">Play again</button><button id="home">Home</button>`, 'end');
   $('again').onclick = () => play(true); $('home').onclick = home;
 }
 
@@ -986,6 +1000,7 @@ function menuUI() {
   $('chTwist').textContent = q.twist ? TWISTS[q.twist].name : ''; $('shopBtn').classList.toggle('dotted', canShop() > 0); $('gearBtn').classList.toggle('dotted', canGear() > 0); $('missBtn').classList.toggle('dotted', ready() > 0); $('dailyBtn').classList.toggle('dotted', meta.daily.day !== today());
   $('chStars').innerHTML = meta.dark ? crownSVG(meta.crowns[meta.sel]) : [1, 2, 4].map(b => starSVG(meta.stars[meta.sel] & b)).join('');
   $('prev').disabled = !meta.sel; $('next').disabled = meta.sel >= meta.level; $('bankN').textContent = meta.coins; $('starN').textContent = `${totalStars()} / ${LEVELS * 3}`;
+  trophyCheck(); if (trophiesReady()) $('missBtn').classList.add('dotted'); $('heroBtn').classList.toggle('dotted', Object.keys(HEROES).some(perkWaits));
 }
 let shown = -1; const street = w => { if (w !== shown) { shown = w; setChapter(w); } };
 function home() { state = 'menu'; G = null; $('modal').hidden = true; $('hud').hidden = true; $('menu').hidden = false; $('banner').classList.remove('on'); Sound.music(false); menuUI(); street(meta.world); }
@@ -1023,17 +1038,122 @@ const missionPay = m => round((90 + meta.level * 7) * MISSIONS[m.k][2] / 5) * 5,
 function fillMissions() {
   while (meta.missions.length < 3) { const k = pick(Object.keys(MISSIONS).filter(q => q !== meta.lastMission && !meta.missions.some(m => m.k === q) && (q !== 'boss' || meta.level > 3) && (q !== 'elite' || meta.level > 1))); meta.missions.push({ k, n: 0, need: round(MISSIONS[k][1] * (1 + min(meta.level, 40) / 40)) }); }
 }
-function track(k, n = 1) { for (const m of meta.missions) if (m.k === k) m.n = min(m.need, m.n + n); }
+function track(k, n = 1) { count(k, n); for (const m of meta.missions) if (m.k === k) m.n = min(m.need, m.n + n); }
+function count(k, n) { if (k === 'elite' || k === 'barrel' || k === 'evolve' || k === 'ability') meta.log[k] += n; } // lifetime totals for trophies
 const ready = () => meta.missions.filter(m => m.n >= m.need).length;
 function missions() {
   $('menu').hidden = true;
   sheet(`<h2>Missions</h2><p>They fill up while you play. Collect one to get another.</p>${meta.missions.map((m, i) => `<div class="buy"><div><b>${missionText(m)}</b><div class="bar"><i style="width:${m.n / m.need * 100}%"></i></div><span>${m.n} of ${m.need}</span></div><button data-m="${i}" ${m.n >= m.need ? '' : 'disabled'}>${missionPay(m)} coins</button></div>`).join('')}<button id="home">Done</button>`, 'shop');
-  $('home').onclick = home; $('sheet').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const [m] = meta.missions.splice(+b.dataset.m, 1); meta.coins += missionPay(m); meta.lastMission = m.k; fillMissions(); save(); Sound.play('evo'); missions(); });
+  jobTabs('m');
+  $('home').onclick = home; $('sheet').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const [m] = meta.missions.splice(+b.dataset.m, 1); logCoins(missionPay(m)); meta.coins += missionPay(m); meta.lastMission = m.k; fillMissions(); save(); Sound.play('evo'); missions(); });
 }
 $('dailyBtn').onclick = daily; $('missBtn').onclick = missions;
 
+// ---------- Trophies, records, the zombie book and hero levels ----------
+const allTrophies = Object.values(TROPHIES).flatMap(g => Object.entries(g)), allBosses = [...new Map([...MINI_BOSSES, ...LEVEL_BOSSES, ...BOSSES].map(b => [b.name, b])).values()];
+const bookKinds = Object.keys(ENEMIES).filter(k => k !== 'crate' && k !== 'barrel' && ENEMIES[k].dmg > 0);
+const clears = () => meta.stars.reduce((n, m) => n + (m & 1), 0), nice = n => floor(n).toLocaleString('en-US');
+function loadLog(s) {
+  const num = v => { v = +v; return v > 0 && isFinite(v) ? v : 0; };
+  for (const k in meta.log) if (typeof meta.log[k] === 'number') meta.log[k] = num(s.log?.[k]);
+  for (const k in WEAPONS) if (num(s.log?.dmg?.[k])) meta.log.dmg[k] = num(s.log.dmg[k]);
+  for (const k of [...Object.keys(ENEMIES), 'gold', ...[...MINI_BOSSES, ...LEVEL_BOSSES, ...BOSSES].map(b => b.name)]) if (num(s.log?.foes?.[k])) meta.log.foes[k] = floor(num(s.log.foes[k]));
+  if (!s.log) meta.stars.forEach((m, L) => { const b = m & 1 && levelInfo(L).boss; if (b) { meta.log.bosses++; meta.log.foes[b.name] = 1; } }); // older saves: bosses on cleared levels count once
+  for (const g of Object.values(TROPHIES)) for (const k in g) if ([1, 2].includes(s.trophies?.[k])) meta.trophies[k] = s.trophies[k];
+  for (const k in HEROES) { meta.heroXp[k] = floor(num(s.heroXp?.[k])); meta.perks[k] = PERKS.map((_, i) => [0, 1].includes(s.perks?.[k]?.[i]) ? s.perks[k][i] : -1); }
+}
+function heroAtLevel(k) { let l = 1, x = meta.heroXp[k] || 0; while (l < HERO_MAX && x >= heroNeed(l)) x -= heroNeed(l++); return { l, x, need: l < HERO_MAX ? heroNeed(l) : 0 }; }
+const perksOf = k => { const l = heroAtLevel(k).l; return PERKS.map((p, i) => l >= p.at ? p.pick[meta.perks[k]?.[i]] : null).filter(Boolean); };
+const perkWaits = k => heroOpen(k) && PERKS.some((p, i) => meta.perks[k][i] < 0 && heroAtLevel(k).l >= p.at);
+function heroHp() { return perksOf(kit.hero).reduce((n, p) => n * (p.hp || 1), 1); }
+function heroBonus(s) { s.atk *= 1 + (heroAtLevel(kit.hero).l - 1) * .01; for (const p of perksOf(kit.hero)) for (const q in p.add) s[q] += p.add[q]; }
+
+function logKill(e) {
+  const k = e.boss ? e.boss.name : e.gold ? 'gold' : e.k, L = meta.log; L.kills++; if (e.boss) L.bosses++; if (e.gold) L.gold++;
+  if (!L.foes[k] && k !== 'walker') toast('In the zombie book', bookName(k), ICONS[k === 'gold' ? k : e.geo]);
+  L.foes[k] = (L.foes[k] || 0) + 1;
+}
+function logCoins(n) { meta.log.coins += max(0, floor(+n || 0)); }
+let grown = null; // hero level reached in the run that just ended
+function logRun() {
+  const L = meta.log, k = kit.hero, was = heroAtLevel(k).l; if (G.won && G.lv && !G.scratched) L.clean++;
+  for (const w in G.dealt) if (WEAPONS[w]) L.dmg[w] = (L.dmg[w] || 0) + G.dealt[w];
+  meta.heroXp[k] = (meta.heroXp[k] || 0) + round(G.clock / 5 * (G.won ? 1.5 : 1)); const l = heroAtLevel(k).l; grown = l > was ? { k, l } : null;
+}
+function trophyNow(t) {
+  if (t.of === 'bossKinds') return allBosses.filter(b => meta.log.foes[b.name]).length;
+  if (t.of === 'combos') return Object.keys(meta.combos).length;
+  if (t.of === 'mastery') return max(...Object.values(meta.mastery));
+  if (t.of === 'levels') return clears();
+  if (t.of === 'heroLevel') return max(...Object.keys(HEROES).map(k => heroAtLevel(k).l));
+  if (t.of === 'street') { let m = 0; for (let w = 0; w < LEVELS / 10; w++) { let n = 0; for (let i = 0; i < 10; i++) { const v = meta.stars[w * 10 + i]; n += (v & 1) + (v >> 1 & 1) + (v >> 2 & 1); } m = max(m, n); } return m; }
+  return meta.log[t.of] || 0;
+}
+const trophyNeed = t => t.need || { bossKinds: allBosses.length, combos: Object.keys(COMBOS).length, mastery: MASTERY }[t.of];
+function trophyCheck(show) { for (const [k, t] of allTrophies) if (!meta.trophies[k] && trophyNow(t) >= trophyNeed(t)) { meta.trophies[k] = 1; if (show) toast('Trophy earned', t.name, ICONS[t.pic]); } }
+const trophiesReady = () => allTrophies.filter(([k]) => meta.trophies[k] === 1).length;
+function endNotes() {
+  trophyCheck(); save(); const n = trophiesReady();
+  return `${grown ? `<p class="note">${HEROES[grown.k].name} is now level ${grown.l}${heroOpen(grown.k) && PERKS.some(p => p.at === grown.l) ? '. Pick a perk under Heroes' : ''}</p>` : ''}${n ? `<p class="note">${n} ${n > 1 ? 'trophies' : 'trophy'} ready to collect under Missions</p>` : ''}`;
+}
+// Small notices wait their turn in the bottom corner, away from the hero and the buttons
+const toasts = []; let toasting = false;
+function toast(kind, name, pic) { if (window.__bot || toasts.length > 5) return; toasts.push([kind, name, pic]); if (!toasting) nextToast(); }
+function nextToast() {
+  const t = toasts.shift(), b = $('toast'); toasting = !!t; if (!t) return;
+  if (!G) { toasts.length = 0; toasting = false; return; }
+  b.innerHTML = `<img alt="" src="${t[2]}"><div><span>${t[0]}</span><b>${t[1]}</b></div>`; b.classList.add('on'); if (t[0][0] === 'T') Sound.play('star');
+  setTimeout(() => { b.classList.remove('on'); setTimeout(nextToast, 350); }, 2600);
+}
+function jobTabs(on) { // one strip for the four pages behind the Missions button
+  const d = document.createElement('div'); d.className = 'row tabs jobs';
+  d.innerHTML = [['m', 'Missions', ready()], ['t', 'Trophies', trophiesReady()], ['r', 'Records'], ['z', 'Zombies']].map(([k, t, dot]) => `<button data-j="${k}" class="${k === on ? 'sel' : ''} ${dot ? 'dotted' : ''}">${t}</button>`).join('');
+  $('sheet').querySelector('h2').after(d); d.querySelectorAll('button').forEach(b => b.onclick = () => { Sound.play('tap'); ({ m: missions, t: trophies, r: records, z: book })[b.dataset.j](); });
+  $('home').onclick = home;
+}
+function trophies() {
+  $('menu').hidden = true; trophyCheck(); const n = allTrophies.filter(([k]) => meta.trophies[k]).length, r = trophiesReady();
+  const row = ([k, t]) => { const need = trophyNeed(t), v = min(need, trophyNow(t)), s = meta.trophies[k], full = s || v >= need; return `<div class="buy pic trophy ${s ? '' : 'todo'} ${s === 1 ? 'won' : ''}"><img alt="" src="${ICONS[t.pic] || ICONS.star}"><div><b>${t.name}</b><span>${t.text}</span>${full ? '' : `<div class="bar"><i style="width:${v / need * 100}%"></i></div><span>${nice(v)} of ${nice(need)}</span>`}</div>${s === 2 ? '<em>Collected</em>' : `<button data-c="${k}" ${s === 1 ? '' : 'disabled'}>${t.pay} coins</button>`}</div>`; };
+  const wait = allTrophies.filter(([k]) => meta.trophies[k] === 1);
+  sheet(`<h2>Trophies</h2><p>${n} of ${allTrophies.length} earned. You have ${nice(meta.coins)} coins.</p>${r > 1 ? `<button id="allT" class="up">Collect all ${r}: ${wait.reduce((a, [, t]) => a + t.pay, 0)} coins</button>` : ''}${r ? `<h3>Ready to collect</h3>${wait.map(row).join('')}` : ''}${Object.entries(TROPHIES).map(([g, o]) => { const l = Object.entries(o), rest = l.filter(([k]) => meta.trophies[k] !== 1).sort((a, b) => (meta.trophies[a[0]] || 0) - (meta.trophies[b[0]] || 0)); return rest.length ? `<h3>${g}<span>${l.filter(([k]) => meta.trophies[k]).length} of ${l.length}</span></h3>${rest.map(row).join('')}` : ''; }).join('')}<button id="home">Done</button>`, 'shop');
+  jobTabs('t'); const pay = ks => { for (const k of ks) { const t = allTrophies.find(q => q[0] === k)[1]; meta.trophies[k] = 2; meta.coins += t.pay; logCoins(t.pay); } save(); Sound.play('evo'); const y = $('modal').scrollTop; trophies(); $('modal').scrollTop = y; };
+  if ($('allT')) $('allT').onclick = () => pay(wait.map(w => w[0]));
+  $('sheet').querySelectorAll('[data-c]').forEach(b => b.onclick = () => pay([b.dataset.c]));
+}
+function records() {
+  $('menu').hidden = true; const L = meta.log, d = Object.entries(L.dmg).sort((a, b) => b[1] - a[1]).slice(0, 5), t = L.time, long = max(...meta.best);
+  const hero = Object.keys(HEROES).filter(k => meta.heroXp[k]).sort((a, b) => meta.heroXp[b] - meta.heroXp[a])[0];
+  const fav = (pic, kind, name, more) => `<div class="card fav"><img alt="" src="${ICONS[pic]}"><div><span>${kind}</span><b>${name}</b><span>${more}</span></div></div>`;
+  const cells = [[nice(L.kills), 'zombies defeated'], [t < 3600 ? `${floor(t / 60)}m` : `${floor(t / 3600)}h ${floor(t % 3600 / 60)}m`, 'time played'], [nice(L.streak), 'best streak'], [clears(), 'levels cleared'], [totalStars(), 'stars'], [long ? mmss(long) : '0:00', 'longest long run'], [nice(L.coins), 'coins earned'], [nice(L.bosses), 'bosses beaten'], [nice(L.elite), 'elites defeated'], [nice(L.gold), 'golden zombies'], [nice(L.rescue), 'survivors rescued'], [nice(L.evolve), 'weapons evolved']];
+  sheet(`<h2>Records</h2>${d.length ? fav(d[0][0], 'Favourite weapon', WEAPONS[d[0][0]].name, `${short(d[0][1])} damage so far`) : '<p>Play a level and your records will start to fill up.</p>'}${hero ? fav(hero, 'Favourite hero', HEROES[hero].name, `Level ${heroAtLevel(hero).l}`) : ''}<div class="sum recs">${cells.map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')}</div>${d.length > 1 ? `<h3>Most damage</h3><div class="dmg">${d.map(([k, v]) => `<p><span>${WEAPONS[k].name}</span><i style="width:${max(2, v / d[0][1] * 100)}%"></i><em>${short(v)}</em></p>`).join('')}</div>` : ''}<button id="home">Done</button>`, 'shop');
+  jobTabs('r');
+}
+const bookName = k => BOOK[k]?.[0] || ENEMIES[k]?.name || k[0].toUpperCase() + k.slice(1);
+function bookText(k) { // new kinds describe themselves until someone writes a line for them
+  if (BOOK[k]) return BOOK[k][1]; const e = ENEMIES[k]; if (typeof e?.text === 'string') return e.text; if (!e) return 'A tough one. Learn its moves and wait for a gap.';
+  return e.sp >= 2.8 ? 'Fast. Keep some room around you.' : e.hp >= 50 ? 'Slow to go down. Do not let it corner you.' : e.xp >= 3 ? 'Trouble in a crowd. Pick it out first.' : 'Easy to beat alone, dangerous in numbers.';
+}
+function book() {
+  $('menu').hidden = true; const f = meta.log.foes, kinds = [...bookKinds, 'gold'], met = [...kinds, ...allBosses.map(b => b.name)].filter(k => f[k]).length;
+  const where = k => { if (k === 'gold') return 'Turns up once in a while on any street'; const c = CAST.find(q => q[0] === k); return c ? `Look out for it from level ${c[1] + 1}` : 'Still out there somewhere'; };
+  const bossAt = b => { const w = LEVEL_BOSSES.findIndex(q => q.name === b.name), m = MINI_BOSSES.findIndex(q => q.name === b.name); return w >= 0 ? `Waits on level ${w * 10 + GOALS.indexOf('boss') + 1}` : m >= 0 ? `Waits on level ${m * 10 + GOALS.indexOf('mini') + 1}` : 'Found on long runs'; };
+  const row = (k, pic, hint) => `<div class="gear zed ${f[k] ? '' : 'lock'}"><img alt="" src="${ICONS[pic] || ICONS.walker}"><div><b>${f[k] ? bookName(k) : 'Not met yet'}</b><span>${f[k] ? bookText(k) : hint}</span>${f[k] ? `<span class="n">${nice(f[k])} defeated</span>` : ''}</div></div>`;
+  sheet(`<h2>Zombie book</h2><p>${met} of ${kinds.length + allBosses.length} pages filled. Defeat something once to add it.</p><h3>On the street</h3>${kinds.map(k => row(k, k, where(k))).join('')}<h3>Bosses</h3>${allBosses.map(b => row(b.name, b.geo, bossAt(b))).join('')}<button id="home">Done</button>`, 'shop');
+  jobTabs('z');
+}
+function heroLevels() { // adds the level bar and perks to each hero on the Heroes screen
+  const rows = $('sheet').querySelectorAll('.gear'); Object.keys(HEROES).forEach((k, n) => {
+    if (!heroOpen(k) || !rows[n]) return; const h = heroAtLevel(k), d = document.createElement('div'); d.className = 'grow';
+    d.innerHTML = `<div class="lv"><b>Level ${h.l}</b><div class="bar"><i style="width:${h.need ? h.x / h.need * 100 : 100}%"></i></div><span>${h.l > 1 ? `+${h.l - 1}% damage` : `${h.x} of ${h.need}`}</span></div>${PERKS.map((p, i) => h.l < p.at ? '' : `<div class="perks ${meta.perks[k][i] < 0 ? 'wait' : ''}">${p.pick.map((q, j) => `<button data-p="${k},${i},${j}" class="${meta.perks[k][i] === j ? 'sel' : ''}" aria-pressed="${meta.perks[k][i] === j}"><b>${q.name}</b><span>${q.text}</span></button>`).join('')}</div>`).join('')}`;
+    rows[n].append(d);
+  });
+  const p = document.createElement('p'); p.textContent = 'Heroes level up as you play them. Pick a perk at levels 5 and 10, and swap it any time.'; $('sheet').querySelector('p').after(p);
+  $('sheet').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const [k, i, j] = b.dataset.p.split(','), y = $('modal').scrollTop; meta.perks[k][i] = +j; save(); Sound.play('tap'); heroes(); $('modal').scrollTop = y; });
+}
+
 // ---------- Carry on after the page was closed mid-level ----------
 const RUN = 'horde-street-run', KEEP = ['t', 'ev', 'done', 'count', 'kills', 'coins', 'lvl', 'xp', 'rolls', 'life', 'nextElite', 'nextHorde', 'gotStar', 'inv', 'evo', 'pas', 'dealt', 'cds', 'clock', 'van', 'left', 'heading'];
+KEEP.push('scratched');
 const dropRun = () => { try { localStorage.removeItem(RUN); } catch { /* storage is off */ } };
 function checkpoint() {
   if (!G || G.over || G.won || G.ending || window.__bot || !['play', 'pause', 'pick', 'chest'].includes(state)) return;
@@ -1050,6 +1170,7 @@ function offerRun() {
   $('menu').hidden = true; const name = s.day ? 'the daily challenge' : s.long ? 'your long run' : `${s.dark ? 'nightmare' : 'level'} ${s.sel + 1}`;
   sheet(`<h2>Carry on?</h2><p>You left ${name} at ${mmss(+s.t || 0)}, with ${+s.kills || 0} zombies defeated.</p><button class="big" id="go">Carry on</button><button id="home">Give up and keep ${+s.coins || 0} coins</button>`, 'shop');
   $('go').onclick = () => { if (s.long) meta.world = clamp(+s.world || 0, 0, 4); else if (!s.day) { meta.sel = clamp(s.sel, 0, meta.level); meta.dark = s.dark === true && darkOpen(); } play(s.long ? true : s.day ? 'daily' : false, s); };
+  $('home').addEventListener('click', () => { logCoins(s.coins); });
   $('home').onclick = () => { meta.coins += max(0, floor(+s.coins || 0)); dropRun(); save(); home(); };
 }
 addEventListener('pagehide', checkpoint);
@@ -1114,6 +1235,7 @@ const tabClicks = () => $('sheet').querySelectorAll('[data-tab]').forEach(b => b
 function heroes() {
   $('menu').hidden = true;
   sheet(`<h2>Heroes</h2><div class="row two"><button class="sel">Heroes</button><button id="thats">Hats</button></div><p>You have ${totalStars()} stars. Earn up to 3 on every level.</p>${Object.entries(HEROES).map(([k, h]) => { const ok = heroOpen(k), on = meta.hero === k; return `<div class="gear ${ok ? '' : 'lock3'}"><img alt="" src="${ICONS[k]}"><div><b>${h.name}</b><span>${h.text}</span></div><div class="acts">${ok ? `<button data-h="${k}" class="${on ? 'sel' : ''}">${on ? 'Playing' : 'Choose'}</button>` : `<strong>${starSVG(1)} ${h.stars}</strong>`}</div></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
+  heroLevels();
   $('thats').onclick = hats; $('home').onclick = home; $('sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { meta.hero = b.dataset.h; save(); Sound.play('tap'); heroes(); });
 }
 $('heroBtn').onclick = heroes;
@@ -1292,7 +1414,9 @@ function shootIcons() {
   const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(30, 1, .1, 20), l = new THREE.DirectionalLight('#fff', 3.2); l.position.set(-2, 4, 4); s.add(new THREE.HemisphereLight('#fff', '#c9a3b0', 2.4), l);
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(144, 144); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const models = { ...Object.fromEntries(Object.entries(GEO.icons).filter(([, v]) => v).map(([k, v]) => [k, merge(v, false)])), meat: GEO.meat, coin: GEO.coin, chest: GEO.chest, parcel: GEO.parcel, truck: GEO.truck, bus: GEO.bus, van: GEO.van, ...Object.fromEntries(Object.keys(ENEMIES).filter(k => GEO[k]).map(k => [k, GEO[k]])), ...Object.fromEntries([...Object.keys(HEROES), ...Object.keys(PETS), ...Object.keys(HATS).map(k => 'hat_' + k)].map(k => [k, GEO[k]])) };
+  for (const b of LEVEL_BOSSES) if (GEO[b.geo]) models[b.geo] = GEO[b.geo];
   for (const [k, g] of Object.entries(models)) { const q = g.clone(); q.center(); q.computeBoundingSphere(); const m = new THREE.Mesh(q, mat), R = q.boundingSphere.radius; m.rotation.set(HEROES[k] ? .1 : .35, HEROES[k] ? .35 : k === 'nail' || k === 'shoes' || k === 'rocket' ? 1.1 : -.5, 0); s.add(m); c.position.set(0, 0, R * (HEROES[k] ? 3.3 : 3.75)); c.lookAt(0, 0, 0); r.render(s, c); ICONS[k] = r.domElement.toDataURL(); s.remove(m); q.dispose(); }
+  { const q = GEO.walker.clone(); q.center(); q.computeBoundingSphere(); mat.color.set('#ffd23e'); mat.emissive.set('#a86a00'); const m = new THREE.Mesh(q, mat); m.rotation.set(.35, -.5, 0); s.add(m); c.position.set(0, 0, q.boundingSphere.radius * 3.75); c.lookAt(0, 0, 0); r.render(s, c); ICONS.gold = r.domElement.toDataURL(); q.dispose(); } // the golden zombie
   r.dispose(); r.forceContextLoss();
 }
 shootIcons(); resize(); applySettings(); fillMissions(); menuUI(); street(meta.world); $('load').hidden = true; offerRun();
