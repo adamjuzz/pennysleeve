@@ -1,9 +1,10 @@
--- Everything flat on the screen: buttons, bars, the map menu, upgrades and results.
+-- Everything flat on the screen: buttons, bars, the menus and the results.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Data = require(Shared.Data)
 local Models = require(Shared.Models)
+local Progress = require(Shared.Progress)
 
 local Hud = {}
 local INK, PAPER, SUN, RED, GREEN = Color3.fromHex("2c1a33"), Color3.fromHex("fff8ec"), Color3.fromHex("ffc62e"), Color3.fromHex("ff5a4a"), Color3.fromHex("6fd44a")
@@ -141,20 +142,97 @@ function Hud.new(send)
 	local flash = make("Frame", { Name = "Hurt", Size = UDim2.fromScale(1, 1), BackgroundColor3 = RED, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0 }, gui)
 
 	-- ---------- Menus ----------
+	-- One panel: what you own on top, one page in the middle, the five pages to pick from below
 	local menu = make("Frame", { Name = "Menu", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
 	local mscale = make("UIScale", { Scale = 1 }, menu)
-	local function sheet(h)
-		local f = edge(box(menu, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 14), Size = UDim2.fromOffset(430, h), BackgroundColor3 = PAPER, Visible = false }, 20), 4)
+	local SAND, PLUM, BROWN, DULL = Color3.fromHex("f3dfc4"), Color3.fromHex("5a4366"), Color3.fromHex("8a5a1c"), Color3.fromHex("d8c7b0")
+	local LEFT, CENTER = Enum.TextXAlignment.Left, Enum.TextXAlignment.Center
+	local panel = edge(box(menu, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(430, 464), BackgroundColor3 = PAPER }, 20), 4)
+	local function label(parent, x, y, w, h, s, size, color, props)
+		props = props or {}
+		props.Position, props.Size, props.Text, props.TextSize, props.TextColor3 = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), s, size, color or INK
+		return text(parent, props)
+	end
+	local function hue(q)
+		return Color3.fromHex(Progress.QUALITY[q].color)
+	end
+	local function clear(o)
+		for _, c in o:GetChildren() do
+			if c:IsA("GuiObject") then
+				c:Destroy()
+			end
+		end
+	end
+	-- a square picture of one reward or piece of gear
+	local function tile(parent, x, y, size, model, bg, tag, fn)
+		local f = make("TextButton", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(size, size), BackgroundColor3 = bg, BorderSizePixel = 0, Text = "", AutoButtonColor = fn ~= nil }, parent)
+		edge(round(f, 10), 2)
+		if model then
+			Hud.icon(model, f, { Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 1, -4), Active = false, BackgroundTransparency = 1 })
+		end
+		if tag then
+			label(f, 0, size - 18, size - 4, 16, tag, 14, PAPER, { TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0, TextStrokeColor3 = INK, ZIndex = 4 })
+		end
+		if fn then
+			f.Activated:Connect(fn)
+		end
 		return f
 	end
+	local function rewardRow(parent, y, got, width, size)
+		size = math.min(size, (width + 8) / math.max(#got, 1) - 8)
+		local x = (width - #got * (size + 8) + 8) / 2
+		for i, e in got do
+			tile(parent, x + (i - 1) * (size + 8), y, size, e.gear or Progress.ICONS[e.k], e.gear and hue(e.q) or SAND, e.gear and "New" or `+{e.n}`)
+		end
+	end
 
-	local home = sheet(392)
-	text(home, { Position = UDim2.fromOffset(0, 12), Size = UDim2.new(1, 0, 0, 52), Text = "HORDE STREET", TextSize = 46, TextColor3 = Color3.fromHex("e8432f") })
-	local wallet = text(home, { Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, 0, 0, 22), TextColor3 = Color3.fromHex("8a5a1c"), TextSize = 19, Text = "Loading" })
-	local card = box(home, { Position = UDim2.fromOffset(20, 94), Size = UDim2.new(1, -40, 0, 132), BackgroundColor3 = Color3.fromHex("f3dfc4") }, 16)
-	local lvName = text(card, { Position = UDim2.fromOffset(60, 10), Size = UDim2.new(1, -120, 0, 40), TextColor3 = INK, TextSize = 34 })
-	local lvStreet = text(card, { Position = UDim2.fromOffset(60, 50), Size = UDim2.new(1, -120, 0, 22), TextColor3 = Color3.fromHex("7a5a86"), Font = BODY, TextSize = 16 })
-	local lvGoal = text(card, { Position = UDim2.fromOffset(60, 76), Size = UDim2.new(1, -120, 0, 44), TextColor3 = INK, Font = BODY, TextSize = 17, TextWrapped = true })
+	local head = make("Frame", { Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(402, 36), BackgroundTransparency = 1 }, panel)
+	local rankBox = box(head, { Size = UDim2.fromOffset(112, 32), BackgroundColor3 = INK }, 10)
+	local rankText = label(rankBox, 0, 2, 112, 20, "", 16, PAPER)
+	local rankBar = box(rankBox, { Position = UDim2.fromOffset(10, 23), Size = UDim2.fromOffset(92, 5), BackgroundColor3 = Color3.fromHex("6d4f7a") }, 3)
+	local rankFill = box(rankBar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GREEN }, 3)
+	local purse = {}
+	for i, k in { "coins", "bolts", "wood", "gold" } do
+		local x = ({ 122, 214, 288, 346 })[i]
+		Hud.icon(Progress.ICONS[k], head, { Position = UDim2.fromOffset(x, 3), Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1 })
+		purse[k] = label(head, x + 28, 4, 62, 24, "", 17, INK, { TextXAlignment = LEFT })
+	end
+
+	local pages, tabs, tabNames = {}, {}, { "Street", "Gear", "Talents", "Crates", "Daily" }
+	local current, over, show = "Street", nil, nil
+	local function open(name)
+		current = name
+		for k, p in pages do
+			p.Visible = k == name
+		end
+		for k, t in tabs do
+			t.b.BackgroundColor3 = k == name and SUN or SAND
+		end
+		if show and self.profile then
+			show()
+		end
+	end
+	for i, name in tabNames do
+		pages[name] = make("Frame", { Name = name, Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
+		local b = button(panel, { Position = UDim2.fromOffset(14 + (i - 1) * 81, 408), Size = UDim2.fromOffset(78, 44), Text = name, TextSize = 17 }, function()
+			open(name)
+		end)
+		tabs[name] = { b = b, dot = edge(box(b, { Position = UDim2.new(1, -13, 0, -4), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = RED, Visible = false }, 8), 2) }
+	end
+
+	-- Street: pick a level and play
+	local home = pages.Street
+	label(home, 0, 0, 402, 48, "HORDE STREET", 42, Color3.fromHex("e8432f"))
+	local card = box(home, { Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(402, 176), BackgroundColor3 = SAND }, 16)
+	local lvStreet = label(card, 56, 8, 290, 20, "", 16, PLUM, { Font = BODY })
+	local lvName = label(card, 56, 28, 290, 40, "", 34)
+	local lvGoal = label(card, 56, 68, 290, 22, "", 17, INK, { Font = BODY })
+	local starText = {}
+	for i, s in { "Half way", "Win", "Win with half health" } do
+		local x = 10 + (i - 1) * 129
+		local f = box(card, { Position = UDim2.fromOffset(x, 102), Size = UDim2.fromOffset(124, 64), BackgroundColor3 = PAPER }, 10)
+		starText[i] = { f = f, name = label(f, 0, 5, 124, 18, s, 12, INK, { Font = BODY }), gain = label(f, 0, 24, 124, 32, "", 15, BROWN, { TextWrapped = true }) }
+	end
 	local prev, nxt
 	local function showLevel()
 		local P = self.profile
@@ -163,56 +241,323 @@ function Hud.new(send)
 		end
 		self.level = math.clamp(self.level, 1, P.level)
 		local lv = self.level
-		lvName.Text, lvStreet.Text, lvGoal.Text = `Level {lv}`, Data.look(lv).name, Data.goalText(lv)
+		local L = Data.LEVELS[lv]
+		lvName.Text, lvStreet.Text, lvGoal.Text = `Level {lv}`, Data.look(lv).name .. (L.hard and ", night shift" or ""), Data.goalText(lv)
+		local gain = { `{20 + lv * 4} coins`, L.goal == "boss" and "Golden key" or "Wooden key", `{6 + lv // 2} bolts` }
+		for i, s in starText do
+			local have = (P.stars[lv] or 0) >= i
+			s.f.BackgroundColor3 = have and SUN or PAPER
+			s.gain.Text = have and "Done" or gain[i]
+		end
 		prev.Visible, nxt.Visible = lv > 1, lv < P.level
 		if self.onLevel then
 			self.onLevel(lv)
 		end
 	end
-	prev = button(card, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(44, 60), Text = "<", TextSize = 30 }, function()
+	prev = button(card, { Position = UDim2.fromOffset(10, 24), Size = UDim2.fromOffset(44, 56), Text = "<", TextSize = 30 }, function()
 		self.level -= 1
 		showLevel()
 	end)
-	nxt = button(card, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(44, 60), Text = ">", TextSize = 30 }, function()
+	nxt = button(card, { Position = UDim2.fromOffset(348, 24), Size = UDim2.fromOffset(44, 56), Text = ">", TextSize = 30 }, function()
 		self.level += 1
 		showLevel()
 	end)
-	button(home, { Position = UDim2.fromOffset(20, 240), Size = UDim2.new(1, -40, 0, 64), Text = "Play", TextSize = 36 }, function()
+	button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(402, 66), Text = "Play", TextSize = 36 }, function()
 		send("play", self.level)
 	end)
-	text(home, { Position = UDim2.fromOffset(20, 366), Size = UDim2.new(1, -40, 0, 18), Text = "Everyone on this server plays together", TextSize = 13, Font = BODY, TextColor3 = Color3.fromHex("7a5a86") })
+	local homeNote = label(home, 0, 318, 402, 24, "", 15, PLUM, { Font = BODY })
 
-	local shop = sheet(430)
-	text(shop, { Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 36), Text = "Upgrades", TextSize = 32, TextColor3 = INK })
-	local purse = text(shop, { Position = UDim2.fromOffset(0, 44), Size = UDim2.new(1, 0, 0, 20), TextSize = 18, TextColor3 = Color3.fromHex("8a5a1c") })
-	local rows = {}
-	for i, k in Data.SHOP_ORDER do
-		local r = box(shop, { Position = UDim2.fromOffset(16, 70 + (i - 1) * 49), Size = UDim2.new(1, -32, 0, 45), BackgroundColor3 = Color3.fromHex("f3dfc4") }, 10)
-		local a = text(r, { Position = UDim2.fromOffset(12, 3), Size = UDim2.new(1, -130, 0, 22), TextColor3 = INK, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left })
-		text(r, { Position = UDim2.fromOffset(12, 23), Size = UDim2.new(1, -130, 0, 18), TextColor3 = Color3.fromHex("5a4366"), TextSize = 13, Font = BODY, TextXAlignment = Enum.TextXAlignment.Left, Text = Data.SHOP[k].text })
-		local b = button(r, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(100, 34), TextSize = 17, Text = "" }, function()
-			send("buy", k)
+	-- Gear: six things you wear, and everything else you found
+	local gearPage, picked = pages.Gear, nil
+	local wornRow = make("Frame", { Size = UDim2.fromOffset(402, 82), BackgroundTransparency = 1 }, gearPage)
+	local bagList = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 88), Size = UDim2.fromOffset(402, 148), BackgroundColor3 = SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.new() }, gearPage)
+	round(bagList, 12)
+	local detail = box(gearPage, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(402, 108), BackgroundColor3 = SAND }, 12)
+	local gearKey -- what the lists show now, so pictures are only rebuilt when something changed
+	local function isWorn(P, g)
+		return P.worn[Progress.GEAR[g.k].slot] == g.id
+	end
+	local function showGear()
+		local P = self.profile
+		local sel
+		for _, g in P.gear do
+			if g.id == picked then
+				sel = g
+			end
+		end
+		if not sel then
+			for _, g in P.gear do
+				if isWorn(P, g) and (not sel or Progress.GEAR[g.k].slot == "tool") then
+					sel = g
+				end
+			end
+			picked = sel and sel.id
+		end
+		local key = tostring(picked)
+		for _, g in P.gear do
+			key ..= `|{g.id},{g.k},{g.q},{g.l},{isWorn(P, g)}`
+		end
+		if key ~= gearKey then
+			gearKey = key
+			clear(wornRow)
+			clear(bagList)
+			local at = bagList.CanvasPosition
+			local function choose(g)
+				return function()
+					picked = g.id
+					showGear()
+				end
+			end
+			for i, slot in Progress.SLOTS do
+				local g
+				for _, q in P.gear do
+					if q.id == P.worn[slot] then
+						g = q
+					end
+				end
+				local x = (i - 1) * 68
+				local t = tile(wornRow, x + 1, 2, 60, g and g.k, g and hue(g.q) or DULL, g and tostring(g.l), g and choose(g) or nil)
+				if g and g.id == picked then
+					t:FindFirstChildOfClass("UIStroke").Thickness = 4
+				end
+				label(wornRow, x - 4, 64, 70, 16, Progress.SLOT_NAMES[slot], 11, PLUM, { Font = BODY })
+			end
+			local rest = {}
+			for _, g in P.gear do
+				if not isWorn(P, g) then
+					table.insert(rest, g)
+				end
+			end
+			table.sort(rest, function(a, b)
+				if a.q ~= b.q then
+					return a.q > b.q
+				elseif a.k ~= b.k then
+					return a.k < b.k
+				end
+				return a.l > b.l or a.l == b.l and a.id < b.id
+			end)
+			for i, g in rest do
+				local t = tile(bagList, 9 + (i - 1) % 7 * 55, 9 + (i - 1) // 7 * 55, 48, g.k, hue(g.q), tostring(g.l), choose(g))
+				if g.id == picked then
+					t:FindFirstChildOfClass("UIStroke").Thickness = 4
+				end
+			end
+			if #rest == 0 then
+				label(bagList, 20, 50, 362, 44, "Win levels and open crates to find gear. Three of the same join into a better one.", 15, PLUM, { Font = BODY, TextWrapped = true })
+			end
+			bagList.CanvasSize = UDim2.fromOffset(0, math.ceil(#rest / 7) * 55 + 14)
+			bagList.CanvasPosition = at
+		end
+		clear(detail)
+		if not sel then
+			return
+		end
+		local G, Q = Progress.GEAR[sel.k], Progress.QUALITY[sel.q]
+		label(detail, 12, 5, 380, 22, `{Q.name} {string.lower(G.name)}, level {sel.l} of {Progress.cap(sel.q)}`, 18, INK, { TextXAlignment = LEFT })
+		label(detail, 12, 26, 380, 18, `{Progress.statText(sel)}.  {Progress.perkText(sel)}`, 13, PLUM, { Font = BODY, TextXAlignment = LEFT })
+		local c, b = Progress.upCost(sel)
+		local full = sel.l >= Progress.cap(sel.q)
+		local can = not full and P.coins >= c and P.bolts >= b
+		button(detail, { Position = UDim2.fromOffset(8, 50), Size = UDim2.fromOffset(152, 50), Text = full and "Merge to go higher" or `Upgrade\n{c} coins, {b} bolts`, TextSize = 15, BackgroundColor3 = can and SUN or DULL }, function()
+			send("up", sel.id)
 		end)
-		rows[k] = { a = a, b = b }
+		local n = math.min(#Progress.mates(P, sel), 2) + 1
+		button(detail, { Position = UDim2.fromOffset(168, 50), Size = UDim2.fromOffset(86, 50), Text = sel.q >= 5 and "Best" or `Merge\n{n} of 3`, TextSize = 15, BackgroundColor3 = n >= 3 and sel.q < 5 and SUN or DULL }, function()
+			send("merge", sel.id)
+		end)
+		if isWorn(P, sel) then
+			button(detail, { Position = UDim2.fromOffset(262, 50), Size = UDim2.fromOffset(132, 50), Text = "Merge everything", TextSize = 15, BackgroundColor3 = Color3.fromHex("bfe3f0") }, function()
+				send("mergeall")
+			end)
+		else
+			button(detail, { Position = UDim2.fromOffset(262, 50), Size = UDim2.fromOffset(132, 50), Text = "Wear", TextSize = 20, BackgroundColor3 = GREEN }, function()
+				send("wear", sel.id)
+			end)
+		end
 	end
 
-	local over = sheet(300)
-	local oTitle = text(over, { Position = UDim2.fromOffset(0, 20), Size = UDim2.new(1, 0, 0, 48), TextSize = 40, TextColor3 = INK })
-	local oText = text(over, { Position = UDim2.fromOffset(24, 76), Size = UDim2.new(1, -48, 0, 110), TextSize = 20, Font = BODY, TextColor3 = INK, TextWrapped = true })
-
-	local function open(which)
-		home.Visible, shop.Visible, over.Visible = which == home, which == shop, which == over
+	-- Talents: one ladder, bought in order
+	local talentPage = pages.Talents
+	local ladder = make("ScrollingFrame", { Size = UDim2.fromOffset(402, 244), BackgroundColor3 = SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, 12 * 62 + 12) }, talentPage)
+	round(ladder, 12)
+	local steps, SHORT = {}, { atk = "Damage", hp = "Health", armor = "Armor", coin = "Coins", roll = "Bags", haste = "Reload", life = "Revive", crit = "Double", speed = "Speed", area = "Area" }
+	for i, T in Progress.TALENTS do
+		local f = box(ladder, { Position = UDim2.fromOffset(10 + (i - 1) % 5 * 76, 10 + (i - 1) // 5 * 62), Size = UDim2.fromOffset(70, 54), BackgroundColor3 = PAPER }, T.big and 27 or 10)
+		steps[i] = { f = f, name = label(f, 0, 9, 70, 18, SHORT[T.stat], 14, INK), sub = label(f, 0, 28, 70, 16, "", 11, PLUM, { Font = BODY }), line = edge(f, 2) }
 	end
-	button(home, { Position = UDim2.fromOffset(20, 316), Size = UDim2.new(1, -40, 0, 44), Text = "Upgrades", BackgroundColor3 = Color3.fromHex("bfe3f0") }, function()
-		open(shop)
+	local tName = label(talentPage, 0, 250, 402, 24, "", 20)
+	local tText = label(talentPage, 0, 274, 402, 20, "", 15, PLUM, { Font = BODY })
+	local learn = button(talentPage, { Position = UDim2.fromOffset(60, 298), Size = UDim2.fromOffset(282, 48), Text = "", TextSize = 20 }, function()
+		send("talent")
 	end)
-	button(shop, { Position = UDim2.fromOffset(16, 372), Size = UDim2.new(1, -32, 0, 44), Text = "Back" }, function()
-		open(home)
+	local lastTalents
+	local function showTalents()
+		local P = self.profile
+		for i, s in steps do
+			local T, done, now_ = Progress.TALENTS[i], i <= P.talents, i == P.talents + 1
+			s.f.BackgroundColor3 = done and (T.big and SUN or Color3.fromHex("a8dc86")) or PAPER
+			s.sub.Text = done and "Done" or `Rank {T.rank}`
+			s.line = s.f:FindFirstChildOfClass("UIStroke")
+			s.line.Thickness = now_ and 4 or 1
+		end
+		if lastTalents ~= P.talents then
+			lastTalents = P.talents
+			ladder.CanvasPosition = Vector2.new(0, math.max(0, P.talents // 5 * 62 - 62))
+		end
+		local T = Progress.TALENTS[P.talents + 1]
+		tName.Text, tText.Text = T and T.name or "All talents learned", T and T.text or "The whole street looks up to you"
+		learn.Visible = T ~= nil
+		if T then
+			local ok = P.rank >= T.rank
+			learn.Text = ok and `Learn for {T.cost} coins` or `Needs rank {T.rank}`
+			learn.BackgroundColor3 = ok and P.coins >= T.cost and SUN or DULL
+		end
+	end
+
+	-- Crates
+	local cratePage, crates = pages.Crates, {}
+	for i, which in { "wood", "gold" } do
+		local C = Progress.CRATES[which]
+		local f = box(cratePage, { Position = UDim2.fromOffset((i - 1) * 205, 0), Size = UDim2.fromOffset(197, 350), BackgroundColor3 = i == 1 and SAND or Color3.fromHex("ffe7a3") }, 16)
+		label(f, 0, 10, 197, 26, C.name, 21)
+		Hud.icon(i == 1 and "crate" or "toolbox", f, { Position = UDim2.fromOffset(44, 40), Size = UDim2.fromOffset(110, 100), BackgroundTransparency = 1 })
+		local n = 0
+		for q, o in C.odds do
+			if o > 0 then
+				label(f, 30, 144 + n * 19, 90, 18, Progress.QUALITY[q].name, 14, INK, { Font = BODY, TextXAlignment = LEFT })
+				label(f, 108, 144 + n * 19, 60, 18, `{o}%`, 14, INK, { Font = BODY, TextXAlignment = Enum.TextXAlignment.Right })
+				box(f, { Position = UDim2.fromOffset(16, 149 + n * 19), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = hue(q) }, 5)
+				n += 1
+			end
+		end
+		local note = label(f, 12, 226, 173, 56, "", 13, PLUM, { Font = BODY, TextWrapped = true })
+		crates[which] = { note = note, b = button(f, { Position = UDim2.fromOffset(14, 290), Size = UDim2.fromOffset(169, 48), Text = "", TextSize = 19 }, function()
+			send("open", which)
+		end) }
+	end
+	local function showCrates()
+		local P = self.profile
+		for k, c in crates do
+			local n = P[Progress.CRATES[k].key]
+			c.b.Text = n > 0 and `Open ({n} {n == 1 and "key" or "keys"})` or "No keys"
+			c.b.BackgroundColor3 = n > 0 and SUN or DULL
+		end
+		crates.wood.note.Text = "Keys come from stars, ranks and daily jobs"
+		crates.gold.note.Text = `Super or better within {10 - P.pity} {P.pity == 9 and "crate" or "crates"}. Keys come from bosses, full streets and daily jobs`
+	end
+
+	-- Daily: gift, jobs and the neighbourhood patrol
+	local dailyPage = pages.Daily
+	local function line(y, h)
+		local f = box(dailyPage, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(402, h), BackgroundColor3 = SAND }, 12)
+		return f, label(f, 12, 6, 270, 22, "", 17, INK, { TextXAlignment = LEFT }), label(f, 12, 28, 270, 18, "", 13, PLUM, { Font = BODY, TextXAlignment = LEFT })
+	end
+	local function name(k, n)
+		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold") and n > 1 and "s" or "")
+	end
+	local lines = {}
+	for i = 1, 5 do
+		local f, a, b = line((i - 1) * 66, 60)
+		local act = button(f, { Position = UDim2.fromOffset(292, 10), Size = UDim2.fromOffset(100, 40), Text = "Take", TextSize = 18 }, function()
+			if i == 1 then
+				send("gift")
+			elseif i == 2 then
+				send("patrol")
+			else
+				send("quest", i - 2)
+			end
+		end)
+		lines[i] = { a = a, b = b, act = act }
+	end
+	label(dailyPage, 0, 330, 402, 18, "Finish all three jobs for a golden key", 13, PLUM, { Font = BODY })
+	local clockOff = 0 -- how far this device's clock is from the server's
+	local function setLine(i, a, b, can, word)
+		local l = lines[i]
+		l.a.Text, l.b.Text, l.act.Text = a, b, word
+		l.act.BackgroundColor3 = can and SUN or DULL
+		return can
+	end
+	local function showDaily()
+		local P, now = self.profile, os.time() + clockOff
+		local day = math.floor(now / 86400)
+		local open_ = P.giftDay < day
+		local nextUp = open_ and (P.giftDay == day - 1 and P.streak % 7 + 1 or 1) or P.streak % 7 + 1
+		local G = Progress.GIFTS[nextUp]
+		local any = setLine(1, `Gift, day {nextUp} of 7`, (open_ and "" or "Tomorrow: ") .. name(G.k, G.n), open_, open_ and "Take" or "Taken")
+		local c, b, h = Progress.patrol(P, now)
+		any = setLine(2, "Neighbourhood patrol", `{c} coins, {b} bolts` .. (h >= 8 and " (full)" or `, {math.floor(h * 10) / 10} of 8 hours`), h >= 1 / 6, h >= 1 / 6 and "Take" or "Wait") and h >= 4 or any
+		for i, Q in Progress.QUESTS do
+			local ready = P.quests[i] >= Q.need and not P.claimed[i]
+			any = setLine(i + 2, Q.text, `{P.quests[i]} of {Q.need}, gives {name(Q.k, Q.n)}`, ready, P.claimed[i] and "Taken" or ready and "Take" or "Not yet") or any
+		end
+		return any
+	end
+
+	-- Results of a run, or what came out of a crate
+	over = make("TextButton", { Name = "Result", Size = UDim2.fromScale(1, 1), BackgroundColor3 = PAPER, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Visible = false, ZIndex = 20 }, panel)
+	round(over, 20)
+	local oTitle = label(over, 0, 26, 430, 48, "", 40)
+	local oText = label(over, 24, 78, 382, 66, "", 18, INK, { Font = BODY, TextWrapped = true })
+	local oStars = make("Frame", { Position = UDim2.fromOffset(125, 146), Size = UDim2.fromOffset(180, 24), BackgroundTransparency = 1 }, over)
+	local oGot = make("Frame", { Position = UDim2.fromOffset(24, 186), Size = UDim2.fromOffset(382, 90), BackgroundTransparency = 1 }, over)
+	local oNames = label(over, 24, 284, 382, 70, "", 16, PLUM, { Font = BODY, TextWrapped = true })
+	local again = button(over, { Position = UDim2.fromOffset(24, 380), Size = UDim2.fromOffset(382, 58), Text = "Continue", TextSize = 28 }, function()
+		over.Visible = false
 	end)
-	local again = button(over, { Position = UDim2.fromOffset(24, 224), Size = UDim2.new(1, -48, 0, 56), Text = "Continue", TextSize = 28 }, function()
-		open(home)
+	local function result(title, color, s, got, stars)
+		oTitle.Text, oTitle.TextColor3, oText.Text = title, color, s
+		clear(oGot)
+		clear(oStars)
+		rewardRow(oGot, 0, got, 382, 72)
+		for i = 1, stars and 3 or 0 do
+			box(oStars, { Position = UDim2.fromOffset((i - 1) * 62, 4), Size = UDim2.fromOffset(56, 14), BackgroundColor3 = i <= stars and SUN or DULL }, 7)
+		end
+		local names = {}
+		for _, e in got do
+			table.insert(names, e.gear and `{Progress.QUALITY[e.q].name} {string.lower(Progress.GEAR[e.gear].name)}` or name(e.k, e.n))
+		end
+		oNames.Text = table.concat(names, ", ", 1, math.min(#names, 7)) .. (#names > 7 and " and more" or "")
+		over.Visible = true
+	end
+
+	function show()
+		local P = self.profile
+		rankText.Text = `Rank {P.rank}`
+		rankFill.Size = UDim2.fromScale(math.clamp(P.rxp / Progress.rankNeed(P.rank), 0, 1), 1)
+		for k, t in purse do
+			local v = P[k]
+			t.Text = v >= 1e6 and `{math.floor(v / 1e5) / 10}m` or v >= 1e4 and `{math.floor(v / 100) / 10}k` or tostring(v)
+		end
+		homeNote.Text = P.saving and `Your strength: {Progress.score(P)}. Friends on this server play together` or "Progress is not being saved here"
+		-- a red dot where there is something to do
+		local T = Progress.TALENTS[P.talents + 1]
+		tabs.Talents.dot.Visible = T ~= nil and P.rank >= T.rank and P.coins >= T.cost
+		tabs.Crates.dot.Visible = P.wood + P.gold > 0
+		tabs.Daily.dot.Visible = showDaily()
+		local todo = false
+		for _, g in P.gear do
+			local c, b = Progress.upCost(g)
+			todo = todo or isWorn(P, g) and g.l < Progress.cap(g.q) and P.coins >= c and P.bolts >= b or g.q < 5 and #Progress.mates(P, g) >= 2
+		end
+		tabs.Gear.dot.Visible = todo
+		if current == "Gear" then
+			showGear()
+		elseif current == "Talents" then
+			showTalents()
+		elseif current == "Crates" then
+			showCrates()
+		end
+	end
+	task.spawn(function() -- the patrol keeps counting while the page is open
+		while gui.Parent do
+			task.wait(10)
+			if self.profile and current == "Daily" and menu.Visible then
+				showDaily()
+			end
+		end
 	end)
-	open(home)
+	self.open = open
+	open("Street")
 
 	-- ---------- Updates ----------
 	function self.fit(size)
@@ -220,7 +565,7 @@ function Hud.new(send)
 		if size.X < size.Y then -- phone held upright
 			k = math.clamp(size.X / 460, 0.6, 1.6)
 		end
-		scale.Scale, mscale.Scale = k, math.min(k, size.X / 450, size.Y / 480)
+		scale.Scale, mscale.Scale = k, math.min(k, size.X / 450, size.Y / 484)
 		hud.Size, menu.Size = UDim2.fromScale(1 / k, 1 / k), UDim2.fromScale(1 / mscale.Scale, 1 / mscale.Scale)
 		local up = size.X < size.Y
 		left.Position = UDim2.fromOffset(0, up and 26 or 0)
@@ -229,23 +574,19 @@ function Hud.new(send)
 		-- upright there is no room beside the bag panel, so the kick button moves up
 		kick.Position = size.X < size.Y and UDim2.new(1, -20, 1, -170) or UDim2.new(1, -28, 1, -36)
 	end
-	function self.setProfile(P)
+	function self.setProfile(P, note)
 		local first = self.profile == nil
 		local grew = self.profile and P.level > self.profile.level
 		self.profile = P
 		if first or grew then
 			self.level = P.level
 		end
-		wallet.Text = `{P.coins} coins   {P.kills} zombies cleared`
-		purse.Text = `{P.coins} coins`
-		for k, r in rows do
-			local S, own = Data.SHOP[k], P.shop[k]
-			local cost, full = Data.price(k, own), own >= S.max
-			r.a.Text = `{S.name}  {own}/{S.max}`
-			r.b.Text = full and "Full" or `{cost} coins`
-			r.b.BackgroundColor3 = (not full and P.coins >= cost) and SUN or Color3.fromHex("d8c7b0")
-		end
+		clockOff = P.now - os.time()
 		showLevel()
+		show()
+		if note and #note.got > 0 then
+			result(note.did == "open" and "You found" or (note.did == "merge" or note.did == "mergeall") and "Merged" or "Collected", INK, "", note.got)
+		end
 	end
 	local shown = {}
 	function self.setMe(m)
@@ -352,11 +693,9 @@ function Hud.new(send)
 	end
 	function self.setOver(r)
 		self.setRun(false)
-		oTitle.Text = r.won and `Level {r.level} clear` or "Overrun"
-		oTitle.TextColor3 = r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c")
-		oText.Text = `You cleared {r.kills} zombies and earned {r.coins} coins.` .. (r.opened and `\nLevel {r.level + 1} is open.` or r.won and "" or "\nUpgrades make the next try easier.")
+		open("Street")
+		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)
 		again.Visible = false
-		open(over)
 		task.delay(1.2, function()
 			again.Visible = true
 		end)
@@ -364,7 +703,7 @@ function Hud.new(send)
 	function self.lobby() -- the results sheet stays until you close it
 		if self.inRun then
 			self.setRun(false)
-			open(home)
+			open("Street")
 		end
 	end
 	return self

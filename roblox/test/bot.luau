@@ -1,23 +1,37 @@
--- Plays the rules without any graphics, to check that levels can be won. lune run test/bot FROM TO [COINS] [PLAYERS]
+-- Plays the rules without any graphics, to check that levels can be won. lune run test/bot FROM TO [PLAYERS]
 local process = require("@lune/process")
 local Fake = require("./fake")
 local F = Fake.new({})
 local RS = F.place:GetService("ReplicatedStorage")
 local Data = F.start(RS.Shared.Data, "b")
 local Sim = F.start(F.place:GetService("ServerScriptService").Sim, "b").init(Data)
-local from, to, coins, n = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or 5, tonumber(process.args[3]) or 0, tonumber(process.args[4]) or 1
-local shop = {}
+local Progress = F.start(RS.Shared.Progress, "b")
+local from, to, n = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or 5, tonumber(process.args[3]) or 1
+-- One profile that grows the way a player's does: open crates, merge, wear the best, upgrade, learn talents
+local clock = 1.8e9
+local rng = F.env.Random.new(from * 7 + n)
+local P = Progress.clean(nil, clock)
+local A = Progress.ACT
 local function spend()
-	while true do
-		local best, cost
-		for _, k in { "atk", "hp", "armor" } do
-			local c = Data.price(k, shop[k] or 0) * (k == "armor" and 1.2 or 1)
-			if (shop[k] or 0) < Data.SHOP[k].max and (not cost or c < cost) then best, cost = k, c end
-		end
-		if not best or Data.price(best, shop[best] or 0) > coins then return end
-		coins -= Data.price(best, shop[best] or 0)
-		shop[best] = (shop[best] or 0) + 1
+	A.gift(P, nil, clock) A.patrol(P, nil, clock)
+	for i = 1, 3 do A.quest(P, i, clock) end
+	while A.open(P, "gold", clock, rng) do end
+	while A.open(P, "wood", clock, rng) do end
+	A.mergeall(P)
+	local best = {}
+	for _, g in P.gear do
+		local s = Progress.GEAR[g.k].slot
+		if not best[s] or Progress.stat(g) + g.q / 1000 > Progress.stat(best[s]) + best[s].q / 1000 then best[s] = g end
 	end
+	for _, g in best do A.wear(P, g.id) end
+	repeat
+		local did = A.talent(P) ~= nil
+		for _, s in Progress.SLOTS do if best[s] and A.up(P, best[s].id) then did = true end end
+	until not did
+end
+for lv = 1, from - 1 do -- the levels before, won on the second try, about 14 levels a day
+	for _, won in { false, true } do Progress.finish(P, { level = lv, won = won, done = 0.6, coins = 60, coinMult = 1 + Progress.power(P).coin, kills = 200 + lv * 15, hp = 0.6 }, clock, rng) clock += 3000 end
+	spend()
 end
 local function value(b)
 	local v = 0
@@ -55,6 +69,11 @@ local function steer(s, p, slow)
 	if m < 0.05 then return 0, 0 end
 	return ax / m, az / m
 end
+local function gearText()
+	local t = {}
+	for _, g in P.gear do if P.worn[Progress.GEAR[g.k].slot] == g.id then table.insert(t, g.q .. "." .. g.l) end end
+	return table.concat(t, " ")
+end
 local worst = 0
 for lv = from, to do
 	local tries, notes = 0, {}
@@ -62,7 +81,7 @@ for lv = from, to do
 		tries += 1
 		spend()
 		local s = Sim.new(lv, lv * 100 + tries)
-		for i = 1, n do s:addPlayer(i, shop, i * 4, 0) end
+		for i = 1, n do s:addPlayer(i, Progress.power(P), i * 4, 0) end
 		local sp, dirs, kicks = Data.WALK, {}, 0
 		local peak = 0
 		while not s.over and s.t < 400 do
@@ -90,9 +109,10 @@ for lv = from, to do
 		local evos, inv = 0, {}
 		for _ in p.evo do evos += 1 end
 		for k, v in p.inv do table.insert(inv, k .. v) end
-		coins += p.coins + (s.won and Data.pay(lv) or Data.pay(lv) * 0.35 * s:progress())
+		clock += 900
+		Progress.finish(P, { level = lv, won = s.won, done = s.L.goal == "boss" and math.clamp(s.t / 90, 0, 1) or s:progress(), coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max }, clock, rng)
 		if s.won or tries >= 8 then
-			print(`L{lv} {s.L.goal} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} {table.concat(inv, " ")} shop {shop.atk or 0}/{shop.hp or 0}/{shop.armor or 0} {table.concat(notes, ",")}`)
+			print(`L{lv} {s.L.goal} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} {table.concat(inv, " ")} | rank {P.rank} talents {P.talents} strength {Progress.score(P)} coins {P.coins} bolts {P.bolts} gear {gearText()} {table.concat(notes, ",")}`)
 			if s.won then break end
 		else
 			table.insert(notes, `lost {math.floor(s.t)}s@{math.floor(s:progress() * 100)}`)

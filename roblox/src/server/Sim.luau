@@ -46,14 +46,15 @@ function Sim:show(...)
 end
 
 -- ---------- Players ----------
-function Sim:addPlayer(id, shop, x, z)
+-- own: what talents and gear add up to, from Progress.power
+function Sim:addPlayer(id, own, x, z)
 	local best = 0
 	for _, q in self.players do
 		best = max(best, q.lvl + q.pending)
 	end
 	local p = {
-		id = id, shop = shop, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
-		inv = { nail = 1 }, evo = {}, items = {}, cds = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = shop.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
+		id = id, own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
+		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
 	}
 	p.pending = floor(best * 0.6) -- someone who joins late catches up
 	self.players[id] = p
@@ -75,15 +76,15 @@ function Sim:removePlayer(id)
 end
 
 function Sim:stats(p)
-	local own = p.shop
-	local s = { atk = 1 + (own.atk or 0) * 0.06, haste = 0, dur = 1, area = 1, speed = 1, armor = (own.armor or 0) * 0.04, regen = 0, crit = 0.04, coin = 1 + (own.coin or 0) * 0.15 }
+	local own = p.own
+	local s = { atk = 1 + (own.atk or 0), haste = own.haste or 0, dur = 1 + (own.dur or 0), area = 1 + (own.area or 0), speed = 1 + (own.speed or 0), armor = own.armor or 0, regen = own.regen or 0, crit = 0.04 + (own.crit or 0), coin = 1 + (own.coin or 0) }
 	for k, n in p.items do
 		local I = Data.ITEMS[k]
 		s[I.stat] += I.v * n
 	end
 	s.armor = min(s.armor, 0.7)
 	local was = p.max
-	p.max = 100 * (1 + (own.hp or 0) * 0.1)
+	p.max = 100 * (1 + (own.hp or 0))
 	p.hp = min(p.max, p.hp + max(0, p.max - was))
 	p.st = s
 	return s
@@ -450,7 +451,7 @@ function Sim:sendBags(p, n, gold)
 	local k = ready[1]
 	for i = 1, 3 do
 		local lead = k and i <= 2 and { type = "evo", k = k, path = i, n = 1, to = 1 } or nil
-		local big = self.rng:NextNumber() < 0.08 + (p.shop.roll or 0) * 0.07
+		local big = self.rng:NextNumber() < 0.08 + (p.own.roll or 0) * 0.07
 		table.insert(list, { items = self:pack(p, n + (big and 1 or 0), lead, used), big = big, got = 0, land = 1 + i * 0.12, x = 0, z = 0 })
 	end
 	p.bags = { list = list, gold = gold, form = k }

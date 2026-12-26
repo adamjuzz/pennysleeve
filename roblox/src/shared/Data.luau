@@ -106,7 +106,7 @@ Data.LEVELS = {
 	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 1, mix = { walker = 4, runner = 1, spitter = 0.4 } },
 	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, mix = { walker = 3, runner = 1.5 } },
 	{ goal = "kills", need = 420, alive = 48, hp = 1.25, dmg = 1.1, mix = { walker = 4, runner = 2, bomber = 0.6 } },
-	{ goal = "survive", need = 100, alive = 52, hp = 1.35, dmg = 1.15, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4 } },
+	{ goal = "survive", need = 100, alive = 49, hp = 1.35, dmg = 1.1, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4 } },
 	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6 } },
 	{ goal = "kills", need = 560, alive = 60, hp = 1.55, dmg = 1.25, mix = { walker = 5, runner = 3, spitter = 0.6, brute = 0.5 } },
 	{ goal = "boss", boss = "tyreking", at = 60, bossHp = 6500, alive = 56, hp = 1.65, dmg = 1.3, mix = { walker = 4, runner = 2, bomber = 0.5 } },
@@ -115,12 +115,24 @@ Data.LEVELS = {
 	{ goal = "hunt", need = 6, alive = 66, hp = 2.15, dmg = 1.5, mix = { walker = 5, runner = 2, spitter = 1, brute = 0.4 } },
 	{ goal = "survive", need = 125, alive = 70, hp = 2.3, dmg = 1.6, mix = { runner = 5, walker = 3, bomber = 0.8 } },
 	{ goal = "boss", boss = "foreman", at = 60, bossHp = 6500, alive = 60, hp = 2.5, dmg = 1.7, mix = { walker = 4, runner = 2, brute = 0.6 } },
-	{ goal = "kills", need = 760, alive = 76, hp = 2.7, dmg = 1.75, mix = { walker = 5, runner = 3, spitter = 0.8, brute = 0.6 } },
+	{ goal = "kills", need = 720, alive = 70, hp = 2.6, dmg = 1.65, mix = { walker = 5, runner = 3, spitter = 0.8, brute = 0.6 } },
 	{ goal = "hunt", need = 7, alive = 76, hp = 2.9, dmg = 1.85, mix = { walker = 4, runner = 4, bomber = 1 } },
 	{ goal = "survive", need = 140, alive = 80, hp = 3.1, dmg = 1.95, mix = { walker = 5, runner = 4, spitter = 0.8, brute = 0.7 } },
 	{ goal = "kills", need = 900, alive = 84, hp = 3.3, dmg = 2.05, mix = { runner = 5, walker = 4, bomber = 1, brute = 0.7 } },
 	{ goal = "boss", boss = "tyreking", at = 75, bossHp = 10000, alive = 56, hp = 3.1, dmg = 2, mix = { walker = 4, runner = 3, spitter = 0.6, brute = 0.6, bomber = 0.6 } },
 }
+-- Levels 21 to 40: the same four streets again at night-shift strength, with tougher crowds
+for i = 1, 20 do
+	local B = Data.LEVELS[i]
+	local L = table.clone(B)
+	L.hard, L.hp, L.dmg, L.alive = true, 3.2 + i * 0.22, 2 + i * 0.1, math.min(84, B.alive + (B.goal == "boss" and 10 or 26))
+	L.mix = table.clone(Data.LEVELS[math.max(i, 7)].mix)
+	L.mix.brute = (L.mix.brute or 0) + 0.4
+	if B.goal == "boss" then
+		L.bossHp = 9000 + i * 900
+	end
+	Data.LEVELS[20 + i] = L
+end
 function Data.goalText(lv)
 	local L = Data.LEVELS[lv]
 	if L.goal == "survive" then
@@ -148,21 +160,7 @@ Data.LOOKS = {
 		tree = "balloons", bench = "bench", pot = "stall", mark = "mark4", shops = { "shop3", "shop2", "shop3" }, bulbs = true, wheel = true },
 }
 function Data.look(lv)
-	return Data.LOOKS[math.clamp(math.ceil(lv / 5), 1, #Data.LOOKS)]
-end
-
--- Upgrades you keep, bought with coins
-Data.SHOP_ORDER = { "atk", "hp", "armor", "coin", "roll", "life" }
-Data.SHOP = {
-	atk = { name = "Stronger arm", text = "+6% damage", max = 20, cost = 45 },
-	hp = { name = "Thicker coat", text = "+10% health", max = 20, cost = 40 },
-	armor = { name = "Shin pads", text = "4% less damage taken", max = 10, cost = 70 },
-	coin = { name = "Deep pockets", text = "+15% coins", max = 8, cost = 80 },
-	roll = { name = "Good neighbour", text = "+7% chance of one more thing in a bag", max = 4, cost = 100 },
-	life = { name = "Second wind", text = "Get back up once per run", max = 1, cost = 400 },
-}
-function Data.price(k, owned)
-	return math.floor(Data.SHOP[k].cost * (1 + owned * 0.55) + 0.5)
+	return Data.LOOKS[math.clamp((math.ceil(lv / 5) - 1) % #Data.LOOKS + 1, 1, #Data.LOOKS)]
 end
 
 Data.THANKS = 1 -- how thankful the neighbours are for one zombie

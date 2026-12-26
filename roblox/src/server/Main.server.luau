@@ -8,6 +8,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Data = require(Shared.Data)
 local Net = require(Shared.Net)
 local Models = require(Shared.Models)
+local Progress = require(Shared.Progress)
+local rng = Random.new()
 local Street = require(Shared.Street)
 local Sim = require(script.Parent.Sim).init(Data)
 local Msg: RemoteEvent = ReplicatedStorage:WaitForChild("Msg") :: any
@@ -31,19 +33,7 @@ do
 		warn("Horde Street: saving is off (" .. tostring(got) .. ")")
 	end
 end
-local profiles = {} -- [player] = { level, coins, shop, runs, canSave }
-
-local function clean(d) -- never trust a save blindly
-	d = type(d) == "table" and d or {}
-	local function num(v, lo, hi, def)
-		return type(v) == "number" and v == v and math.clamp(math.floor(v), lo, hi) or def
-	end
-	local shop = {}
-	for k, S in Data.SHOP do
-		shop[k] = num(type(d.shop) == "table" and d.shop[k], 0, S.max, 0)
-	end
-	return { level = num(d.level, 1, #Data.LEVELS, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, #Data.LEVELS, 0), shop = shop }
-end
+local profiles = {} -- [player] = what Progress.clean returns, plus canSave and dirty
 
 local function load(player)
 	local ok, got = true, nil
@@ -58,11 +48,23 @@ local function load(player)
 			task.wait(try)
 		end
 	end
-	local P = clean(ok and got or nil)
+	local P = Progress.clean(ok and got or nil, os.time())
 	P.canSave = ok and store ~= nil -- if loading failed, saving would wipe real progress
 	return P
 end
 
+local function copyOf(v) -- a plain copy, without the two marks only the server needs
+	if type(v) ~= "table" then
+		return v
+	end
+	local out = {}
+	for k, q in v do
+		if k ~= "canSave" and k ~= "dirty" then
+			out[k] = copyOf(q)
+		end
+	end
+	return out
+end
 local saving = 0
 local function save(player)
 	local P = profiles[player]
@@ -70,7 +72,7 @@ local function save(player)
 		return
 	end
 	P.dirty = false
-	local copy = { level = P.level, coins = P.coins, kills = P.kills, beaten = P.beaten, shop = table.clone(P.shop) }
+	local copy = copyOf(P)
 	saving += 1
 	local ok, err = pcall(function()
 		store:UpdateAsync("p" .. player.UserId, function()
@@ -87,10 +89,14 @@ end
 local function tellProfile(player, note)
 	local P = profiles[player]
 	if P then
-		Msg:FireClient(player, "profile", { level = P.level, coins = P.coins, kills = P.kills, beaten = P.beaten, shop = P.shop, saving = P.canSave }, note)
+		Progress.newDay(P, os.time())
+		local copy = copyOf(P)
+		copy.saving, copy.now = P.canSave, os.time()
+		Msg:FireClient(player, "profile", copy, note)
 		local stats = player:FindFirstChild("leaderstats")
 		if stats then
 			stats.Level.Value = P.level
+			stats.Rank.Value = P.rank
 			stats.Zombies.Value = P.kills
 		end
 	end
@@ -129,7 +135,7 @@ local function join(player)
 		return
 	end
 	local r = rootOf(player)
-	sim:addPlayer(player.UserId, table.clone(P.shop), r and r.Position.X, r and r.Position.Z)
+	sim:addPlayer(player.UserId, Progress.power(P), r and r.Position.X, r and r.Position.Z)
 	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId })
 end
 
@@ -147,20 +153,12 @@ local function stop()
 	for player, P in profiles do
 		local p = sim.players[player.UserId]
 		if p then
-			local pay = sim.won and Data.pay(sim.level) or Data.pay(sim.level) * 0.35 * (sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress())
-			local total = math.floor(p.coins + pay * p.st.coin + 0.5)
-			P.coins += total
-			P.kills += p.kills
-			local opened = false
-			if sim.won then
-				P.beaten = math.max(P.beaten, sim.level)
-				if P.level == sim.level and P.level < #Data.LEVELS then
-					P.level += 1
-					opened = true
-				end
-			end
+			local r = Progress.finish(P, {
+				level = sim.level, won = sim.won, done = sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
+				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max,
+			}, os.time(), rng)
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, coins = total, kills = p.kills, opened = opened, time = math.max(0, math.floor(sim.t)) })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)) })
 			tellProfile(player)
 			task.spawn(save, player)
 		end
@@ -266,13 +264,11 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 		end
 	elseif what == "kick" and phase == "run" then
 		sim:kick(player.UserId)
-	elseif what == "buy" and type(arg) == "string" and Data.SHOP[arg] then
-		local own, cost = P.shop[arg], Data.price(arg, P.shop[arg])
-		if own < Data.SHOP[arg].max and P.coins >= cost then
-			P.coins -= cost
-			P.shop[arg] = own + 1
+	elseif type(what) == "string" and Progress.ACT[what] and (type(arg) ~= "number" or arg == arg) then -- gear, talents, crates, daily things
+		local got = Progress.ACT[what](P, arg, os.time(), rng)
+		if got then
 			P.dirty = true
-			tellProfile(player, "bought")
+			tellProfile(player, { did = what, got = got })
 		end
 	elseif what == "leave" and phase == "run" then -- give up; the others play on
 		local p = sim.players[player.UserId]
@@ -307,7 +303,7 @@ local function onPlayer(player)
 	end
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
-	for _, n in { "Level", "Zombies" } do
+	for _, n in { "Level", "Rank", "Zombies" } do
 		local v = Instance.new("IntValue")
 		v.Name = n
 		v.Parent = stats

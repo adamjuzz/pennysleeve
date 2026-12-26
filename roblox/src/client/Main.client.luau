@@ -39,7 +39,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end) then
@@ -333,7 +333,10 @@ local function dressUp(id, w, char)
 	undress(w)
 	w.char, w.r15 = char, hand.Name == "RightHand"
 	-- in the hand: the gun's front points along the arm, its top faces away from the body
-	table.insert(w.extras, stick("nail", 0.85, hand, CFrame.fromMatrix(Vector3.new(0, w.r15 and -0.15 or -0.95, -0.1), -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis)))
+	w.gun = table.find(w.list, "nail") ~= nil
+	if w.gun then
+		table.insert(w.extras, stick("nail", 0.85, hand, CFrame.fromMatrix(Vector3.new(0, w.r15 and -0.15 or -0.95, -0.1), -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis)))
+	end
 	for _, k in w.list do
 		local q = CARRY[k]
 		if q then
@@ -382,7 +385,7 @@ RunService.Stepped:Connect(function(_, dt) -- after the walk animation, before a
 				root.CFrame = CFrame.new(root.CFrame.Position) * CFrame.Angles(0, yaw + turn * min(1, dt * 16), 0)
 			end
 		end
-		local shoulder = find(char, "RightUpperArm", "RightShoulder") or find(char, "Torso", "Right Shoulder")
+		local shoulder = w.gun and (find(char, "RightUpperArm", "RightShoulder") or find(char, "Torso", "Right Shoulder"))
 		if shoulder then
 			local a = root.CFrame.LookVector
 			local kick = max(0, 0.1 - (now - w.t)) * 2.5
@@ -569,8 +572,11 @@ end
 
 -- ---------- Messages from the server ----------
 local ON = {}
-function ON.profile(P)
-	hud.setProfile(P)
+function ON.profile(P, note)
+	hud.setProfile(P, note)
+	if note then
+		play("take")
+	end
 end
 function ON.start(r)
 	for id in things do

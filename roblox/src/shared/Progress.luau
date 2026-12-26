@@ -1,0 +1,449 @@
+-- Everything you keep between runs: neighbour rank, gear, talents, crates, stars, patrol and daily things.
+-- Only the server changes a profile. Clients use the same file to show names, prices and numbers.
+-- Nothing here can be bought with Robux, and all odds are shown to the player.
+local Data = require(script.Parent.Data)
+local Progress = {}
+local floor, min, max = math.floor, math.min, math.max
+
+Progress.QUALITY = {
+	{ name = "Basic", color = "b9ad9c", mult = 1 },
+	{ name = "Good", color = "7fc46a", mult = 1.7 },
+	{ name = "Great", color = "58b4d9", mult = 2.7 },
+	{ name = "Super", color = "b98af0", mult = 4 },
+	{ name = "Golden", color = "ffc62e", mult = 6 },
+}
+Progress.SLOTS = { "tool", "hat", "gloves", "jacket", "belt", "shoes" }
+Progress.SLOT_NAMES = { tool = "First weapon", hat = "Hat", gloves = "Gloves", jacket = "Jacket", belt = "Belt", shoes = "Shoes" }
+-- `stat` grows with quality and level. The perk wakes up at Great and doubles at Golden
+Progress.GEAR = {
+	nail = { slot = "tool", stat = "atk", v = 0.05 }, saw = { slot = "tool", stat = "atk", v = 0.05 }, boom = { slot = "tool", stat = "atk", v = 0.05 },
+	mine = { slot = "tool", stat = "atk", v = 0.05 }, bowl = { slot = "tool", stat = "atk", v = 0.05 }, bird = { slot = "tool", stat = "atk", v = 0.05 },
+	hardhat = { name = "Hard hat", slot = "hat", stat = "hp", v = 0.05, perk = "armor", pv = 0.04 },
+	woolhat = { name = "Woolly hat", slot = "hat", stat = "hp", v = 0.05, perk = "regen", pv = 0.002 },
+	workgloves = { name = "Work gloves", slot = "gloves", stat = "atk", v = 0.03, perk = "haste", pv = 0.05 },
+	boxgloves = { name = "Boxing gloves", slot = "gloves", stat = "atk", v = 0.03, perk = "crit", pv = 0.05 },
+	vest = { name = "Padded vest", slot = "jacket", stat = "hp", v = 0.07, perk = "armor", pv = 0.04 },
+	raincoat = { name = "Raincoat", slot = "jacket", stat = "hp", v = 0.07, perk = "dur", pv = 0.1 },
+	toolbelt = { name = "Tool belt", slot = "belt", stat = "hp", v = 0.03, perk = "area", pv = 0.06 },
+	lunchbox = { name = "Lunch box", slot = "belt", stat = "hp", v = 0.03, perk = "coin", pv = 0.15 },
+	shoes = { name = "Running shoes", slot = "shoes", stat = "hp", v = 0.03, perk = "speed", pv = 0.04 },
+	wellies = { name = "Wellies", slot = "shoes", stat = "hp", v = 0.03, perk = "armor", pv = 0.03 },
+}
+local ALL = {}
+for k, G in Progress.GEAR do
+	if G.slot == "tool" then
+		G.name = Data.WEAPONS[k].name
+	end
+	table.insert(ALL, k)
+end
+table.sort(ALL)
+Progress.MAX_GEAR = 60
+
+local STAT = { atk = "damage", hp = "health", armor = "less damage taken", regen = "health back each second", haste = "faster reload", crit = "double hits", dur = "longer effects", area = "bigger areas", coin = "coins", speed = "running speed" }
+local function pct(v)
+	return tostring(floor(v * 1000 + 0.5) / 10) .. "%"
+end
+function Progress.stat(g)
+	local G = Progress.GEAR[g.k]
+	return G.v * Progress.QUALITY[g.q].mult * (1 + 0.07 * (g.l - 1))
+end
+function Progress.statText(g)
+	return `+{pct(Progress.stat(g))} {STAT[Progress.GEAR[g.k].stat]}`
+end
+function Progress.perkText(g)
+	local G = Progress.GEAR[g.k]
+	local n = g.q >= 5 and 2 or 1
+	local s = G.perk and `{pct(G.pv * n)} {STAT[G.perk]}` or `Starts each run at level {n + 1}`
+	return g.q >= 3 and s or `At Great: {s}`
+end
+function Progress.cap(q)
+	return q * 10
+end
+function Progress.upCost(g) -- coins, bolts
+	return 12 + g.l * 7, 1 + g.l // 2
+end
+
+-- ---------- Talents: one long ladder, two steps per rank ----------
+local EXTRA = {
+	{ "coin", 0.15, "Deep pockets", "+15% coins" }, { "roll", 1, "Good neighbour", "Fuller grocery bags" }, { "haste", 0.05, "Quick hands", "Weapons reload 5% faster" }, { "life", 1, "Second wind", "Get back up once per run" },
+	{ "crit", 0.05, "Lucky streak", "+5% double hits" }, { "roll", 1, "Block favourite", "Fuller grocery bags" }, { "speed", 0.05, "Morning jog", "Run 5% faster" }, { "area", 0.08, "Big gestures", "Areas are 8% bigger" },
+	{ "haste", 0.05, "Practice", "Weapons reload 5% faster" }, { "roll", 1, "Street hero", "Fuller grocery bags" }, { "crit", 0.05, "Sharp eyes", "+5% double hits" }, { "life", 1, "Third wind", "Get back up once more per run" },
+}
+Progress.TALENTS = {}
+for i = 1, 60 do
+	local kind = (i - 1) % 5
+	local e = kind == 4 and EXTRA[i // 5] or (kind == 0 or kind == 2) and { "atk", 0.04, "Stronger arm", "+4% damage" } or kind == 1 and { "hp", 0.07, "Thicker coat", "+7% health" } or { "armor", 0.012, "Shin pads", "1.2% less damage taken" }
+	Progress.TALENTS[i] = { stat = e[1], v = e[2], name = e[3], text = e[4], cost = 30 + i * 9, rank = (i + 1) // 2, big = kind == 4 }
+end
+
+-- ---------- Rank ----------
+function Progress.rankNeed(r)
+	return 20 + r * 10
+end
+
+-- ---------- Crates ----------
+Progress.CRATES = {
+	wood = { name = "Wooden crate", key = "wood", odds = { 70, 26, 4, 0, 0 } },
+	gold = { name = "Golden crate", key = "gold", odds = { 0, 45, 43, 11, 1 }, pity = 10 },
+}
+-- ---------- Daily ----------
+Progress.QUESTS = {
+	{ text = "Play 3 runs", need = 3, k = "coins", n = 120 },
+	{ text = "Clear 400 zombies", need = 400, k = "bolts", n = 12 },
+	{ text = "Win 2 levels", need = 2, k = "wood", n = 1 },
+}
+Progress.GIFTS = { { k = "coins", n = 100 }, { k = "bolts", n = 10 }, { k = "wood", n = 1 }, { k = "coins", n = 250 }, { k = "bolts", n = 20 }, { k = "wood", n = 2 }, { k = "gold", n = 1 } }
+Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key" }
+Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey" }
+
+function Progress.patrol(P, now) -- neighbours keep collecting while you are away, up to 8 hours
+	local h = math.clamp((now - P.patrolAt) / 3600, 0, 8)
+	return floor(h * (20 + P.level * 4)), floor(h * (1 + P.level / 6)), h
+end
+
+-- ---------- Saves ----------
+local function num(v, lo, hi, def)
+	return type(v) == "number" and v == v and math.clamp(floor(v), lo, hi) or def
+end
+local function addGear(P, k, q, l)
+	P.nextId += 1
+	local g = { id = P.nextId, k = k, q = q, l = l or 1 }
+	table.insert(P.gear, g)
+	return g
+end
+local OLD = { atk = { 45, 20 }, hp = { 40, 20 }, armor = { 70, 10 }, coin = { 80, 8 }, roll = { 100, 4 }, life = { 400, 1 } } -- prices of the first version's upgrades
+function Progress.clean(d, now) -- never trust a save blindly
+	d = type(d) == "table" and d or {}
+	local top = #Data.LEVELS
+	local P = {
+		ver = 2, level = num(d.level, 1, top, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, top, 0),
+		bolts = num(d.bolts, 0, 1e9, 0), wood = num(d.wood, 0, 1e6, 0), gold = num(d.gold, 0, 1e6, 0), pity = num(d.pity, 0, 10, 0),
+		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
+		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
+		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), quests = {}, claimed = {},
+	}
+	for i, g in type(d.gear) == "table" and d.gear or {} do
+		if i <= Progress.MAX_GEAR + 20 and type(g) == "table" and type(g.k) == "string" and Progress.GEAR[g.k] then
+			local q = num(g.q, 1, 5, 1)
+			local id = num(g.id, 1, 1e9, 0)
+			local new = addGear(P, g.k, q, num(g.l, 1, Progress.cap(q), 1))
+			local slot = Progress.GEAR[g.k].slot
+			if type(d.worn) == "table" and id > 0 and d.worn[slot] == id and not P.worn[slot] then
+				P.worn[slot] = new.id
+			end
+		end
+	end
+	for i = 1, top do
+		P.stars[i] = num(type(d.stars) == "table" and d.stars[i], 0, 3, 0)
+	end
+	for i, Q in Progress.QUESTS do
+		P.quests[i] = num(type(d.quests) == "table" and d.quests[i], 0, Q.need, 0)
+		P.claimed[i] = type(d.claimed) == "table" and d.claimed[i] == true
+	end
+	if d.ver == nil then -- first time here, or a save from before gear existed: old upgrades are paid back in full
+		for k, o in OLD do
+			for n = 0, num(type(d.shop) == "table" and d.shop[k], 0, o[2], 0) - 1 do
+				P.coins += floor(o[1] * (1 + n * 0.55) + 0.5)
+			end
+		end
+		for i = 1, P.beaten do
+			P.stars[i] = 2
+			P.rxp += 20 + i * 6
+		end
+		while P.rxp >= Progress.rankNeed(P.rank) do
+			P.rxp -= Progress.rankNeed(P.rank)
+			P.rank += 1
+		end
+		P.worn.tool = addGear(P, "nail", 1).id
+		P.worn.jacket = addGear(P, "vest", 1).id
+		P.wood += 1
+	end
+	Progress.newDay(P, now)
+	return P
+end
+function Progress.newDay(P, now)
+	local day = floor(now / 86400)
+	if P.day ~= day then
+		P.day, P.quests, P.claimed = day, { 0, 0, 0 }, { false, false, false }
+	end
+end
+
+-- ---------- What it all adds up to in a run ----------
+function Progress.power(P)
+	local s = { atk = 0, hp = 0, armor = 0, regen = 0, haste = 0, crit = 0, dur = 0, area = 0, speed = 0, coin = 0, roll = 0, life = 0, start = "nail", startLevel = 1 }
+	for i = 1, P.talents do
+		local T = Progress.TALENTS[i]
+		s[T.stat] += T.v
+	end
+	for _, g in P.gear do
+		local G = Progress.GEAR[g.k]
+		if P.worn[G.slot] == g.id then
+			s[G.stat] += Progress.stat(g)
+			local n = g.q >= 5 and 2 or g.q >= 3 and 1 or 0
+			if G.slot == "tool" then
+				s.start, s.startLevel = g.k, 1 + n
+			else
+				s[G.perk] += G.pv * n
+			end
+		end
+	end
+	return s
+end
+function Progress.score(P) -- one number to compare with friends
+	local s = Progress.power(P)
+	return floor(100 * (1 + s.atk) * (1 + s.hp) ^ 0.7 / (1 - min(s.armor, 0.6)) ^ 0.7 + 0.5)
+end
+
+-- ---------- Rewards ----------
+local function pick(odds, rng)
+	local r = rng:NextNumber() * 100
+	for q, o in odds do
+		r -= o
+		if r < 0 then
+			return q
+		end
+	end
+	return 1
+end
+local function give(P, got, k, n)
+	P[k] += n
+	for _, e in got do
+		if e.k == k then
+			e.n += n
+			return
+		end
+	end
+	table.insert(got, { k = k, n = n })
+end
+local function giveGear(P, got, q, rng, slotTool)
+	local k
+	repeat
+		k = ALL[rng:NextInteger(1, #ALL)]
+	until slotTool == nil or (Progress.GEAR[k].slot == "tool") == slotTool
+	if #P.gear >= Progress.MAX_GEAR then -- a full wardrobe turns new things into bolts
+		give(P, got, "bolts", 4 * 2 ^ (q - 1))
+	else
+		addGear(P, k, q)
+		table.insert(got, { k = "gear", gear = k, q = q, n = 1 })
+	end
+end
+local function rankUp(P, got, xp)
+	P.rxp += xp
+	local ups = 0
+	while P.rxp >= Progress.rankNeed(P.rank) do
+		P.rxp -= Progress.rankNeed(P.rank)
+		P.rank += 1
+		ups += 1
+		give(P, got, "coins", 30 + P.rank * 5)
+		if P.rank % 5 == 0 then
+			give(P, got, "gold", 1)
+		elseif P.rank % 2 == 0 then
+			give(P, got, "wood", 1)
+		end
+	end
+	return ups
+end
+
+-- r: level, won, done (0-1), coins picked up, coinMult, kills, hp (0-1 at the end)
+function Progress.finish(P, r, now, rng)
+	Progress.newDay(P, now)
+	local got, lv, done = {}, r.level, r.won and 1 or math.clamp(r.done, 0, 1)
+	give(P, got, "coins", floor(r.coins + Data.pay(lv) * (r.won and 1 or 0.35 * done) * r.coinMult + 0.5))
+	give(P, got, "bolts", floor((3 + lv / 2) * (r.won and 1 or done * 0.6) + 0.5))
+	P.kills += r.kills
+	local opened, had = false, P.stars[lv]
+	local stars = r.won and (r.hp >= 0.5 and 3 or 2) or done >= 0.5 and 1 or 0
+	if stars > had then
+		P.stars[lv] = stars
+		for s = had + 1, stars do
+			if s == 1 then
+				give(P, got, "coins", 20 + lv * 4)
+			elseif s == 2 then
+				give(P, got, Data.LEVELS[lv].goal == "boss" and "gold" or "wood", 1)
+			else
+				give(P, got, "bolts", 6 + lv // 2)
+			end
+		end
+		local a, all = (lv - 1) // 5 * 5, 0
+		for i = a + 1, a + 5 do
+			all += P.stars[i]
+		end
+		if all == 15 then -- every star on this street
+			give(P, got, "gold", 2)
+		end
+	end
+	if r.won then
+		P.beaten = max(P.beaten, lv)
+		if P.level == lv and lv < #Data.LEVELS then
+			P.level += 1
+			opened = true
+		end
+		local great = lv > 8 and 3 + lv / 2 or 0
+		giveGear(P, got, pick({ 0, 15 + lv, great, 0, 0 }, rng), rng)
+	end
+	local ups = rankUp(P, got, floor((20 + lv * 6) * (r.won and 1 or 0.5 * done)))
+	for i, n in { 1, r.kills, r.won and 1 or 0 } do
+		P.quests[i] = min(Progress.QUESTS[i].need, P.quests[i] + n)
+	end
+	return { got = got, stars = P.stars[lv], opened = opened, ups = ups, rank = P.rank }
+end
+
+-- ---------- What a player may ask for. Each returns a list of what they got, or nil if it is not allowed ----------
+local function find(P, id)
+	for i, g in P.gear do
+		if g.id == id then
+			return g, i
+		end
+	end
+	return nil
+end
+function Progress.mates(P, g) -- the same thing in the same quality; worn ones are kept safe
+	local out = {}
+	for _, o in P.gear do
+		if o ~= g and o.k == g.k and o.q == g.q and P.worn[Progress.GEAR[o.k].slot] ~= o.id then
+			table.insert(out, o)
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.l < b.l
+	end)
+	return out
+end
+local function merge(P, g)
+	local same = Progress.mates(P, g)
+	if g.q >= 5 or #same < 2 then
+		return false
+	end
+	for i = 1, 2 do -- upgrades on the two that go in are paid back
+		local o = same[i]
+		while o.l > 1 do
+			o.l -= 1
+			local c, b = Progress.upCost(o)
+			P.coins += c
+			P.bolts += b
+		end
+		local _, at = find(P, o.id)
+		table.remove(P.gear, at)
+	end
+	g.q += 1
+	return true
+end
+local ACT = {}
+Progress.ACT = ACT
+function ACT.talent(P)
+	local T = Progress.TALENTS[P.talents + 1]
+	if T and P.rank >= T.rank and P.coins >= T.cost then
+		P.coins -= T.cost
+		P.talents += 1
+		return {}
+	end
+	return nil
+end
+function ACT.wear(P, id)
+	local g = find(P, id)
+	if not g then
+		return nil
+	end
+	P.worn[Progress.GEAR[g.k].slot] = g.id
+	return {}
+end
+function ACT.up(P, id)
+	local g = find(P, id)
+	if not g or g.l >= Progress.cap(g.q) then
+		return nil
+	end
+	local c, b = Progress.upCost(g)
+	if P.coins < c or P.bolts < b then
+		return nil
+	end
+	P.coins -= c
+	P.bolts -= b
+	g.l += 1
+	return {}
+end
+function ACT.merge(P, id)
+	local g = find(P, id)
+	return g and merge(P, g) and { { k = "gear", gear = g.k, q = g.q, n = 1 } } or nil
+end
+function ACT.mergeall(P)
+	local got, again = {}, true
+	while again do
+		again = false
+		local order = table.clone(P.gear) -- worn things first, so they are the ones that grow
+		table.sort(order, function(a, b)
+			local wa, wb = P.worn[Progress.GEAR[a.k].slot] == a.id, P.worn[Progress.GEAR[b.k].slot] == b.id
+			if wa ~= wb then
+				return wa
+			end
+			return a.l > b.l or a.l == b.l and a.id < b.id
+		end)
+		for _, g in order do
+			if merge(P, g) then
+				table.insert(got, { k = "gear", gear = g.k, q = g.q, n = 1 })
+				again = true
+				break
+			end
+		end
+	end
+	return #got > 0 and got or nil
+end
+function ACT.open(P, which, _, rng)
+	local C = type(which) == "string" and Progress.CRATES[which]
+	if not C or P[C.key] < 1 then
+		return nil
+	end
+	P[C.key] -= 1
+	local got, q = {}, pick(C.odds, rng)
+	if C.pity then
+		P.pity += 1
+		if P.pity >= C.pity then
+			q = max(q, 4)
+		end
+		if q >= 4 then
+			P.pity = 0
+		end
+	end
+	giveGear(P, got, q, rng)
+	give(P, got, "bolts", which == "gold" and 8 or 3)
+	return got
+end
+function ACT.gift(P, _, now)
+	local day = floor(now / 86400)
+	if P.giftDay >= day then
+		return nil
+	end
+	P.streak = P.giftDay == day - 1 and P.streak % 7 + 1 or 1
+	P.giftDay = day
+	local G, got = Progress.GIFTS[P.streak], {}
+	give(P, got, G.k, G.n)
+	return got
+end
+function ACT.quest(P, i, now)
+	Progress.newDay(P, now)
+	local Q = type(i) == "number" and Progress.QUESTS[i]
+	if not Q or P.claimed[i] or P.quests[i] < Q.need then
+		return nil
+	end
+	P.claimed[i] = true
+	local got = {}
+	give(P, got, Q.k, Q.n)
+	if P.claimed[1] and P.claimed[2] and P.claimed[3] then
+		give(P, got, "gold", 1)
+	end
+	return got
+end
+function ACT.patrol(P, _, now)
+	local c, b, h = Progress.patrol(P, now)
+	if h < 1 / 6 then
+		return nil
+	end
+	P.patrolAt = now
+	local got = {}
+	give(P, got, "coins", c)
+	if b > 0 then
+		give(P, got, "bolts", b)
+	end
+	return got
+end
+
+return Progress

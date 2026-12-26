@@ -5,7 +5,9 @@ local serde = require("@lune/serde")
 local Fake = require("./fake")
 local dir, level, secs, w, h, touch = process.args[1], tonumber(process.args[2]), tonumber(process.args[3]), tonumber(process.args[4]), tonumber(process.args[5]), process.args[6] == "touch"
 local V2 = require("@lune/roblox").Vector2
-local F = Fake.new({ size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", saved = { p7 = { level = 20, coins = 700, kills = 4210, shop = { atk = 4, hp = 6 } } } })
+local F = Fake.new({ size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", saved = { p7 = { ver = 2, level = 20, coins = 1700, bolts = 64, wood = 2, gold = 1, kills = 4210, rank = 14, rxp = 60, talents = 17, stars = { 3, 3, 2, 3, 2, 1 }, patrolAt = os.time() - 9000, quests = { 3, 210, 1 }, day = os.time() // 86400,
+	worn = { tool = 1, hat = 2, gloves = 3, jacket = 4, shoes = 5 }, gear = { { id = 1, k = "nail", q = 3, l = 12 }, { id = 2, k = "hardhat", q = 2, l = 8 }, { id = 3, k = "boxgloves", q = 1, l = 4 }, { id = 4, k = "raincoat", q = 4, l = 21 }, { id = 5, k = "wellies", q = 2, l = 3 },
+	{ id = 6, k = "toolbelt", q = 5, l = 1 }, { id = 7, k = "lunchbox", q = 1, l = 1 }, { id = 8, k = "woolhat", q = 2, l = 1 }, { id = 9, k = "workgloves", q = 3, l = 1 }, { id = 10, k = "boxgloves", q = 1, l = 1 }, { id = 11, k = "boxgloves", q = 1, l = 2 }, { id = 12, k = "bird", q = 1, l = 1 }, { id = 13, k = "vest", q = 1, l = 1 }, { id = 14, k = "shoes", q = 2, l = 1 }, { id = 15, k = "bowl", q = 4, l = 1 } } } } })
 F.runServer()
 F.me = F.addPlayer("Tester", 7)
 F.runClient()
@@ -30,7 +32,7 @@ local function dump(name)
 	local function walk(o, x, y, pw, ph, k, z)
 		local class = o.ClassName
 		if class == "ScreenGui" then for _, c in o:GetChildren() do walk(c, 0, 0, w, h, 1, 0) end return end
-		if not (class == "Frame" or class == "TextLabel" or class == "TextButton" or class == "ViewportFrame") or not o.Visible then return end
+		if not (class == "Frame" or class == "TextLabel" or class == "TextButton" or class == "ViewportFrame" or class == "ScrollingFrame") or not o.Visible then return end
 		local us = o:FindFirstChildOfClass("UIScale")
 		local own = us and us.Scale or 1
 		local S, P, A = o.Size, o.Position, o.AnchorPoint
@@ -45,7 +47,7 @@ local function dump(name)
 		local ax, ay = x + P.X.Scale * pw + P.X.Offset * k - A.X * bw, y + P.Y.Scale * ph + P.Y.Offset * k - A.Y * bh
 		local st, co = o:FindFirstChildOfClass("UIStroke"), o:FindFirstChildOfClass("UICorner")
 		local e = { x = n(ax), y = n(ay), w = n(bw), h = n(bh), bg = hex(o.BackgroundColor3), a = 1 - o.BackgroundTransparency, z = z + o.ZIndex, r = co and n(co.CornerRadius.Offset * k * own + co.CornerRadius.Scale * bh) or 0, st = st and { st.Thickness, hex(st.Color) } or nil }
-		if class:sub(1, 4) == "Text" then
+		if class:sub(1, 4) == "Text" and o.Text ~= "" then
 			e.t, e.tc, e.ts, e.ta, e.wrap, e.al, e.f = o.Text, hex(o.TextColor3), o.TextSize * k * own, 1 - o.TextTransparency, o.TextWrapped, o.TextXAlignment.Name, tostring(o.FontFace.Family):find("Fredoka") and "F" or "G"
 			e.stroke = o.TextStrokeTransparency < 1
 		elseif class == "ViewportFrame" and o:FindFirstChildOfClass("Camera") then
@@ -62,7 +64,10 @@ local function dump(name)
 			end
 			return
 		end
-		for _, c in kids do walk(c, cx, cy, bw, bh, k * own, z + o.ZIndex) end
+		for _, c in kids do
+			if class == "ScrollingFrame" and c:IsA("GuiObject") and (c.Position.Y.Offset + c.Size.Y.Offset - o.CanvasPosition.Y) * k > bh then continue end
+			walk(c, cx, cy, bw, bh, k * own, z + o.ZIndex)
+		end
 	end
 	local pg = F.me:FindFirstChild("PlayerGui")
 	for _, g in pg:GetChildren() do walk(g, 0, 0, w, h, 1, 0) end
@@ -72,6 +77,17 @@ local function dump(name)
 end
 for _ = 1, 20 do F.step(1 / 30) end
 dump("menu")
+if process.args[8] == "pages" then -- every page of the menu, used the way a finger would
+	local function press(want, nth)
+		local hit
+		for _, b in F.me:FindFirstChild("PlayerGui"):GetDescendants() do
+			if b.ClassName == "TextButton" and b.Visible and b.Text:find(want, 1, true) then hit = b if not nth then break end end
+		end
+		assert(hit, "no button " .. want) F.fire(hit.Activated) for _ = 1, 45 do F.step(1 / 30) end
+	end
+	press("Gear") dump("gear") press("Upgrade") press("Talents") press("Learn for") dump("talents") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
+	press("Daily") dump("daily") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2")
+end
 F.ask(F.me, "play", level)
 -- a simple player: runs in a big circle, and goes for bags
 local want, shots, near = nil, {}, 0
@@ -103,6 +119,9 @@ end
 F.tell("fx", { { "gear", 7, { "nail", "boom", "bowl", "mine", "bird" } } })
 for _ = 1, 3 do F.step(1 / 30) end
 dump("end")
+F.tell("over", { won = true, level = 6, kills = 420, time = 80, stars = 2, opened = true, ups = 1, rank = 6, got = { { k = "coins", n = 188 }, { k = "bolts", n = 6 }, { k = "wood", n = 1 }, { k = "gear", gear = "woolhat", q = 3, n = 1 } } })
+for _ = 1, 50 do F.step(1 / 30) end
+dump("over")
 print(`errors {#F.errors} | average frame {n(sum / count)} ms, worst {n(worst)} | parts moved per frame {F.moved} | {math.floor(F.bytes / secs / 1000)} KB/s fast, {math.floor(F.reliable / secs / 1000)} KB/s sure`)
 local s = {}
 for k, v in F.sounds do table.insert(s, k .. v) end

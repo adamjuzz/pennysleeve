@@ -22,11 +22,15 @@ if part == "1" then
 -- Buying, and asking for things you may not have
 local F, seen = world({ saved = { p1 = { level = 3, coins = 100, shop = { atk = 1 } } } })
 F.me = F.addPlayer("One", 1) F.ask(F.me, "hello")
-check("save loads", seen.profile.level == 3 and seen.profile.coins == 100 and seen.profile.shop.atk == 1)
-run(F, 0.2) F.ask(F.me, "buy", "hp") run(F, 0.2)
-check("buying takes coins", seen.profile.coins == 60 and seen.profile.shop.hp == 1, seen.profile.coins)
-F.ask(F.me, "buy", "life") run(F, 0.2) check("cannot buy without coins", seen.profile.shop.life == 0)
-for _, junk in { { "play", 9 }, { "play", 0 / 0 }, { "play", 1.5 }, { "play", "x" }, { "play", -1 }, { "buy", "nope" }, { "buy", {} }, { {}, {} }, { nil }, { "kick" }, { "leave" } } do F.ask(F.me, junk[1], junk[2]) run(F, 0.1) end
+check("old save: upgrades paid back, starter gear given", seen.profile.level == 3 and seen.profile.coins == 145 and #seen.profile.gear == 2 and seen.profile.talents == 0, seen.profile.coins)
+run(F, 0.2) F.ask(F.me, "talent") run(F, 0.2)
+check("learning a talent takes coins", seen.profile.coins == 106 and seen.profile.talents == 1, seen.profile.coins)
+F.ask(F.me, "open", "gold") run(F, 0.2) check("cannot open a crate without a key", #seen.profile.gear == 2)
+F.ask(F.me, "open", "wood") run(F, 0.2) check("a key opens a crate once", #seen.profile.gear == 3 and seen.profile.wood == 0)
+F.ask(F.me, "gift") run(F, 0.2) local c1 = seen.profile.coins F.ask(F.me, "gift") run(F, 0.2) check("one gift a day", c1 == 206 and seen.profile.coins == 206, c1)
+F.ask(F.me, "patrol") F.ask(F.me, "quest", 1) run(F, 0.2) check("nothing for free", seen.profile.coins == 206)
+F.ask(F.me, "up", seen.profile.worn.tool) run(F, 0.2) check("upgrading needs bolts, and uses them", seen.profile.bolts == 2 and seen.profile.coins == 187, seen.profile.bolts)
+for _, junk in { { "play", 9 }, { "play", 0 / 0 }, { "play", 1.5 }, { "play", "x" }, { "play", -1 }, { "buy", "atk" }, { "wear", 999 }, { "wear", {} }, { "up", 0 / 0 }, { "merge", "x" }, { "merge", 1 }, { "mergeall" }, { "open", "nope" }, { "open", {} }, { "quest", 9 }, { "quest", 1.5 }, { "quest", {} }, { "talent", {} }, { "clean", 1 }, { {}, {} }, { nil }, { "kick" }, { "leave" } } do F.ask(F.me, junk[1], junk[2]) run(F, 0.1) end
 check("junk messages do nothing", seen.start == nil and #F.errors == 0)
 
 -- Two players, one joins late, one falls and is helped up
@@ -46,7 +50,8 @@ F.char(two, 0, 0) run(F, 1) check("respawn keeps the place", F.root(two).CFrame.
 table.remove(F.players, table.find(F.players, two)) F.fire(F.place:GetService("Players").PlayerRemoving, two) run(F, 1)
 check("leaving saves", F.saved.p2 ~= nil and F.saved.p2.level == 1)
 run(F, 75)
-check("level ends and pays", seen.over ~= nil and seen.over.coins > 0, seen.over and (seen.over.won and "won " or "lost ") .. seen.over.coins)
+check("level ends and pays", seen.over ~= nil and seen.over.got[1].n > 0, seen.over and (seen.over.won and "won " or "lost ") .. seen.over.got[1].n)
+check("gear is saved without private marks", #F.saved.p1.gear == #seen.profile.gear and F.saved.p1.canSave == nil and F.saved.p1.ver == 2)
 check("progress saved", F.saved.p1.coins == seen.profile.coins, F.saved.p1.coins)
 run(F, 7) seen.start = nil F.ask(F.me, "play", 2) run(F, 1) check("can play again", seen.start and seen.start.level == 2)
 F.close() check("no script errors", #F.errors == 0, #F.errors)
@@ -68,5 +73,32 @@ elseif part == "4" then
 -- Not published yet: no saving at all, still playable
 local I, is = world({ nostore = true }) I.me = I.addPlayer("One", 1) I.ask(I.me, "hello") run(I, 0.3) I.ask(I.me, "play", 1) run(I, 3)
 check("works in Studio without saving", is.start ~= nil, #I.errors)
+end
+if part == "5" then
+-- The keep-between-runs rules on their own
+local F = Fake.new({})
+local P0 = F.start(F.place:GetService("ReplicatedStorage").Shared.Progress, "t")
+local rng, now = F.env.Random.new(3), 1.8e9
+local P = P0.clean(nil, now)
+local function add(k, q, l) P.nextId += 1 table.insert(P.gear, { id = P.nextId, k = k, q = q, l = l }) return P.nextId end
+local A = P0.ACT
+P.coins, P.bolts = 0, 0
+add("nail", 1, 3) add("nail", 1, 1)
+check("three join into one better", A.mergeall(P) ~= nil and #P.gear == 2 and P0.power(P).start == "nail")
+check("upgrades are paid back when merged", P.coins == 19 + 26 and P.bolts == 3, P.coins)
+check("two do not merge", add("vest", 1, 1) and A.mergeall(P) == nil)
+local id = add("bird", 3, 1) A.wear(P, id) check("first weapon follows your gear", P0.power(P).start == "bird" and P0.power(P).startLevel == 2)
+P.coins, P.bolts = 1e6, 1e6 while A.up(P, id) do end check("upgrades stop at the limit", P.gear[#P.gear].l == 30)
+P.rank = 999 while A.talent(P) do end check("all talents can be learned", P.talents == #P0.TALENTS)
+P.gold = 400 local best, since, gap = 0, 0, 0
+while true do local g = A.open(P, "gold", now, rng) if not g then break end local q = 0 for _, e in g do if e.q then q = e.q end end since = q >= 4 and 0 or since + 1 gap = math.max(gap, since) best = math.max(best, q) if #P.gear > 40 then for i = #P.gear, 20, -1 do table.remove(P.gear, i) end end end
+check("a Super at least every 10 golden crates", gap <= 9 and best >= 4, gap)
+P.gold, P.gear = 90, {} P.worn = {} for _ = 1, 90 do A.open(P, "gold", now, rng) end check("bag never overflows", #P.gear == P0.MAX_GEAR, #P.gear)
+local copy = P0.clean(P, now) check("a save survives loading", #copy.gear == #P.gear and copy.talents == P.talents and copy.coins == P.coins)
+P.giftDay = 0 for d = 1, 9 do A.gift(P, nil, now + d * 86400) end check("gift week goes round", P.streak == 2, P.streak)
+P.patrolAt = now local c = P0.patrol(P, now + 1e6) check("patrol stops at 8 hours", c == P0.patrol(P, now + 8 * 3600), c)
+for _, junk in { 5, "x", { gear = "x", stars = 3, worn = 1, quests = "" }, { ver = 2, gear = { 1, { k = "zzz" }, { k = "nail", q = 99, l = 1e9, id = "a" } }, worn = { tool = {} }, coins = 0 / 0, rank = -5 } } do P0.clean(junk, now) P0.score(P0.clean(junk, now)) end
+check("broken saves load", true)
+local r = P0.finish(P0.clean(nil, now), { level = 40, won = true, done = 1, coins = 5, coinMult = 1, kills = 9, hp = 1 }, now, rng) check("last level pays", r.stars == 3 and not r.opened)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")
