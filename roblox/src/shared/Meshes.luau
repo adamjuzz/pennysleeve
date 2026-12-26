@@ -68,9 +68,15 @@ local function piece(q, tint)
 end
 
 -- Builds models by name, a few each frame. "car/e35d4a" makes one in that colour. Returns false if Roblox says no
-function Meshes.load(names, progress)
+-- `limit`: give up after this many seconds. Whatever is ready by then is used, the rest gets the simple version
+function Meshes.load(names, progress, limit)
 	local last = os.clock()
+	local t0 = last
 	for i, full in names do
+		if limit and os.clock() - t0 > limit then
+			Meshes.why = "this device needs too long"
+			return false
+		end
 		if not ready[full] then
 			local name, hex = table.unpack(string.split(full, "/"))
 			local file = script.Parent.Mesh:FindFirstChild(name)
@@ -82,6 +88,7 @@ function Meshes.load(names, progress)
 					table.insert(list, { part = part, mesh = mesh, size = part.Size, at = Vector3.new(q.x, q.y, q.z), q = q })
 				end
 				ready[full] = list
+				Meshes.on = true
 			end)
 			if not ok then
 				Meshes.why = tostring(err)

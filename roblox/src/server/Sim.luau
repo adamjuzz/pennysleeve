@@ -39,8 +39,9 @@ function Sim:id()
 	return self.nextId
 end
 -- Something for every client to show or play
+local SMALL = { n = true, s = true, nail = true, beat = true, star = true } -- may be skipped when a lot goes on; warnings never are
 function Sim:show(...)
-	if #self.fx < 90 then
+	if #self.fx < (SMALL[(...)] and 90 or 400) then
 		table.insert(self.fx, { ... })
 	end
 end
@@ -70,6 +71,7 @@ function Sim:removePlayer(id)
 	self.players[id] = nil
 	for i = #self.props, 1, -1 do
 		if self.props[i].owner == id then
+			self.props[i].gone = true
 			table.remove(self.props, i)
 		end
 	end
@@ -920,7 +922,7 @@ function MOVE.dog(self, o, dt, p)
 	end
 	if not got and o.rest <= 0 then
 		for _, q in self.scan do
-			if q.loot and (q.k == "coin" or q.k == "toolbox") and not q.by and dist(q.x, q.z, p.x, p.z) < 48 and dist(q.x, q.z, p.x, p.z) > 7 then
+			if q.loot and (q.k == "coin" or q.k == "toolbox") and (not q.by or q.by.gone) and dist(q.x, q.z, p.x, p.z) < 48 and dist(q.x, q.z, p.x, p.z) > 7 then
 				q.by, o.got, got = o, q, q
 				break
 			end
@@ -1070,7 +1072,7 @@ function Sim:lootStep(o, dt)
 			return true
 		end
 	end
-	return o.t > 60 and o.k ~= "toolbox" and not o.by
+	return o.t > 60 and o.k ~= "toolbox" and (not o.by or o.by.gone)
 end
 
 -- The kick: every player has it. Clears some room when you are surrounded.
@@ -1513,6 +1515,7 @@ function Sim:step(dt)
 				gone = MOVE[o.k](self, o, dt, p)
 			end
 		end
+		o.gone = gone and true or nil
 		if not gone then
 			table.insert(keep, o)
 		end

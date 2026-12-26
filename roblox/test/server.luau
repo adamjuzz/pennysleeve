@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 10
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 11
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -36,7 +36,7 @@ check("junk messages do nothing", seen.start == nil and #F.errors == 0)
 -- Two players, one joins late, one falls and is helped up
 F.ask(F.me, "play", 1) run(F, 6)
 check("run starts", seen.start and seen.start.level == 1)
-local two = F.addPlayer("Two", 2)
+local two = F.addPlayer("Two", 2) F.ask(two, "hello")
 run(F, 2)
 check("late player is in", two.Character ~= nil and #F.errors == 0)
 F.root(F.me).CFrame = roblox.CFrame.new(60, 3, 60)
@@ -106,12 +106,12 @@ if part == "6" then
 local F, seen = world({ live = true, ids = true, pass = 109, saved = { p1 = { ver = 2, coins = 0, level = 20 } } })
 F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.3)
 local D = F.env.Enum.ProductPurchaseDecision
-local function receipt(id, name, who) local out F.env.task.spawn(function() out = F.receipt({ PlayerId = who or 1, ProductId = id, PurchaseId = name }) end) run(F, 0.3) return out end
+local function receipt(id, name, who, secs) local out F.env.task.spawn(function() out = F.receipt({ PlayerId = who or 1, ProductId = id, PurchaseId = name }) end) run(F, secs or 0.3) return out end
 check("VIP pass is noticed", seen.profile.passes.vip == true and F.me.Character.Head:FindFirstChild("VIP") ~= nil)
 F.ask(F.me, "buy", "coins1") run(F, 0.2) check("asking to buy gives nothing yet", F.prompts[1] == 104 and seen.profile.coins == 0)
 check("payment gives coins", receipt(104, "a") == D.PurchaseGranted and seen.profile.coins == 1000 and F.saved.p1.coins == 1000)
 check("same payment twice pays once", receipt(104, "a") == D.PurchaseGranted and seen.profile.coins == 1000)
-F.savefail = true check("not confirmed until saved", receipt(104, "b") == D.NotProcessedYet) F.savefail = false
+F.savefail = true check("not confirmed until saved", receipt(104, "b", nil, 2) == D.NotProcessedYet) F.savefail = false
 check("then confirmed, still paid once", receipt(104, "b") == D.PurchaseGranted and F.saved.p1.coins == 2000, F.saved.p1.coins)
 check("someone who left is paid later", receipt(104, "c", 77) == D.NotProcessedYet)
 receipt(102, "d") check("starter pack", seen.profile.starter and seen.profile.revives == 2 and seen.profile.coins == 3000)
@@ -177,5 +177,47 @@ do local s, p = fresh(3, "rocket") local e = put(s, "walker", 20, 0) e.sp = 0 go
 do local s = fresh(3, "nail") for i = -6, 6 do put(s, "walker", i * 12, 0).hp = 1 put(s, "walker", 0, i * 12).hp = 1 end s:callVan() go(s, 6) check("van drives through and leaves", s.kills > 5 and #s:owned({ id = nil }, "van") == 0, s.kills) end
 for _, q in { { 15, "frost" }, { 20, "ringmaster" } } do local s, p = fresh(q[1], "nail") s.met = true s.boss = put(s, q[2], 25, 0) local seen, hid = {}, false for _ = 1, 600 do p.hp = p.max s:step(0.05) if s.boss.under then hid = true end for _, f in s.fx do if f[1] == "act" and f[2] == s.boss.id then seen[f[3]] = true end end s.fx = {} end
 	local n = 0 for _ in seen do n += 1 end check(q[2] .. " uses all three moves", n == 3 and (q[2] == "frost" or hid), n) end
+end
+if part == "11" then
+local which = tonumber(require("@lune/process").args[2]) or 1 -- 1 to 6: each needs a Roblox of its own
+-- Things that go wrong: slow saves, two servers, a script error, slow devices
+local function gone(F, p) table.remove(F.players, table.find(F.players, p)) p.Parent = nil F.fire(F.place:GetService("Players").PlayerRemoving, p) end
+local function rich(n, lock) return { ver = 2, level = 5, coins = n, lock = lock } end
+if which == 1 then -- leaves and is back at once, while the last save is still being written
+	local F, seen = world({ slow = 1.5, saved = { p1 = rich(100) } })
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 3) check("hello before the save is loaded still works", seen.profile and seen.profile.coins == 100)
+	check("the save is marked as taken", F.saved.p1.lock and F.saved.p1.lock.job == "here")
+	F.ask(F.me, "gift") run(F, 0.1) gone(F, F.me)
+	F.me = F.addPlayer("One", 1) seen.profile = nil F.ask(F.me, "hello") run(F, 6) check("quick rejoin keeps the newest progress", seen.profile and seen.profile.coins == 200, seen.profile and seen.profile.coins)
+	gone(F, F.me) run(F, 3) check("leaving lets go of the save", F.saved.p1.lock == nil and F.saved.p1.coins == 200) check("no errors", #F.errors == 0, #F.errors)
+end
+if which == 2 then -- the other server is still writing
+	local F, seen = world({ saved = { p1 = rich(100, { job = "other", t = os.time() }) } })
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 4) check("waits for the other server", seen.profile == nil)
+	F.saved.p1 = rich(777) run(F, 3) check("then loads what it wrote", seen.profile and seen.profile.coins == 777, seen.profile and seen.profile.coins)
+	F.saved.p1 = rich(900, { job = "third", t = os.time() }) F.ask(F.me, "gift") gone(F, F.me) run(F, 2) check("never writes over a newer server", F.saved.p1.coins == 900 and F.saved.p1.lock.job == "third")
+end
+if which == 3 then -- that server crashed
+	local F, seen = world({ saved = { p1 = rich(100, { job = "dead", t = os.time() }) } })
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 20) check("a crashed server does not lock you out", seen.profile and seen.profile.coins == 100)
+end
+if which == 4 then -- Roblox refuses the last save once
+	local F, seen = world({ saved = { p1 = rich(100) } })
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "gift") F.savefail = true gone(F, F.me) run(F, 0.5) F.savefail = false run(F, 5) check("the last save is tried again", F.saved.p1.coins == 200, F.saved.p1.coins)
+end
+if which == 5 then -- someone still loading, and someone who left while saving
+	local F, seen = world({ saved = { p1 = rich(0), p2 = rich(0) } })
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") local two = F.addPlayer("Two", 2) run(F, 0.5) F.ask(F.me, "play", 1) run(F, 4)
+	F.ask(F.me, "leave") run(F, 1) check("a player who is still loading is not in the run", seen.over ~= nil)
+	F.ask(two, "hello") run(F, 6) F.savefail = true gone(F, two) seen.over = nil F.ask(F.me, "play", 1) run(F, 1) F.ask(F.me, "leave") run(F, 1) check("a player who left does not hold up the next run", seen.over ~= nil)
+end
+if which == 6 then -- a script error in the middle of a run
+	local F, seen = world({ saved = { p1 = rich(0) } })
+	local Sim = F.server(F.place:GetService("ServerScriptService").Sim)
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 1) run(F, 4) local old, n = Sim.step, 0
+	Sim.step = function(...) n += 1 if n == 3 then error("test") end return old(...) end run(F, 2) check("one bad moment does not end the run", seen.lobby == nil and seen.n > 0) seen.lobby = nil
+	local back = false F.place:GetService("ReplicatedStorage").Msg.OnClientEvent:Connect(function(w) if w == "lobby" then back = true end end)
+	Sim.step = function() error("test") end run(F, 3) check("a broken run goes back to the menu", back) Sim.step = old seen.start = nil F.ask(F.me, "play", 1) run(F, 1) check("and you can play again", seen.start ~= nil)
+end
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

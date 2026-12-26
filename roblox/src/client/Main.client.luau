@@ -28,12 +28,23 @@ pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 end)
+local function foldChat() -- the chat window would cover your health and weapons. The chat button opens it again
+	task.spawn(function()
+		for _ = 1, 8 do -- Roblox may need a moment before it listens
+			if pcall(StarterGui.SetCore, StarterGui, "ChatActive", false) then
+				return
+			end
+			task.wait(1)
+		end
+	end)
+end
+foldChat()
 
 -- Smooth models first. This takes a second or two; the message says so
 local Meshes = require(Shared.Meshes)
 do
 	local gui = Instance.new("ScreenGui")
-	gui.Name, gui.IgnoreGuiInset, gui.DisplayOrder = "Loading", true, 50
+	gui.Name, gui.ScreenInsets, gui.DisplayOrder, gui.ResetOnSpawn = "Loading", Enum.ScreenInsets.None, 50, false
 	local note = Instance.new("TextLabel")
 	note.Size, note.BackgroundColor3, note.TextColor3 = UDim2.fromScale(1, 1), Color3.fromHex("2c1a33"), Color3.fromHex("ffd23e")
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
@@ -42,7 +53,7 @@ do
 	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
-	end) then
+	end, 45) then
 		print("Horde Street: smooth models are on")
 	else
 		warn("Horde Street: smooth models are off, using simple ones. Reason: " .. tostring(Meshes.why))
@@ -57,24 +68,39 @@ local hud = Hud.new(function(...)
 end)
 
 -- ---------- Sound ----------
--- These files come with Roblox itself, so nothing has to be uploaded. Swap in your own ids any time.
+-- These files come with every Roblox install, so nothing has to be uploaded. Most other "rbxasset://sounds" files
+-- have been removed from Roblox and stay silent. Swap in your own ids any time.
+-- { file, volume, speed, then more speeds: played one after the other as a little tune }
+local TICK, JUMP, LAND, SPLASH, BANG, RISE, OUCH = "volume_slider.ogg", "action_jump.mp3", "action_jump_land.mp3", "impact_water.mp3", "impact_explosion_03.mp3", "action_get_up.mp3", "ouch.ogg"
 local SOUNDS = {
-	shot = { "snap.mp3", 0.12, 2.2 }, pop = { "splat.wav", 0.22, 1.5 }, boom = { "impact_explosion_03.mp3", 0.4, 1 }, coin = { "electronicpingshort.wav", 0.35, 1.5 }, take = { "electronicpingshort.wav", 0.5, 1 },
-	bags = { "electronicpingshort.wav", 0.4, 0.7 }, hurt = { "hit.wav", 0.5, 1 }, slip = { "swoosh.wav", 0.35, 1.4 }, clang = { "snap.mp3", 0.35, 0.45 }, bark = { "hit.wav", 0.3, 1.9 }, launch = { "swoosh.wav", 0.4, 1.8 }, star = { "impact_explosion_03.mp3", 0.3, 1.5 }, horn = { "electronicpingshort.wav", 0.6, 0.5 }, shout = { "swoosh.wav", 0.3, 0.8 }, ice = { "snap.mp3", 0.45, 1.3 }, roll = { "swoosh.wav", 0.35, 0.7 }, beat = { "bass.wav", 0.35, 1 }, crack = { "snap.mp3", 0.5, 0.7 }, win = { "victory.wav", 0.5, 1 }, kick = { "swoosh.wav", 0.6, 0.55 }, lose = { "bass.wav", 0.6, 0.5 },
+	shot = { LAND, 0.16, 2.6 }, pop = { SPLASH, 0.16, 2.3 }, boom = { BANG, 0.4, 1 }, star = { BANG, 0.26, 1.6 }, coin = { TICK, 0.5, 1.7, 2.2 }, take = { TICK, 0.6, 1.2, 1.5, 1.9 },
+	bags = { TICK, 0.6, 1.5, 1.2, 1.5 }, hurt = { OUCH, 0.4, 1.1 }, slip = { JUMP, 0.4, 1.5 }, clang = { LAND, 0.4, 1.7 }, bark = { LAND, 0.35, 2.1 }, launch = { JUMP, 0.4, 1.9 }, horn = { TICK, 0.8, 0.6, 0.6 }, shout = { JUMP, 0.3, 0.7 },
+	ice = { SPLASH, 0.35, 1.6 }, roll = { LAND, 0.4, 0.6 }, beat = { LAND, 0.4, 0.75 }, crack = { LAND, 0.5, 1.1 }, kick = { JUMP, 0.6, 0.65 }, win = { TICK, 0.8, 1, 1.26, 1.5, 2 }, lose = { TICK, 0.8, 1, 0.8, 0.6 }, up = { RISE, 0.5, 1 },
 }
 local sounds, lastPlayed = {}, {}
 for k, s in SOUNDS do
-	local o = Instance.new("Sound")
-	o.Name, o.SoundId, o.Volume, o.PlaybackSpeed = k, "rbxasset://sounds/" .. s[1], s[2], s[3]
-	o.Parent = SoundService
-	sounds[k] = o
+	sounds[k] = {}
+	for i = 3, #s do -- one for each note, so a tune does not cut itself off
+		local o = Instance.new("Sound")
+		o.Name, o.SoundId, o.Volume, o.PlaybackSpeed = k, "rbxasset://sounds/" .. s[1], s[2], s[i]
+		o.Parent = SoundService
+		table.insert(sounds[k], o)
+	end
 end
 local function play(k)
-	local s, now = sounds[k], os.clock()
-	if s and now - (lastPlayed[k] or 0) > 0.07 then
+	local list, now = sounds[k], os.clock()
+	if list and now - (lastPlayed[k] or 0) > 0.07 then
 		lastPlayed[k] = now
-		s.PlaybackSpeed = SOUNDS[k][3] * (0.93 + math.random() * 0.14)
-		s:Play()
+		if #list == 1 then
+			list[1].PlaybackSpeed = SOUNDS[k][3] * (0.93 + math.random() * 0.14)
+		end
+		for i, s in list do
+			if i == 1 then
+				s:Play()
+			else
+				task.delay((i - 1) * 0.13, s.Play, s)
+			end
+		end
 	end
 end
 
@@ -478,6 +504,7 @@ local function rootOf(player)
 end
 local BLOOD = { lid = Color3.fromHex("a5cf62"), mole = Color3.fromHex("a98468"), coach = Color3.fromHex("8fcf8a"), frost = Color3.fromHex("eef7ff"), ringmaster = Color3.fromHex("ffd23e"), walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
 local FX = {}
+local safe
 function FX.pop(id)
 	local e = things[id]
 	if e and e.m.rig and not e.away and e.kind ~= "bomber" and hud.inRun and (e.s > 1.4 or #fallen < (lite and 10 or 32)) then
@@ -648,11 +675,11 @@ function FX.down(id)
 	end
 end
 function FX.up()
-	play("take")
+	play("up")
 end
 
 -- ---------- Grocery bags ----------
-local bags, golden = nil, false
+local bags = nil
 local BAGC = { Color3.fromHex("4bd5f0"), Color3.fromHex("ff8fc0"), Color3.fromHex("9be05a") }
 local function clearBags()
 	for _, b in bags or {} do
@@ -672,7 +699,7 @@ local function setBags(list, gold, form)
 	if #list == 0 then
 		return
 	end
-	bags, golden = {}, gold
+	bags = {}
 	for i, q in list do
 		local c = gold and SUN or BAGC[i]
 		local disc = plain("cyl", true)
@@ -702,6 +729,15 @@ local function setBags(list, gold, form)
 	play("bags")
 end
 
+local told = {}
+function safe(what, fn, ...) -- one thing going wrong must not stop the rest of the picture
+	local ok, err = pcall(fn, ...)
+	if not ok and not told[what] then
+		told[what] = true
+		warn(`Horde Street: trouble with {what}: {err}`)
+	end
+end
+
 -- ---------- Messages from the server ----------
 local ON = {}
 function ON.profile(P, note)
@@ -723,6 +759,7 @@ function ON.start(r)
 	painted = painted or nil
 	paint(r.level)
 	hud.setRun(true)
+	foldChat()
 	for _, player in Players:GetPlayers() do
 		wornBy(player.UserId)
 	end
@@ -741,7 +778,7 @@ function ON.fx(list)
 	if hud.inRun then
 		for _, f in list do
 			if FX[f[1]] then
-				FX[f[1]](table.unpack(f, 2, 8))
+				safe(f[1], FX[f[1]], table.unpack(f, 2, 8))
 			end
 		end
 	end
@@ -796,6 +833,13 @@ function ON.lobby()
 	sweep()
 	hud.lobby()
 end
+Players.PlayerRemoving:Connect(function(player)
+	local w = worn[player.UserId]
+	if w then
+		undress(w)
+		worn[player.UserId] = nil
+	end
+end)
 Msg.OnClientEvent:Connect(function(what, ...)
 	if ON[what] then
 		ON[what](...)
@@ -1095,7 +1139,7 @@ local function drawBags(dt)
 		if inside then
 			b.scale.Scale = k * (b == best and 1.12 or 0.95)
 			b.label.ZIndex = b == best and 3 or 1
-			b.label.Position = UDim2.fromOffset(v.X, max(v.Y, size.Y * 0.3)) -- never under the top bar
+			b.label.Position = UDim2.fromOffset(v.X, max(v.Y, size.Y * 0.3, hud.under(66 * b.scale.Scale))) -- never under the top bar or a message
 		else -- off the screen: a round picture on the edge, pointing the way
 			local f = camera.Focus.Position
 			local dx, dz = b.x - f.X, b.z - f.Z
@@ -1151,10 +1195,10 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	local spot = focus + jolt
 	camera.CFrame = CFrame.lookAt(spot + Vector3.new(0, 52, 34) * far, spot + Vector3.new(0, 0, 1))
 	camera.Focus = CFrame.new(spot)
-	drawThings(dt)
-	drawStreet()
-	seeThrough(spot.X, spot.Z)
-	drawBags(dt)
-	drawFx(dt)
+	safe("things", drawThings, dt)
+	safe("street", drawStreet)
+	safe("walls", seeThrough, spot.X, spot.Z)
+	safe("bags", drawBags, dt)
+	safe("effects", drawFx, dt)
 	flush()
 end)

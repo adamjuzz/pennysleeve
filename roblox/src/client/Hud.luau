@@ -7,6 +7,8 @@ local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
 local Market = game:GetService("MarketplaceService")
+local GuiService = game:GetService("GuiService")
+local Input = game:GetService("UserInputService")
 local STUDIO = game:GetService("RunService"):IsStudio()
 
 local Hud = {}
@@ -78,12 +80,14 @@ function Hud.fill(v, name)
 end
 
 function Hud.new(send)
-	local gui = make("ScreenGui", { Name = "HordeStreet", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 5 }, Players.LocalPlayer:WaitForChild("PlayerGui"))
+	local gui = make("ScreenGui", { Name = "HordeStreet", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 5 }, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	local self = { gui = gui, profile = nil, level = 1, inRun = false }
 	-- Sizes are for a 900 x 500 phone; everything grows on bigger screens
 	local scale = make("UIScale", { Scale = 1 }, nil)
 
-	self.labels = make("Frame", { Name = "Labels", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
+	-- Things that belong to a spot in the world use the whole screen, also beside a notch. Bars and buttons keep clear of it
+	local whole = make("ScreenGui", { Name = "HordeStreetWorld", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 4 }, gui.Parent)
+	self.labels = make("Frame", { Name = "Labels", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, whole)
 	local hud = make("Frame", { Name = "Run", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, gui)
 	scale.Parent = hud
 	self.hud = hud
@@ -191,14 +195,14 @@ function Hud.new(send)
 			end
 		end)
 	end
-	local flash = make("Frame", { Name = "Hurt", Size = UDim2.fromScale(1, 1), BackgroundColor3 = RED, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0 }, gui)
+	local flash = make("Frame", { Name = "Hurt", Size = UDim2.fromScale(1, 1), BackgroundColor3 = RED, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0 }, whole)
 
 	-- ---------- Menus ----------
 	-- One panel: what you own on top, one page in the middle, the five pages to pick from below
 	local menu = make("Frame", { Name = "Menu", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
 	local mscale = make("UIScale", { Scale = 1 }, menu)
 	local SAND, PLUM, BROWN, DULL = Color3.fromHex("f3dfc4"), Color3.fromHex("5a4366"), Color3.fromHex("8a5a1c"), Color3.fromHex("d8c7b0")
-	local LEFT, CENTER = Enum.TextXAlignment.Left, Enum.TextXAlignment.Center
+	local LEFT = Enum.TextXAlignment.Left
 	local panel = edge(box(menu, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(430, 464), BackgroundColor3 = PAPER }, 20), 4)
 	local function label(parent, x, y, w, h, s, size, color, props)
 		props = props or {}
@@ -314,10 +318,12 @@ function Hud.new(send)
 		self.level += 1
 		showLevel()
 	end)
-	button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(402, 66), Text = "Play", TextSize = 36 }, function()
-		send("play", self.level)
+	local playBtn = button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(402, 66), Text = "Play", TextSize = 36 }, function()
+		if self.profile then
+			send("play", self.level)
+		end
 	end)
-	local homeNote = label(home, 0, 318, 402, 24, "", 15, PLUM, { Font = BODY })
+	local homeNote = label(home, 0, 318, 402, 24, "Loading your progress", 15, PLUM, { Font = BODY })
 
 	-- Gear: six things you wear, and everything else you found
 	local gearPage, picked = pages.Gear, nil
@@ -643,7 +649,7 @@ function Hud.new(send)
 		if id ~= 0 then
 			task.spawn(function()
 				local ok, info = pcall(function()
-					return Market:GetProductInfo(id, pass and Enum.InfoType.GamePass or Enum.InfoType.Product)
+					return Market:GetProductInfoAsync(id, pass and Enum.InfoType.GamePass or Enum.InfoType.Product)
 				end)
 				if ok and info and info.PriceInRobux then
 					prices[key] = info.PriceInRobux
@@ -724,6 +730,23 @@ function Hud.new(send)
 	end)
 	self.open = open
 	open("Street")
+	-- With a controller there is always one button picked, so the menus work without a mouse
+	task.spawn(function()
+		local mine = nil
+		while gui.Parent do
+			task.wait(0.25)
+			local pad = Input:GetLastInputType().Name:sub(1, 7) == "Gamepad"
+			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or tabs[current == "Spin" and "Daily" or current].b)) or nil
+			local now_ = GuiService.SelectedObject
+			local area = upBox.Visible and upBox or menu.Visible and (over.Visible and over or panel) or nil
+			if want and not (now_ and area and now_:IsDescendantOf(area)) then
+				mine = want
+				GuiService.SelectedObject = want
+			elseif not want and now_ and (now_ == mine or now_:IsDescendantOf(gui)) then
+				GuiService.SelectedObject = nil
+			end
+		end
+	end)
 
 	-- ---------- Updates ----------
 	function self.fit(size)
@@ -734,7 +757,11 @@ function Hud.new(send)
 		scale.Scale, mscale.Scale = k, math.min(k, size.X / 450, size.Y / 484)
 		hud.Size, menu.Size = UDim2.fromScale(1 / k, 1 / k), UDim2.fromScale(1 / mscale.Scale, 1 / mscale.Scale)
 		local up = size.X < size.Y
-		left.Position = UDim2.fromOffset(0, up and 26 or 0)
+		local bar = 0 -- Roblox's own buttons at the top: the health bar starts below them
+		pcall(function()
+			bar = GuiService:GetGuiInset().Y
+		end)
+		left.Position = UDim2.fromOffset(0, math.max(up and 26 or 0, (bar + 6) / k - 66))
 		streak.Position, banner.Position = UDim2.new(0.5, up and 100 or 0, 0, up and 90 or 82), UDim2.new(0.5, 0, 0, up and 280 or 112)
 		banner.TextSize = up and 30 or 36
 		-- upright there is no room beside the bag panel, so the kick button moves up
@@ -811,13 +838,18 @@ function Hud.new(send)
 		upBox.Visible = false
 		self.setOffer(nil)
 	end
-	local bannerId = 0
+	local bannerId, bannerOn = 0, false
+	function self.under(h) -- how low something this high must stay so it does not cover the message
+		return bannerOn and (banner.Position.Y.Offset + 50) * scale.Scale + h or 0
+	end
 	function self.banner(s)
 		bannerId += 1
 		local id = bannerId
+		bannerOn = true
 		banner.Text, banner.TextTransparency, banner.TextStrokeTransparency = s, 0, 0
 		task.delay(2, function()
 			if id == bannerId then
+				bannerOn = false
 				TweenService:Create(banner, TweenInfo.new(0.3), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 			end
 		end)

@@ -142,7 +142,7 @@ Data.LEVELS = {
 	{ goal = "boss", boss = "frost", at = 60, bossHp = 7000, alive = 60, hp = 2.5, dmg = 1.7, mix = { walker = 4, runner = 2, brute = 0.5, lid = 0.5 } },
 	{ goal = "kills", need = 720, alive = 70, hp = 2.6, dmg = 1.65, mix = { walker = 5, runner = 3, spitter = 0.6, brute = 0.5, coach = 0.15 } },
 	{ goal = "hunt", need = 7, alive = 76, hp = 2.9, dmg = 1.85, mix = { walker = 4, runner = 4, bomber = 0.8, mole = 0.4, lid = 0.25 } },
-	{ goal = "survive", need = 140, alive = 80, hp = 3.1, dmg = 1.95, mix = { walker = 5, runner = 4, spitter = 0.3, brute = 0.4, lid = 0.15, coach = 0.06 } },
+	{ goal = "survive", need = 140, alive = 80, hp = 3.1, dmg = 1.95, mix = { walker = 5, runner = 4, spitter = 0.3, brute = 0.35, lid = 0.12 } },
 	{ goal = "kills", need = 900, alive = 84, hp = 3.3, dmg = 2.05, mix = { runner = 5, walker = 4, bomber = 0.8, brute = 0.5, mole = 0.6, coach = 0.12 } },
 	{ goal = "boss", boss = "ringmaster", at = 75, bossHp = 10000, alive = 56, hp = 3.1, dmg = 2, mix = { walker = 4, runner = 3, spitter = 0.6, brute = 0.6, bomber = 0.6 } },
 }

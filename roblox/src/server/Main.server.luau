@@ -38,18 +38,48 @@ do
 	end
 end
 local profiles = {} -- [player] = what Progress.clean returns, plus canSave and dirty
+local ready = {} -- [player] = true once their game has loaded and is listening
+local leaving = {} -- [user id] = how many last saves are still being written
 
+-- Only one server may write a player's save at a time. The save carries the name of the server that has it (`lock`).
+-- Without this, rejoining quickly could bring back an older save.
+local function stamp()
+	return { job = game.JobId, t = os.time() }
+end
 local function load(player)
-	local ok, got = true, nil
-	if store then
-		for try = 1, 3 do
-			ok, got = pcall(function()
-				return store:GetAsync("p" .. player.UserId)
+	local key, ok, got = "p" .. player.UserId, store == nil, nil
+	local t0 = os.clock()
+	while leaving[player.UserId] and os.clock() - t0 < 20 do -- this same server is still writing their last visit
+		task.wait(0.2)
+	end
+	local fails, waits = 0, 0
+	while store and not ok and fails < 4 and player.Parent do
+		local busy = false
+		local fine, err = pcall(function()
+			store:UpdateAsync(key, function(old)
+				busy = false
+				local lock = type(old) == "table" and old.lock
+				if type(lock) == "table" and lock.job ~= game.JobId and os.time() - (tonumber(lock.t) or 0) < 180 and waits < 6 then
+					busy = true
+					return nil -- another server has it: change nothing
+				end
+				local new = type(old) == "table" and old or {}
+				new.lock, got = stamp(), new
+				return new
 			end)
-			if ok then
-				break
+		end)
+		if fine and not busy then
+			ok = true
+		elseif fine then
+			waits += 1 -- after about 15 seconds that server must be gone, so take it over
+			task.wait(2.5)
+		else
+			fails += 1
+			if fails < 4 then
+				task.wait(fails)
+			else
+				warn("Horde Street: could not load this player's save, so it will not be changed", err)
 			end
-			task.wait(try)
 		end
 	end
 	local P = Progress.clean(ok and got or nil, os.time())
@@ -63,29 +93,47 @@ local function copyOf(v) -- a plain copy, without the two marks only the server 
 	end
 	local out = {}
 	for k, q in v do
-		if k ~= "canSave" and k ~= "dirty" then
+		if k ~= "canSave" and k ~= "dirty" and k ~= "lock" then
 			out[k] = copyOf(q)
 		end
 	end
 	return out
 end
 local saving = 0
-local function save(player)
-	local P = profiles[player]
-	if not P or not P.canSave or not P.dirty then
+local function save(player, P, last) -- last: they are leaving, so let go of the save
+	P = P or profiles[player]
+	if not P or not P.canSave or not (P.dirty or last) then
 		return
 	end
 	P.dirty = false
 	saving += 1
-	local ok, err = pcall(function()
-		store:UpdateAsync("p" .. player.UserId, function()
-			local copy = copyOf(P) -- the newest state, even if two saves overlap
-			copy.passes = nil -- Roblox remembers those
-			return copy
+	local ok, err, taken
+	local tries = last and 4 or 2
+	for try = 1, tries do
+		ok, err = pcall(function()
+			store:UpdateAsync("p" .. player.UserId, function(old)
+				local lock = type(old) == "table" and old.lock
+				taken = type(lock) == "table" and lock.job ~= game.JobId
+				if taken then
+					return nil
+				end
+				local copy = copyOf(P) -- the newest state, even if two saves overlap
+				copy.passes = nil -- Roblox remembers those
+				copy.lock = not last and stamp() or nil
+				return copy
+			end)
 		end)
-	end)
+		if ok or try == tries then
+			break
+		end
+		task.wait(try)
+	end
 	saving -= 1
-	if not ok then
+	if taken then
+		P.canSave = false
+		warn("Horde Street: this player is on another server now, so this one stops saving")
+		return false
+	elseif not ok then
 		P.dirty = true
 		warn("Horde Street: could not save", err)
 	end
@@ -109,7 +157,7 @@ local function tellProfile(player, note)
 end
 
 -- ---------- Runs ----------
-local sim, phase, overT, tick, clock, lastLevel = nil, "lobby", 0, 0, 0, 1
+local sim, phase, overT, tick, clock = nil, "lobby", 0, 0, 0
 
 local function rootOf(player)
 	local c = player.Character
@@ -151,11 +199,18 @@ end
 
 local function join(player)
 	local P = profiles[player]
-	if not (sim and P) or sim.players[player.UserId] then
+	if not (sim and P and ready[player]) or sim.players[player.UserId] then
 		return
 	end
 	local r = rootOf(player)
-	sim:addPlayer(player.UserId, Progress.power(P), r and r.Position.X, r and r.Position.Z)
+	local own = Progress.power(P)
+	for other in ready do -- a beginner next to a strong friend gets a hand, or they would fall at once
+		if other ~= player and profiles[other] then
+			local q = Progress.power(profiles[other])
+			own.atk, own.hp, own.armor = math.max(own.atk, q.atk * 0.6), math.max(own.hp, q.hp * 0.6), math.max(own.armor, q.armor * 0.6)
+		end
+	end
+	sim:addPlayer(player.UserId, own, r and r.Position.X, r and r.Position.Z)
 	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId })
 end
 
@@ -192,7 +247,7 @@ end
 local function start(level)
 	sim = Sim.new(level)
 	sim.wait = waiting
-	phase, lastLevel = "run", level
+	phase = "run"
 	for player in profiles do
 		lie(player, false)
 		join(player)
@@ -229,7 +284,9 @@ end
 
 local function flush() -- send this tick's news
 	if #sim.fx > 0 then
-		Msg:FireAllClients("fx", sim.fx)
+		for player in ready do
+			Msg:FireClient(player, "fx", sim.fx)
+		end
 		sim.fx = {}
 	end
 	for player in profiles do
@@ -243,9 +300,10 @@ local function flush() -- send this tick's news
 			if h and p.wasDown ~= p.down then
 				p.wasDown = p.down
 				lie(player, p.down)
-				p.offer = nil
-				if p.down then
+				if p.down and p.offer == nil then
 					offer(player, Store.OFFER)
+				elseif not p.down then
+					p.offer = nil
 				end
 			end
 			if h and not p.down then
@@ -261,35 +319,54 @@ local function flush() -- send this tick's news
 	end
 	if tick % 4 ~= 3 then -- 15 pictures a second is plenty, clients smooth it out
 		for _, b in Net.pack(sim:snapshot()) do
-			Snap:FireAllClients(b, tick)
+			for player in ready do
+				Snap:FireClient(player, b, tick)
+			end
 		end
 	end
 end
 
+local function beat()
+	if phase == "run" then
+		for player in profiles do
+			local p, r = sim.players[player.UserId], rootOf(player)
+			if p and r and not p.down then
+				local at = r.Position
+				p.x, p.z = math.clamp(at.X, -Data.HALF, Data.HALF), math.clamp(at.Z, -Data.HALF, Data.HALF)
+			end
+		end
+		if sim:alive() > 0 or not waiting() then -- the street holds its breath while the last player decides
+			sim:step(Data.TICK)
+		end
+		flush()
+		if sim.over then
+			stop()
+		end
+	elseif phase == "over" then
+		overT -= Data.TICK
+		if overT <= 0 then
+			phase, sim = "lobby", nil
+			Msg:FireAllClients("lobby")
+		end
+	end
+end
+local trouble = 0
 RunService.Heartbeat:Connect(function(dt)
 	clock = math.min(clock + dt, 0.25)
 	while clock >= Data.TICK do
 		clock -= Data.TICK
 		tick += 1
-		if phase == "run" then
-			for player in profiles do
-				local p, r = sim.players[player.UserId], rootOf(player)
-				if p and r and not p.down then
-					local at = r.Position
-					p.x, p.z = math.clamp(at.X, -Data.HALF, Data.HALF), math.clamp(at.Z, -Data.HALF, Data.HALF)
+		local ok, err = xpcall(beat, debug.traceback)
+		if ok then
+			trouble = math.max(0, trouble - 0.05)
+		else -- one bad moment is skipped; if it keeps going wrong, everyone goes back to the menu instead of being stuck
+			trouble += 1
+			warn("Horde Street: " .. tostring(err))
+			if trouble > 10 then
+				trouble, phase, sim = 0, "lobby", nil
+				for player in profiles do
+					pcall(lie, player, false)
 				end
-			end
-			if sim:alive() > 0 or not waiting() then -- the street holds its breath while the last player decides
-				sim:step(Data.TICK)
-			end
-			flush()
-			if sim.over then
-				stop()
-			end
-		elseif phase == "over" then
-			overT -= Data.TICK
-			if overT <= 0 then
-				phase, sim = "lobby", nil
 				Msg:FireAllClients("lobby")
 			end
 		end
@@ -380,16 +457,23 @@ end
 -- Nothing a client sends is trusted: it can only ask.
 local asked = {}
 Msg.OnServerEvent:Connect(function(player, what, arg)
-	local P = profiles[player]
-	local now = os.clock()
-	if not P or now - (asked[player] or -1) < 0.05 then
+	local P, now = profiles[player], os.clock()
+	if what == "hello" and player.Parent then
+		ready[player] = true -- their save may still be loading; onPlayer goes on from here then
+	end
+	local q = asked[player] or { n = 12, t = now } -- up to 12 at once, 12 a second; more than that is not a person
+	q.n, q.t = math.min(12, q.n + (now - q.t) * 12), now
+	asked[player] = q
+	if not P or q.n < 1 then
 		return
 	end
-	asked[player] = now
+	q.n -= 1
 	if what == "hello" then -- a client that is ready to listen
 		tellProfile(player)
 		local p = sim and phase == "run" and sim.players[player.UserId]
-		if p then
+		if phase == "run" and not p then
+			join(player)
+		elseif p then
 			Msg:FireClient(player, "start", { level = sim.level, id = player.UserId })
 			if p.bags then
 				sim:tellBags(p)
@@ -463,10 +547,11 @@ local function onPlayer(player)
 		task.spawn(onCharacter, player, player.Character)
 	end
 	local P = load(player)
-	if not player.Parent then
-		return -- left while loading
-	end
 	P.passes = {}
+	if not player.Parent then -- left while loading
+		save(player, P, true)
+		return
+	end
 	profiles[player] = P
 	tellProfile(player)
 	task.spawn(function() -- may this player get random things for Robux? If Roblox does not answer: no
@@ -485,11 +570,17 @@ local function onPlayer(player)
 	for key, Q in Store.PASSES do
 		if Q.id ~= 0 then
 			task.spawn(function()
-				local ok, has = pcall(function()
-					return Market:UserOwnsGamePassAsync(player.UserId, Q.id)
-				end)
-				if ok and has then
-					ownPass(player, key)
+				for try = 1, 5 do -- someone who paid must not miss out because Roblox was busy
+					local ok, has = pcall(function()
+						return Market:UserOwnsGamePassAsync(player.UserId, Q.id)
+					end)
+					if ok then
+						if has then
+							ownPass(player, key)
+						end
+						return
+					end
+					task.wait(try * 3)
 				end
 			end)
 		end
@@ -512,15 +603,30 @@ Players.PlayerRemoving:Connect(function(player)
 	if sim then
 		sim:removePlayer(player.UserId)
 	end
-	save(player)
-	profiles[player], asked[player] = nil, nil
+	profiles[player], asked[player], ready[player] = nil, nil, nil -- first, so no new run counts on them
 	if sim and phase == "run" and next(sim.players) == nil then
 		phase, sim = "lobby", nil
 	end
+	if P then
+		local id = player.UserId
+		leaving[id] = (leaving[id] or 0) + 1
+		save(player, P, true)
+		leaving[id] = leaving[id] > 1 and leaving[id] - 1 or nil
+	end
+end)
+task.spawn(function() -- in case a server stops without warning, at most a minute or two is lost
+	while true do
+		task.wait(90)
+		for player, P in table.clone(profiles) do
+			P.dirty = true -- also keeps the lock fresh
+			save(player)
+			task.wait(0.5)
+		end
+	end
 end)
 game:BindToClose(function()
-	for player in profiles do
-		task.spawn(save, player)
+	for player, P in table.clone(profiles) do
+		task.spawn(save, player, P, true)
 	end
 	local t0 = os.clock()
 	while saving > 0 and os.clock() - t0 < 20 do

@@ -77,6 +77,11 @@ function Fake.new(opt)
 	m("DataModel", "BindToClose", function(_, fn) F.close = fn end)
 	m("RunService", "BindToRenderStep", function(_, _, _, fn) F.render = fn end)
 	m("StarterGui", "SetCoreGuiEnabled", function() end)
+	m("StarterGui", "SetCore", function() end)
+	m("GuiService", "GetGuiInset", function() return roblox.Vector2.new(0, 58), roblox.Vector2.zero end)
+	F.pad = opt.pad
+	m("UserInputService", "GetLastInputType", function() return { Name = F.pad and "Gamepad1" or "Keyboard" } end)
+	function F.picked() return svc("GuiService").SelectedObject end
 	m("ContextActionService", "BindAction", function(_, _, fn) F.action = fn end)
 	m("Sound", "Play", function(s) F.sounds[s.Name] = (F.sounds[s.Name] or 0) + 1 end)
 	m("TweenService", "Create", function(_, o, _, goal) return { Play = function() for k, v in goal do o[k] = v end end } end)
@@ -98,13 +103,18 @@ function Fake.new(opt)
 	m("MarketplaceService", "PromptProductPurchase", function(_, p, id) table.insert(F.prompts, id) end)
 	m("MarketplaceService", "PromptGamePassPurchase", function(_, p, id) table.insert(F.prompts, id) end)
 	m("MarketplaceService", "UserOwnsGamePassAsync", function(_, _, id) return opt.pass == id end)
-	m("MarketplaceService", "GetProductInfo", function(_, id) return { PriceInRobux = id * 2 } end)
+	m("MarketplaceService", "GetProductInfoAsync", function(_, id) return { PriceInRobux = id * 2 } end)
 	roblox.implementProperty("MarketplaceService", "ProcessReceipt", function() return F.receipt end, function(_, v) F.receipt = v end)
 	m("DataStoreService", "GetDataStore", function()
 		if opt.nostore then error("You must publish this place to the web to access DataStore.") end
 		return {
 			GetAsync = function(_, k) if opt.badload then error("502") end return F.saved[k] end,
-			UpdateAsync = function(_, k, fn) if F.savefail then error("503") end F.saved[k] = fn(F.saved[k]) end,
+			UpdateAsync = function(_, k, fn)
+				if F.savefail or opt.badload then error("503") end
+				if opt.slow then task.wait(opt.slow) end
+				local new = fn(F.saved[k]) -- Roblox stores a copy, and nil means: change nothing
+				if new ~= nil then F.saved[k] = require("@lune/serde").decode("json", require("@lune/serde").encode("json", new)) end
+			end,
 		}
 	end)
 	-- meshes made by scripts
@@ -178,7 +188,8 @@ function Fake.new(opt)
 	for _, k in { "Instance", "Enum", "CFrame", "Vector3", "Vector2", "Color3", "UDim2", "UDim", "Font", "ColorSequence", "NumberSequence" } do env[k] = roblox[k] end
 	env.Content = { fromObject = function(o) return { object = o } end }
 	env.TweenInfo = { new = function(...) return { ... } end }
-	env.task, env.game, env.workspace = task, place, ws
+	env.task, env.workspace = task, ws
+	env.game = { JobId = "here", GetService = function(_, n) return place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
 	env.warn = function(...) table.insert(F.errors, "warn") print("WARN", ...) end
 	env.print = print
 	env.os = setmetatable({ clock = function() return F.t end }, { __index = os })
