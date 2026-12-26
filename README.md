@@ -63,7 +63,7 @@ Answers are saved for a while, so looking at the same card again is free. For fa
 
 The `game` folder holds a 3D horde survival game. It has nothing to do with the card app. Open `game/index.html` in a browser to play; it needs no install or build.
 
-It has 50 levels on 5 streets, 14 weapons with evolutions, 12 passive items, 8 abilities, 6 heroes unlocked with stars, level twists, missions and a daily challenge. Progress is saved in the browser.
+It has 50 levels on 5 streets, 14 weapons with evolutions, 12 passive items, 8 abilities, 6 heroes unlocked with stars, 5 pets, a monster truck, level twists, missions and a daily challenge. Progress is saved in the browser.
 
 - `data.js`: every number to tune (levels, unlocks, heroes, streets, twists, missions, weapons, abilities, enemies, bosses, prices).
 - `models.js`: the 3D models, made in code.

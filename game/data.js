@@ -105,7 +105,7 @@ const TWISTS = {
   giants:  { name: 'Big and slow', text: 'Fewer zombies, but they are huge', s: 1.4, hp: 1.7, sp: .72, n: .6, xp: 1.7 },
   tiny:    { name: 'Tiny terrors', text: 'Lots of little ones', s: .62, hp: .55, sp: 1.12, n: 1.35, xp: .8 },
   barrels: { name: 'Fireworks', text: 'Explosive barrels everywhere', barrels: 1 },
-  payday:  { name: 'Payday', text: 'Four times the coins, but zombies hit 12% harder', coins: 4, dmg: 1.12 },
+  payday:  { name: 'Payday', text: 'Four times the coins on this level', coins: 4, hp: .9 },
   night:   { name: 'Blackout', text: 'The street lights are out', night: 1 },
   glass:   { name: 'Glass bones', text: 'You and the zombies both take 60% more damage', dmg: 1.6, hp: .625 },
 };
@@ -165,11 +165,11 @@ const HEROES = {
 };
 // What makes each street different: scenery swaps, the thing on the ground, and the weather
 const STREETS = [
-  { swap: {}, air: ['#ff9a3d', '#ffc31f'] },
-  { swap: { tree: 'palm', bench: 'umbrella' }, pad: 'boost', r: 1.3, tip: 'Teal pads give you a burst of speed', air: ['#ffffff'] },
-  { swap: { tree: 'pine', bench: 'snowman' }, pad: 'ice', r: 3.1, tip: 'Ice is slippery for you, but slows zombies down', air: ['#ffffff'] },
-  { swap: { tree: 'scrap', bench: 'tyres', planter: 'container' }, pad: 'oil', r: 2.6, tip: 'Oil slows everyone. An explosion sets it on fire', air: ['#ff8a1f', '#ffd23e'] },
-  { swap: { tree: 'balloons', planter: 'stall' }, pad: 'spring', r: 1.15, tip: 'Trampolines throw you over the crowd', air: ['#ff6d92', '#4bd5f0', '#ffd23e'] },
+  { swap: {}, shops: [0, 1, 1], air: ['#ff9a3d', '#ffc31f'] },
+  { swap: { tree: 'palm', bench: 'umbrella' }, shops: [2, 0, 1], pad: 'boost', r: 1.3, tip: 'Teal pads give you a burst of speed', air: ['#ffffff'] },
+  { swap: { tree: 'pine', bench: 'snowman' }, shops: [5, 5, 1], pad: 'ice', r: 3.1, tip: 'Ice is slippery for you, but slows zombies down', air: ['#ffffff'] },
+  { swap: { tree: 'scrap', bench: 'tyres', planter: 'container' }, shops: [4, 4, 0], pad: 'oil', r: 2.6, tip: 'Oil slows everyone. An explosion sets it on fire', air: ['#ff8a1f', '#ffd23e'] },
+  { swap: { tree: 'balloons', planter: 'stall' }, shops: [3, 2, 3], pad: 'spring', r: 1.15, tip: 'Trampolines throw you over the crowd', air: ['#ff6d92', '#4bd5f0', '#ffd23e'] },
 ];
 
 // Missions run in the background, three at a time: text, how many, reward weight
@@ -185,4 +185,21 @@ const MISSIONS = {
   clear:   ['Clear # levels', 4, 1.3],
   boss:    ['Beat # bosses', 2, 1.4],
   healthy: ['Clear # levels with half your health left', 3, 1.2],
+};
+
+// Pets join when you clear a level. `p` is their strength at pet level 1 to 5.
+const PETS = {
+  dog:    { name: 'Biscuit', level: 5, text: 'Runs off to fetch gems and coins', p: [6, 7, 8, 10, 12], up: 'metres of reach' },
+  cat:    { name: 'Midnight', level: 10, text: 'Pounces on the nearest zombie', p: [22, 32, 45, 62, 85], up: 'damage' },
+  turtle: { name: 'Bunker', level: 20, text: 'Blocks a hit for you, then rests', p: [14, 12, 10, 8.5, 7], up: 'seconds to rest' },
+  owl:    { name: 'Hoot', level: 30, text: 'Freezes the nearest group every 7 seconds', p: [1.4, 1.8, 2.2, 2.7, 3.2], up: 'seconds frozen' },
+  chick:  { name: 'Cinder', level: 40, text: 'Leaves burning footprints near zombies', p: [6, 9, 13, 18, 25], up: 'damage' },
+};
+const petCost = l => 200 + l * 200;
+// Powers an elite can have from level 6 onwards
+const AFFIXES = {
+  swift:    { name: 'Swift', c: 'yellow', sp: 1.55, hp: .8 },
+  iron:     { name: 'Iron', c: 'white', sp: .85, hp: 1.8 },
+  volatile: { name: 'Volatile', c: 'orange', sp: 1, hp: 1 },
+  leader:   { name: 'Pack leader', c: 'violet', sp: .9, hp: 1.1 },
 };
