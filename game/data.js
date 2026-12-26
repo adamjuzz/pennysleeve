@@ -143,7 +143,7 @@ function levelInfo(L, goal = GOALS[L % 10]) {
   if (mix.hound && mix.runner && mix.leaper) delete mix.hound;
   if (mix.hound && mix.bomber && L >= 30) delete mix.bomber;
   const aim = ['spitter', 'leaper', 'drummer', 'digger', 'thrower'].filter(k => mix[k]); while (aim.length > 2) delete mix[aim.splice(L % (aim.length - 1), 1)[0]]; // at most two tricky kinds, always the newest
-  q.mix = mix; q.hpx = 1.1 + L * .105; q.dmgx = 1.1 + L * .026;
+  q.mix = mix; q.hpx = 1.1 + L * .118; q.dmgx = 1.1 + L * .026;
   if (w === 4) q.hpx *= .9; // the last street mixes the most kinds
   q.pay = 60 + L * 9 + (goal === 'boss' ? 150 : goal === 'mini' ? 60 : 0);
   const slot = [1, 3, 6, 8].indexOf(i); q.twist = L >= 3 && slot >= 0 ? TWIST_ORDER[(w * 5 + slot) % TWIST_ORDER.length] : null;
@@ -306,6 +306,8 @@ const TROPHIES = {
     boss1:  { name: 'Told the boss', text: 'Beat your first boss', of: 'bosses', need: 1, pay: 80, pic: 'bossA' },
     boss2:  { name: 'Head hunter', text: 'Beat 25 bosses', of: 'bosses', need: 25, pay: 400, pic: 'bossB' },
     boss3:  { name: 'Know your enemy', text: 'Beat every different boss', of: 'bossKinds', pay: 600, pic: 'bossE' },
+    rush1:  { name: 'Open house', text: 'Beat 4 bosses in one boss rush', of: 'rush', need: 4, pay: 150, pic: 'bossD' },
+    rush2:  { name: 'Clean sweep', text: 'Beat all 10 bosses in one boss rush', of: 'rush', need: 10, pay: 600, pic: 'bossE' },
     elite:  { name: 'Elite company', text: 'Defeat 50 elites', of: 'elite', need: 50, pay: 200, pic: 'guard' },
     gold1:  { name: 'Finders keepers', text: 'Catch a golden zombie', of: 'gold', need: 1, pay: 60, pic: 'gold' },
     gold2:  { name: 'Gold rush', text: 'Catch 20 golden zombies', of: 'gold', need: 20, pay: 350, pic: 'gold' },
@@ -327,6 +329,8 @@ const TROPHIES = {
     clean:  { name: 'Not a scratch', text: 'Clear a level without losing any health', of: 'clean', need: 1, pay: 250, pic: 'shield' },
     street: { name: 'Spotless', text: 'Get all 30 stars on one street', of: 'street', need: 30, pay: 400, pic: 'star' },
     city:   { name: 'Key to the city', text: 'Clear all 50 levels', of: 'levels', need: 50, pay: 800, pic: 'truck' },
+    merge1: { name: 'Two into one', text: 'Merge 10 pairs from your bag', of: 'merge', need: 10, pay: 120, pic: 'g_oven' },
+    best:   { name: 'Best dressed', text: 'Own a legendary piece for every slot', of: 'dressed', need: 4, pay: 800, pic: 'c_medal' },
     hero:   { name: 'Local legend', text: 'Raise a hero to level 10', of: 'heroLevel', need: 10, pay: 500, pic: 'vest' },
   },
 };
@@ -337,6 +341,27 @@ const DARES = {
   grab:  { name: 'Loose change', time: 16, n: 8, text: n => `Grab ${n} coins in 16 seconds` },
   hold:  { name: 'Stand your ground', time: 20, n: 12, text: () => 'Spend 12 seconds in the ring' },
 };
+// ---------- The bag: clothes and trinkets found after levels. Two of the same kind and grade merge into the next grade ----------
+const SLOTS = { gloves: 'Gloves', jacket: 'Jackets', boots: 'Boots', charm: 'Charms' };
+const GRADES = [{ name: 'Plain', x: 1, c: '#c9bfb2' }, { name: 'Good', x: 1.8, c: '#5fb04c' }, { name: 'Fine', x: 2.8, c: '#3f95d6' }, { name: 'Rare', x: 4, c: '#8f6bff' }, { name: 'Legendary', x: 5.5, c: '#f2a11d' }];
+const ITEMS = { // `add` is the stat it raises, `v` how much at the lowest grade
+  g_work:  { slot: 'gloves', name: 'Work gloves', add: 'atk', v: .02, text: 'more damage' },
+  g_oven:  { slot: 'gloves', name: 'Oven mitts', add: 'area', v: .02, text: 'bigger areas' },
+  g_box:   { slot: 'gloves', name: 'Boxing gloves', add: 'crit', v: .012, text: 'more double hits' },
+  j_rain:  { slot: 'jacket', name: 'Raincoat', add: 'hp', v: .03, text: 'more health' },
+  j_vis:   { slot: 'jacket', name: 'Hi-vis vest', add: 'armor', v: .012, text: 'less damage taken' },
+  j_team:  { slot: 'jacket', name: 'Team jacket', add: 'regen', v: .0008, text: 'of your health back every second' },
+  b_skate: { slot: 'boots', name: 'Skate shoes', add: 'speed', v: .013, text: 'faster feet' },
+  b_foot:  { slot: 'boots', name: 'Football boots', add: 'haste', v: .013, text: 'faster weapons' },
+  b_rain:  { slot: 'boots', name: 'Rubber boots', add: 'pick', v: .05, text: 'longer reach for gems' },
+  c_keys:  { slot: 'charm', name: 'House keys', add: 'coin', v: .04, text: 'more coins' },
+  c_medal: { slot: 'charm', name: 'Old medal', add: 'xp', v: .02, text: 'faster learning' },
+  c_dice:  { slot: 'charm', name: 'Fluffy dice', add: 'critx', v: .05, text: 'harder double hits' },
+};
+const BOX = 200; // coins for a mystery box
+// Boss rush: all ten bosses back to back
+const RUSH = MINI_BOSSES.flatMap((m, i) => [m, LEVEL_BOSSES[i]]);
+const rushHp = n => 2400 * 1.82 ** n, rushDmg = n => 1.3 + n * .32;
 // Zombie book. A kind that is missing here gets a line worked out from its numbers.
 const BOOK = {
   walker:   ['Walker', 'Slow and never alone. Keep moving and let them line up.'],

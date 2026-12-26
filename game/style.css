@@ -153,3 +153,6 @@ html{-webkit-touch-callout:none;-webkit-text-size-adjust:100%}img{-webkit-user-d
 @media(max-height:560px){#dare{width:200px;font-size:13px;bottom:80px}}
 .card.shiny{background:linear-gradient(115deg,#fff6d8 30%,#ffe07a 45%,#fff6d8 60%);background-size:260% 100%;outline:4px solid var(--sun)}.card.shiny .pips em{font-style:normal;font-weight:700;color:#8a4b00;margin-left:auto}
 @media(prefers-reduced-motion:no-preference){.card.shiny{animation:pop .22s backwards,gleam 1.8s linear infinite}@keyframes gleam{from{background-position:120% 0}to{background-position:-20% 0}}}
+
+.row.tabs.five{grid-template-columns:repeat(5,1fr);gap:5px}.row.tabs.five button{font-size:clamp(12px,3.4vw,15px)}
+.card.loot,.gear.loot{border-left:9px solid var(--g)}.loot>img{border-radius:12px;background:var(--g)}

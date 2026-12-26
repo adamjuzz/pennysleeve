@@ -8,7 +8,8 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // ---------- Saved progress ----------
 const SAVE = 'horde-street-v1';
 const meta = { coins: 0, level: 0, sel: 0, best: [0, 0, 0, 0, 0], stars: Array(LEVELS).fill(0), crowns: Array(LEVELS).fill(0), dark: false, combos: {}, hats: {}, hat: null, set: { music: true, shake: true, nums: true, buzz: true, fast: false, left: false }, shop: {}, mastery: {}, ability: { dash: 1 }, start: 'nail', equip: ['dash', null], old: false, hero: 'pip', pet: null, pets: {}, tips: {}, missions: [], lastMission: null, daily: { day: '', run: 0 }, sound: true };
-Object.assign(meta, { log: { kills: 0, bosses: 0, elite: 0, gold: 0, barrel: 0, evolve: 0, ability: 0, rescue: 0, dare: 0, over: 0, clean: 0, streak: 0, time: 0, coins: 0, dmg: {}, foes: {} }, trophies: {}, heroXp: {}, perks: {} });
+Object.assign(meta, { log: { kills: 0, bosses: 0, elite: 0, gold: 0, barrel: 0, evolve: 0, ability: 0, rescue: 0, dare: 0, over: 0, merge: 0, rush: 0, clean: 0, streak: 0, time: 0, coins: 0, dmg: {}, foes: {} }, trophies: {}, heroXp: {}, perks: {} });
+Object.assign(meta, { bag: Object.fromEntries(Object.keys(ITEMS).map(k => [k, [0, 0, 0, 0, 0]])), worn: {}, boxes: 0 });
 const OLD = ['nail', 'saw', 'fire', 'bolt', 'rocket', 'bowl', 'boom', 'drone'];
 const lockOf = k => { for (const l in UNLOCKS) if (UNLOCKS[l] === k) return +l; return 0; }; // level number to clear, 0 if always yours
 function has(k) { return meta.level >= lockOf(k) || (meta.old && OLD.includes(k)); }
@@ -368,7 +369,7 @@ function collide(o, r, onlyWalls) { // returns the wall it bumped into, if any
 // ---------- Game state ----------
 let state = 'menu', G = null, menuT = 0, shake = 0;
 let kit = { pet: meta.pet, hero: meta.hero, start: meta.start, equip: [...meta.equip] };
-const heroMax = () => 100 * (1 + owned('hp') * .1) * (HEROES[kit.hero].hp || 1) * heroHp();
+const heroMax = () => 100 * (1 + owned('hp') * .1) * (HEROES[kit.hero].hp || 1) * heroHp() * (1 + wearing().reduce((n, w) => n + (ITEMS[w[0]].add === 'hp' ? bonusOf(w) : 0), 0));
 function newRun(lv) {
   G = {
     t: 0, lv, chapter: lv ? lv.w : meta.world, done: 0, count: 0, elites: 0, nextElite: lv?.goal === 'hunt' ? 16 : 42, nextHorde: 68, ab: {}, cds: [0, 0], marks: [], corpses: [], streak: 0, streakT: 0, nextStreak: 75, truckT: rnd(28, 45), friends: [], lost: null, helpT: 14, goldT: rnd(48, 62), splats: [], pet: null, barrelT: 5, slowmo: 0, gotStar: false, ev: 0, kills: 0, coins: 0, lvl: 1, xp: 0, pending: 0, rolls: 1 + owned('roll'), life: owned('life'),
@@ -376,7 +377,7 @@ function newRun(lv) {
     foes: [], shots: [], globs: [], gems: [], items: [], fires: [], fx: [], bits: [], txt: [], spawn: 0, crateT: 9, boss: null, arena: null, slow: 0, dealt: {}, clock: 0, over: false, ending: 0,
   };
   if (lv) { const L = lv.L; G.p.x = ((L * 5) % 9 - 4) * TILE; G.p.z = ((L * 7) % 11 - 5) * TILE + (L % 3 === 1 ? TILE / 2 : 0); collide(G.p, .5); } // a different corner of town each level
-  Object.assign(G, { dare: null, dareT: 20, prizes: 0, hits: 0, cleared: false, nextOver: 0, overN: 0 });
+  Object.assign(G, { rush: false, rushN: 0, rushT: 6, dare: null, dareT: 20, prizes: 0, hits: 0, cleared: false, nextOver: 0, overN: 0 });
   if (lv?.goal === 'race') Object.assign(G, { left: 18, flag: null, legs: 0, heading: random() * TAU });
   if (lv?.goal === 'defend') { const v = { x: G.p.x + 4, z: G.p.z, hp: 1, max: 1, hurt: 0 }; for (let n = 0; n < 6; n++) collide(v, 2.3); v.hp = v.max = 1500 * lv.dmgx * (1 + lv.w * .62) * (lv.dark ? 1.5 : 1); G.van = v; }
   head.fill(-1); // empty grid until the first step
@@ -388,6 +389,7 @@ function stats() {
   for (const k in G.pas) for (const [q, v] of Object.entries(PASSIVES[k].add)) s[q] += (q === 'pick' ? base * v : v) * G.pas[k];
   for (const [q, v] of Object.entries(HEROES[kit.hero].add)) s[q] += v;
   heroBonus(s);
+  for (const w of wearing()) if (ITEMS[w[0]].add !== 'hp') s[ITEMS[w[0]].add] += bonusOf(w) * (ITEMS[w[0]].add === 'pick' ? base : 1);
   s.max = heroMax(); return s;
 }
 
@@ -474,7 +476,8 @@ function kill(e, quiet, src) {
   if (e.boss) {
     G.boss = null; G.arena = null; G.globs.length = 0; shake = .8; Sound.play('boom'); drop('chest', e.x, e.z);
     for (let i = 0; i < 10; i++) { drop('coin', e.x + rnd(-3, 3), e.z + rnd(-3, 3)); gem(e.x + rnd(-3, 3), e.z + rnd(-3, 3), 6); }
-    if (e.final && !G.lv) overtime(); else if (e.final) win();
+    if (G.rush) { G.rushN++; G.rushT = 7; G.t += 40; G.pending += 2; G.p.hp = min(G.st.max, G.p.hp + G.st.max * .3); }
+    if (e.final && !G.lv && !G.rush) overtime(); else if (e.final) win();
   }
 }
 // A long run does not stop at the last boss: it goes on, harder and harder, for as long as you last
@@ -983,8 +986,14 @@ function spawnMix(dt, goal, mix) {
   if ((G.barrelT -= dt) <= 0) { G.barrelT = G.tw.barrels ? rnd(.7, 1.5) : rnd(5, 9); if (G.foes.filter(e => e.k === 'barrel').length < (G.tw.barrels ? 19 : 9)) { const b = spawnOff('barrel'); collide(b, .5); } }
   if ((G.crateT -= dt) <= 0) { G.crateT = rnd(13, 20); spawnOff('crate'); }
 }
+// All ten bosses in a row, with a short breather and two free levels between them
+function rushStep(dt) {
+  if (G.boss) return; G.t += dt; spawnMix(dt, 26, { walker: 6, runner: 1 });
+  if ((G.rushT -= dt) <= 0) spawnBoss(RUSH[G.rushN], rushHp(G.rushN), rushDmg(G.rushN), G.rushN === RUSH.length - 1);
+}
 function director(dt) {
   if (G.ending) return; if (G.lv) return levelDirector(dt);
+  if (G.rush) return rushStep(dt);
   if (!G.boss) { G.t += dt; while (G.ev < EVENTS.length && G.t >= EVENTS[G.ev][0]) event(EVENTS[G.ev++]); }
   if (G.boss) return;
   if (G.cleared) { overStep(); if (G.boss) return; }
@@ -1119,7 +1128,7 @@ const awayFrom = o => o ? atan2(G.p.z - o.z, G.p.x - o.x) + rnd(-1, 1) : random(
 function dareStep(dt) {
   const p = G.p, D = G.dare; if (G.over || G.ending) { G.dare = null; return; }
   if (!D) {
-    if (G.boss || ['race', 'defend'].includes(G.lv?.goal) || (G.dareT -= dt) > 0) return;
+    if (G.boss || G.rush || ['race', 'defend'].includes(G.lv?.goal) || (G.dareT -= dt) > 0) return;
     const a = awayFrom(G.lost), d = rnd(12, 17), s = { x: p.x + cos(a) * d, z: p.z + sin(a) * d, got: 0, on: false, t0: G.clock, k0: G.kills }; for (let n = 0; n < 4; n++) collide(s, 1.4);
     G.dare = s; tip('dare', 'A dare. Stand by the purple sign to take it on, or just walk past'); return;
   }
@@ -1367,7 +1376,7 @@ const starSVG = on => `<svg viewBox="0 0 24 24" class="st ${on ? 'on' : ''}"><pa
 const thing = k => k === 'slot2' ? { name: 'Second ability slot', text: 'Carry two abilities into every level', icon: 'star', kind: 'New slot' } : WEAPONS[k] ? { name: WEAPONS[k].name, text: WEAPONS[k].text[0], icon: k, kind: 'New weapon' } : { name: ABILITIES[k].name, text: ABILITIES[k].text, icon: k, kind: 'New ability' };
 // What the coins in the bank could buy right now
 const canShop = () => Object.keys(SHOP).filter(k => owned(k) < SHOP[k].max && meta.coins >= SHOP[k].cost * (owned(k) + 1)).length;
-const canGear = () => (meta.mastery[meta.start] || 0) < MASTERY && meta.coins >= masteryCost(meta.mastery[meta.start] || 0) || meta.equip.some(k => k && (meta.ability[k] || 1) < 5 && meta.coins >= abilityCost((meta.ability[k] || 1) - 1)) || (meta.pet && meta.pets[meta.pet] < 5 && meta.coins >= petCost((meta.pets[meta.pet] || 1) - 1)) ? 1 : 0;
+const canGear = () => bagReady() || (meta.mastery[meta.start] || 0) < MASTERY && meta.coins >= masteryCost(meta.mastery[meta.start] || 0) || meta.equip.some(k => k && (meta.ability[k] || 1) < 5 && meta.coins >= abilityCost((meta.ability[k] || 1) - 1)) || (meta.pet && meta.pets[meta.pet] < 5 && meta.coins >= petCost((meta.pets[meta.pet] || 1) - 1)) ? 1 : 0;
 function celebrate(n) { // stars land one by one, coins count up, paper falls
   const c = $('sheet').querySelector('.sum div:last-child b'), to = +c.textContent; if (calm) return;
   const s = $('sheet').querySelectorAll('.stars .st.on'); s.forEach((e, i) => { e.style.animationDelay = `${.25 + i * .3}s`; e.classList.add('land'); setTimeout(() => state === 'end' && Sound.play('star'), 330 + i * 300); });
@@ -1386,6 +1395,7 @@ function finish() {
     if (meta.level === L && L < LEVELS - 1) { meta.level++; fresh = UNLOCKS[L + 1]; if (fresh && has(fresh) && meta.old && OLD.includes(fresh)) fresh = null; if (fresh === 'slot2') meta.equip[1] = Object.keys(ABILITIES).find(k => has(k) && k !== meta.equip[0]) || null; }
   }
   const crown = won && G.lv.dark && !meta.crowns[L]; if (G.lv.dark) gain = round(won ? G.lv.pay * (crown ? 1 : .5) : gain); if (crown) meta.crowns[L] = 1; const opened = won && L === LEVELS - 1 && !(before & 1);
+  const loot = won ? findLoot(1 + (G.lv.goal === 'boss' ? 1 : 0) + (crown ? 1 : 0), G.lv.w, G.lv.dark) : '';
   const total = G.coins + gain; meta.coins += total; meta.sel = won ? min(L + 1, meta.level) : L; save();
   logCoins(total);
   const joined = Object.keys(HEROES).filter(k => HEROES[k].stars > starsWere && heroOpen(k));
@@ -1393,7 +1403,7 @@ function finish() {
   const f = fresh && thing(fresh), row = [['Clear the level', 1], ['Finish with half your health', 2], ['Find the star', 4]];
   sheet(`<h2>${won ? L === LEVELS - 1 ? 'You saved the city' : `${G.lv.dark ? 'Nightmare' : 'Level'} ${L + 1} clear` : G.why || 'Overrun'}</h2>${won ? `<div class="stars">${row.map(([t, b]) => `<div>${starSVG(now & b)}<span>${t}</span></div>`).join('')}</div>` : `<p>${G.lv.text}. You got ${clamp(floor((G.lv.need ? G.done / G.lv.need : G.boss ? .5 + .5 * (1 - G.boss.hp / G.boss.max) : G.t / G.lv.at * .5) * 100), 0, 99)}% of the way.${canShop() ? ' You can afford an upgrade.' : ''}</p>`}
   ${crown ? `<div class="card evo">${crownSVG(1)}<div><b>Nightmare crown</b><span>You have ${crowns()}. All your damage is ${crowns()}% higher.</span></div></div>` : ''}${opened ? `<div class="card evo">${crownSVG(1)}<div><b>Nightmare mode is open</b><span>Every level again, much harder, with a crown on each. Switch to it on the map.</span></div></div>` : ''}
-  ${f ? `<div class="card evo"><img alt="" src="${ICONS[f.icon]}"><div><b>${f.name}</b><span>${f.text}</span><div class="pips">${f.kind} unlocked</div></div></div>` : ''}
+  ${loot}${f ? `<div class="card evo"><img alt="" src="${ICONS[f.icon]}"><div><b>${f.name}</b><span>${f.text}</span><div class="pips">${f.kind} unlocked</div></div></div>` : ''}
   ${pal ? `<div class="card evo"><img alt="" src="${ICONS[pal]}"><div><b>${PETS[pal].name}</b><span>${PETS[pal].text}</span><div class="pips">New pet, find them under Gear</div></div></div>` : ''}${joined.map(k => `<div class="card evo"><img alt="" src="${ICONS[k]}"><div><b>${HEROES[k].name}</b><span>${HEROES[k].text}</span><div class="pips">New hero, find them under Heroes</div></div></div>`).join('')}
   <div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>
   ${missionNote()}<button class="big" id="again">${won && L < LEVELS - 1 ? 'Next level' : 'Try again'}</button><div class="row"><button id="toGear" class="${canGear() ? 'dotted' : ''}">Gear</button><button id="toShop" class="${canShop() ? 'dotted' : ''}">Upgrades</button></div><button id="home">Home</button>${won ? '' : damageHTML()}`, 'end');
@@ -1404,14 +1414,23 @@ function finishDaily() {
   const won = !!G.won, day = G.lv.daily, first = won && meta.daily.day !== day, total = G.coins + (first ? dailyPay() : 0);
   if (first) meta.daily = { day, run: meta.daily.day === dayBefore(day) ? meta.daily.run + 1 : 1 }; if (meta.daily.run >= HATS.halo.days) meta.hats.halo = 1; meta.coins += total; save();
   logCoins(total);
-  sheet(`<h2>${won ? 'Challenge won' : G.why || 'Overrun'}</h2><p>${first ? meta.daily.run > 1 ? `That makes ${meta.daily.run} days in a row.` : 'Come back tomorrow for a new one.' : won ? 'You already had the reward for this one.' : 'You can try again as often as you like today.'}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${missionNote()}<button class="big" id="again">${won ? 'Home' : 'Try again'}</button>${won ? '' : '<button id="home">Home</button>'}`, 'end');
+  const loot = first ? findLoot(2, G.lv.w) : '';
+  sheet(`<h2>${won ? 'Challenge won' : G.why || 'Overrun'}</h2><p>${first ? meta.daily.run > 1 ? `That makes ${meta.daily.run} days in a row.` : 'Come back tomorrow for a new one.' : won ? 'You already had the reward for this one.' : 'You can try again as often as you like today.'}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${loot}${missionNote()}<button class="big" id="again">${won ? 'Home' : 'Try again'}</button>${won ? '' : '<button id="home">Home</button>'}`, 'end');
   celebrate(won); $('again').onclick = () => won ? home() : play('daily'); if (!won) $('home').onclick = home;
 }
+function finishRush() {
+  const n = G.rushN, best = n > meta.log.rush, total = G.coins + n * 60 + (G.won ? 400 : 0), loot = findLoot(floor(n / 3) + (G.won ? 1 : 0), min(4, floor(n / 2))); meta.log.rush = max(meta.log.rush, n);
+  meta.coins += total; save(); logCoins(total);
+  sheet(`<h2>${G.won ? 'Every boss beaten' : `${n} of ${RUSH.length} bosses`}</h2><p>${best ? 'Your best boss rush so far.' : `Your best is ${meta.log.rush} bosses.`}</p><div class="sum"><div><b>${mmss(G.clock)}</b><span>time</span></div><div><b>${n}</b><span>bosses</span></div><div><b>${total}</b><span>coins</span></div></div>${loot}${endNotes()}${damageHTML()}<button class="big" id="again">Play again</button><button id="home">Home</button>`, 'end');
+  celebrate(!!G.won); $('again').onclick = () => play('rush'); $('home').onclick = home;
+}
 function finishLong() {
+  if (G.rush) return finishRush();
   const won = G.cleared, i = G.chapter, total = G.coins + round(G.t / 6 + (won ? max(0, G.t - 480) * (i + 1) * .6 : 0)), best = G.t > meta.best[i];
   meta.coins += total; meta.best[i] = max(meta.best[i], floor(G.t)); save();
   logCoins(total);
-  sheet(`<h2>${won ? 'Street cleared' : 'Overrun'}</h2><p>${best ? 'Your longest run on this street.' : `Your best here is ${mmss(meta.best[i])}.`}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>survived</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${endNotes()}${damageHTML()}<button class="big" id="again">Play again</button><button id="home">Home</button>`, 'end');
+  const loot = findLoot(min(5, floor(G.t / 150)), i);
+  sheet(`<h2>${won ? 'Street cleared' : 'Overrun'}</h2><p>${best ? 'Your longest run on this street.' : `Your best here is ${mmss(meta.best[i])}.`}</p><div class="sum"><div><b>${mmss(G.t)}</b><span>survived</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>${loot}${endNotes()}${damageHTML()}<button class="big" id="again">Play again</button><button id="home">Home</button>`, 'end');
   $('again').onclick = () => play(true); $('home').onclick = home;
 }
 
@@ -1431,12 +1450,12 @@ function home() { state = 'menu'; G = null; $('modal').hidden = true; $('hud').h
 }
 const levelNow = () => meta.dark ? nightmare(meta.sel) : levelInfo(meta.sel);
 function play(long, saved, date) { // long: true for the long run, 'daily' for the daily challenge
-  Sound.start(); const day = long === 'daily' ? saved?.day || date || today() : null, lv = long === true ? null : day ? dailyLevel(day) : levelNow();
-  if (lv) meta.world = lv.w; street(meta.world); kit = saved?.kit || lv?.kit || { pet: meta.pet, hero: meta.hero, start: meta.start, equip: [...meta.equip] }; newRun(lv); if (saved) restore(saved);
+  Sound.start(); const day = long === 'daily' ? saved?.day || date || today() : null, lv = long === true || long === 'rush' ? null : day ? dailyLevel(day) : levelNow();
+  if (lv) meta.world = lv.w; street(meta.world); kit = saved?.kit || lv?.kit || { pet: meta.pet, hero: meta.hero, start: meta.start, equip: [...meta.equip] }; newRun(lv); if (saved) restore(saved); else if (long === 'rush') { G.rush = true; G.pending = 6; }
   $('menu').hidden = true; $('hud').hidden = false; $('boss').hidden = true; hud.c = {}; $('goal').textContent = '';
   $('abil').innerHTML = [0, 1].map(i => kit.equip[i] ? `<button data-i="${i}" aria-label="${ABILITIES[kit.equip[i]].name}"><img alt="" src="${ICONS[kit.equip[i]]}"><i></i><b></b></button>` : '').join('');
   $('abil').querySelectorAll('button').forEach(b => { b.onpointerdown = e => { e.preventDefault(); useAbility(+b.dataset.i); }; b.onclick = e => { if (!e.detail) useAbility(+b.dataset.i); }; });
-  resume(); banner(lv ? lv.text : CHAPTERS[meta.world].name); const tw = lv && TWISTS[lv.twist]; if (tw && !window.__bot) note(`${tw.name}: ${tw.text}`);
+  resume(); banner(lv ? lv.text : G.rush ? 'Boss rush' : CHAPTERS[meta.world].name); const tw = lv && TWISTS[lv.twist]; if (tw && !window.__bot) note(`${tw.name}: ${tw.text}`);
 }
 
 // ---------- Daily challenge: the same for everyone on the same date ----------
@@ -1479,7 +1498,29 @@ $('dailyBtn').onclick = daily; $('missBtn').onclick = missions;
 const allTrophies = Object.values(TROPHIES).flatMap(g => Object.entries(g)), allBosses = [...new Map([...MINI_BOSSES, ...LEVEL_BOSSES, ...BOSSES].map(b => [b.name, b])).values()];
 const bookKinds = Object.keys(ENEMIES).filter(k => k !== 'crate' && k !== 'barrel' && ENEMIES[k].dmg > 0);
 const clears = () => meta.stars.reduce((n, m) => n + (m & 1), 0), nice = n => floor(n).toLocaleString('en-US');
+// ---------- The bag ----------
+function loadBag(s) {
+  for (const k in ITEMS) meta.bag[k] = GRADES.map((_, g) => clamp(floor(+s.bag?.[k]?.[g] || 0), 0, 999));
+  for (const q in SLOTS) { const w = s.worn?.[q]; meta.worn[q] = Array.isArray(w) && ITEMS[w[0]]?.slot === q && meta.bag[w[0]][w[1]] ? [w[0], +w[1]] : null; }
+  meta.boxes = s.bag ? clamp(floor(+s.boxes || 0), 0, 99) : meta.level ? 1 + floor(meta.level / 5) : 0; // a head start for anyone who played before there was a bag
+}
+const wearing = () => Object.values(meta.worn).filter(Boolean), bonusOf = ([k, g]) => ITEMS[k].v * GRADES[g].x;
+const itemName = (k, g) => `${GRADES[g].name} ${ITEMS[k].name.toLowerCase()}`, itemText = (k, g) => `${+(bonusOf([k, g]) * 100).toFixed(2)}% ${ITEMS[k].text}`;
+const bagReady = () => meta.boxes > 0 || Object.values(meta.bag).some(b => b.some((n, g) => g < 4 && n > 1));
+function mergeItem(k, g) {
+  const b = meta.bag[k], s = ITEMS[k].slot, w = meta.worn[s]; if (g > 3 || b[g] < 2) return; b[g] -= 2; b[g + 1]++; meta.log.merge++;
+  if (w && w[0] === k && (w[1] === g || !b[w[1]])) meta.worn[s] = [k, g + 1];
+}
+function findLoot(n, w, dark) { // adds what was found to the bag and returns the cards to show
+  let html = ''; for (let i = 0; i < n; i++) {
+    const k = pick(Object.keys(ITEMS)), s = ITEMS[k].slot; let g = 0; while (g < 3 && random() < (g ? .2 : .18 + w * .05 + (dark ? .25 : 0))) g++;
+    meta.bag[k][g]++; const on = !meta.worn[s]; if (on) meta.worn[s] = [k, g];
+    html += `<div class="card loot" style="--g:${GRADES[g].c}"><img alt="" src="${ICONS[k]}"><div><b>${itemName(k, g)}</b><span>${itemText(k, g)}</span><div class="pips">${on ? 'You put it on' : 'Found, it is in your bag'}</div></div></div>`;
+  }
+  return html;
+}
 function loadLog(s) {
+  loadBag(s);
   const num = v => { v = +v; return v > 0 && isFinite(v) ? v : 0; };
   for (const k in meta.log) if (typeof meta.log[k] === 'number') meta.log[k] = num(s.log?.[k]);
   for (const k in WEAPONS) if (num(s.log?.dmg?.[k])) meta.log.dmg[k] = num(s.log.dmg[k]);
@@ -1508,6 +1549,7 @@ function logRun() {
 }
 function trophyNow(t) {
   if (t.of === 'bossKinds') return allBosses.filter(b => meta.log.foes[b.name]).length;
+  if (t.of === 'dressed') return Object.keys(SLOTS).filter(q => Object.keys(ITEMS).some(k => ITEMS[k].slot === q && meta.bag[k][4])).length;
   if (t.of === 'combos') return Object.keys(meta.combos).length;
   if (t.of === 'mastery') return max(...Object.values(meta.mastery));
   if (t.of === 'levels') return clears();
@@ -1579,7 +1621,7 @@ function heroLevels() { // adds the level bar and perks to each hero on the Hero
 
 // ---------- Carry on after the page was closed mid-level ----------
 const RUN = 'horde-street-run', KEEP = ['t', 'ev', 'done', 'count', 'kills', 'coins', 'lvl', 'xp', 'rolls', 'life', 'nextElite', 'nextHorde', 'gotStar', 'inv', 'evo', 'pas', 'dealt', 'cds', 'clock', 'van', 'left', 'heading'];
-KEEP.push('scratched', 'prizes', 'cleared', 'nextOver', 'overN');
+KEEP.push('rush', 'rushN', 'rushT', 'scratched', 'prizes', 'cleared', 'nextOver', 'overN');
 const dropRun = () => { try { localStorage.removeItem(RUN); } catch { /* storage is off */ } };
 function checkpoint() {
   if (!G || G.over || G.won || G.ending || window.__bot || !['play', 'pause', 'pick', 'chest'].includes(state)) return;
@@ -1596,7 +1638,7 @@ function restore(s) {
 function offerRun() {
   let s; try { s = JSON.parse(localStorage.getItem(RUN)); } catch { /* damaged or missing */ }
   if (!s || s.v !== 1 || !HEROES[s.kit?.hero] || !WEAPONS[s.kit.start] || !s.kit.equip?.every?.(k => !k || ABILITIES[k]) || !Object.keys(s.inv || {}).length || !Object.keys(s.inv).every(k => WEAPONS[k]) || !Object.keys(s.pas || {}).every(k => PASSIVES[k]) || (!s.long && !(s.sel >= 0 && s.sel < LEVELS))) return dropRun();
-  $('menu').hidden = true; const name = s.day ? 'the daily challenge' : s.long ? 'your long run' : `${s.dark ? 'nightmare' : 'level'} ${s.sel + 1}`;
+  $('menu').hidden = true; const name = s.day ? 'the daily challenge' : s.rush === true ? 'your boss rush' : s.long ? 'your long run' : `${s.dark ? 'nightmare' : 'level'} ${s.sel + 1}`;
   sheet(`<h2>Carry on?</h2><p>You left ${name} at ${mmss(+s.t || 0)}, with ${+s.kills || 0} zombies defeated.</p><button class="big" id="go">Carry on</button><button id="home">Give up and keep ${+s.coins || 0} coins</button>`, 'shop');
   $('go').onclick = () => { if (s.long) meta.world = clamp(+s.world || 0, 0, 4); else if (!s.day) { meta.sel = clamp(s.sel, 0, meta.level); meta.dark = s.dark === true && darkOpen(); } play(s.long ? true : s.day ? 'daily' : false, s); };
   $('home').addEventListener('click', () => { logCoins(s.coins); });
@@ -1614,16 +1656,32 @@ function map(w = floor(meta.sel / 10)) {
   ${darkOpen() ? `<div class="row two"><button id="day" class="${meta.dark ? '' : 'sel'}">Normal</button><button id="dark" class="${meta.dark ? 'sel' : ''}">Nightmare</button></div>${meta.dark ? `<p>${crowns()} of ${LEVELS} crowns. Each one adds 1% damage forever.</p>` : ''}` : w === 4 ? '<p>Clear level 50 to open Nightmare mode.</p>' : ''}
   <div class="levels">${Array.from({ length: 10 }, (_, i) => { const L = w * 10 + i, q = meta.dark ? nightmare(L) : levelInfo(L), lock = L > meta.level; return `<button data-l="${L}" class="${q.boss ? 'bossy' : ''} ${L === meta.sel ? 'cur' : ''}" ${lock ? 'disabled' : ''}><b>${L + 1}</b><span>${q.text}${q.twist ? `<small>${TWISTS[q.twist].name}</small>` : ''}</span><em>${meta.dark ? crownSVG(meta.crowns[L]) : [1, 2, 4].map(b => starSVG(meta.stars[L] & b)).join('')}</em></button>`; }).join('')}</div>
   ${next ? `<div class="card"><img alt="" src="${ICONS[thing(UNLOCKS[next]).icon]}"><div><b>${thing(UNLOCKS[next]).name}</b><span>Clear level ${next} to unlock it</span></div></div>` : ''}
+  <button id="rush" ${meta.level >= 10 ? '' : 'disabled'}>Boss rush: ${meta.level >= 10 ? `all ${RUSH.length} bosses in a row${meta.log.rush ? `. Best ${meta.log.rush}` : ''}` : 'clear level 10 to open'}</button>
   <button id="long" ${open ? '' : 'disabled'}>Long run: 3 bosses, then overtime${meta.best[w] ? `. Best ${mmss(meta.best[w])}` : ''}</button><button id="home">Done</button>`, 'shop');
   if ($('dark')) { $('dark').onclick = () => { meta.dark = true; save(); map(w); }; $('day').onclick = () => { meta.dark = false; save(); map(w); }; }
-  $('mp').onclick = () => map(w - 1); $('mn').onclick = () => map(w + 1); $('home').onclick = home; $('long').onclick = () => { meta.world = w; play(true); };
+  $('mp').onclick = () => map(w - 1); $('mn').onclick = () => map(w + 1); $('home').onclick = home; $('rush').onclick = () => { meta.world = w; play('rush'); }; $('long').onclick = () => { meta.world = w; play(true); };
   $('sheet').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { meta.sel = +b.dataset.l; save(); home(); });
 }
+function bagTab(found = '') {
+  $('menu').hidden = true; const rows = [], on = wearing(), pairs = Object.values(meta.bag).some(b => b.some((n, g) => g < 4 && n > 1));
+  for (const s in SLOTS) {
+    const own = []; for (const k in ITEMS) if (ITEMS[k].slot === s) meta.bag[k].forEach((n, g) => { if (n) own.push([k, g, n]); }); own.sort((a, b) => b[1] - a[1]);
+    rows.push(`<h3>${SLOTS[s]}<span>${on.some(w => ITEMS[w[0]].slot === s) ? '' : own.length ? 'Nothing on' : 'None yet'}</span></h3>${own.map(([k, g, n]) => { const w = on.some(q => q[0] === k && q[1] === g); return `<div class="gear loot" style="--g:${GRADES[g].c}"><img alt="" src="${ICONS[k]}"><div><b>${itemName(k, g)}${n > 1 ? ` x${n}` : ''}</b><span>${itemText(k, g)}</span></div><div class="acts"><button data-w="${k} ${g}" class="${w ? 'sel' : ''}">${w ? 'Wearing' : 'Wear'}</button>${g < 4 ? `<button data-m="${k} ${g}" class="up" ${n > 1 ? '' : 'disabled'}>${n > 1 ? 'Merge 2' : 'Need 2'}</button>` : ''}</div></div>`; }).join('')}`);
+  }
+  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs five">${tabs('b')}</div><p>Levels you clear leave something behind. Two that match merge into a better one.</p>${found}<button id="box" class="${meta.boxes ? 'big' : ''}" ${meta.boxes || meta.coins >= BOX ? '' : 'disabled'}>${meta.boxes ? `Open a free box (${meta.boxes})` : `Open a mystery box, ${BOX} coins`}</button><div class="row two"><button id="best" ${rows.join('').includes('data-w') ? '' : 'disabled'}>Wear the best</button><button id="mall" ${pairs ? '' : 'disabled'}>Merge all</button></div>${rows.join('')}<button id="home">Done</button>`, 'shop');
+  $('home').onclick = home; tabClicks(); const again = f => { const y = f ? 0 : $('modal').scrollTop; save(); bagTab(f); $('modal').scrollTop = y; };
+  $('box').onclick = () => { if (meta.boxes) meta.boxes--; else meta.coins -= BOX; Sound.play('evo'); again(findLoot(1, floor(meta.level / 10))); };
+  $('mall').onclick = () => { for (const k in ITEMS) for (let g = 0; g < 4; g++) while (meta.bag[k][g] > 1) mergeItem(k, g); Sound.play('evo'); again(); };
+  $('best').onclick = () => { for (const s in SLOTS) { let b = meta.worn[s]; for (const k in ITEMS) if (ITEMS[k].slot === s) meta.bag[k].forEach((n, g) => { if (n && (!b || g > b[1])) b = [k, g]; }); meta.worn[s] = b; } Sound.play('tap'); again(); };
+  $('sheet').querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const [k, g] = b.dataset.w.split(' '), s = ITEMS[k].slot, w = meta.worn[s]; meta.worn[s] = w && w[0] === k && w[1] === +g ? null : [k, +g]; Sound.play('tap'); again(); });
+  $('sheet').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const [k, g] = b.dataset.m.split(' '); mergeItem(k, +g); Sound.play('evo'); again(); });
+}
 function gear(tab) {
+  if (tab === 'b') return bagTab();
   if (tab === 'p') return petsTab(); if (tab === 'c') return combosTab();
   $('menu').hidden = true; const W = tab === 'w', set = W ? WEAPONS : ABILITIES;
   const keys = Object.keys(set).sort((a, b) => (has(b) - has(a)) || lockOf(a) - lockOf(b));
-  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs">${tabs(tab)}</div>
+  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs five">${tabs(tab)}</div>
   <p>${W ? 'Pick the weapon you start with. Mastery adds 8% damage a level, forever.' : has('slot2') ? 'Pick two. Space or Q uses the first, E the second, or tap the buttons.' : 'Pick one. Clear level 5 for a second slot.'}</p>
   ${keys.map(k => {
     const o = set[k], ok = has(k), l = W ? meta.mastery[k] || 0 : meta.ability[k] || 1, m = W ? MASTERY : 5, c = W ? masteryCost(l) : abilityCost(l - 1), on = W ? meta.start === k : meta.equip.includes(k);
@@ -1640,7 +1698,7 @@ function gear(tab) {
 }
 function petsTab() {
   $('menu').hidden = true;
-  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs">${tabs('p')}</div><p>One pet comes along to every level.</p>${Object.entries(PETS).map(([k, o]) => {
+  sheet(`<h2>Gear</h2><p>${meta.coins} coins to spend</p><div class="row tabs five">${tabs('p')}</div><p>One pet comes along to every level.</p>${Object.entries(PETS).map(([k, o]) => {
     if (!petOpen(k)) return `<div class="gear lock"><img alt="" src="${ICONS[k]}"><div><b>${o.name}</b><span>Clear level ${o.level} to meet this pet</span></div></div>`;
     const l = meta.pets[k] || 1, c = petCost(l - 1), on = meta.pet === k; return `<div class="gear"><img alt="" src="${ICONS[k]}"><div><b>${o.name}</b><span>${o.text}. ${o.p[l - 1]} ${o.up}</span><div class="pips">${pips(l, 5)}</div></div><div class="acts"><button data-e="${k}" class="${on ? 'sel' : ''}">${on ? 'With you' : 'Bring'}</button><button data-u="${k}" class="up" ${l >= 5 || meta.coins < c ? 'disabled' : ''}>${l >= 5 ? 'Max' : `${c} coins`}</button></div></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
   $('home').onclick = home; tabClicks();
@@ -1656,10 +1714,10 @@ function hats() {
 }
 function combosTab() {
   $('menu').hidden = true; const n = Object.keys(meta.combos).length;
-  sheet(`<h2>Gear</h2><div class="row tabs">${tabs('c')}</div><p>${n} of ${Object.keys(COMBOS).length} combos found. Carry both weapons in one level to set one off.</p>${Object.entries(COMBOS).map(([k, c]) => { const f = meta.combos[k]; return `<div class="gear pair ${f ? '' : 'lock'}"><div class="duo"><img alt="" src="${ICONS[c.a]}">${f ? `<img alt="" src="${ICONS[c.b]}">` : '<i>?</i>'}</div><div><b>${f ? c.name : 'Not found yet'}</b><span>${f ? `${WEAPONS[c.a].name} and ${WEAPONS[c.b].name.toLowerCase()}. ${c.text}` : `${WEAPONS[c.a].name} and something else`}</span></div></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
+  sheet(`<h2>Gear</h2><div class="row tabs five">${tabs('c')}</div><p>${n} of ${Object.keys(COMBOS).length} combos found. Carry both weapons in one level to set one off.</p>${Object.entries(COMBOS).map(([k, c]) => { const f = meta.combos[k]; return `<div class="gear pair ${f ? '' : 'lock'}"><div class="duo"><img alt="" src="${ICONS[c.a]}">${f ? `<img alt="" src="${ICONS[c.b]}">` : '<i>?</i>'}</div><div><b>${f ? c.name : 'Not found yet'}</b><span>${f ? `${WEAPONS[c.a].name} and ${WEAPONS[c.b].name.toLowerCase()}. ${c.text}` : `${WEAPONS[c.a].name} and something else`}</span></div></div>`; }).join('')}<button id="home">Done</button>`, 'shop');
   $('home').onclick = home; tabClicks();
 }
-const tabs = on => [['w', 'Weapons'], ['a', 'Abilities'], ['p', 'Pets'], ['c', 'Combos']].map(([k, t]) => `<button data-tab="${k}" class="${k === on ? 'sel' : ''}">${t}</button>`).join('');
+const tabs = on => [['b', 'Bag'], ['w', 'Weapons'], ['a', 'Abilities'], ['p', 'Pets'], ['c', 'Combos']].map(([k, t]) => `<button data-tab="${k}" class="${k === on ? 'sel' : ''}">${t}</button>`).join('');
 const tabClicks = () => $('sheet').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => gear(b.dataset.tab));
 function heroes() {
   $('menu').hidden = true;
@@ -1827,7 +1885,8 @@ const hud = { c: {}, set(id, v, f) { if (this.c[id] !== v) { this.c[id] = v; f ?
 function drawHud() {
   hud.set('late', G.lv?.goal === 'race' && G.left < 6, v => $('time').classList.toggle('late', v));
   dareHud();
-  const L = G.lv; hud.set('time', mmss(L?.goal === 'race' ? ceil(G.left) : L?.goal === 'survive' || L?.goal === 'defend' ? max(0, ceil(L.need - G.t)) : G.t));
+  const L = G.lv; hud.set('time', mmss(L?.goal === 'race' ? ceil(G.left) : L?.goal === 'survive' || L?.goal === 'defend' ? max(0, ceil(L.need - G.t)) : G.rush ? G.clock : G.t));
+  if (G.rush) hud.set('goal', `Boss ${min(G.rushN + 1, RUSH.length)} of ${RUSH.length}`);
   hud.set('streak', G.streak >= 25 ? G.streak : 0, v => { $('streak').textContent = v ? `${v} streak` : ''; });
   if (L) hud.set('goal', L.goal === 'survive' ? 'Survive' : L.goal === 'defend' ? 'Guard the van' : L.goal === 'race' ? `Beacons ${G.done} / ${L.need}` : L.boss ? G.boss ? `Beat ${L.boss.name}` : `${L.boss.name} in ${max(0, ceil(L.at - G.t))}` : `${{ kills: 'Defeated', hunt: 'Elites', collect: 'Parcels' }[L.goal]} ${min(G.done, L.need)} / ${L.need}`);
   $('abil').querySelectorAll('button').forEach(b => { const i = +b.dataset.i, c = G.cds[i], m = ABILITIES[kit.equip[i]].cd * (HEROES[kit.hero].cool || 1); hud.set('cd' + i, ceil(c * 4) / 4, () => { b.classList.toggle('wait', c > 0); b.children[1].style.background = c > 0 ? `conic-gradient(#0000 ${(1 - c / m) * 360}deg,#2c1a33cc 0)` : 'none'; b.children[2].textContent = c > 0 ? ceil(c) : ''; }); }); hud.set('kills', G.kills); hud.set('coins', G.coins); hud.set('lvl', 'Level ' + G.lvl);
