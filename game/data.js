@@ -203,3 +203,11 @@ const AFFIXES = {
   volatile: { name: 'Volatile', c: 'orange', sp: 1, hp: 1 },
   leader:   { name: 'Pack leader', c: 'violet', sp: .9, hp: 1.1 },
 };
+
+// Nightmare mode: the same goals for a maxed-out hero, and every level has a twist
+function nightmare(L) {
+  const q = levelInfo(L); q.dark = true; q.twist ||= TWIST_ORDER[(L * 3 + 2) % TWIST_ORDER.length];
+  q.hpx = 7 + L * .05; q.dmgx = 2.5 + L * .006; if (q.boss) q.hp = (q.goal === 'boss' ? 4500 : 1900) * (17 + L * .1); q.pay = 500 + L * 20;
+  if (L < 20) { q.mix = { ...q.mix, spitter: q.mix.spitter || .1, brute: q.mix.brute || .06 }; }
+  return q;
+}

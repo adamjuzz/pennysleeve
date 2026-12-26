@@ -7,11 +7,13 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 // ---------- Saved progress ----------
 const SAVE = 'horde-street-v1';
-const meta = { coins: 0, level: 0, sel: 0, best: [0, 0, 0, 0, 0], stars: Array(LEVELS).fill(0), shop: {}, mastery: {}, ability: { dash: 1 }, start: 'nail', equip: ['dash', null], old: false, hero: 'pip', pet: null, pets: {}, tips: {}, missions: [], lastMission: null, daily: { day: '', run: 0 }, sound: true };
+const meta = { coins: 0, level: 0, sel: 0, best: [0, 0, 0, 0, 0], stars: Array(LEVELS).fill(0), crowns: Array(LEVELS).fill(0), dark: false, shop: {}, mastery: {}, ability: { dash: 1 }, start: 'nail', equip: ['dash', null], old: false, hero: 'pip', pet: null, pets: {}, tips: {}, missions: [], lastMission: null, daily: { day: '', run: 0 }, sound: true };
 const OLD = ['nail', 'saw', 'fire', 'bolt', 'rocket', 'bowl', 'boom', 'drone'];
 const lockOf = k => { for (const l in UNLOCKS) if (UNLOCKS[l] === k) return +l; return 0; }; // level number to clear, 0 if always yours
 function has(k) { return meta.level >= lockOf(k) || (meta.old && OLD.includes(k)); }
 const totalStars = () => meta.stars.reduce((s, m) => s + (m & 1) + (m >> 1 & 1) + (m >> 2 & 1), 0);
+function darkOpen() { return (meta.stars[LEVELS - 1] & 1) > 0; } // nightmare mode follows level 50
+const crowns = () => meta.crowns.reduce((a, b) => a + b, 0);
 function petOpen(k) { return meta.level >= PETS[k].level; }
 function heroOpen(k) { return totalStars() >= HEROES[k].stars; }
 try {
@@ -21,6 +23,7 @@ try {
   else { meta.old = s.old === true; meta.level = clamp(floor(+s.level || 0), 0, LEVELS - 1); }
   meta.sel = clamp(floor(+(s.sel ?? meta.level) || 0), 0, meta.level);
   meta.best = meta.best.map((_, i) => +s.best?.[i] || 0); meta.stars = meta.stars.map((_, i) => (+s.stars?.[i] || 0) & 7);
+  meta.crowns = meta.crowns.map((_, i) => s.crowns?.[i] ? 1 : 0); meta.dark = s.dark === true && darkOpen();
   if (HEROES[s.hero] && heroOpen(s.hero)) meta.hero = s.hero; if (s.tips && typeof s.tips === 'object') for (const k of Object.keys(s.tips).slice(0, 40)) meta.tips[k] = 1;
   if (Array.isArray(s.missions)) meta.missions = s.missions.filter(m => m && MISSIONS[m.k] && m.need > 0).slice(0, 3).map(m => ({ k: m.k, n: clamp(+m.n || 0, 0, +m.need), need: +m.need }));
   for (const k in PETS) meta.pets[k] = clamp(floor(+s.pets?.[k] || 1), 1, 5); if (PETS[s.pet] && petOpen(s.pet)) meta.pet = s.pet; else if (s.pet === undefined) meta.pet = Object.keys(PETS).filter(petOpen).pop() || null;
@@ -101,10 +104,10 @@ const B = {};
 for (const [k, n] of Object.entries({ pip: 1, chef: 1, zip: 1, chief: 1, nova: 1, box: 1, palm: 200, umbrella: 90, pine: 200, snowman: 90, tyres: 90, scrap: 200, container: 90, balloons: 200, stall: 90, barrel: 20, truck: 2, dog: 1, cat: 1, turtle: 1, owl: 1, chick: 1, shop0: 40, shop1: 40, shop2: 40, shop3: 40, shop4: 40, shop5: 40, boost: 40, spring: 40, walker: 340, runner: 340, hound: 340, spitter: 120, brute: 120, bossA: 1, bossB: 1, bossC: 1, bossD: 1, bossE: 1, bomber: 200, splitter: 160, guard: 160, star: 2, parcel: 12, rang: 30, mine: 60, shard: 160, decoy: 1, car: 90, tree: 200, lamp: 120, bench: 90, hydrant: 60, planter: 90, barrier: 60, tower: 40, crate: 20, chest: 10, meat: 30, magnet: 10, bomb: 10, coin: 80, gem: 420, nail: 260, saw: 10, bottle: 10, rocket: 12, bowl: 6, drone: 2, glob: 160, bit: 520 }))
   B[k] = new Batch(GEO[k === 'decoy' ? 'pip' : k], n, { shadow: !['shard', 'rang', 'gem', 'nail', 'bit', 'glob', 'coin'].includes(k) });
 const disc = new THREE.CircleGeometry(1, 28).rotateX(-PI / 2), ring = new THREE.RingGeometry(.86, 1, 40).rotateX(-PI / 2);
-B.disc = new Batch(disc, 90, { fx: true }); B.ring = new Batch(ring, 80, { fx: true });
+B.disc = new Batch(disc, 200, { fx: true }); B.ring = new Batch(ring, 80, { fx: true });
 B.beam = new Batch(new THREE.BoxGeometry(1, 1, 1), 260, { fx: true }); B.orb = new Batch(new THREE.SphereGeometry(1, 14, 10), 60, { fx: true });
 B.flame = new Batch(new THREE.ConeGeometry(.5, 1, 6).translate(0, .5, 0), 260, { fx: true });
-const col = Object.fromEntries(Object.entries({ white: '#fff', red: '#ff3b2f', orange: '#ff8a1f', yellow: '#ffd23e', blue: '#4bd5f0', deep: '#1f7bea', green: '#8ed04f', acid: '#c5e02c', violet: '#a98bff', pink: '#ff6d92', ink: '#2c1a33', plum: '#8a35d6', ice: '#6fc4ff', g1: '#35c6e8', g2: '#7be04b', g3: '#ffb51f' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const col = Object.fromEntries(Object.entries({ white: '#fff', red: '#ff3b2f', orange: '#ff8a1f', yellow: '#ffd23e', blue: '#4bd5f0', deep: '#1f7bea', green: '#8ed04f', acid: '#c5e02c', violet: '#a98bff', goo: '#4c7a2c', pink: '#ff6d92', ink: '#2c1a33', plum: '#8a35d6', ice: '#6fc4ff', g1: '#35c6e8', g2: '#7be04b', g3: '#ffb51f' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const paint = ['#e35d4a', '#f3c14b', '#4e9bb8', '#f4ede4', '#7d6aa8', '#63ab86'].map(c => new THREE.Color(c));
 const tints = ['#ffffff', '#ffe3d2', '#d9ecff', '#f3ffd8'].map(c => new THREE.Color(c));
 
@@ -186,7 +189,7 @@ let kit = { pet: meta.pet, hero: meta.hero, start: meta.start, equip: [...meta.e
 const heroMax = () => 100 * (1 + owned('hp') * .1) * (HEROES[kit.hero].hp || 1);
 function newRun(lv) {
   G = {
-    t: 0, lv, chapter: lv ? lv.w : meta.world, done: 0, count: 0, elites: 0, nextElite: lv?.goal === 'hunt' ? 16 : 42, nextHorde: 68, ab: {}, cds: [0, 0], marks: [], corpses: [], streak: 0, streakT: 0, nextStreak: 75, truckT: rnd(28, 45), pet: null, barrelT: 5, slowmo: 0, gotStar: false, ev: 0, kills: 0, coins: 0, lvl: 1, xp: 0, pending: 0, rolls: 1 + owned('roll'), life: owned('life'),
+    t: 0, lv, chapter: lv ? lv.w : meta.world, done: 0, count: 0, elites: 0, nextElite: lv?.goal === 'hunt' ? 16 : 42, nextHorde: 68, ab: {}, cds: [0, 0], marks: [], corpses: [], streak: 0, streakT: 0, nextStreak: 75, truckT: rnd(28, 45), friends: [], lost: null, helpT: 14, goldT: rnd(48, 62), splats: [], pet: null, barrelT: 5, slowmo: 0, gotStar: false, ev: 0, kills: 0, coins: 0, lvl: 1, xp: 0, pending: 0, rolls: 1 + owned('roll'), life: owned('life'),
     p: { x: 0, z: 0, vx: 0, vz: 0, dir: 0, walk: 0, hp: heroMax(), hurt: 0, safe: 0 }, inv: { [kit.start]: 1 }, evo: {}, pas: {}, w: {},
     foes: [], shots: [], globs: [], gems: [], items: [], fires: [], fx: [], bits: [], txt: [], spawn: 0, crateT: 9, boss: null, arena: null, slow: 0, dealt: {}, clock: 0, over: false, ending: 0,
   };
@@ -195,7 +198,7 @@ function newRun(lv) {
   G.tw = (lv && TWISTS[lv.twist]) || {}; G.st = stats();
 }
 function stats() {
-  const s = { atk: 1 + owned('atk') * .06, haste: 0, dur: 1, area: 1, pick: 1.9 * (1 + owned('pick') * .15), speed: 1, armor: owned('armor') * .04, regen: 0, crit: .1, critx: 2, xp: 1, pierce: 0, coin: 1 + owned('coin') * .15 }, base = s.pick;
+  const s = { atk: (1 + owned('atk') * .06) * (1 + crowns() * .01), haste: 0, dur: 1, area: 1, pick: 1.9 * (1 + owned('pick') * .15), speed: 1, armor: owned('armor') * .04, regen: 0, crit: .1, critx: 2, xp: 1, pierce: 0, coin: 1 + owned('coin') * .15 }, base = s.pick;
   for (const k in G.pas) for (const [q, v] of Object.entries(PASSIVES[k].add)) s[q] += (q === 'pick' ? base * v : v) * G.pas[k];
   for (const [q, v] of Object.entries(HEROES[kit.hero].add)) s[q] += v;
   s.max = heroMax(); return s;
@@ -217,7 +220,7 @@ function near(x, z, r, f) {
 const seen = (e, m = 0) => abs(e.x - G.p.x) < view.w + m && e.z - G.p.z > -view.top - m && e.z - G.p.z < view.bot + m;
 function nearest(x, z, rmax = 99) {
   let best = null, d = rmax * rmax;
-  for (const e of G.foes) { if (e.dead || !seen(e)) continue; let q = (e.x - x) ** 2 + (e.z - z) ** 2; if (e.still) q = q * 3 + (e.k === 'barrel' ? 60 : 25); if (q < d) { d = q; best = e; } }
+  for (const e of G.foes) { if (e.dead || !seen(e)) continue; let q = (e.x - x) ** 2 + (e.z - z) ** 2; if (e.gold) q *= .3; if (e.still) q = q * 3 + (e.k === 'barrel' ? 60 : 25); if (q < d) { d = q; best = e; } }
   return best;
 }
 
@@ -268,6 +271,8 @@ function kill(e, quiet) {
   bits(e.x, .8 * e.s, e.z, col.green, e.boss ? 60 : e.elite ? 24 : 3, e.boss ? 9 : 4, e.s);
   G.fx.push({ k: 'ring', x: e.x, z: e.z, r: e.r * 2.4, t: 0, life: .22, c: col.white, a: .5 });
   if (e.xp) gem(e.x, e.z, e.xp); if (!quiet && random() < .018) drop('coin', e.x, e.z);
+  if (e.gold && !quiet) { for (let i = 0; i < 12; i++) drop('coin', e.x + rnd(-2, 2), e.z + rnd(-2, 2)); drop('magnet', e.x, e.z); banner('Jackpot'); Sound.play('evo'); }
+  if (!e.boss && !quiet) { if (G.splats.length > 44) G.splats.shift(); G.splats.push({ x: e.x + rnd(-.3, .3), z: e.z + rnd(-.3, .3), r: rnd(.22, .42) * e.s, t: G.clock }); }
   if (e.elite) { G.count++; drop('chest', e.x, e.z); }
   if (e.k === 'splitter' && !quiet && !G.ending) for (const s of [-.5, .5]) foe('runner', e.x + s, e.z, { s: .8, hp: .7 });
   if (e.boss) {
@@ -278,7 +283,7 @@ function kill(e, quiet) {
 }
 function win() {
   if (G.won || G.over) return; G.won = true; G.ending = 2.2; G.globs.length = G.marks.length = 0; for (const f of [...G.foes]) kill(f, true); G.boss = G.arena = null;
-  if (G.lv) banner(`Level ${G.lv.L + 1} clear`); Sound.play('evo');
+  if (G.lv) banner(`${G.lv.dark ? 'Nightmare' : 'Level'} ${G.lv.L + 1} clear`); Sound.play('evo');
 }
 function gem(x, z, v) {
   if (G.gems.length > 380) { const g = G.gems[floor(random() * G.gems.length)]; g.v += v; return; } // merge instead of piling up
@@ -429,6 +434,10 @@ function foes(dt) {
     if (e.still) { if (e.k === 'crate' && hypot(p.x - e.x, p.z - e.z) < 1.1) kill(e); else if (d > 45) e.dead = true; continue; }
     if (e.frozen > 0 && !e.boss) { e.frozen -= dt; e.kx = e.kz = 0; continue; }
     if (e.k === 'bomber') { if (e.fuse) { e.flash = .5 + .5 * sin(e.fuse * 40); if ((e.fuse -= dt) <= 0) { if (hypot(p.x - e.x, p.z - e.z) < 2.3) hurtHero(e.dmg); G.fx.push({ k: 'boom', x: e.x, z: e.z, r: 2.3, t: 0, life: .34 }); Sound.play('boom'); kill(e, true); continue; } } else if (d < 1.7) e.fuse = .65; }
+    if (e.gold) { // runs away, dropping coins
+      e.gold -= dt; if (e.gold <= 0 || d > 26) { e.dead = true; if (e.gold <= 0) G.fx.push({ k: 'ring', x: e.x, z: e.z, r: 2, t: 0, life: .4, c: col.yellow, a: 1 }); continue; }
+      if ((e.cool -= dt) <= 0) { e.cool = 1.3; drop('coin', e.x, e.z); } e.turn = (e.turn || 0) + rnd(-3, 3) * dt; const l = atan2(-dx, -dz) + e.turn * .8, v = e.sp * (e.slow ? .6 : 1); e.slow = max(0, e.slow - dt); e.x += (sin(l) * v + e.kx * .3) * dt; e.z += (cos(l) * v + e.kz * .3) * dt; const f = Math.exp(-9 * dt); e.kx *= f; e.kz *= f; e.dir = l; e.ph += dt * v * 3; if (collide(e, .4)) e.turn += dt * 6; continue;
+    }
     if (e.boss) bossMove(e, dt);
     else {
       if (d > far && !G.arena) { const [x, z] = rim(); e.x = p.x + x; e.z = p.z + z; continue; } // bring stragglers back around
@@ -558,6 +567,32 @@ function petStep(dt) {
   collide(q, .25, true);
 }
 
+// ---------- Survivors you can rescue, and the golden zombie ----------
+function rescues(dt) {
+  const p = G.p; if (G.over || G.ending) return;
+  if (!G.lost && G.friends.length < 3 && !G.boss && (G.helpT -= dt) <= 0) {
+    const k = pick(Object.keys(HEROES).filter(q => q !== kit.hero && !G.friends.some(f => f.k === q))), a = random() * TAU, d = rnd(13, 18), s = { k, x: p.x + cos(a) * d, z: p.z + sin(a) * d, got: 0, dir: 0 };
+    for (let n = 0; n < 3; n++) collide(s, .7); G.lost = s; tip('help', 'Someone needs help! Stand in their circle to rescue them');
+  }
+  const s = G.lost; if (s) {
+    const d = hypot(p.x - s.x, p.z - s.z); s.dir = atan2(p.x - s.x, p.z - s.z); s.got = clamp(s.got + (d < 2.4 ? dt / 1.6 : -dt / 4), 0, 1);
+    if (s.got >= 1) { addFriend(s.k, s.x, s.z); G.lost = null; G.helpT = rnd(32, 42); banner(`${HEROES[s.k].name} joins you`); Sound.play('evo'); G.fx.push({ k: 'ring', x: s.x, z: s.z, r: 5, t: 0, life: .5, c: col.yellow, a: 1 }); near(s.x, s.z, 5, (e, dx, dz) => { const l = hypot(dx, dz) || 1; e.kx += dx / l * 14; e.kz += dz / l * 14; }); }
+    else if (d > 55) { G.lost = null; G.helpT = 6; }
+  }
+  const pow = 8 * hpScale(min(G.t, 210)) * (G.lv ? G.lv.hpx ** .7 : 1);
+  G.friends.forEach((f, i) => {
+    const a = p.dir + PI + (i - (G.friends.length - 1) / 2) * 1.05, tx = p.x + sin(a) * 1.9, tz = p.z + cos(a) * 1.9, dx = tx - f.x, dz = tz - f.z, d = hypot(dx, dz);
+    if (d > 24) { f.x = tx; f.z = tz; } else if (d > .2) { const m = min(d, 6.6 * dt * min(1.7, .3 + d * .5)); f.x += dx / d * m; f.z += dz / d * m; f.walk += m * 2.9; if (f.aimT <= 0) f.dir = atan2(dx, dz); }
+    collide(f, .3); f.aimT -= dt;
+    if ((f.cool -= dt) <= 0) { const e = nearest(f.x, f.z, 9.5); f.cool = e ? .62 : .2; if (e) { f.dir = atan2(e.x - f.x, e.z - f.z); f.aimT = .35; const l = hypot(e.x - f.x, e.z - f.z) || 1; G.fx.push({ k: 'trace', x: f.x, z: f.z, x2: e.x, z2: e.z, t: 0, life: .1 }); hit(e, pow, 'friend', (e.x - f.x) / l * 3, (e.z - f.z) / l * 3); } }
+  });
+  if (!G.boss && (G.goldT -= dt) <= 0) {
+    G.goldT = rnd(70, 90); const a = random() * TAU, e = foe('runner', p.x + cos(a) * 9, p.z + sin(a) * 9, { hp: 9, s: 1.25, set: { gold: 14, geo: 'walker', tint: col.yellow, xp: 10, sp: 3.9 } }); collide(e, .5);
+    banner('Golden zombie'); Sound.play('coin'); tip('gold', 'Catch the golden zombie before it gets away. It is full of coins');
+  }
+}
+function addFriend(k, x, z) { G.friends.push({ k, x, z, dir: 0, walk: 0, cool: rnd(.2, .8), aimT: 0 }); }
+
 // ---------- Tips, each shown once ever ----------
 let tipT = 0;
 function tip(k, text) { if (meta.tips[k] || window.__bot || performance.now() < tipT) return; meta.tips[k] = 1; save(); note(text); }
@@ -593,7 +628,7 @@ function step(dt) {
   }
   if (p.jump) { const j = p.jump; j.t += dt / .75; p.vx = j.x * 11; p.vz = j.z * 11; p.x += p.vx * dt; p.z += p.vz * dt; if (j.t >= 1) { p.jump = null; blast(p.x, p.z, 3.2, 60 * hpScale(min(G.t, 210)), 'dash'); } }
   else { const k = min(1, dt * grip); p.vx += (mx * sp * pace - p.vx) * k; p.vz += (mz * sp * pace - p.vz) * k; p.x += p.vx * dt; p.z += p.vz * dt; }
-  abilities(dt); if (!p.jump) collide(p, p.ride > 0 ? 1 : .36, p.ride > 0); petStep(dt);
+  abilities(dt); if (!p.jump) collide(p, p.ride > 0 ? 1 : .36, p.ride > 0); petStep(dt); rescues(dt);
   if ((G.streakT -= dt) <= 0) { G.streak = 0; G.nextStreak = 75; }
   for (const c of G.corpses) { c.t += dt; c.vy -= 24 * dt; c.x += c.vx * dt; c.y = max(0, c.y + c.vy * dt); c.z += c.vz * dt; } G.corpses = G.corpses.filter(c => c.t < .6);
   coach(); if (G.clock > (G.nextSave || 3)) { G.nextSave = G.clock + 4; checkpoint(); }
@@ -687,10 +722,12 @@ function pause() {
   $('go').onclick = resume; $('sheet').querySelector('.snd').onclick = toggleSound; $('quit').onclick = finish;
 }
 const short = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : round(n);
+const NAMED = { truck: 'Monster truck', friend: 'Rescued friends' };
 function damageHTML() {
-  const d = Object.entries(G.dealt).filter(([k]) => WEAPONS[k] || ABILITIES[k] || PETS[k] || k === 'truck').sort((a, b) => b[1] - a[1]); if (!d.length) return '';
-  return `<div class="dmg">${d.map(([k, v]) => `<p><span>${G.evo[k] ? WEAPONS[k].evoName : (WEAPONS[k] || ABILITIES[k] || PETS[k] || { name: 'Monster truck' }).name}</span><i style="width:${max(2, v / d[0][1] * 100)}%"></i><em>${short(v)}</em></p>`).join('')}</div>`;
+  const d = Object.entries(G.dealt).filter(([k]) => WEAPONS[k] || ABILITIES[k] || PETS[k] || NAMED[k]).sort((a, b) => b[1] - a[1]); if (!d.length) return '';
+  return `<div class="dmg">${d.map(([k, v]) => `<p><span>${G.evo[k] ? WEAPONS[k].evoName : (WEAPONS[k] || ABILITIES[k] || PETS[k] || { name: NAMED[k] }).name}</span><i style="width:${max(2, v / d[0][1] * 100)}%"></i><em>${short(v)}</em></p>`).join('')}</div>`;
 }
+const crownSVG = on => `<svg viewBox="0 0 24 24" class="st ${on ? 'on' : ''}"><path d="M2 6l5 5 5-8 5 8 5-5-2.4 14H4.4z"/></svg>`;
 const starSVG = on => `<svg viewBox="0 0 24 24" class="st ${on ? 'on' : ''}"><path d="M12 1.6l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.7l-6.4 3.5L7 14.1l-5.3-5 7.2-.9z"/></svg>`;
 const thing = k => k === 'slot2' ? { name: 'Second ability slot', text: 'Carry two abilities into every level', icon: 'star', kind: 'New slot' } : WEAPONS[k] ? { name: WEAPONS[k].name, text: WEAPONS[k].text[0], icon: k, kind: 'New weapon' } : { name: ABILITIES[k].name, text: ABILITIES[k].text, icon: k, kind: 'New ability' };
 function finish() {
@@ -701,11 +738,13 @@ function finish() {
     now = 1 | (G.p.hp >= G.st.max / 2 ? 2 : 0) | (G.gotStar ? 4 : 0); meta.stars[L] |= now; for (const b of [2, 4]) if (now & b && !(before & b)) gain += 40 + L * 4;
     if (meta.level === L && L < LEVELS - 1) { meta.level++; fresh = UNLOCKS[L + 1]; if (fresh && has(fresh) && meta.old && OLD.includes(fresh)) fresh = null; if (fresh === 'slot2') meta.equip[1] = Object.keys(ABILITIES).find(k => has(k) && k !== meta.equip[0]) || null; }
   }
+  const crown = won && G.lv.dark && !meta.crowns[L]; if (G.lv.dark) gain = round(won ? G.lv.pay * (crown ? 1 : .5) : gain); if (crown) meta.crowns[L] = 1; const opened = won && L === LEVELS - 1 && !(before & 1);
   const total = G.coins + gain; meta.coins += total; meta.sel = won ? min(L + 1, meta.level) : L; save();
   const joined = Object.keys(HEROES).filter(k => HEROES[k].stars > starsWere && heroOpen(k));
   const pal = won && !(before & 1) && Object.keys(PETS).find(k => PETS[k].level === L + 1 && petOpen(k)); if (pal && !meta.pet) { meta.pet = pal; save(); }
   const f = fresh && thing(fresh), row = [['Clear the level', 1], ['Finish with half your health', 2], ['Find the star', 4]];
-  sheet(`<h2>${won ? L === LEVELS - 1 ? 'You saved the city' : `Level ${L + 1} clear` : 'Overrun'}</h2>${won ? `<div class="stars">${row.map(([t, b]) => `<div>${starSVG(now & b)}<span>${t}</span></div>`).join('')}</div>` : `<p>${G.lv.text}. Spend your coins on upgrades and try again.</p>`}
+  sheet(`<h2>${won ? L === LEVELS - 1 ? 'You saved the city' : `${G.lv.dark ? 'Nightmare' : 'Level'} ${L + 1} clear` : 'Overrun'}</h2>${won ? `<div class="stars">${row.map(([t, b]) => `<div>${starSVG(now & b)}<span>${t}</span></div>`).join('')}</div>` : `<p>${G.lv.text}. Spend your coins on upgrades and try again.</p>`}
+  ${crown ? `<div class="card evo">${crownSVG(1)}<div><b>Nightmare crown</b><span>You have ${crowns()}. All your damage is ${crowns()}% higher.</span></div></div>` : ''}${opened ? `<div class="card evo">${crownSVG(1)}<div><b>Nightmare mode is open</b><span>Every level again, much harder, with a crown on each. Switch to it on the map.</span></div></div>` : ''}
   ${f ? `<div class="card evo"><img alt="" src="${ICONS[f.icon]}"><div><b>${f.name}</b><span>${f.text}</span><div class="pips">${f.kind} unlocked</div></div></div>` : ''}
   ${pal ? `<div class="card evo"><img alt="" src="${ICONS[pal]}"><div><b>${PETS[pal].name}</b><span>${PETS[pal].text}</span><div class="pips">New pet, find them under Gear</div></div></div>` : ''}${joined.map(k => `<div class="card evo"><img alt="" src="${ICONS[k]}"><div><b>${HEROES[k].name}</b><span>${HEROES[k].text}</span><div class="pips">New hero, find them under Heroes</div></div></div>`).join('')}
   <div class="sum"><div><b>${mmss(G.t)}</b><span>time</span></div><div><b>${G.kills}</b><span>defeated</span></div><div><b>${total}</b><span>coins</span></div></div>
@@ -728,16 +767,17 @@ function finishLong() {
 
 // ---------- Menu ----------
 function menuUI() {
-  const q = levelInfo(meta.sel); meta.world = q.w;
-  $('chName').textContent = `Level ${meta.sel + 1}`; $('chInfo').textContent = q.text; $('street').textContent = CHAPTERS[q.w].name;
+  const q = levelNow(); meta.world = q.w; $('chapter').classList.toggle('dark', meta.dark);
+  $('chName').textContent = `${meta.dark ? 'Nightmare' : 'Level'} ${meta.sel + 1}`; $('chInfo').textContent = q.text; $('street').textContent = CHAPTERS[q.w].name;
   $('chTwist').textContent = q.twist ? TWISTS[q.twist].name : ''; $('missBtn').classList.toggle('dotted', ready() > 0); $('dailyBtn').classList.toggle('dotted', meta.daily.day !== today());
-  $('chStars').innerHTML = [1, 2, 4].map(b => starSVG(meta.stars[meta.sel] & b)).join('');
+  $('chStars').innerHTML = meta.dark ? crownSVG(meta.crowns[meta.sel]) : [1, 2, 4].map(b => starSVG(meta.stars[meta.sel] & b)).join('');
   $('prev').disabled = !meta.sel; $('next').disabled = meta.sel >= meta.level; $('bankN').textContent = meta.coins; $('starN').textContent = `${totalStars()} / ${LEVELS * 3}`;
 }
 let shown = -1; const street = w => { if (w !== shown) { shown = w; setChapter(w); } };
 function home() { state = 'menu'; G = null; $('modal').hidden = true; $('hud').hidden = true; $('menu').hidden = false; $('banner').classList.remove('on'); Sound.music(false); menuUI(); street(meta.world); }
+const levelNow = () => meta.dark ? nightmare(meta.sel) : levelInfo(meta.sel);
 function play(long, saved, date) { // long: true for the 8-minute run, 'daily' for the daily challenge
-  Sound.start(); const day = long === 'daily' ? saved?.day || date || today() : null, lv = long === true ? null : day ? dailyLevel(day) : levelInfo(meta.sel);
+  Sound.start(); const day = long === 'daily' ? saved?.day || date || today() : null, lv = long === true ? null : day ? dailyLevel(day) : levelNow();
   if (lv) meta.world = lv.w; street(meta.world); kit = saved?.kit || lv?.kit || { pet: meta.pet, hero: meta.hero, start: meta.start, equip: [...meta.equip] }; newRun(lv); if (saved) restore(saved);
   $('menu').hidden = true; $('hud').hidden = false; $('boss').hidden = true; hud.c = {}; $('goal').textContent = '';
   $('abil').innerHTML = [0, 1].map(i => kit.equip[i] ? `<button data-i="${i}" aria-label="${ABILITIES[kit.equip[i]].name}"><img alt="" src="${ICONS[kit.equip[i]]}"><i></i><b></b></button>` : '').join('');
@@ -783,19 +823,19 @@ const RUN = 'horde-street-run', KEEP = ['t', 'ev', 'done', 'count', 'kills', 'co
 const dropRun = () => { try { localStorage.removeItem(RUN); } catch { /* storage is off */ } };
 function checkpoint() {
   if (!G || G.over || G.won || G.ending || window.__bot || !['play', 'pause', 'pick', 'chest'].includes(state)) return;
-  const s = { v: 1, sel: G.lv?.L, long: !G.lv, day: G.lv?.daily, world: G.chapter, kit, hp: G.p.hp, x: G.p.x, z: G.p.z, boss: G.boss ? G.boss.hp / G.boss.max : 0, pending: G.pending + (state === 'pick' ? 1 : 0), chests: G.chests || 0 };
+  const s = { v: 1, dark: !!G.lv?.dark, pals: G.friends.map(f => f.k), sel: G.lv?.L, long: !G.lv, day: G.lv?.daily, world: G.chapter, kit, hp: G.p.hp, x: G.p.x, z: G.p.z, boss: G.boss ? G.boss.hp / G.boss.max : 0, pending: G.pending + (state === 'pick' ? 1 : 0), chests: G.chests || 0 };
   for (const k of KEEP) s[k] = G[k]; try { localStorage.setItem(RUN, JSON.stringify(s)); } catch { /* storage is off */ } save();
 }
 function restore(s) {
   for (const k of KEEP) if (s[k] !== undefined) G[k] = s[k];
-  G.st = stats(); Object.assign(G.p, { hp: clamp(+s.hp || 1, 1, G.st.max), x: +s.x || 0, z: +s.z || 0, safe: 3 }); G.pending = s.pending; G.chests = s.chests; G.elites = G.count; G.starOut = !!G.gotStar; G.bossLeft = s.boss; if (s.boss && !G.lv) G.ev = max(0, G.ev - 1);
+  G.st = stats(); Object.assign(G.p, { hp: clamp(+s.hp || 1, 1, G.st.max), x: +s.x || 0, z: +s.z || 0, safe: 3 }); G.pending = s.pending; G.chests = s.chests; G.elites = G.count; G.starOut = !!G.gotStar; G.bossLeft = s.boss; G.helpT = rnd(10, 20); for (const k of [].concat(s.pals || []).slice(0, 3)) if (HEROES[k] && k !== kit.hero && !G.friends.some(f => f.k === k)) addFriend(k, G.p.x - 1, G.p.z + 1); if (s.boss && !G.lv) G.ev = max(0, G.ev - 1);
 }
 function offerRun() {
   let s; try { s = JSON.parse(localStorage.getItem(RUN)); } catch { /* damaged or missing */ }
   if (!s || s.v !== 1 || !HEROES[s.kit?.hero] || !WEAPONS[s.kit.start] || !s.kit.equip?.every?.(k => !k || ABILITIES[k]) || !Object.keys(s.inv || {}).length || !Object.keys(s.inv).every(k => WEAPONS[k]) || !Object.keys(s.pas || {}).every(k => PASSIVES[k]) || (!s.long && !(s.sel >= 0 && s.sel < LEVELS))) return dropRun();
-  $('menu').hidden = true; const name = s.day ? 'the daily challenge' : s.long ? 'your long run' : `level ${s.sel + 1}`;
+  $('menu').hidden = true; const name = s.day ? 'the daily challenge' : s.long ? 'your long run' : `${s.dark ? 'nightmare' : 'level'} ${s.sel + 1}`;
   sheet(`<h2>Carry on?</h2><p>You left ${name} at ${mmss(+s.t || 0)}, with ${+s.kills || 0} zombies defeated.</p><button class="big" id="go">Carry on</button><button id="home">Give up and keep ${+s.coins || 0} coins</button>`, 'shop');
-  $('go').onclick = () => { if (s.long) meta.world = clamp(+s.world || 0, 0, 4); else if (!s.day) meta.sel = clamp(s.sel, 0, meta.level); play(s.long ? true : s.day ? 'daily' : false, s); };
+  $('go').onclick = () => { if (s.long) meta.world = clamp(+s.world || 0, 0, 4); else if (!s.day) { meta.sel = clamp(s.sel, 0, meta.level); meta.dark = s.dark === true && darkOpen(); } play(s.long ? true : s.day ? 'daily' : false, s); };
   $('home').onclick = () => { meta.coins += max(0, floor(+s.coins || 0)); dropRun(); save(); home(); };
 }
 addEventListener('pagehide', checkpoint);
@@ -807,9 +847,11 @@ function map(w = floor(meta.sel / 10)) {
   $('menu').hidden = true; street(w); const open = meta.level >= w * 10;
   const next = Object.keys(UNLOCKS).map(Number).find(l => l > meta.level && !(meta.old && OLD.includes(UNLOCKS[l])));
   sheet(`<div class="top"><button id="mp" aria-label="Previous street" ${w ? '' : 'disabled'}>‹</button><h2>${CHAPTERS[w].name}</h2><button id="mn" aria-label="Next street" ${w < 4 ? '' : 'disabled'}>›</button></div>
-  <div class="levels">${Array.from({ length: 10 }, (_, i) => { const L = w * 10 + i, q = levelInfo(L), lock = L > meta.level; return `<button data-l="${L}" class="${q.boss ? 'bossy' : ''} ${L === meta.sel ? 'cur' : ''}" ${lock ? 'disabled' : ''}><b>${L + 1}</b><span>${q.text}${q.twist ? `<small>${TWISTS[q.twist].name}</small>` : ''}</span><em>${[1, 2, 4].map(b => starSVG(meta.stars[L] & b)).join('')}</em></button>`; }).join('')}</div>
+  ${darkOpen() ? `<div class="row two"><button id="day" class="${meta.dark ? '' : 'sel'}">Normal</button><button id="dark" class="${meta.dark ? 'sel' : ''}">Nightmare</button></div>${meta.dark ? `<p>${crowns()} of ${LEVELS} crowns. Each one adds 1% damage forever.</p>` : ''}` : w === 4 ? '<p>Clear level 50 to open Nightmare mode.</p>' : ''}
+  <div class="levels">${Array.from({ length: 10 }, (_, i) => { const L = w * 10 + i, q = meta.dark ? nightmare(L) : levelInfo(L), lock = L > meta.level; return `<button data-l="${L}" class="${q.boss ? 'bossy' : ''} ${L === meta.sel ? 'cur' : ''}" ${lock ? 'disabled' : ''}><b>${L + 1}</b><span>${q.text}${q.twist ? `<small>${TWISTS[q.twist].name}</small>` : ''}</span><em>${meta.dark ? crownSVG(meta.crowns[L]) : [1, 2, 4].map(b => starSVG(meta.stars[L] & b)).join('')}</em></button>`; }).join('')}</div>
   ${next ? `<div class="card"><img alt="" src="${ICONS[thing(UNLOCKS[next]).icon]}"><div><b>${thing(UNLOCKS[next]).name}</b><span>Clear level ${next} to unlock it</span></div></div>` : ''}
   <button id="long" ${open ? '' : 'disabled'}>Long run: 8 minutes, 3 bosses${meta.best[w] ? `. Best ${mmss(meta.best[w])}` : ''}</button><button id="home">Done</button>`, 'shop');
+  if ($('dark')) { $('dark').onclick = () => { meta.dark = true; save(); map(w); }; $('day').onclick = () => { meta.dark = false; save(); map(w); }; }
   $('mp').onclick = () => map(w - 1); $('mn').onclick = () => map(w + 1); $('home').onclick = home; $('long').onclick = () => { meta.world = w; play(true); };
   $('sheet').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { meta.sel = +b.dataset.l; save(); home(); });
 }
@@ -896,6 +938,9 @@ function drawGame(dt) {
     if (q.k === 'ice') { B.disc.add(q.x, .03, q.z, 0, q.r, { c: col.ice, a: .7 }); B.disc.add(q.x - .5, .035, q.z - .5, 0, q.r * .55, { c: col.white, a: .5 }); B.ring.add(q.x, .036, q.z, 0, q.r, { c: col.white, a: .9 }); }
     if (q.k === 'oil') { B.disc.add(q.x, .03, q.z, 0, q.r, { c: col.ink, a: q.wait > T ? .35 : .85 }); B.disc.add(q.x + .7, .034, q.z + .5, 0, q.r * .5, { c: col.ink, a: .6 }); B.ring.add(q.x - .4, .036, q.z - .4, 0, q.r * .5, { c: col.violet, a: .35 }); }
   }
+  for (const s of G.splats) { const q = G.clock - s.t; if (q < 9 && seen(s, 1)) { B.disc.add(s.x, .022, s.z, 0, s.r * min(1, .5 + q * 5), { c: col.goo, a: .5 * min(1, (9 - q) / 3) }); B.disc.add(s.x + s.r * 1.2, .021, s.z + s.r * .6, 0, s.r * .4, { c: col.goo, a: .5 * min(1, (9 - q) / 3) }); } }
+  for (const f of G.friends) { B[f.k].add(f.x, abs(sin(f.walk)) * .07, f.z, f.dir, .9, { a: f.walk }); B.ring.add(f.x, .05, f.z, 0, .55, { c: col.blue, a: .7 }); }
+  if (G.lost) { const s = G.lost; B[s.k].add(s.x, abs(sin(T * 7)) * .22, s.z, s.dir, .9, { a: T * 9 }); B.disc.add(s.x, .04, s.z, 0, 2.4 * s.got, { c: col.green, a: .5 }); B.ring.add(s.x, .06, s.z, 0, 2.4, { c: col.green, a: .7 + .3 * sin(T * 5) }); }
   for (const c of G.corpses) B[c.geo].add(c.x, c.y, c.z, c.dir, c.s * min(1, (.6 - c.t) * 5), { rx: -c.t * c.spin, c: c.tint, b: max(0, .7 - c.t * 5) });
   if (p.boost > 0) B.ring.add(p.x, .07, p.z, 0, .9 + (T * 4 % 1) * .5, { c: col.blue, a: 1 - T * 4 % 1 });
   if (!(G.over && G.ending < .9)) { if (p.ride > 0) B.truck.add(p.x, abs(sin(p.walk * 1.5)) * .08, p.z, p.dir, 1.15, { b: p.ride < 1.5 ? .35 + .35 * sin(T * 25) : 0 }); B[kit.hero].add(p.x, p.ride > 0 ? 1.05 + abs(sin(p.walk * 1.5)) * .08 : p.jump ? sin(p.jump.t * PI) * 3.6 : abs(sin(p.walk)) * .07, p.z, p.dir, 1, { a: p.walk, b: p.safe ? .3 + .3 * sin(T * 20) : p.hurt * .7, rx: p.jump ? p.jump.t * TAU : p.ride > 0 ? 0 : hypot(p.vx, p.vz) * .018 }); }
@@ -939,6 +984,7 @@ function drawGame(dt) {
     const u = f.t / f.life, x = f.follow ? p.x : f.x, z = f.follow ? p.z : f.z;
     if (f.k === 'ring') B.ring.add(x, .09, z, 0, f.r * (.3 + .7 * sqrt(u)), { c: f.c, a: f.a * (1 - u) });
     if (f.k === 'boom') { const e = 1 - (1 - u) ** 3; B.orb.add(x, .2, z, 0, f.r * e * .8, { sy: min(2.6, f.r * e * .55), c: u < .25 ? col.white : col.orange, a: .8 * (1 - u) }); B.disc.add(x, .06, z, 0, f.r * e, { c: col.yellow, a: .7 * (1 - u) }); }
+    if (f.k === 'trace') B.beam.line(x, .95, z, f.x2, .8, f.z2, .1, col.yellow, 1 - u);
     if (f.k === 'boltHit') B.disc.add(x, .07, z, 0, f.r * (.4 + u), { c: col.blue, a: .8 * (1 - u) });
     if (f.k === 'zap') for (let i = 1; i < f.pts.length; i++) { B.beam.line(...f.pts[i - 1], ...f.pts[i], f.w * 2.6, col.deep, .45 * (1 - u)); B.beam.line(...f.pts[i - 1], ...f.pts[i], f.w, col.white, 1 - u * u); }
   }
@@ -966,7 +1012,8 @@ function drawOver() {
   if (!G.over) { const [x, y] = project(p.x, 0, p.z), u = clamp(p.hp / G.st.max, 0, 1); g2.fillStyle = '#2c1a33'; g2.beginPath(); g2.roundRect(x - 27, y + 15, 54, 10, 5); g2.fill(); g2.fillStyle = u > .5 ? '#7fdc4e' : u > .25 ? '#ffc62e' : '#ff4a38'; g2.beginPath(); g2.roundRect(x - 25, y + 17, max(6, 50 * u), 6, 3); g2.fill(); }
   if (!G.over) { let n = 0; near(p.x, p.z, 1.6, () => { n++; }); if (tileAt(p.x, p.z).rects.some(w => abs(p.x - w[0]) < w[2] && w[1] - w[3] - p.z > -.1 && w[1] - w[3] - p.z < 2.2)) n = 9; mark += ((n > 3 ? 1 : 0) - mark) * .12; if (mark > .02) { const [x, y0] = project(p.x, 2.5, p.z), y = y0 - 6 - (calm ? 0 : abs(sin(G.clock * 6)) * 7); g2.globalAlpha = mark; g2.fillStyle = '#ffc62e'; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 5; g2.lineJoin = 'round'; g2.beginPath(); g2.moveTo(x - 13, y - 14); g2.lineTo(x + 13, y - 14); g2.lineTo(x, y + 2); g2.closePath(); g2.stroke(); g2.fill(); g2.globalAlpha = 1; } }
   const point = (o, c) => { let [x, y] = project(o.x, .6, o.z); if (x > 20 && x < W - 20 && y > 90 && y < H - 20) return; const a = atan2(y - H / 2, x - W / 2), s = min((W / 2 - 28) / abs(cos(a) || .001), (H / 2 - 100) / abs(sin(a) || .001)); g2.save(); g2.translate(W / 2 + cos(a) * s, H / 2 + sin(a) * s); g2.rotate(a); g2.fillStyle = c; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 4; g2.beginPath(); g2.moveTo(15, 0); g2.lineTo(-9, 12); g2.lineTo(-4, 0); g2.lineTo(-9, -12); g2.closePath(); g2.stroke(); g2.fill(); g2.restore(); };
-  for (const i of G.items) if (['chest', 'star', 'parcel', 'truck'].includes(i.k) || (i.k !== 'coin' && hypot(i.x - p.x, i.z - p.z) < 24)) point(i, i.k === 'chest' || i.k === 'star' ? '#ffc62e' : i.k === 'parcel' ? '#38b6c9' : i.k === 'truck' ? '#ff5a42' : '#fff8ec'); for (const e of G.foes) if (e.boss || e.elite) point(e, '#f0553d');
+  for (const i of G.items) if (['chest', 'star', 'parcel', 'truck'].includes(i.k) || (i.k !== 'coin' && hypot(i.x - p.x, i.z - p.z) < 24)) point(i, i.k === 'chest' || i.k === 'star' ? '#ffc62e' : i.k === 'parcel' ? '#38b6c9' : i.k === 'truck' ? '#ff5a42' : '#fff8ec'); for (const e of G.foes) if (e.boss || e.elite || e.gold) point(e, e.gold ? '#ffd23e' : '#f0553d'); if (G.lost) point(G.lost, '#7fdc4e');
+  if (G.lost) { const [x, y0] = project(G.lost.x, 2.6, G.lost.z), y = y0 - 18, w = 62; g2.fillStyle = '#fff8ec'; g2.strokeStyle = '#2c1a33'; g2.lineWidth = 3; g2.beginPath(); g2.roundRect(x - w / 2, y - 14, w, 28, 9); g2.stroke(); g2.fill(); g2.fillStyle = '#2c1a33'; g2.font = '700 20px "Passion One",Impact,sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('Help!', x, y + 1); }
   if (p.hurt > 0) { const r = g2.createRadialGradient(W / 2, H / 2, min(W, H) * .3, W / 2, H / 2, hypot(W, H) * .55); r.addColorStop(0, '#e8202000'); r.addColorStop(1, '#e82020'); g2.globalAlpha = p.hurt * .5; g2.fillStyle = r; g2.fillRect(0, 0, W, H); g2.globalAlpha = 1; }
   if (stick.on && state === 'play') { g2.fillStyle = '#2c1a3355'; g2.beginPath(); g2.arc(stick.x0, stick.y0, 56, 0, TAU); g2.fill(); g2.fillStyle = '#fff8ecdd'; g2.beginPath(); g2.arc(stick.x, stick.y, 25, 0, TAU); g2.fill(); }
 }
@@ -1002,6 +1049,6 @@ function shootIcons() {
   r.dispose(); r.forceContextLoss();
 }
 shootIcons(); resize(); fillMissions(); menuUI(); street(meta.world); $('load').hidden = true; offerRun();
-if (location.hash === '#dev') window.__hs = { get G() { return G; }, get state() { return state; }, step, play, apply, render, options, event, keys, meta, near, useAbility, has, drop, tileAt, heroOpen, checkpoint, dailyLevel, playDay: d => play('daily', null, d), daily, track, get kit() { return kit; }, get world() { return world; }, levelInfo, win, get view() { return view; }, renderer, set chapter(c) { meta.world = c; } };
+if (location.hash === '#dev') window.__hs = { get G() { return G; }, get state() { return state; }, step, play, apply, render, options, event, keys, meta, near, useAbility, has, drop, tileAt, heroOpen, checkpoint, dailyLevel, playDay: d => play('daily', null, d), daily, track, get kit() { return kit; }, get world() { return world; }, levelInfo, win, rescues, get view() { return view; }, renderer, set chapter(c) { meta.world = c; } };
 requestAnimationFrame(loop);
 }

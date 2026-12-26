@@ -114,3 +114,6 @@ button:disabled{opacity:.5;cursor:default}
 @media(max-height:560px){#bank{gap:6px}#bank span,#bank .snd{padding:6px 10px;font-size:14px}#bank .st,#bank .dot{margin-right:4px}}
 
 .row.tabs{grid-template-columns:repeat(3,1fr)}.row.tabs button{padding:0 6px}
+
+.row.two{grid-template-columns:1fr 1fr}#chapter.dark{background:#6b1330}.card>.st{width:54px;height:54px;flex:none}
+.card.evo>.st.on{fill:#a3203a;margin:auto}
