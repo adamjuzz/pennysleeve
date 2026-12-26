@@ -93,7 +93,7 @@ local function copyOf(v) -- a plain copy, without the two marks only the server 
 	end
 	local out = {}
 	for k, q in v do
-		if k ~= "canSave" and k ~= "dirty" and k ~= "lock" then
+		if k ~= "canSave" and k ~= "dirty" and k ~= "lock" and k ~= "pals" then
 			out[k] = copyOf(q)
 		end
 	end
@@ -118,7 +118,7 @@ local function save(player, P, last) -- last: they are leaving, so let go of the
 					return nil
 				end
 				local copy = copyOf(P) -- the newest state, even if two saves overlap
-				copy.passes = nil -- Roblox remembers those
+				copy.passes, copy.friends = nil, nil -- Roblox remembers those
 				copy.lock = not last and stamp() or nil
 				return copy
 			end)
@@ -152,6 +152,94 @@ local function tellProfile(player, note)
 			stats.Level.Value = P.level
 			stats.Rank.Value = P.rank
 			stats.Zombies.Value = P.kills
+		end
+	end
+end
+
+-- ---------- The longest nights in the world ----------
+local board, top, names = nil, {}, {}
+pcall(function()
+	board = DataStoreService:GetOrderedDataStore("HordeStreet-night-v1")
+end)
+local function readTop()
+	if not board then
+		return
+	end
+	local ok, rows = pcall(function()
+		return board:GetSortedAsync(false, 10):GetCurrentPage()
+	end)
+	if not ok then
+		return
+	end
+	local list = {}
+	for _, row in rows do
+		local id = tonumber(row.key)
+		if id and not names[id] then
+			local fine, name = pcall(function()
+				return Players:GetNameFromUserIdAsync(id)
+			end)
+			names[id] = fine and name or nil
+		end
+		table.insert(list, { id = id, name = names[id] or "Someone", secs = row.value })
+	end
+	top = list
+	for player in ready do
+		Msg:FireClient(player, "top", top)
+	end
+end
+local function sendNight(player, secs) -- a new record
+	local P = profiles[player]
+	if board and P and P.canSave and secs > 0 then
+		local ok = pcall(function()
+			board:UpdateAsync(tostring(player.UserId), function(old)
+				return math.max(tonumber(old) or 0, secs)
+			end)
+		end)
+		if ok and (#top < 10 or secs > top[#top].secs) then
+			readTop()
+		end
+	end
+end
+task.spawn(function()
+	while true do
+		readTop()
+		task.wait(180)
+	end
+end)
+
+-- ---------- Friends ----------
+local function friendly(player) -- meets everyone already here
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			task.spawn(function()
+				local ok, yes = pcall(function()
+					return player:IsFriendsWithAsync(other.UserId)
+				end)
+				local A, B = profiles[player], profiles[other]
+				if ok and yes and A and B then
+					A.pals, B.pals = A.pals or {}, B.pals or {}
+					A.pals[other], B.pals[player] = true, true
+				end
+				for _, q in { player, other } do
+					local P = profiles[q]
+					if ok and yes and P then
+						P.friends = 0
+						for _ in P.pals do
+							P.friends += 1
+						end
+						tellProfile(q)
+					end
+				end
+			end)
+		end
+	end
+end
+local function goodbye(player)
+	for other, P in profiles do
+		if P.pals and P.pals[player] then
+			P.pals[player] = nil
+			P.friends -= 1
+			tellProfile(other)
 		end
 	end
 end
@@ -215,7 +303,7 @@ local function join(player)
 end
 
 local function canOffer(p, P) -- may this fallen player still get back up?
-	return p.down and not p.quit and (p.revived or 0) < Store.MAX_REVIVES and (P.revives > 0 or Store.PRODUCTS.revive.id ~= 0 or STUDIO)
+	return p.down and not p.quit and (p.revived or 0) < (sim.level == 0 and 1 or Store.MAX_REVIVES) and (P.revives > 0 or Store.PRODUCTS.revive.id ~= 0 or STUDIO)
 end
 local function offer(player, secs)
 	local P, p = profiles[player], sim and sim.players[player.UserId]
@@ -261,10 +349,13 @@ local function stop()
 		if p then
 			local r = Progress.finish(P, {
 				level = sim.level, won = sim.won, done = sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
-				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max,
+				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max, secs = (p.quitAt or sim.t) - p.since,
 			}, os.time(), rng)
+			if r.record then
+				task.spawn(sendNight, player, r.secs)
+			end
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)) })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record })
 			tellProfile(player)
 			task.spawn(save, player)
 		end
@@ -276,7 +367,7 @@ local function sendMe(player, p)
 	local done, text = sim:progress()
 	local need = p.lvl < 3 and 1 or p.lvl < 14 and 2 or 3
 	Msg:FireClient(player, "me", {
-		hp = math.ceil(p.hp), max = math.floor(p.max + 0.5), down = p.down, up = p.up, coins = math.floor(p.coins), kills = sim.kills, streak = sim.streak,
+		hp = math.ceil(p.hp), max = math.floor(p.max + 0.5), down = p.down, quit = p.quit, up = p.up, coins = math.floor(p.coins), kills = sim.kills, streak = sim.streak,
 		thanks = p.bags and 1 or math.min(1, (p.pending + p.xp / Data.xpFor(p.lvl)) / need), done = done, goal = text, boss = sim.boss ~= nil,
 		inv = p.inv, evo = p.evo, items = p.items, kick = math.max(0, p.kickT), t = sim.t,
 	})
@@ -470,6 +561,7 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 	q.n -= 1
 	if what == "hello" then -- a client that is ready to listen
 		tellProfile(player)
+		Msg:FireClient(player, "top", top)
 		local p = sim and phase == "run" and sim.players[player.UserId]
 		if phase == "run" and not p then
 			join(player)
@@ -479,7 +571,7 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 				sim:tellBags(p)
 			end
 		end
-	elseif what == "play" and type(arg) == "number" and arg == math.floor(arg) and arg >= 1 and arg <= P.level then
+	elseif what == "play" and type(arg) == "number" and arg == math.floor(arg) and (arg >= 1 and arg <= P.level or arg == 0 and P.level >= Data.NIGHT_FROM) then
 		if phase == "lobby" or (phase == "over" and overT < 4) then
 			start(arg)
 		end
@@ -503,7 +595,7 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 	elseif what == "leave" and phase == "run" then -- give up; the others play on
 		local p = sim.players[player.UserId]
 		if p then
-			p.hp, p.life, p.down, p.bags, p.quit = 0, 0, true, nil, true
+			p.hp, p.life, p.down, p.bags, p.quit, p.quitAt = 0, 0, true, nil, true, sim.t
 		end
 	end
 end)
@@ -554,6 +646,7 @@ local function onPlayer(player)
 	end
 	profiles[player] = P
 	tellProfile(player)
+	friendly(player)
 	task.spawn(function() -- may this player get random things for Robux? If Roblox does not answer: no
 		for try = 1, 3 do
 			local ok, info = pcall(function()
@@ -598,12 +691,16 @@ Players.PlayerRemoving:Connect(function(player)
 	if P and p and phase == "run" then
 		P.coins += math.floor(p.coins)
 		P.kills += p.kills
+		if sim.level == 0 then
+			P.night = math.max(P.night, math.floor((p.quitAt or sim.t) - p.since))
+		end
 		P.dirty = true
 	end
 	if sim then
 		sim:removePlayer(player.UserId)
 	end
 	profiles[player], asked[player], ready[player] = nil, nil, nil -- first, so no new run counts on them
+	goodbye(player)
 	if sim and phase == "run" and next(sim.players) == nil then
 		phase, sim = "lobby", nil
 	end

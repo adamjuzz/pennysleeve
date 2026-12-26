@@ -158,6 +158,23 @@ for i = 1, 20 do
 	end
 	Data.LEVELS[20 + i] = L
 end
+-- All night: no end, a twist every minute, a boss every second one. It opens at level 5 and is played as "level 0"
+Data.NIGHT_FROM = 5
+Data.LEVELS[0] = { goal = "night", alive = 34, hp = 1.15, dmg = 0.95, mix = { walker = 4, runner = 1.5 } }
+Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 } } -- after how many minutes, who, how many
+Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster" }
+Data.TWISTS = {
+	{ k = "pay", name = "Pay day", text = "zombies drop far more coins" },
+	{ k = "rush", name = "Rush hour", text = "they run faster, but groceries come sooner" },
+	{ k = "fuses", name = "Short fuses", text = "bombers everywhere. Let them blow each other up" },
+	{ k = "big", name = "Big ones", text = "elites keep coming, and so do toolboxes" },
+	{ k = "vans", name = "Van parade", text = "stay off the yellow lines and enjoy the show" },
+	{ k = "ice", name = "Slippery street", text = "everything you hit slides twice as far" },
+	{ k = "disco", name = "Street party", text = "the zombies cannot help dancing" },
+}
+function Data.clock(s)
+	return string.format("%d:%02d", s // 60, s % 60)
+end
 function Data.goalText(lv)
 	local L = Data.LEVELS[lv]
 	if L.goal == "survive" then
@@ -166,6 +183,9 @@ function Data.goalText(lv)
 		return `Clear {L.need} zombies`
 	elseif L.goal == "hunt" then
 		return `Find and beat {L.need} elites`
+	end
+	if L.goal == "night" then
+		return "Hold out as long as you can"
 	end
 	return `Beat {Data.FOES[L.boss].boss}`
 end

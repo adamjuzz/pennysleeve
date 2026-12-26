@@ -22,6 +22,12 @@ end
 function Sim.new(level, seed)
 	local self = setmetatable({}, Sim)
 	self.level, self.L = level, Data.LEVELS[level]
+	self.tier = level -- how tough elites and crowds are; it grows during an endless night
+	if self.L.goal == "night" then
+		self.L = table.clone(self.L)
+		self.L.mix = table.clone(self.L.mix)
+		self.minute, self.twist = 0, nil
+	end
 	self.rng = Random.new(seed or os.clock() * 1000)
 	self.t, self.done, self.kills, self.streak, self.streakT = -2.5, 0, 0, 0, 0
 	self.foes, self.props, self.players, self.warns, self.later = {}, {}, {}, {}, {}
@@ -54,7 +60,7 @@ function Sim:addPlayer(id, own, x, z)
 		best = max(best, q.lvl + q.pending)
 	end
 	local p = {
-		id = id, own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
+		id = id, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
 		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
 	}
 	p.pending = floor(best * 0.6) -- someone who joins late catches up
@@ -264,6 +270,9 @@ function Sim:shove(e, dx, dz, power, dmg)
 	if e.T.heavy or e.elite then
 		power *= 0.35
 	end
+	if self.twist == "ice" then
+		power *= 1.8
+	end
 	local m = sqrt(dx * dx + dz * dz)
 	if m < 0.01 then
 		dx, dz, m = 1, 0, 1
@@ -304,7 +313,7 @@ function Sim:kill(e, p)
 		p.kills += 1
 	end
 	self:show("pop", e.id)
-	local thanks = e.T.xp * Data.THANKS * (1 + min(0.4, self.streak / 250)) / self:crowd()
+	local thanks = e.T.xp * Data.THANKS * (1 + min(0.4, self.streak / 250)) / self:crowd() * (self.twist == "rush" and 1.4 or 1)
 	for _, q in self.players do
 		q.xp += thanks
 	end
@@ -319,13 +328,20 @@ function Sim:kill(e, p)
 			self.done += 1
 		end
 		self:drop("toolbox", e.x, e.z)
-	elseif self.rng:NextNumber() < 0.03 then
+	elseif self.rng:NextNumber() < (self.twist == "pay" and 0.14 or 0.03) then
 		self:drop("coin", e.x, e.z)
 	end
 	if e == self.boss then
 		self.boss = nil
 		self:show("boom", e.x, e.z, 18)
-		self:finish(true)
+		if self.L.goal == "night" then -- the night goes on
+			self:show("say", `{e.T.boss} is beaten`)
+			self:drop("toolbox", e.x - 4, e.z)
+			self:drop("toolbox", e.x + 4, e.z)
+			self:drop("meal", e.x, e.z + 4)
+		else
+			self:finish(true)
+		end
 	end
 end
 
@@ -1237,6 +1253,9 @@ function Sim:foeStep(e, dt)
 	end
 	local p, d = self:nearestPlayer(e.x, e.z)
 	local sp = e.sp * (1 + min(0.25, max(0, self.t) / 600))
+	if self.twist == "rush" and not e.T.boss then
+		sp *= 1.2
+	end
 	if e.hype then -- a coach is shouting at them
 		e.hype -= dt
 		sp *= 1.3
@@ -1366,8 +1385,58 @@ function Sim:foeStep(e, dt)
 	push(e, e.r * 0.8)
 end
 
+function Sim:night(dt) -- a new minute: more of everything, and another twist
+	local L, m = self.L, floor(self.t / 60)
+	self.disco = (self.disco or 0) - dt
+	if self.twist == "disco" and self.disco <= 0 then
+		self.disco = 8
+		for _, e in self.foes do
+			if not e.dead and not e.under and not e.T.boss then
+				e.dance = 2.2
+			end
+		end
+		self:show("say", "Everybody dance")
+		self:show("s", "bags", 0, 0)
+	end
+	if m <= self.minute then
+		return
+	end
+	self.minute = m
+	self.tier = 4 + m * 2
+	L.alive, L.dmg, L.hp = min(84, 38 + m * 9), 1 + m * 0.34, 1.15 + m * 0.4
+	L.mix = { walker = 4, runner = 1.5 + m * 0.4 }
+	for _, q in Data.NIGHT_MIX do
+		if m >= q[1] then
+			L.mix[q[2]] = q[3]
+		end
+	end
+	local new
+	repeat
+		new = Data.TWISTS[self.rng:NextInteger(1, #Data.TWISTS)]
+	until new.k ~= self.twist
+	self.twist, self.twistName = new.k, new.name
+	self:show("twist", new.name, new.text)
+	if new.k == "fuses" then
+		L.mix.bomber = 5
+	elseif new.k == "big" then
+		self.eliteT = 2
+	elseif new.k == "vans" then
+		self.vanT = 2
+	end
+	if m % 2 == 0 and not self.boss then
+		local kind = Data.NIGHT_BOSSES[(m // 2 - 1) % #Data.NIGHT_BOSSES + 1]
+		L.bossHp = 2300 * Data.hpScale(self.t)
+		local x, z = self:spot(30, 40)
+		self.boss = self:spawn(kind, x, z)
+		self:show("boss", self.boss.T.boss)
+	end
+end
+
 function Sim:director(dt)
 	local L, t = self.L, self.t
+	if L.goal == "night" then
+		self:night(dt)
+	end
 	local grow = clamp(0.4 + t / 55, 0.4, 1)
 	local want = min(120, L.alive * grow * self:crowd())
 	self.spawnT -= dt
@@ -1380,9 +1449,9 @@ function Sim:director(dt)
 	end
 	self.eliteT -= dt
 	if self.eliteT <= 0 and not self.boss then
-		self.eliteT = L.goal == "hunt" and 13 or 32
+		self.eliteT = self.twist == "big" and 9 or L.goal == "hunt" and 13 or 32
 		local x, z = self:spot(34, 48)
-		self:spawn(self.level > 6 and self.rng:NextNumber() < 0.5 and "brute" or "walker", x, z, { hp = (self.level > 6 and 7 or 12) * self:crowd(), s = 1.7, elite = true })
+		self:spawn(self.tier > 6 and self.rng:NextNumber() < 0.5 and "brute" or "walker", x, z, { hp = (self.tier > 6 and 7 or 12) * self:crowd(), s = 1.7, elite = true })
 		self:show("say", "An elite is on the street")
 	end
 	self.crateT -= dt
@@ -1393,7 +1462,7 @@ function Sim:director(dt)
 	end
 	self.vanT -= dt
 	if self.vanT <= 0 then
-		self.vanT = 52
+		self.vanT = self.twist == "vans" and 8 or 52
 		self:callVan()
 	end
 	self.hordeT -= dt
@@ -1406,7 +1475,7 @@ function Sim:director(dt)
 		end
 		local p = self:nearestPlayer(0, 0)
 		if p then
-			for i = 1, floor(8 + self.level) do
+			for i = 1, floor(8 + self.tier) do
 				local q = a + (i % 6 - 2.5) * 0.11
 				local o = { x = p.x + sin(q) * (46 + i // 6 * 4), z = p.z + cos(q) * (46 + i // 6 * 4) }
 				push(o, 2)
@@ -1447,6 +1516,9 @@ function Sim:progress()
 		return min(1, self.done / need), `{min(self.done, need)} / {need} cleared`
 	elseif L.goal == "hunt" then
 		return min(1, self.done / L.need), `{min(self.done, L.need)} / {L.need} elites`
+	elseif L.goal == "night" and not self.boss then
+		local t = max(0, self.t)
+		return t % 60 / 60, Data.clock(floor(t)) .. (self.twistName and `  {self.twistName}` or "")
 	elseif self.boss then
 		return clamp(self.boss.hp / self.boss.max, 0, 1), self.boss.T.boss
 	end
@@ -1471,7 +1543,7 @@ function Sim:step(dt)
 		if p.down then -- a friend standing next to you gets you back up
 			local help = false
 			for _, q in self.players do
-				if not q.down and dist(p.x, p.z, q.x, q.z) < 7 then
+				if not q.down and not p.quit and dist(p.x, p.z, q.x, q.z) < 7 then
 					help = true
 				end
 			end
@@ -1537,7 +1609,7 @@ function Sim:step(dt)
 	end
 	if self:alive() == 0 and not (self.wait and self.wait()) then -- wait: someone may still get back up
 		self:finish(false)
-	elseif self.L.goal ~= "boss" and self:progress() >= 1 then
+	elseif self.L.goal ~= "boss" and self.L.goal ~= "night" and self:progress() >= 1 then
 		self:finish(true)
 	end
 end

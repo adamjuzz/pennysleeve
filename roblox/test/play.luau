@@ -87,6 +87,7 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 	end
 	press("Gear") dump("gear") press("Upgrade") press("Talents") press("Learn for") dump("talents") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
+	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night")
 end
 if process.args[9] == "boss" then -- meet the boss early, van early, and take little damage, to look at the fight
 	local L = F.server(F.place:GetService("ReplicatedStorage").Shared.Data).LEVELS[level]

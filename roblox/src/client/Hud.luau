@@ -147,6 +147,9 @@ function Hud.new(send)
 			end)
 		end
 	end)
+	local quiet = button(left, { Position = UDim2.new(0, 108, 0, 212), Size = UDim2.fromOffset(92, 30), Text = "Sound on", TextSize = 15, BackgroundColor3 = PAPER }, function()
+		send("sound")
+	end)
 	-- Down: use a revive, buy one, or let it go
 	local upBox = edge(box(hud, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(330, 204), BackgroundColor3 = PAPER, Visible = false, ZIndex = 10 }, 18), 4)
 	text(upBox, { Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 34), Text = "You are down", TextSize = 28, TextColor3 = Color3.fromHex("d9372c") })
@@ -262,7 +265,7 @@ function Hud.new(send)
 			p.Visible = k == name
 		end
 		for k, t in tabs do
-			t.b.BackgroundColor3 = (k == name or name == "Spin" and k == "Daily") and SUN or SAND
+			t.b.BackgroundColor3 = (k == name or name == "Spin" and k == "Daily" or name == "Night" and k == "Street") and SUN or SAND
 		end
 		if show and self.profile then
 			show()
@@ -318,12 +321,77 @@ function Hud.new(send)
 		self.level += 1
 		showLevel()
 	end)
-	local playBtn = button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(402, 66), Text = "Play", TextSize = 36 }, function()
+	local playBtn = button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(256, 64), Text = "Play", TextSize = 36 }, function()
 		if self.profile then
 			send("play", self.level)
 		end
 	end)
-	local homeNote = label(home, 0, 318, 402, 24, "Loading your progress", 15, PLUM, { Font = BODY })
+	local homeNote = label(home, 0, 314, 214, 34, "Loading your progress", 13, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT })
+	local soundBtn = button(home, { Position = UDim2.fromOffset(220, 316), Size = UDim2.fromOffset(88, 30), Text = "Sound on", TextSize = 14, BackgroundColor3 = SAND }, function()
+		send("sound")
+	end)
+	self.invite = button(home, { Position = UDim2.fromOffset(314, 316), Size = UDim2.fromOffset(88, 30), Text = "Invite", TextSize = 14, BackgroundColor3 = Color3.fromHex("bfe3f0"), Visible = false }, function()
+		if self.onInvite then
+			self.onInvite()
+		end
+	end)
+
+	-- All night: endless, with the world's longest nights
+	pages.Night = make("Frame", { Name = "Night", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
+	local nightBtn = button(home, { Position = UDim2.fromOffset(264, 242), Size = UDim2.fromOffset(138, 64), Text = "All night", TextSize = 22, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
+		open("Night")
+	end)
+	label(pages.Night, 0, 0, 402, 32, "All night", 28, PLUM)
+	local nBox = box(pages.Night, { Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(196, 240), BackgroundColor3 = SAND }, 14)
+	label(nBox, 12, 8, 172, 66, "No end. Every minute brings a twist, every second minute a boss.", 13, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top })
+	local nBest = label(nBox, 0, 72, 196, 28, "", 21)
+	local nGoals = {}
+	for i, m in Progress.NIGHT_GOALS do
+		local f = box(nBox, { Position = UDim2.fromOffset(10, 106 + (i - 1) * 32), Size = UDim2.fromOffset(176, 27), BackgroundColor3 = PAPER }, 8)
+		label(f, 10, 0, 90, 27, `{m} minutes`, 14, INK, { TextXAlignment = LEFT })
+		nGoals[i] = { f = f, t = label(f, 76, 0, 92, 27, "", 12, BROWN, { Font = BODY, TextXAlignment = Enum.TextXAlignment.Right }) }
+	end
+	local tBox = box(pages.Night, { Position = UDim2.fromOffset(206, 38), Size = UDim2.fromOffset(196, 240), BackgroundColor3 = PLUM }, 14)
+	label(tBox, 0, 6, 196, 22, "Longest in the world", 16, SUN)
+	local rows = {}
+	for i = 1, 10 do
+		rows[i] = {
+			a = label(tBox, 12, 8 + i * 20, 128, 20, "", 13, PAPER, { Font = BODY, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd }),
+			b = label(tBox, 136, 8 + i * 20, 48, 20, "", 14, PAPER, { TextXAlignment = Enum.TextXAlignment.Right }),
+		}
+	end
+	button(pages.Night, { Position = UDim2.fromOffset(0, 288), Size = UDim2.fromOffset(100, 58), Text = "Back", TextSize = 20, BackgroundColor3 = SAND }, function()
+		open("Street")
+	end)
+	local nightPlay = button(pages.Night, { Position = UDim2.fromOffset(110, 288), Size = UDim2.fromOffset(292, 58), Text = "", TextSize = 26 }, function()
+		if self.profile and self.profile.level >= Data.NIGHT_FROM then
+			send("play", 0)
+		end
+	end)
+	local best = {}
+	local function showNight()
+		local P = self.profile
+		local yes = P.level >= Data.NIGHT_FROM
+		nBest.Text = P.night > 0 and `Your best: {Data.clock(P.night)}` or "Not tried yet"
+		for i, g in nGoals do
+			local done = P.night >= Progress.NIGHT_GOALS[i] * 60
+			g.f.BackgroundColor3, g.t.Text = done and SUN or PAPER, done and "Done" or "Golden key"
+		end
+		for i, r in rows do
+			local e = best[i]
+			local mine = e and e.id == Players.LocalPlayer.UserId
+			r.a.Text, r.b.Text = e and `{i}. {e.name}` or i == 1 and "Nobody yet. Be first!" or "", e and Data.clock(e.secs) or ""
+			r.a.TextColor3, r.b.TextColor3 = mine and SUN or PAPER, mine and SUN or PAPER
+		end
+		nightPlay.Text = yes and "Start the night" or `Opens at level {Data.NIGHT_FROM}`
+		nightPlay.BackgroundColor3 = yes and SUN or DULL
+	end
+	function self.setTop(list)
+		best = list
+		if self.profile and current == "Night" then
+			showNight()
+		end
+	end
 
 	-- Gear: six things you wear, and everything else you found
 	local gearPage, picked = pages.Gear, nil
@@ -696,7 +764,13 @@ function Hud.new(send)
 			local v = P[k]
 			t.Text = v >= 1e6 and `{math.floor(v / 1e5) / 10}m` or v >= 1e4 and `{math.floor(v / 100) / 10}k` or tostring(v)
 		end
-		homeNote.Text = P.saving and `Your strength: {Progress.score(P)}. Friends on this server play together` or "Progress is not being saved here"
+		homeNote.Text = P.saving and `Strength {Progress.score(P)}. ` .. ((P.friends or 0) > 0 and `Friends here: {math.floor(Progress.friendBonus(P) * 100 - 99.5)}% more coins` or "Play with friends for up to 30% more coins") or "Progress is not being saved here"
+		quiet.Text = P.mute and "Sound off" or "Sound on"
+		soundBtn.Text = P.mute and "Sound off" or "Sound on"
+		nightBtn.BackgroundTransparency = P.level >= Data.NIGHT_FROM and 0 or 0.45
+		if self.onSound then
+			self.onSound(not P.mute)
+		end
 		-- a red dot where there is something to do
 		local T = Progress.TALENTS[P.talents + 1]
 		tabs.Talents.dot.Visible = T ~= nil and P.rank >= T.rank and P.coins >= T.cost
@@ -716,6 +790,8 @@ function Hud.new(send)
 			showCrates()
 		elseif current == "Spin" then
 			showSpin()
+		elseif current == "Night" then
+			showNight()
 		elseif current == "Shop" then
 			showShop()
 		end
@@ -736,7 +812,7 @@ function Hud.new(send)
 		while gui.Parent do
 			task.wait(0.25)
 			local pad = Input:GetLastInputType().Name:sub(1, 7) == "Gamepad"
-			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or tabs[current == "Spin" and "Daily" or current].b)) or nil
+			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or current == "Night" and nightPlay or tabs[current == "Spin" and "Daily" or current].b)) or nil
 			local now_ = GuiService.SelectedObject
 			local area = upBox.Visible and upBox or menu.Visible and (over.Visible and over or panel) or nil
 			if want and not (now_ and area and now_:IsDescendantOf(area)) then
@@ -795,7 +871,7 @@ function Hud.new(send)
 			upId += 1
 			upBox.Visible = false
 		end
-		hpText.Text = m.down and (m.up > 0 and `Getting up {math.floor(m.up * 100)}%` or "Down: a friend can help") or `{m.hp} / {m.max}`
+		hpText.Text = m.down and (m.up > 0 and `Getting up {math.floor(m.up * 100)}%` or m.quit and "Waiting for friends" or "Down: a friend can help") or `{m.hp} / {m.max}`
 		coins.Text = `{m.coins} coins   {m.kills} cleared`
 		goal.Text = m.goal
 		goalFill.Size = UDim2.fromScale(m.done, 1)
@@ -869,6 +945,11 @@ function Hud.new(send)
 			end
 		end)
 	end
+	function self.note(s) -- a tip that may come more than once
+		tips[s] = nil
+		tip.Visible = false
+		self.tip(s, s)
+	end
 	local offered
 	function self.setOffer(items) -- what is in the bag you are nearest to
 		if items == offered then
@@ -903,8 +984,12 @@ function Hud.new(send)
 	end
 	function self.setOver(r)
 		self.setRun(false)
-		open("Street")
+		open(r.level == 0 and "Night" or "Street")
+		if r.level == 0 then
+			result(r.record and "New record" or "Morning came early", r.record and Color3.fromHex("2f8f4a") or PLUM, `You held out for {Data.clock(r.secs)} and cleared {r.kills} zombies.` .. (r.record and "" or ` Your best is {Data.clock(self.profile and self.profile.night or r.secs)}.`), r.got)
+		else
 		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)
+		end
 		again.Visible = false
 		task.delay(1.2, function()
 			again.Visible = true

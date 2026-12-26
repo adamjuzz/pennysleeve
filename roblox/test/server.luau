@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 11
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 12
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -34,13 +34,14 @@ for _, junk in { { "play", 9 }, { "play", 0 / 0 }, { "play", 1.5 }, { "play", "x
 check("junk messages do nothing", seen.start == nil and #F.errors == 0)
 
 -- Two players, one joins late, one falls and is helped up
+local Rules, cur = F.server(F.place:GetService("ServerScriptService").Sim) local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
 F.ask(F.me, "play", 1) run(F, 6)
 check("run starts", seen.start and seen.start.level == 1)
 local two = F.addPlayer("Two", 2) F.ask(two, "hello")
 run(F, 2)
 check("late player is in", two.Character ~= nil and #F.errors == 0)
 F.root(F.me).CFrame = roblox.CFrame.new(60, 3, 60)
-run(F, 0.2) F.ask(F.me, "leave") run(F, 0.5)
+run(F, 0.2) cur.players[1].safe, cur.players[1].hurt, cur.players[1].life = 0, 0, 0 cur:hurtPlayer(cur.players[1], 1e6) run(F, 0.5)
 check("player falls over", seen.last.down == true and F.root(F.me).Anchored == true)
 F.root(two).CFrame = roblox.CFrame.new(62, 3, 60) run(F, 3.2)
 check("friend helps them up", seen.last.down == false and F.root(F.me).Anchored == false, seen.last.up)
@@ -219,5 +220,25 @@ if which == 6 then -- a script error in the middle of a run
 	local back = false F.place:GetService("ReplicatedStorage").Msg.OnClientEvent:Connect(function(w) if w == "lobby" then back = true end end)
 	Sim.step = function() error("test") end run(F, 3) check("a broken run goes back to the menu", back) Sim.step = old seen.start = nil F.ask(F.me, "play", 1) run(F, 1) check("and you can play again", seen.start ~= nil)
 end
+end
+if part == "12" then
+-- All night, the world list, friends and the sound switch
+local F, seen = world({ friends = true, board = { ["50"] = 300, ["51"] = 20 }, saved = { p1 = { ver = 2, level = 4, coins = 0 }, p2 = { ver = 2, level = 9, coins = 0 } } })
+F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5)
+check("the list comes in order", #seen.top == 2 and seen.top[1].secs == 300 and seen.top[1].name == "Player50")
+F.ask(F.me, "play", 0) run(F, 0.5) check("closed before level 5", seen.start == nil)
+local two = F.addPlayer("Two", 2) F.ask(two, "hello") run(F, 0.5) check("friend counted", seen.profile.friends == 1, seen.profile.friends)
+F.ask(F.me, "sound") run(F, 0.3) check("sound switched off", seen.profile.mute == true)
+F.ask(two, "play", 0) run(F, 1) check("a friend's night takes you along", seen.start and seen.start.level == 0)
+run(F, 31.5) F.ask(F.me, "leave") run(F, 5) check("the other one plays on", seen.over == nil) F.ask(two, "leave") run(F, 1)
+check("paid for your own time", seen.over and seen.over.secs >= 29 and seen.over.secs <= 32 and seen.over.record, seen.over and seen.over.secs)
+run(F, 1) check("on the world list", F.board["1"] == seen.over.secs and #seen.top >= 3, #seen.top) check("best is saved, friends are not", F.saved.p1.night == seen.over.secs and F.saved.p1.friends == nil and F.saved.p1.pals == nil and F.saved.p1.mute == true)
+table.remove(F.players, table.find(F.players, two)) F.fire(F.place:GetService("Players").PlayerRemoving, two) run(F, 0.5) check("friend gone", seen.profile.friends == 0)
+check("no errors", #F.errors == 0, #F.errors)
+local RS = F.place:GetService("ReplicatedStorage") local D, Pr = F.server(RS.Shared.Data), F.server(RS.Shared.Progress) local Sim = F.server(F.place:GetService("ServerScriptService").Sim)
+local s = Sim.new(0, 3) s:addPlayer(1, { start = "nail", hp = 1000 }, 0, 0) local tw, bosses, last, same = {}, 0, nil, false
+for _ = 1, 20 * 60 * 9 do s.players[1].hp = s.players[1].max s:step(0.05) for _, f in s.fx do if f[1] == "twist" then same = same or f[2] == last last = f[2] tw[f[2]] = true end if f[1] == "boss" then bosses += 1 end end s.fx = {} s.players[1].out = {} for _, e in s.foes do if e == s.boss and s.t % 60 > 30 then s:hit(e, 1e9) end end end
+local n = 0 for _ in tw do n += 1 end check("twists change every minute", n >= 4 and not same, n) check("a boss every second minute, and it goes on", bosses == 4 and not s.over, bosses) check("the shared level is untouched", D.LEVELS[0].alive == 34 and D.LEVELS[0].bossHp == nil)
+local P = Pr.clean({ ver = 2, level = 6, rank = 901 }, 1e9) local r = Pr.finish(P, { level = 0, secs = 310, coins = 0, coinMult = 1, kills = 5 }, 1e9, F.env.Random.new(1)) check("goals pay a golden key once", P.gold == 2 and r.record) Pr.finish(P, { level = 0, secs = 310, coins = 0, coinMult = 1, kills = 5 }, 1e9, F.env.Random.new(1)) check("only once", P.gold == 2, P.gold)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

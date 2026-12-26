@@ -88,6 +88,11 @@ Progress.CRATES = {
 	wood = { name = "Wooden crate", key = "wood", odds = { 70, 26, 4, 0, 0 } },
 	gold = { name = "Golden crate", key = "gold", odds = { 0, 45, 43, 11, 1 }, pity = 10 },
 }
+-- ---------- All night ----------
+Progress.NIGHT_GOALS = { 3, 5, 8, 12 } -- minutes; each one pays a golden key the first time
+function Progress.friendBonus(P) -- 10% more coins for each friend on the server, up to three
+	return 1 + 0.1 * min(P.friends or 0, 3)
+end
 -- ---------- Daily ----------
 Progress.QUESTS = {
 	{ text = "Play 3 runs", need = 3, k = "coins", n = 120 },
@@ -138,7 +143,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		ver = 2, level = num(d.level, 1, top, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, top, 0),
 		bolts = num(d.bolts, 0, 1e9, 0), wood = num(d.wood, 0, 1e6, 0), gold = num(d.gold, 0, 1e6, 0), pity = num(d.pity, 0, 10, 0),
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
-		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, receipts = {},
+		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
@@ -275,6 +280,24 @@ end
 -- r: level, won, done (0-1), coins picked up, coinMult, kills, hp (0-1 at the end)
 function Progress.finish(P, r, now, rng)
 	Progress.newDay(P, now)
+	r.coinMult *= Progress.friendBonus(P)
+	if r.level == 0 then -- an endless night: paid by the minute. r.secs: how long you were there
+		local got, secs, was = {}, floor(max(0, r.secs)), P.night
+		give(P, got, "coins", floor((r.coins * 0.5 + secs * 1.2) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
+		give(P, got, "bolts", secs // 12)
+		give(P, got, "wood", secs // 240)
+		for _, m in Progress.NIGHT_GOALS do
+			if secs >= m * 60 and was < m * 60 then
+				give(P, got, "gold", 1)
+			end
+		end
+		P.night, P.kills = max(was, secs), P.kills + r.kills
+		local ups = rankUp(P, got, secs // 3)
+		for i, n in { 1, r.kills } do
+			P.quests[i] = min(Progress.QUESTS[i].need, P.quests[i] + n)
+		end
+		return { got = got, ups = ups, rank = P.rank, secs = secs, record = secs > was }
+	end
 	local got, lv, done = {}, r.level, r.won and 1 or math.clamp(r.done, 0, 1)
 	give(P, got, "coins", floor(r.coins + Data.pay(lv) * (r.won and 1 or 0.35 * done) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
 	give(P, got, "bolts", floor((3 + lv / 2) * (r.won and 1 or done * 0.6) + 0.5))
@@ -392,6 +415,10 @@ function ACT.talent(P)
 		return {}
 	end
 	return nil
+end
+function ACT.sound(P) -- on or off, remembered
+	P.mute = not P.mute
+	return {}
 end
 function ACT.wear(P, id)
 	local g = find(P, id)

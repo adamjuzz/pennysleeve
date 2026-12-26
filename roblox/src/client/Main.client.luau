@@ -67,6 +67,22 @@ local hud = Hud.new(function(...)
 	Msg:FireServer(...)
 end)
 
+-- ---------- Inviting friends ----------
+task.spawn(function()
+	local Social = game:GetService("SocialService")
+	local ok, can = pcall(function()
+		return Social:CanSendGameInviteAsync(me)
+	end)
+	if ok and can then
+		hud.invite.Visible = true
+		hud.onInvite = function()
+			pcall(function()
+				Social:PromptGameInvite(me)
+			end)
+		end
+	end
+end)
+
 -- ---------- Sound ----------
 -- These files come with every Roblox install, so nothing has to be uploaded. Most other "rbxasset://sounds" files
 -- have been removed from Roblox and stay silent. Swap in your own ids any time.
@@ -78,11 +94,18 @@ local SOUNDS = {
 	ice = { SPLASH, 0.35, 1.6 }, roll = { LAND, 0.4, 0.6 }, beat = { LAND, 0.4, 0.75 }, crack = { LAND, 0.5, 1.1 }, kick = { JUMP, 0.6, 0.65 }, win = { TICK, 0.8, 1, 1.26, 1.5, 2 }, lose = { TICK, 0.8, 1, 0.8, 0.6 }, up = { RISE, 0.5, 1 },
 }
 local sounds, lastPlayed = {}, {}
+local group = Instance.new("SoundGroup") -- one switch for everything
+group.Name = "HordeStreet"
+group.Parent = SoundService
+hud.onSound = function(on)
+	group.Volume = on and 1 or 0
+end
 for k, s in SOUNDS do
 	sounds[k] = {}
 	for i = 3, #s do -- one for each note, so a tune does not cut itself off
 		local o = Instance.new("Sound")
 		o.Name, o.SoundId, o.Volume, o.PlaybackSpeed = k, "rbxasset://sounds/" .. s[1], s[2], s[i]
+		o.SoundGroup = group
 		o.Parent = SoundService
 		table.insert(sounds[k], o)
 	end
@@ -661,6 +684,11 @@ function FX.gear(id, list)
 	local w = wornBy(id)
 	w.list, w.char = list, nil -- dressed again on the next step
 end
+function FX.twist(name, text)
+	hud.banner(name)
+	hud.note(`{name}: {text}`)
+	play("bags")
+end
 function FX.say(s)
 	hud.banner(s)
 end
@@ -745,6 +773,9 @@ function ON.profile(P, note)
 	if note then
 		play("take")
 	end
+end
+function ON.top(list)
+	hud.setTop(list)
 end
 function ON.offer(o)
 	if hud.inRun then

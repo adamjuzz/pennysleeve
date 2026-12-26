@@ -98,6 +98,22 @@ function Fake.new(opt)
 	end)
 	m("RunService", "IsStudio", function() return not opt.live end)
 	F.prompts = {}
+	m("SocialService", "CanSendGameInviteAsync", function() return true end)
+	m("SocialService", "PromptGameInvite", function() F.invited = true end)
+	m("Player", "IsFriendsWithAsync", function(_, id) return opt.friends == true end)
+	m("Players", "GetNameFromUserIdAsync", function(_, id) return "Player" .. id end)
+	F.board = opt.board or {}
+	m("DataStoreService", "GetOrderedDataStore", function()
+		return {
+			UpdateAsync = function(_, k, fn) F.board[k] = fn(F.board[k]) end,
+			GetSortedAsync = function(_, up, n)
+				local l = {}
+				for k, v in F.board do table.insert(l, { key = k, value = v }) end
+				table.sort(l, function(a, b) return a.value > b.value end)
+				return { GetCurrentPage = function() return table.move(l, 1, math.min(n, #l), 1, {}) end }
+			end,
+		}
+	end)
 	m("PolicyService", "GetPolicyInfoForPlayerAsync", function() if opt.policy == "fail" then error("500") end return { ArePaidRandomItemsRestricted = opt.policy == "no" } end)
 	event("MarketplaceService", "PromptProductPurchaseFinished") event("MarketplaceService", "PromptGamePassPurchaseFinished")
 	m("MarketplaceService", "PromptProductPurchase", function(_, p, id) table.insert(F.prompts, id) end)

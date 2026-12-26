@@ -76,6 +76,11 @@ local function gearText()
 	return table.concat(t, " ")
 end
 local worst = 0
+if process.args[5] then -- start as someone who has already reached this level
+	local lv = tonumber(process.args[5])
+	P.level, P.talents, P.coins, P.bolts = lv, math.min(lv, 20), lv * 300, lv * 20
+	P.wood = lv * 2
+end
 for lv = from, to do
 	local tries, notes = 0, {}
 	repeat
@@ -85,7 +90,7 @@ for lv = from, to do
 		for i = 1, n do s:addPlayer(i, Progress.power(P), i * 4, 0) end
 		local sp, dirs, kicks = Data.WALK, {}, 0
 		local peak = 0
-		while not s.over and s.t < 400 do
+		while not s.over and s.t < (lv == 0 and 1500 or 400) do
 			local around = 0
 			for id, p in s.players do
 				if not p.down then
@@ -111,10 +116,10 @@ for lv = from, to do
 		for _ in p.evo do evos += 1 end
 		for k, v in p.inv do table.insert(inv, k .. v) end
 		clock += 900
-		Progress.finish(P, { level = lv, won = s.won, done = s.L.goal == "boss" and math.clamp(s.t / 90, 0, 1) or s:progress(), coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max }, clock, rng)
-		if s.won or tries >= 8 then
+		Progress.finish(P, { level = lv, won = s.won, done = s.L.goal == "boss" and math.clamp(s.t / 90, 0, 1) or s:progress(), secs = s.t, coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max }, clock, rng)
+		if s.won or tries >= 8 or lv == 0 then
 			print(`L{lv} {s.L.goal} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} {table.concat(inv, " ")} | rank {P.rank} talents {P.talents} strength {Progress.score(P)} coins {P.coins} bolts {P.bolts} gear {gearText()} {table.concat(notes, ",")}`)
-			if s.won then break end
+			if s.won or lv == 0 then break end
 		else
 			table.insert(notes, `lost {math.floor(s.t)}s@{math.floor(s:progress() * 100)}`)
 		end
