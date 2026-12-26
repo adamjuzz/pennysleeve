@@ -349,7 +349,7 @@ local function stop()
 		if p then
 			local r = Progress.finish(P, {
 				level = sim.level, won = sim.won, done = sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
-				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max, secs = (p.quitAt or sim.t) - p.since,
+				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max, secs = (p.quitAt or sim.t) - p.since, album = p.album,
 			}, os.time(), rng)
 			if r.record then
 				task.spawn(sendNight, player, r.secs)
@@ -369,7 +369,7 @@ local function sendMe(player, p)
 	Msg:FireClient(player, "me", {
 		hp = math.ceil(p.hp), max = math.floor(p.max + 0.5), down = p.down, quit = p.quit, up = p.up, coins = math.floor(p.coins), kills = sim.kills, streak = sim.streak,
 		thanks = p.bags and 1 or math.min(1, (p.pending + p.xp / Data.xpFor(p.lvl)) / need), done = done, goal = text, boss = sim.boss ~= nil,
-		inv = p.inv, evo = p.evo, items = p.items, kick = math.max(0, p.kickT), t = sim.t,
+		inv = p.inv, evo = p.evo, items = p.items, kick = math.max(0, p.kickT), move = p.move, t = sim.t,
 	})
 end
 
@@ -691,6 +691,7 @@ Players.PlayerRemoving:Connect(function(player)
 	if P and p and phase == "run" then
 		P.coins += math.floor(p.coins)
 		P.kills += p.kills
+		Progress.count(P, p.album)
 		if sim.level == 0 then
 			P.night = math.max(P.night, math.floor((p.quitAt or sim.t) - p.since))
 		end

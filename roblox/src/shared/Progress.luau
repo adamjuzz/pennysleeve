@@ -93,6 +93,17 @@ Progress.NIGHT_GOALS = { 3, 5, 8, 12 } -- minutes; each one pays a golden key th
 function Progress.friendBonus(P) -- 10% more coins for each friend on the server, up to three
 	return 1 + 0.1 * min(P.friends or 0, 3)
 end
+-- ---------- Special moves and the album ----------
+function Progress.move(P) -- the one you bring, if you may
+	local M = Data.MOVES[P.move]
+	return M and P.level >= M.at and P.move or "kick"
+end
+Progress.STAMPS = { { 50, 400, 2500 }, { 1, 5, 20 } } -- ordinary zombies, bosses
+Progress.STAMP_PAY = { { { "coins", 60 }, { "coins", 200 }, { "coins", 600 } }, { { "bolts", 10 }, { "bolts", 25 }, { "gold", 1 } } }
+function Progress.stamp(P, k) -- cleared, the next goal (nil when full), what it pays, stamps you have
+	local kind, have = Data.FOES[k].boss and 2 or 1, P.stamps[k] or 0
+	return P.album[k] or 0, Progress.STAMPS[kind][have + 1], Progress.STAMP_PAY[kind][have + 1], have
+end
 -- ---------- Daily ----------
 Progress.QUESTS = {
 	{ text = "Play 3 runs", need = 3, k = "coins", n = 120 },
@@ -143,10 +154,14 @@ function Progress.clean(d, now) -- never trust a save blindly
 		ver = 2, level = num(d.level, 1, top, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, top, 0),
 		bolts = num(d.bolts, 0, 1e9, 0), wood = num(d.wood, 0, 1e6, 0), gold = num(d.gold, 0, 1e6, 0), pity = num(d.pity, 0, 10, 0),
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
-		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, receipts = {},
+		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
+	for _, e in Data.ALBUM do
+		P.album[e[1]] = num(type(d.album) == "table" and d.album[e[1]], 0, 1e9, 0)
+		P.stamps[e[1]] = num(type(d.stamps) == "table" and d.stamps[e[1]], 0, 3, 0)
+	end
 	for i, g in type(d.gear) == "table" and d.gear or {} do
 		if i <= Progress.MAX_GEAR + 20 and type(g) == "table" and type(g.k) == "string" and Progress.GEAR[g.k] then
 			local q = num(g.q, 1, 5, 1)
@@ -200,7 +215,7 @@ end
 
 -- ---------- What it all adds up to in a run ----------
 function Progress.power(P)
-	local s = { atk = 0, hp = 0, armor = 0, regen = 0, haste = 0, crit = 0, dur = 0, area = 0, speed = 0, coin = 0, roll = 0, life = 0, start = "nail", startLevel = 1 }
+	local s = { atk = 0, hp = 0, armor = 0, regen = 0, haste = 0, crit = 0, dur = 0, area = 0, speed = 0, coin = 0, roll = 0, life = 0, move = Progress.move(P), start = "nail", startLevel = 1 }
 	for i = 1, P.talents do
 		local T = Progress.TALENTS[i]
 		s[T.stat] += T.v
@@ -277,10 +292,18 @@ local function rankUp(P, got, xp)
 	return ups
 end
 
+function Progress.count(P, album) -- what a run adds to the album
+	for k, n in album or {} do
+		if P.album[k] then
+			P.album[k] += n
+		end
+	end
+end
 -- r: level, won, done (0-1), coins picked up, coinMult, kills, hp (0-1 at the end)
 function Progress.finish(P, r, now, rng)
 	Progress.newDay(P, now)
 	r.coinMult *= Progress.friendBonus(P)
+	Progress.count(P, r.album)
 	if r.level == 0 then -- an endless night: paid by the minute. r.secs: how long you were there
 		local got, secs, was = {}, floor(max(0, r.secs)), P.night
 		give(P, got, "coins", floor((r.coins * 0.5 + secs * 1.2) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
@@ -415,6 +438,27 @@ function ACT.talent(P)
 		return {}
 	end
 	return nil
+end
+function ACT.move(P, k)
+	local M = type(k) == "string" and Data.MOVES[k]
+	if not M or P.level < M.at then
+		return nil
+	end
+	P.move = k
+	return {}
+end
+function ACT.stamp(P, k)
+	if type(k) ~= "string" or not P.album[k] then
+		return nil
+	end
+	local n, need, pay = Progress.stamp(P, k)
+	if not need or n < need then
+		return nil
+	end
+	P.stamps[k] += 1
+	local got = {}
+	give(P, got, pay[1], pay[2])
+	return got
 end
 function ACT.sound(P) -- on or off, remembered
 	P.mute = not P.mute

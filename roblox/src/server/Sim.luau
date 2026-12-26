@@ -30,7 +30,7 @@ function Sim.new(level, seed)
 	end
 	self.rng = Random.new(seed or os.clock() * 1000)
 	self.t, self.done, self.kills, self.streak, self.streakT = -2.5, 0, 0, 0, 0
-	self.foes, self.props, self.players, self.warns, self.later = {}, {}, {}, {}, {}
+	self.foes, self.props, self.players, self.warns, self.later, self.lures = {}, {}, {}, {}, {}, {}
 	self.spawnT, self.eliteT, self.crateT, self.hordeT, self.vanT, self.nextId = 0, 14, 10, 40, 34, 0
 	self.fx, self.over, self.won, self.boss = {}, false, false, nil
 	self.numbers = 0
@@ -60,7 +60,7 @@ function Sim:addPlayer(id, own, x, z)
 		best = max(best, q.lvl + q.pending)
 	end
 	local p = {
-		id = id, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
+		id = id, move = own.move or "kick", album = {}, px = x or 0, pz = z or 0, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
 		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
 	}
 	p.pending = floor(best * 0.6) -- someone who joins late catches up
@@ -287,6 +287,9 @@ function Sim:hit(e, dmg, p)
 		return
 	end
 	local double = false
+	if (e.ice or 0) > 0 then
+		dmg *= 3
+	end
 	if p then
 		dmg *= p.st.atk
 		if self.rng:NextNumber() < p.st.crit then
@@ -311,6 +314,11 @@ function Sim:kill(e, p)
 	self.streakT = 2.6
 	if p then
 		p.kills += 1
+	end
+	for _, q in self.players do -- the album counts what the whole team clears
+		if not q.quit then
+			q.album[e.k] = (q.album[e.k] or 0) + 1
+		end
 	end
 	self:show("pop", e.id)
 	local thanks = e.T.xp * Data.THANKS * (1 + min(0.4, self.streak / 250)) / self:crowd() * (self.twist == "rush" and 1.4 or 1)
@@ -697,6 +705,7 @@ function FIRE.rocket(self, p, w)
 	return true
 end
 
+local MOVE = {}
 local ALWAYS = { saw = "mower", bird = "pigeon", dog = "dog" }
 function Sim:weapons(p, dt)
 	if p.down then
@@ -733,7 +742,6 @@ function Sim:weapons(p, dt)
 	end
 end
 
-local MOVE = {}
 function MOVE.nail(self, o, dt, p)
 	for _ = 1, 2 do -- two half steps, so fast nails do not jump over anyone
 		o.x += o.dx * 88 * dt / 2
@@ -1091,16 +1099,75 @@ function Sim:lootStep(o, dt)
 	return o.t > 60 and o.k ~= "toolbox" and (not o.by or o.by.gone)
 end
 
--- The kick: every player has it. Clears some room when you are surrounded.
+-- ---------- Special moves ----------
+-- One button. Which move it does is chosen in the menu
+function Sim:strength() -- so a move stays useful late in a run
+	return Data.hpScale(max(0, self.t)) * self.L.hp
+end
+local SPECIAL = {}
+function SPECIAL.kick(self, p)
+	p.safe = max(p.safe, 0.5)
+	self:show("kick", floor(p.x * 10) / 10, floor(p.z * 10) / 10, 15)
+	self:blast(p.x, p.z, 15, 26 * self:strength(), p, 90)
+end
+function SPECIAL.dash(self, p)
+	p.dash, p.ran, p.way = 0.45, {}, p.way or 0
+	p.safe = max(p.safe, 0.7)
+	self:show("dash", p.id, floor(p.way * 100) / 100, 0.42)
+end
+function SPECIAL.gnome(self, p)
+	local o = self:own(p, "gnome", "gnome", p.x, p.z, { life = 99, left = 4.5, note = 0 })
+	table.insert(self.lures, o)
+end
+function MOVE.gnome(self, o, dt, p)
+	o.left -= dt
+	o.note -= dt
+	o.rot += dt * 3
+	if o.note <= 0 then
+		o.note = 0.5
+		self:show("beat", floor(o.x), floor(o.z), 6)
+	end
+	if o.left <= 0 then
+		self:show("star", floor(o.x), floor(o.z), 14)
+		self:blast(o.x, o.z, 14, 52 * self:strength(), p, 55)
+		return true
+	end
+end
+function SPECIAL.soda(self, p)
+	self:show("fizz", floor(p.x), floor(p.z), 21)
+	for _, e in self:within(p.x, p.z, 21) do
+		if not e.T.boss then
+			e.ice, e.vx, e.vz, e.dance, e.fuse = 4, 0, 0, 0, nil
+		else
+			self:hit(e, 30 * self:strength(), p)
+		end
+	end
+end
+function SPECIAL.pots(self, p)
+	local list, used = self:within(p.x, p.z, 22), {}
+	for i = 1, 9 do
+		local e = #list > 0 and list[self.rng:NextInteger(1, #list)]
+		local a, d = self:rnd(0, TAU), self:rnd(5, 18)
+		local x, z = e and e.x or p.x + sin(a) * d, e and e.z or p.z + cos(a) * d
+		if e and used[e] then
+			x, z = x + self:rnd(-4, 4), z + self:rnd(-4, 4)
+		end
+		used[e or i] = true
+		x, z = floor(x * 10) / 10, floor(z * 10) / 10
+		local t = 0.45 + i * 0.07
+		self:show("pot", x, z, t, 6)
+		table.insert(self.later, { t = t, fn = function()
+			self:blast(x, z, 6, 62 * self:strength(), self.players[p.id] and p, 35)
+		end })
+	end
+end
 function Sim:kick(id)
 	local p = self.players[id]
 	if not p or p.down or p.kickT > 0 or self.over or not self.grid then
 		return
 	end
-	p.kickT = 11
-	p.safe = max(p.safe, 0.5)
-	self:show("kick", floor(p.x * 10) / 10, floor(p.z * 10) / 10, 15)
-	self:blast(p.x, p.z, 15, 26 * Data.hpScale(max(0, self.t)) * self.L.hp, p, 90)
+	p.kickT = Data.MOVES[p.move].cd
+	SPECIAL[p.move](self, p)
 end
 
 -- ---------- Bosses ----------
@@ -1251,7 +1318,23 @@ function Sim:foeStep(e, dt)
 		e.rise -= dt
 		return
 	end
+	if e.ice then
+		e.ice -= dt
+		if e.ice <= 0 then
+			e.ice = nil
+		end
+		return
+	end
 	local p, d = self:nearestPlayer(e.x, e.z)
+	local lure = false
+	if not e.T.boss then
+		for _, o in self.lures do -- a singing gnome is more interesting than you
+			local m = dist(e.x, e.z, o.x, o.z)
+			if m < 38 and not o.gone then
+				p, d, lure = o, m, true
+			end
+		end
+	end
 	local sp = e.sp * (1 + min(0.25, max(0, self.t) / 600))
 	if self.twist == "rush" and not e.T.boss then
 		sp *= 1.2
@@ -1363,7 +1446,7 @@ function Sim:foeStep(e, dt)
 			e.x += sin(a) * sp * dt
 			e.z += cos(a) * sp * dt
 		end
-		if d < e.r + 2 and e.bite <= 0 and e.k ~= "bomber" and not e.under then
+		if d < e.r + 2 and e.bite <= 0 and e.k ~= "bomber" and not e.under and not lure then
 			e.bite = 0.8
 			self:hurtPlayer(p, e.T.dmg * (e.elite and 1.5 or 1))
 		end
@@ -1540,6 +1623,22 @@ function Sim:step(dt)
 		p.safe -= dt
 		p.hurt -= dt
 		p.kickT -= dt
+		local mx, mz = p.x - p.px, p.z - p.pz -- which way you are walking, for the skateboard
+		if mx * mx + mz * mz > 0.09 and mx * mx + mz * mz < 25 then
+			p.way = atan2(mx, mz)
+		end
+		p.px, p.pz = p.x, p.z
+		if p.dash and p.dash > 0 then
+			p.dash -= dt
+			p.safe = max(p.safe, 0.3)
+			for _, e in self:within(p.x, p.z, 5.5) do
+				if not p.ran[e] then
+					p.ran[e] = true
+					self:shove(e, sin(p.way or 0) + (e.x - p.x) * 0.2, cos(p.way or 0) + (e.z - p.z) * 0.2, 80, 12 * self.L.hp)
+					self:hit(e, 30 * self:strength(), p)
+				end
+			end
+		end
 		if p.down then -- a friend standing next to you gets you back up
 			local help = false
 			for _, q in self.players do
@@ -1596,6 +1695,11 @@ function Sim:step(dt)
 		table.insert(keep, o)
 	end
 	self.props, self.scan = keep, nil
+	for i = #self.lures, 1, -1 do
+		if self.lures[i].gone then
+			table.remove(self.lures, i)
+		end
+	end
 	for _, e in self.foes do
 		if not e.dead then
 			self:foeStep(e, dt)
@@ -1619,7 +1723,7 @@ function Sim:snapshot()
 	local out = {}
 	for _, e in self.foes do
 		if not e.dead then
-			e.a = e.under and 127 or clamp(math.ceil(e.hp / e.max * 100), 1, 100) + (e.dance > 0 and 128 or 0)
+			e.a = e.under and 127 or e.ice and 101 + floor(clamp(e.hp / e.max, 0, 1) * 25) or clamp(math.ceil(e.hp / e.max * 100), 1, 100) + (e.dance > 0 and 128 or 0)
 			table.insert(out, e)
 		end
 	end

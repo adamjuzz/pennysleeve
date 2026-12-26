@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end, 45) then
@@ -220,7 +220,34 @@ local function blink(m, on) -- a white flash when something is hit
 		end
 	end
 end
+local COLD = Color3.fromHex("7fd8ff")
+local cubes = {}
+local function chill(m, on) -- frozen zombies turn blue, inside a block of ice
+	m.cold = on or nil
+	if on then
+		local c = table.remove(cubes)
+		if not c then
+			c = Instance.new("Part")
+			c.Anchored, c.CanCollide, c.CanQuery, c.CanTouch, c.CastShadow = true, false, false, false, false
+			c.Material, c.Color, c.Transparency = Enum.Material.SmoothPlastic, Color3.fromHex("a9e8ff"), 0.45
+			c.Parent = world
+		end
+		c.Size = Vector3.new(3.6, 5.6, 3.2) * m.scale
+		m.cube = c
+	elseif m.cube then
+		table.insert(moveParts, m.cube)
+		table.insert(moveTo, AWAY)
+		table.insert(cubes, m.cube)
+		m.cube = nil
+	end
+	for i, p in m.parts do
+		p.Color = on and COLD or m.colors[i]
+	end
+end
 local function put(m)
+	if m.cold then
+		chill(m, false)
+	end
 	if m.white then
 		blink(m, false)
 	end
@@ -256,7 +283,7 @@ end
 local ZOMBIE = { walker = 1, runner = 1.5, brute = 0.7, spitter = 1, bomber = 1.6, foreman = 0.7, tyreking = 0.65, lid = 0.9, mole = 1.2, coach = 1.1, frost = 0.6, ringmaster = 0.9 }
 local BOSS = { foreman = true, tyreking = true, frost = true, ringmaster = true }
 local TIPS = {
-	lid = "The bin lid stops nails from the front. Kick, or let your other weapons get behind it",
+	lid = "The bin lid stops nails from the front. Use your special move, or get behind it",
 	mole = "Moles dig towards you. Keep moving, and watch for the soil",
 	coach = "The coach makes the others run faster. Get that one first",
 	spitter = "Spitters keep their distance. Step out of the way of the slime",
@@ -286,6 +313,10 @@ Snap.OnClientEvent:Connect(function(b)
 		e.tx, e.tz, e.trot, e.seen = x, z, rot, now
 		if ZOMBIE[name] then
 			local hp, was = a % 128, e.under
+			e.ice = hp > 100 and hp < 127 -- frozen: 101 to 126 also say how much health is left
+			if e.ice then
+				hp = min(e.hp, (hp - 101) * 4 + 4)
+			end
 			e.under = hp == 127
 			if e.under then
 				hp = e.hp
@@ -535,6 +566,10 @@ function FX.pop(id)
 		if e.m.white then
 			blink(e.m, false)
 		end
+		if e.m.cold then -- the ice breaks
+			chill(e.m, false)
+			burst(e.x, 3, e.z, COLD, 8, 22, 1.1)
+		end
 		table.insert(fallen, { m = e.m, x = e.x, z = e.z, rot = e.rot, t = now, style = id % 3, big = BOSS[e.kind], push = e.m.scale > 1.2 and 0.3 or 1 })
 	else
 		e = drop(id)
@@ -653,6 +688,69 @@ function FX.kick(x, z, r)
 	burst(x, 1, z, Color3.fromHex("e8d7b4"), 14, 24, 1)
 	play("kick")
 	shake = max(shake, 0.4)
+end
+function FX.dash(id, a, len) -- the skateboard. Your own device moves you, so it feels instant
+	local player = Players:GetPlayerByUserId(id)
+	local r = rootOf(player)
+	if not r then
+		return
+	end
+	local h = player.Character:FindFirstChildOfClass("Humanoid")
+	local under = h and h.HipHeight + r.Size.Y / 2 or 3
+	if under < 2.5 then -- older bodies
+		under = 3
+	end
+	local board = stick("board", 1.5, r, CFrame.new(0, 0.1 - under, 0) * CFrame.Angles(0, math.pi, 0))
+	play("roll")
+	play("launch")
+	local t0 = now
+	task.spawn(function()
+		while now - t0 < len and r.Parent and hud.inRun do
+			if player == me then
+				r.AssemblyLinearVelocity = Vector3.new(sin(a) * 78, 0, cos(a) * 78)
+			end
+			local at = r.Position
+			burst(at.X, 0.5, at.Z, WHITE, 1, 8, 0.8)
+			task.wait()
+		end
+		if player == me and r.Parent then
+			r.AssemblyLinearVelocity = Vector3.zero
+		end
+		for _, p in board.parts do
+			p:Destroy()
+		end
+	end)
+end
+function FX.fizz(x, z, r)
+	ring(x, z, r, Color3.fromHex("4bd5f0"), 0.5, 0.1)
+	ring(x, z, r * 0.7, WHITE, 0.4, 0.1)
+	burst(x, 2, z, Color3.fromHex("c9f4ff"), 26, 34, 1.2)
+	if near(x, z) then
+		play("ice")
+	end
+end
+local pots = {} -- on their way down
+function FX.pot(x, z, t, r)
+	FX.warn("circle", x, z, r, 0, t, SUN)
+	table.insert(pots, { m = get("pot", 1), x = x, z = z, r = r, t = t, spin = math.random() * TAU })
+end
+local function drawPots(dt)
+	for i = #pots, 1, -1 do
+		local q = pots[i]
+		q.t -= dt
+		if q.t <= 0 then
+			put(q.m)
+			table.remove(pots, i)
+			ring(q.x, q.z, q.r, Color3.fromHex("e8814f"), 0.3)
+			burst(q.x, 1, q.z, Color3.fromHex("d9693f"), 5, 20, 0.9)
+			burst(q.x, 1.5, q.z, Color3.fromHex("ff6fae"), 3, 16, 0.7)
+			if near(q.x, q.z) then
+				play("crack")
+			end
+		else
+			pose(q.m, CFrame.new(q.x, q.t * 58, q.z) * CFrame.Angles(q.t * 5, q.spin, q.t * 3))
+		end
+	end
 end
 function FX.s(k, x, z)
 	if near(x, z) then
@@ -800,8 +898,9 @@ end
 function ON.me(m)
 	if hud.inRun then
 		hud.setMe(m)
-		if m.kills > 30 then
-			hud.tip("kick", UserInputService.TouchEnabled and "Surrounded? Tap Kick to clear some room" or "Surrounded? Press Space or Q to kick them back")
+		if m.kills > 30 and m.move then
+			local M = Data.MOVES[m.move]
+			hud.tip("kick", `Surrounded? {UserInputService.TouchEnabled and "Tap " .. M.short or "Press Space or Q"}. {M.text}`)
 		end
 	end
 end
@@ -949,6 +1048,14 @@ local function drawThings(dt)
 				blink(m, true)
 			end
 		end
+		if (e.ice or false) ~= (m.cold or false) then
+			chill(m, e.ice)
+			e.still = e.ice and now or nil
+		end
+		if m.cube then
+			table.insert(moveParts, m.cube)
+			table.insert(moveTo, CFrame.new(e.x, 2.7 * m.scale, e.z) * CFrame.Angles(0.06, e.rot + 0.2, 0.05))
+		end
 		-- Nobody can see it: leave it under the street
 		if abs(e.x - focus.X) > 105 or e.z - focus.Z > 62 or focus.Z - e.z > 105 then
 			if not e.away then
@@ -983,7 +1090,7 @@ local function drawThings(dt)
 				end
 			end
 			table.clear(J)
-			poseRig(m, base * Animate.foe(J, e, now, dt + (e.owed or 0), near))
+			poseRig(m, base * Animate.foe(J, e, e.still or now, e.still and 0 or dt + (e.owed or 0), near))
 			e.owed = nil
 			if e.under and (e.soil or 0) < now then
 				e.soil = now + (lite and 0.24 or 0.12)
@@ -1231,5 +1338,6 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("walls", seeThrough, spot.X, spot.Z)
 	safe("bags", drawBags, dt)
 	safe("effects", drawFx, dt)
+	safe("pots", drawPots, dt)
 	flush()
 end)

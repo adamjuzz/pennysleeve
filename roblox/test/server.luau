@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 12
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 13
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -240,5 +240,24 @@ local s = Sim.new(0, 3) s:addPlayer(1, { start = "nail", hp = 1000 }, 0, 0) loca
 for _ = 1, 20 * 60 * 9 do s.players[1].hp = s.players[1].max s:step(0.05) for _, f in s.fx do if f[1] == "twist" then same = same or f[2] == last last = f[2] tw[f[2]] = true end if f[1] == "boss" then bosses += 1 end end s.fx = {} s.players[1].out = {} for _, e in s.foes do if e == s.boss and s.t % 60 > 30 then s:hit(e, 1e9) end end end
 local n = 0 for _ in tw do n += 1 end check("twists change every minute", n >= 4 and not same, n) check("a boss every second minute, and it goes on", bosses == 4 and not s.over, bosses) check("the shared level is untouched", D.LEVELS[0].alive == 34 and D.LEVELS[0].bossHp == nil)
 local P = Pr.clean({ ver = 2, level = 6, rank = 901 }, 1e9) local r = Pr.finish(P, { level = 0, secs = 310, coins = 0, coinMult = 1, kills = 5 }, 1e9, F.env.Random.new(1)) check("goals pay a golden key once", P.gold == 2 and r.record) Pr.finish(P, { level = 0, secs = 310, coins = 0, coinMult = 1, kills = 5 }, 1e9, F.env.Random.new(1)) check("only once", P.gold == 2, P.gold)
+end
+if part == "13" then
+-- Special moves and the album
+local F, seen = world({ saved = { p1 = { ver = 2, level = 9, coins = 0, album = { walker = 49, foreman = 1 }, move = "pots" } } })
+F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) local P = function() return seen.profile end
+F.ask(F.me, "move", "pots") run(F, 0.2) check("a closed move cannot be chosen", P().move == "pots") F.ask(F.me, "play", 1) run(F, 0.5) check("and is not used", seen.me.move == "kick") F.ask(F.me, "leave") run(F, 7)
+F.ask(F.me, "move", "soda") run(F, 0.2) check("choosing one", P().move == "soda")
+F.ask(F.me, "stamp", "walker") run(F, 0.2) check("not full yet", P().stamps.walker == 0) F.ask(F.me, "stamp", "foreman") run(F, 0.2) check("boss stamp pays", P().stamps.foreman == 1 and P().bolts == 10, P().bolts) F.ask(F.me, "stamp", "foreman") F.ask(F.me, "stamp", "nobody") F.ask(F.me, "stamp", {}) F.ask(F.me, "move", {}) run(F, 0.2) check("once", P().bolts == 10)
+F.ask(F.me, "play", 1) run(F, 20) F.ask(F.me, "kick") run(F, 0.3) check("soda in the run", seen.me.move == "soda" and seen.me.kick > 12, seen.me.kick) F.ask(F.me, "leave") run(F, 1)
+check("the album fills up and is saved", P().album.walker > 49 and F.saved.p1.album.walker == P().album.walker, P().album.walker) F.ask(F.me, "stamp", "walker") run(F, 0.2) check("walker stamp pays", P().stamps.walker == 1) check("no errors", #F.errors == 0)
+local RS = F.place:GetService("ReplicatedStorage") local D = F.server(RS.Shared.Data) local Sim = F.server(F.place:GetService("ServerScriptService").Sim)
+local function fresh(m) local s = Sim.new(5, 5) s:addPlayer(1, { start = "nail", move = m }, 0, 0) s.t = 1 s.spawnT, s.eliteT, s.hordeT, s.crateT, s.vanT = 1e9, 1e9, 1e9, 1e9, 1e9 return s, s.players[1] end
+local function put(s, k, x, z) local e = s:spawn(k, x, z) e.rise, e.hp, e.max = 0, 1e6, 1e6 return e end
+local function go(s, t, each) for _ = 1, t * 20 do for _, p in s.players do p.hp = p.max p.cds.nail = 9 end if each then each() end s:step(0.05) end end
+do local s, p = fresh("gnome") local e = put(s, "walker", 20, 0) go(s, 0.1) s:kick(1) go(s, 2, function() p.x, p.z = 0, 34 end) check("zombies walk to the gnome", math.sqrt(e.x ^ 2 + e.z ^ 2) < 8, e.x) local hp = e.hp go(s, 3.5) check("it goes off and is gone", e.hp < hp and #s.lures == 0) end
+do local s, p = fresh("soda") local e, b = put(s, "walker", 12, 0), put(s, "foreman", 0, 15) go(s, 0.1) s:kick(1) local x = e.x go(s, 1) check("frozen stands still, bosses do not", e.x == x and e.ice and not b.ice) s:snapshot() check("the picture says frozen", e.a > 100 and e.a < 127, e.a) go(s, 4) check("it thaws", e.ice == nil and e.x ~= x) end
+do local s, p = fresh("dash") local e = put(s, "walker", 14, 0) e.sp = 0 go(s, 0.5, function() p.x += 0.6 end) local x0 = p.x s:kick(1) local hp = p.hp go(s, 0.4, function() p.x += 3 end) check("the skateboard goes the way you walk and hits", math.abs(p.way - math.pi / 2) < 0.01 and e.hp < 1e6, p.way) end
+do local s, p = fresh("pots") local l = {} for i = 1, 6 do l[i] = put(s, "walker", 10 + i, i) l[i].sp = 0 end go(s, 0.1) s:kick(1) go(s, 1.5) local n = 0 for _, e in l do if e.hp < 1e6 then n += 1 end end check("pots hit the crowd", n >= 5, n) s:removePlayer(1) end
+do local s, p = fresh("pots") put(s, "walker", 10, 0) go(s, 0.1) s:kick(1) s:addPlayer(2, { start = "nail" }, 0, 0) s:removePlayer(1) go(s, 2) check("leaving under falling pots is fine", true) end
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

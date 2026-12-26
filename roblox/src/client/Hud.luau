@@ -257,7 +257,7 @@ function Hud.new(send)
 		purse[k] = label(head, x + 28, 4, 62, 24, "", 17, INK, { TextXAlignment = LEFT })
 	end
 
-	local pages, tabs, tabNames = {}, {}, { "Street", "Gear", "Talents", "Crates", "Daily", "Shop" }
+	local pages, tabs, tabNames = {}, {}, { "Street", "Gear", "Skills", "Crates", "Daily", "Shop" }
 	local current, over, show = "Street", nil, nil
 	local function open(name)
 		current = name
@@ -503,17 +503,36 @@ function Hud.new(send)
 	end
 
 	-- Talents: one ladder, bought in order
-	local talentPage = pages.Talents
-	local ladder = make("ScrollingFrame", { Size = UDim2.fromOffset(402, 244), BackgroundColor3 = SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, 12 * 62 + 12) }, talentPage)
+	local skills, skillTab = pages.Skills, "Talents"
+	local subs, subBtn = {}, {}
+	local function pickSub(k)
+		skillTab = k
+		for q, f in subs do
+			f.Visible, subBtn[q].BackgroundColor3 = q == k, q == k and SUN or SAND
+		end
+		if show and self.profile then
+			show()
+		end
+	end
+	local subDot = {}
+	for n, k in { "Talents", "Moves", "Album" } do
+		subs[k] = make("Frame", { Name = k, Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(402, 312), BackgroundTransparency = 1, Visible = k == skillTab }, skills)
+		subBtn[k] = button(skills, { Position = UDim2.fromOffset((n - 1) * 136, 0), Size = UDim2.fromOffset(130, 30), Text = ({ "Talents", "Special moves", "Album" })[n], TextSize = 16, BackgroundColor3 = k == skillTab and SUN or SAND }, function()
+			pickSub(k)
+		end)
+		subDot[k] = edge(box(subBtn[k], { Position = UDim2.new(1, -12, 0, -4), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = RED, Visible = false }, 7), 2)
+	end
+	local talentPage = subs.Talents
+	local ladder = make("ScrollingFrame", { ClipsDescendants = true, Size = UDim2.fromOffset(402, 206), BackgroundColor3 = SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, 12 * 62 + 12) }, talentPage)
 	round(ladder, 12)
 	local steps, SHORT = {}, { atk = "Damage", hp = "Health", armor = "Armor", coin = "Coins", roll = "Bags", haste = "Reload", life = "Revive", crit = "Double", speed = "Speed", area = "Area" }
 	for i, T in Progress.TALENTS do
 		local f = box(ladder, { Position = UDim2.fromOffset(10 + (i - 1) % 5 * 76, 10 + (i - 1) // 5 * 62), Size = UDim2.fromOffset(70, 54), BackgroundColor3 = PAPER }, T.big and 27 or 10)
 		steps[i] = { f = f, name = label(f, 0, 9, 70, 18, SHORT[T.stat], 14, INK), sub = label(f, 0, 28, 70, 16, "", 11, PLUM, { Font = BODY }), line = edge(f, 2) }
 	end
-	local tName = label(talentPage, 0, 250, 402, 24, "", 20)
-	local tText = label(talentPage, 0, 274, 402, 20, "", 15, PLUM, { Font = BODY })
-	local learn = button(talentPage, { Position = UDim2.fromOffset(60, 298), Size = UDim2.fromOffset(282, 48), Text = "", TextSize = 20 }, function()
+	local tName = label(talentPage, 0, 211, 402, 24, "", 20)
+	local tText = label(talentPage, 0, 235, 402, 20, "", 15, PLUM, { Font = BODY })
+	local learn = button(talentPage, { Position = UDim2.fromOffset(60, 260), Size = UDim2.fromOffset(282, 48), Text = "", TextSize = 20 }, function()
 		send("talent")
 	end)
 	local lastTalents
@@ -537,6 +556,64 @@ function Hud.new(send)
 			local ok = P.rank >= T.rank
 			learn.Text = ok and `Learn for {T.cost} coins` or `Needs rank {T.rank}`
 			learn.BackgroundColor3 = ok and P.coins >= T.cost and SUN or DULL
+		end
+	end
+
+	-- Special moves: one button in the run, and here you choose what it does
+	local moveRows = {}
+	for i, k in Data.MOVE_ORDER do
+		local M = Data.MOVES[k]
+		local f = box(subs.Moves, { Position = UDim2.fromOffset(0, (i - 1) * 62), Size = UDim2.fromOffset(402, 57), BackgroundColor3 = SAND }, 12)
+		Hud.icon(M.icon, f, { Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1 })
+		label(f, 60, 4, 220, 20, M.name, 17, INK, { TextXAlignment = LEFT })
+		label(f, 60, 23, 236, 32, `{M.text}. Ready every {M.cd} seconds`, 11, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top })
+		moveRows[k] = button(f, { Position = UDim2.fromOffset(304, 11), Size = UDim2.fromOffset(90, 35), Text = "", TextSize = 16 }, function()
+			send("move", k)
+		end)
+	end
+	local function showMoves()
+		local P = self.profile
+		for k, b in moveRows do
+			local at, mine = Data.MOVES[k].at, Progress.move(P) == k
+			b.Text = mine and "Chosen" or P.level >= at and "Choose" or `Level {at}`
+			b.BackgroundColor3 = mine and Color3.fromHex("a8dc86") or P.level >= at and SUN or DULL
+		end
+	end
+	-- Album: everyone you have met. Tap a full one for its reward
+	local album = {}
+	for i, e in Data.ALBUM do
+		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 4 * 101.5, (i - 1) // 4 * 104), Size = UDim2.fromOffset(97, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, subs.Album)
+		round(f, 12)
+		f.Activated:Connect(function()
+			send("stamp", e[1])
+		end)
+		Hud.icon(e[1], f, { Position = UDim2.fromOffset(24, 3), Size = UDim2.fromOffset(49, 49), BackgroundTransparency = 1, Active = false })
+		label(f, 0, 51, 97, 15, e[2], 12)
+		local q = { f = f, n = label(f, 0, 66, 97, 14, "", 10, PLUM, { Font = BODY }), dots = {} }
+		for s = 1, 3 do
+			q.dots[s] = box(f, { Position = UDim2.fromOffset(12 + (s - 1) * 26, 84), Size = UDim2.fromOffset(21, 7), BackgroundColor3 = DULL }, 4)
+		end
+		album[e[1]] = q
+	end
+	local function albumReady(P)
+		for _, e in Data.ALBUM do
+			local n, need = Progress.stamp(P, e[1])
+			if need and n >= need then
+				return true
+			end
+		end
+		return false
+	end
+	local function showAlbum()
+		local P = self.profile
+		for k, q in album do
+			local n, need, pay, have = Progress.stamp(P, k)
+			local can = need and n >= need
+			q.n.Text = can and `Take {pay[2]} {pay[1] == "gold" and "golden key" or pay[1]}` or need and `{n} of {need}` or `{n}, complete`
+			q.f.BackgroundColor3 = can and SUN or SAND
+			for s, d in q.dots do
+				d.BackgroundColor3 = s <= have and GREEN or DULL
+			end
 		end
 	end
 
@@ -773,7 +850,9 @@ function Hud.new(send)
 		end
 		-- a red dot where there is something to do
 		local T = Progress.TALENTS[P.talents + 1]
-		tabs.Talents.dot.Visible = T ~= nil and P.rank >= T.rank and P.coins >= T.cost
+		subDot.Talents.Visible = T ~= nil and P.rank >= T.rank and P.coins >= T.cost
+		subDot.Album.Visible = albumReady(P)
+		tabs.Skills.dot.Visible = subDot.Talents.Visible or subDot.Album.Visible
 		tabs.Crates.dot.Visible = P.wood + P.gold > 0
 		tabs.Daily.dot.Visible = showDaily()
 		local todo = false
@@ -784,8 +863,10 @@ function Hud.new(send)
 		tabs.Gear.dot.Visible = todo
 		if current == "Gear" then
 			showGear()
-		elseif current == "Talents" then
+		elseif current == "Skills" then
 			showTalents()
+			showMoves()
+			showAlbum()
 		elseif current == "Crates" then
 			showCrates()
 		elseif current == "Spin" then
@@ -879,7 +960,7 @@ function Hud.new(send)
 		runner.Position = UDim2.fromScale(m.thanks, 0.5)
 		next_.Text = m.thanks >= 1 and "Pick a bag" or "Next groceries"
 		streak.Text = m.streak >= 20 and `{m.streak} in a row` or ""
-		kick.Text = m.kick > 0 and tostring(math.ceil(m.kick)) or "Kick"
+		kick.Text = m.kick > 0 and tostring(math.ceil(m.kick)) or Data.MOVES[m.move or "kick"].short
 		kick.BackgroundColor3 = m.kick > 0 and Color3.fromHex("c9a68a") or SUN
 		local at = { 0, Data.SLOTS }
 		for row, have in { m.inv, m.items } do
@@ -982,13 +1063,21 @@ function Hud.new(send)
 			self.reset()
 		end
 	end
+	local function newMove(lv) -- did this level open a special move?
+		for _, M in Data.MOVES do
+			if M.at == lv then
+				return ` New special move: {M.name}, under Skills.`
+			end
+		end
+		return ""
+	end
 	function self.setOver(r)
 		self.setRun(false)
 		open(r.level == 0 and "Night" or "Street")
 		if r.level == 0 then
 			result(r.record and "New record" or "Morning came early", r.record and Color3.fromHex("2f8f4a") or PLUM, `You held out for {Data.clock(r.secs)} and cleared {r.kills} zombies.` .. (r.record and "" or ` Your best is {Data.clock(self.profile and self.profile.night or r.secs)}.`), r.got)
 		else
-		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)
+		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.opened and newMove(r.level + 1) or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)
 		end
 		again.Visible = false
 		task.delay(1.2, function()

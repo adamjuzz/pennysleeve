@@ -76,6 +76,7 @@ local function gearText()
 	return table.concat(t, " ")
 end
 local worst = 0
+if process.args[6] then Data.MOVES[process.args[6]].at = 1 P.move = process.args[6] end
 if process.args[5] then -- start as someone who has already reached this level
 	local lv = tonumber(process.args[5])
 	P.level, P.talents, P.coins, P.bolts = lv, math.min(lv, 20), lv * 300, lv * 20

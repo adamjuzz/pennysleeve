@@ -284,6 +284,10 @@ function THING.rocket(_, e, now) -- up, over and down, nose first
 	local u = clamp(((e.a or 0) + (now - (e.aAt or now)) * 133) / 100, 0, 1)
 	return V(0, sin(u * pi) * 15, 0) * A(0.25 + u * 2.6, 0, 0) * A(0, now * 14, 0) * V(0, -2.2, 0)
 end
+function THING.gnome(_, e, now) -- sings with its whole body
+	local q = now * 12.5
+	return V(0, abs(sin(q)) * 0.9, 0) * A(sin(q) * 0.12, 0, sin(q * 0.5) * 0.25)
+end
 function THING.star(_, e, now)
 	return V(0, sin(now * 6 + e.phase) * 0.3, 0) * A(0, now * 7, 0) * V(0, 2.2, 0) * A(0, 0, now * 9) * V(0, -2.2, 0)
 end

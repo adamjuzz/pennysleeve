@@ -85,7 +85,7 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 		end
 		assert(hit, "no button " .. want) F.fire(hit.Activated) for _ = 1, 45 do F.step(1 / 30) end
 	end
-	press("Gear") dump("gear") press("Upgrade") press("Talents") press("Learn for") dump("talents") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
+	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Special moves") dump("moves") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
 	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night")
 end
@@ -94,6 +94,7 @@ if process.args[9] == "boss" then -- meet the boss early, van early, and take li
 	L.at, L.dmg, L.mix.mole, L.mix.coach = 5, 0.1, 1, 0.5
 	F.server(F.place:GetService("ServerScriptService").Sim).new = (function(old) return function(...) local s = old(...) s.vanT = 14 local add = s.addPlayer s.addPlayer = function(...) local p = add(...) p.inv.dog, p.inv.rocket = 4, 4 return p end return s end end)(F.server(F.place:GetService("ServerScriptService").Sim).new)
 end
+if process.args[10] then F.ask(F.me, "move", process.args[10]) for _ = 1, 9 do F.step(1 / 30) end end
 F.ask(F.me, "play", level)
 -- a simple player: runs in a big circle, and goes for bags
 local want, shots, near = nil, {}, 0
@@ -114,6 +115,7 @@ for i = 1, secs * 30 do
 	local ms = (os.clock() - t0) * 1000
 	worst, sum, count = math.max(worst, ms), sum + ms, count + 1
 	if i % 90 == 0 then F.ask(F.me, "kick") end
+	if process.args[10] and i > 360 and (i % 90 == 10 or i % 90 == 24) then dump("move" .. i) end
 	if want and want[1].land and not tapped[want] and i > secs * 15 then tapped[want] = 0 end
 	if want and tapped[want] then
 		tapped[want] += 1

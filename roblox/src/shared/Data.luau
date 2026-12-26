@@ -14,6 +14,7 @@ Data.KINDS = {
 	"mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre",
 	"coin", "meal", "toolbox", "crate",
 	"lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van",
+	"gnome",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -106,6 +107,20 @@ Data.ITEMS = {
 	clover = { name = "Lucky clover", text = "6% more chance of a double hit", stat = "crit", v = 0.06 },
 }
 
+-- Special moves: one button, and you choose which one you bring. `at` is the level that opens it
+Data.MOVES = {
+	kick = { at = 1, cd = 11, name = "Big kick", short = "Kick", icon = "wellies", text = "Kicks everyone around you away" },
+	dash = { at = 3, cd = 7, name = "Skateboard", short = "Skate", icon = "board", text = "Shoot forward through the crowd. Nothing can hurt you on the way" },
+	gnome = { at = 6, cd = 15, name = "Singing gnome", short = "Gnome", icon = "gnome", text = "Zombies run to its song. Then it goes off" },
+	soda = { at = 9, cd = 14, name = "Shaken soda", short = "Soda", icon = "soda", text = "Freezes everyone near you. Frozen zombies take triple damage" },
+	pots = { at = 13, cd = 13, name = "Flower pots", short = "Pots", icon = "pot", text = "The neighbours drop flower pots on the crowd" },
+}
+Data.MOVE_ORDER = { "kick", "dash", "gnome", "soda", "pots" }
+-- The album: who, how many for each of the three stamps
+Data.ALBUM = {
+	{ "walker", "Walker" }, { "runner", "Runner" }, { "spitter", "Spitter" }, { "brute", "Brute" }, { "bomber", "Bomber" }, { "lid", "Bin man" }, { "mole", "Mole" }, { "coach", "Coach" },
+	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" },
+}
 Data.FOES = {
 	walker = { hp = 10, sp = 8, dmg = 6, r = 1.5, xp = 1 },
 	runner = { hp = 9, sp = 13.5, dmg = 5, r = 1.4, xp = 1 },
