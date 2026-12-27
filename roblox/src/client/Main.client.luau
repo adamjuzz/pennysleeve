@@ -68,6 +68,7 @@ end
 
 local Animate = require(script.Parent:WaitForChild("Animate"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local CornerView = require(script.Parent:WaitForChild("CornerView")) -- before Hud.new, it adds texts
 local hud = Hud.new(function(...)
 	Msg:FireServer(...)
 end)
@@ -99,6 +100,7 @@ local SOUNDS = {
 	shot = { LAND, 0.16, 2.6 }, pop = { SPLASH, 0.16, 2.3 }, boom = { BANG, 0.4, 1 }, star = { BANG, 0.26, 1.6 }, coin = { TICK, 0.5, 1.7, 2.2 }, take = { TICK, 0.6, 1.2, 1.5, 1.9 },
 	bags = { TICK, 0.6, 1.5, 1.2, 1.5 }, hurt = { OUCH, 0.4, 1.1 }, slip = { JUMP, 0.4, 1.5 }, clang = { LAND, 0.4, 1.7 }, bark = { LAND, 0.35, 2.1 }, launch = { JUMP, 0.4, 1.9 }, horn = { TICK, 0.8, 0.6, 0.6 }, shout = { JUMP, 0.3, 0.7 },
 	spray = { SPLASH, 0.07, 2.6 }, boing = { JUMP, 0.3, 1.25 }, zap = { BANG, 0.13, 2.7 }, suck = { JUMP, 0.35, 0.45 },
+	tune = { TICK, 0.6, 1.5, 1.26, 1.5, 2, 1.68, 1.5, 1.26, 1.5 }, quack = { JUMP, 0.4, 0.9, 1.15 },
 	ice = { SPLASH, 0.35, 1.6 }, roll = { LAND, 0.4, 0.6 }, beat = { LAND, 0.4, 0.75 }, crack = { LAND, 0.5, 1.1 }, kick = { JUMP, 0.6, 0.65 }, win = { TICK, 0.8, 1, 1.26, 1.5, 2 }, lose = { TICK, 0.8, 1, 0.8, 0.6 }, up = { RISE, 0.5, 1 },
 }
 local sounds, lastPlayed = {}, {}
@@ -188,16 +190,22 @@ local function dress(n) -- builds the smooth street for a look the first time it
 		end
 	end)
 end
+local corner -- the place of your own between runs (CornerView)
+local function shine(L) -- light and air
+	Lighting.ClockTime, Lighting.Brightness = L.clock, L.bright
+	Lighting.Ambient, Lighting.OutdoorAmbient = Models.hex(L.ambient), Models.hex(L.outdoor)
+	haze.Color, haze.Decay = Models.hex(L.haze), Models.hex(L.haze)
+	tint.TintColor = Models.hex(L.tint)
+end
 local function paint(lv)
 	local L = Data.look(lv)
 	if painted == L then
 		return
 	end
 	painted = L
-	Lighting.ClockTime, Lighting.Brightness = L.clock, L.bright
-	Lighting.Ambient, Lighting.OutdoorAmbient = Models.hex(L.ambient), Models.hex(L.outdoor)
-	haze.Color, haze.Decay = Models.hex(L.haze), Models.hex(L.haze)
-	tint.TintColor = Models.hex(L.tint)
+	if not (corner and corner.id) then
+		shine(L)
+	end
 	dress(table.find(Data.LOOKS, L))
 	Street.paint(street, L, Models)
 end
@@ -546,6 +554,9 @@ local function hideOthers()
 	for _, player in Players:GetPlayers() do
 		local c = player.Character
 		local hide = c ~= nil and not withMe(player) and (hud.inRun or player:GetAttribute("Playing") == true)
+		if corner.id then -- every corner is on the same spot: only the people who are in this one
+			hide = c ~= nil and player:GetAttribute("Corner") ~= corner.id
+		end
 		if c and (hide or hidden[player] == c) then
 			for _, p in c:GetDescendants() do
 				if p:IsA("BasePart") or p:IsA("Decal") then
@@ -1465,13 +1476,44 @@ function safe(what, fn, ...) -- one thing going wrong must not stop the rest of 
 	end
 end
 
+-- ---------- Your corner ----------
+corner = CornerView.new({
+	hud = hud, make = Hud.make, button = Hud.button, fill = Hud.fill, play = play, burst = burst, ring = ring, pose = pose, poseRig = poseRig, J = J, rootOf = rootOf,
+	send = function(...)
+		Msg:FireServer(...)
+	end,
+	now = function()
+		return now
+	end,
+	look = function(L) -- nil: back to the street
+		L = L or painted
+		if L then
+			shine(L)
+		end
+	end,
+	street = function()
+		return wantLook and Street.needs(Data, wantLook) or {}
+	end,
+})
+
 -- ---------- Messages from the server ----------
 local ON = {}
 function ON.profile(P, note)
 	hud.setProfile(P, note)
+	corner.profile()
 	if note then
 		play("take")
 	end
+end
+function ON.corner(msg)
+	corner.show(msg)
+	safe("others", hideOthers)
+end
+function ON.corners(list)
+	corner.list(list)
+end
+function ON.cornerfx(kind, a)
+	corner.fx(kind, a)
 end
 function ON.top(list)
 	hud.setTop(list)
@@ -2099,11 +2141,13 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	if camera.ViewportSize ~= lastSize then
 		lastSize = camera.ViewportSize
 		hud.fit(lastSize)
+		corner.fit(lastSize)
 	end
 	-- Camera: high above and a little behind, further away on an upright phone
 	local r = rootOf(me)
 	if r then
 		local at = r.Position * Vector3.new(1, 0, 1)
+		at = corner.id and corner.keep(at) or at
 		focus = (at - focus).Magnitude > 60 and at or focus:Lerp(at, 1 - math.exp(-10 * dt))
 	end
 	shake = max(0, shake - dt * 3)
@@ -2115,12 +2159,16 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 50
 	local spot = focus + jolt
-	camera.CFrame = CFrame.lookAt(spot + Vector3.new(0, 52, 34) * far, spot + Vector3.new(0, 0, 1))
+	camera.CFrame = CFrame.lookAt(spot + (corner.id and corner.far(camera.ViewportSize) or Vector3.new(0, 52, 34) * far), spot + Vector3.new(0, 0, 1))
 	camera.Focus = CFrame.new(spot)
 	safe("things", drawThings, dt)
-	safe("street", drawStreet)
-	safe("air", drawAir, spot.X, spot.Z)
-	safe("walls", seeThrough, spot.X, spot.Z)
+	if corner.id then
+		safe("corner", corner.step, now, dt)
+	else
+		safe("street", drawStreet)
+		safe("air", drawAir, spot.X, spot.Z)
+		safe("walls", seeThrough, spot.X, spot.Z)
+	end
 	safe("bags", drawBags, dt)
 	safe("effects", drawFx, dt)
 	safe("pots", drawPots, dt)
@@ -2132,7 +2180,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	if frame % 20 == 0 then
 		safe("others", hideOthers)
 		if check then
-			check.show(not hud.inRun)
+			check.show(not hud.inRun and not corner.id)
 		end
 		safe("hats", drawHats)
 	end

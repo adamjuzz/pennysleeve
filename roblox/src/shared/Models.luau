@@ -219,6 +219,9 @@ S.carousel = { { "cyl", "8a4fd0", 0, 0.6, 0, 18, 1.2, 18 }, { "cyl", "ffd23e", 0
 S.container = { { "box", "ffffff", 0, 2.85, 0, 5.2, 5.6, 12.4 } }
 S.gazebo = { { "cyl", "e9dcc8", 0, 0.5, 0, 16, 1, 16 }, { "box", "fff6e6", 5, 5, 5, 0.6, 8, 0.6 }, { "box", "fff6e6", -5, 5, 5, 0.6, 8, 0.6 }, { "box", "fff6e6", 5, 5, -5, 0.6, 8, 0.6 }, { "box", "fff6e6", -5, 5, -5, 0.6, 8, 0.6 }, { "cyl", "ff9fc8", 0, 9.6, 0, 17, 1.4, 17 }, { "cyl", "ff9fc8", 0, 11.2, 0, 9, 2, 9 } }
 -- Weapon pictures reuse the models
+for k, v in require(script.Parent.CornerParts) do
+	S[k] = v
+end
 S.saw, S.boom, S.mine, S.bowl, S.bird = S.mower, S.boombox, S.banana, S.ball, S.pigeon
 Models.list = S
 

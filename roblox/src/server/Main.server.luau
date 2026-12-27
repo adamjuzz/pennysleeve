@@ -299,6 +299,24 @@ local function human(player)
 	return c and c:FindFirstChildOfClass("Humanoid")
 end
 
+-- ---------- Your corner: the place between runs ----------
+local Corners = require(script.Parent.Corners).new({
+	profiles = profiles, root = rootOf, tell = tellProfile, event = Track.event,
+	busy = function(player)
+		return roomOf[player] == nil or roomOf[player].phase ~= "lobby"
+	end,
+	friend = function(player, other)
+		local P = profiles[player]
+		return P and P.pals and P.pals[other] == true
+	end,
+	send = function(player, ...)
+		Msg:FireClient(player, ...)
+	end,
+	spent = function(player, n, why)
+		Track.coins(player, n, profiles[player].coins, why)
+	end,
+})
+
 local buy
 local function tag(player) -- the gold name tag that comes with VIP
 	local P, head = profiles[player], player.Character and player.Character:FindFirstChild("Head")
@@ -359,6 +377,7 @@ local function join(player, place)
 			x, z = q.x + 2, q.z + 2
 		end
 	end
+	Corners.leave(player)
 	local r = rootOf(player)
 	if r then
 		r.CFrame = CFrame.new(x, 3.5, z)
@@ -921,6 +940,8 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 		end
 	elseif type(what) == "string" and CREW[what] then
 		CREW[what](player, arg)
+	elseif type(what) == "string" and Corners.ACT[what] then
+		Corners.ACT[what](player, arg)
 	elseif type(what) == "string" and Progress.ACT[what] and (type(arg) ~= "number" or arg == arg) then -- gear, talents, crates, daily things
 		local had = P.coins
 		local got, stop = Progress.ACT[what](P, arg, os.time(), rng)
@@ -1057,6 +1078,7 @@ Players.PlayerRemoving:Connect(function(player)
 		list[player] = nil
 	end
 	goodbye(player)
+	Corners.gone(player)
 	if P then
 		local id = player.UserId
 		leaving[id] = (leaving[id] or 0) + 1

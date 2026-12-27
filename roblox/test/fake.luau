@@ -59,7 +59,7 @@ function Fake.new(opt)
 		end)
 	end
 	F.event = function(inst, name) return inst[name] end
-	event("Players", "PlayerAdded") event("Players", "PlayerRemoving") event("Player", "CharacterAdded") event("GuiButton", "Activated")
+	event("Players", "PlayerAdded") event("Players", "PlayerRemoving") event("Player", "CharacterAdded") event("GuiButton", "Activated") event("UserInputService", "TouchTapInWorld") event("UserInputService", "InputBegan")
 	event("RunService", "Heartbeat") event("RunService", "Stepped")
 	F.players = {}
 	local chars = {}
@@ -82,7 +82,12 @@ function Fake.new(opt)
 	F.pad = opt.pad
 	m("UserInputService", "GetLastInputType", function() return { Name = F.pad and "Gamepad1" or "Keyboard" } end)
 	function F.picked() return svc("GuiService").SelectedObject end
-	m("ContextActionService", "BindAction", function(_, _, fn) F.action = fn end)
+	m("ContextActionService", "BindAction", function(_, name, fn) F.actions = F.actions or {} F.actions[name] = fn if name == "Kick" then F.action = fn end end)
+	m("UserInputService", "GetMouseLocation", function() return F.mouse or roblox.Vector2.zero end)
+	m("Camera", "ViewportPointToRay", function(c, x, y)
+		local h = F.size.Y / 2 / math.tan(math.rad(c.FieldOfView) / 2)
+		return { Origin = c.CFrame.Position, Direction = c.CFrame:VectorToWorldSpace(roblox.Vector3.new((x - F.size.X / 2) / h, (F.size.Y / 2 - y) / h, -1).Unit) }
+	end)
 	m("Sound", "Play", function(s) F.sounds[s.Name] = (F.sounds[s.Name] or 0) + 1 F.playing[s] = true if F.onPlay then F.onPlay(s) end end)
 	F.playing = {}
 	m("Sound", "Stop", function(s) F.playing[s] = nil end)

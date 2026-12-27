@@ -20,6 +20,14 @@ if veteran then
 	for n = 1, level // 1000 do P.enc[n] = n < level // 1000 and 60 or level % 1000 + 3 end
 	P.evoWins, P.elites, P.album, P.eventGot, P.titles, P.title = { nail = 10, saw = 4, bird = 7 }, { stomp = 20, split = 11 }, { foreman = 40, mayor = 9 }, { true, true, true, true, true, true, true }, { gran = true }, "enc1"
 end
+if process.args[8] == "corner" then -- a corner that somebody worked on for a while
+	local P = F.saved.p7
+	F.saved.p21 = { ver = 2, level = 30, beaten = 30, album = { foreman = 3 }, buddies = { duck = 1 }, coins = 0, corner = { own = { fountain = true, carousel = true, sofa = true, telescope = true, musicbox = true, bubbler = true, teatable = true }, plant = { n = 2, day = 1 }, spots = { "teatable", "telescope", "musicbox", "bubbler", "fountain", "carousel", "bench", "pot", "lamp", "boom", "st_foreman", "snowman" } } }
+	P.level, P.beaten, P.coins, P.dailies, P.favs, P.kills, P.nices, P.blooms, P.weeks, P.masters = 40, 40, 2600, 9, 40, 9000, 23, 4, 1, 0
+	P.album, P.buddies = { foreman = 9, frost = 3, ringmaster = 2, walker = 900, runner = 900, brute = 90, spitter = 90, bomber = 90 }, { duck = 3, cat = 2, hedgehog = 1 }
+	P.corner = { seen = true, own = { sofa = true, campfire = true, pond = true, pinwheel = true, hammock = true, carousel = true, musicbox = true, bubbler = true, telescope = true, teatable = true, fountain = true }, plant = { n = 4, day = 5 },
+		spots = { "hammock", "st_foreman", "lamp", "tramp", "campfire", "petbed", "duck", "pond", "sofa", "gnome", "", "pinwheel" } }
+end
 F.runServer()
 F.me = F.addPlayer("Tester", 7)
 F.client(F.place:GetService("ReplicatedStorage").Shared.Words).trace = function(o, s) o:SetAttribute("En", s) end -- so buttons can still be found by their English name
@@ -114,6 +122,22 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 		press("Daily") press("Weekly event") F.ask(F.me, "week", 10) for _ = 1, 45 do F.step(1 / 30) end dump("weekgot") press("Continue")
 		F.tell("over", { won = true, level = 5, encore = 2, kills = 420, opened = true, ups = 1, rank = 15, got = { { k = "coins", n = 688 }, { k = "bolts", n = 6 }, { k = "gold", n = 1 }, { k = "gear", gear = "woolhat", q = 3, n = 1 }, { k = "event", n = 5 } } }) for _ = 1, 50 do F.step(1 / 30) end dump("encoreover") press("Continue")
 	end
+end
+if process.args[8] == "corner" then
+	local V3 = require("@lune/roblox").Vector3
+	local other = F.addPlayer("Mango", 21) F.ask(other, "hello")
+	local function go(n) for _ = 1, n do F.step(1 / 30) end end
+	local function walk(x, z) local r = F.root(F.me) r.CFrame = require("@lune/roblox").CFrame.new(700 + x, 3, z) go(20) end
+	F.fire(F.players[2].CharacterAdded, F.players[2].Character) go(20)
+	F.ask(F.me, "corner") go(90) dump("corner")
+	walk(11, 9) dump("cornerempty") F.actions.Corner(nil, { Name = "Begin" }, nil) -- nothing is tied to no key
+	F.actions.Corner(nil, require("@lune/roblox").Enum.UserInputState.Begin, { KeyCode = require("@lune/roblox").Enum.KeyCode.F }) go(60) dump("cornerpick")
+	F.ask(F.me, "cornerput", "11 st_frost") F.actions.Corner(nil, require("@lune/roblox").Enum.UserInputState.Begin, { KeyCode = require("@lune/roblox").Enum.KeyCode.ButtonB }) go(5)
+	for _, b in F.me.PlayerGui:GetDescendants() do if b.ClassName == "TextButton" and b.Text == "Close" and b.Parent.Visible then F.fire(b.Activated) end end go(30)
+	walk(-7, -8) F.ask(F.me, "cornerwater") go(40) dump("cornerplant")
+	F.ask(F.me, "cornerlist") for _, b in F.me.PlayerGui.HordeStreetCorner:GetDescendants() do if b.ClassName == "TextButton" and b.Text == "Visit others" and b.Visible and b.Parent.Visible then F.t += 1 F.fire(b.Activated) break end end for i = 1, 2 do F.tell("corners", { { id = 21, name = "Mango", n = 12, friend = true, nice = true, home = true }, { id = 30, name = "Averyveryverylongname99", n = 4, nice = true }, { id = 31, name = "Pebble", n = 0, nice = false } }) end go(10) dump("cornervisits")
+	F.server(F.place:GetService("ReplicatedStorage").Shared.Progress) F.ask(F.me, "corner", 21) go(60) dump("cornerother")
+	print("errors", #F.errors) process.exit(0)
 end
 if process.args[8] == "crew" then
 	dump("home") for _, b in F.me:FindFirstChild("PlayerGui"):GetDescendants() do if b.ClassName == "TextButton" and b.Text:sub(1, 5) == "Team " then F.fire(b.Activated) end end for _ = 1, 9 do F.step(1 / 30) end dump("team")
