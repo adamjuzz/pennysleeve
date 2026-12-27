@@ -74,6 +74,7 @@ function Extra.encore(lv, n)
 	end
 	local job = B.goal == "light" or B.goal == "push" or B.goal == "guard"
 	L.hp = max(B.hp, (6 + lv * 0.08) * (job and 0.75 or 1)) * (1 + 0.22 * n)
+	L.tough = 1.5
 	L.dmg = max(B.dmg, 3 + lv * 0.02) * (1 + 0.12 * n)
 	L.alive = min(100, floor(max(B.alive, job and 56 or 68) * (1 + 0.04 * n)))
 	if B.bossHp then

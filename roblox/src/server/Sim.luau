@@ -214,7 +214,7 @@ end
 function Sim:spawn(kind, x, z, opt)
 	local T = Data.FOES[kind]
 	local scale = (opt and opt.s) or (T.boss and 1 or self:rnd(0.94, 1.08))
-	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * Data.hpScale(max(0, self.t)) * ((opt and opt.hp) or 1)
+	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * (self.L.tough or 1) * Data.hpScale(max(0, self.t)) * ((opt and opt.hp) or 1)
 	local e = { id = self:id(), kind = Data.KIND_ID[kind], k = kind, T = T, x = x, z = z, vx = 0, vz = 0, rot = self:rnd(0, TAU), hp = hp, max = hp, r = T.r * scale, s = scale, sp = T.sp * self:rnd(0.9, 1.1), rise = 0.7, bite = 0, nails = 0, dance = 0, skid = 0, elite = opt and opt.elite, act = 2, cool = {} }
 	e.side = self:rnd(-1, 1) -- nobody walks in a straight line, so they come from everywhere
 	if (self.twist == "tiny" or self.twist == "giant") and not T.boss and not e.elite then

@@ -381,6 +381,13 @@ for lv, L in ipairs(Data.LEVELS) do
 		L.hp *= lv > 40 and L.goal == "guard" and 0.64 or lv > 20 and 0.78 or 1
 	end
 	L.dmg *= lv > 20 and 0.88 or 1 -- elites and movers have learnt a lot; this makes up for it
+	if lv > 30 then -- and by now you have the strongest talents
+		local more = math.min(1, (lv - 30) / 6)
+		L.tough = 1 + 0.5 * more -- not part of `hp`, because moves and talents grow with that
+		L.dmg *= 1 + 0.3 * more
+		L.alive = L.twist == "rush" and math.floor(L.alive * 0.88) or L.alive -- fast ones are worse than many
+		L.bossHp = L.bossHp and L.bossHp * (1 + 0.4 * more)
+	end
 end
 function Data.twist(k)
 	for _, T in Data.TWISTS do
