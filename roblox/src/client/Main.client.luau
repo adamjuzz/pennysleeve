@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds", "ticker", "puddle", "yarn", "bubble", "brolly", "cheese", "steps", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	for _, H in Data.HATS do
 		if not table.find(names, "hat" .. H.k) then
 			table.insert(names, "hat" .. H.k)
@@ -1320,6 +1320,16 @@ function FX.up()
 	play("up")
 end
 
+local drawZoo = require(script.Parent:WaitForChild("Zoo"))({ -- the zombies, bosses and moves of the later levels
+	FX = FX, ZOMBIE = ZOMBIE, HEAVY = HEAVY, BOSS = BOSS, TIPS = TIPS, BLOOD = BLOOD, things = things, get = get, put = put, pose = pose, ring = ring, burst = burst, streak = streak, play = play, near = near, plain = plain, hud = hud, lite = lite, world = world, rootOf = rootOf, player = me, Players = Players,
+	bump = function(much)
+		shake = max(shake, much)
+	end,
+	lastWarn = function()
+		return warns[#warns]
+	end,
+})
+
 -- ---------- Grocery bags ----------
 local bags = nil
 local BAGC = { Color3.fromHex("4bd5f0"), Color3.fromHex("ff8fc0"), Color3.fromHex("9be05a") }
@@ -1592,6 +1602,7 @@ local function plainPose(e, m) -- the simple part-built models, when Roblox does
 	end
 end
 
+local ROLLS = { ball = 1.7, tyre = 2.2, snowball = 2.7, yarn = 2.2, cheese = 4 } -- how high the middle is
 local frame = 0
 local function drawThings(dt)
 	frame += 1
@@ -1659,8 +1670,8 @@ local function drawThings(dt)
 		end
 		e.away = nil
 		local base = CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
-		if e.kind == "ball" or e.kind == "tyre" or e.kind == "snowball" then
-			local r = (e.kind == "ball" and 1.7 or e.kind == "tyre" and 2.2 or 2.7) * m.scale
+		if ROLLS[e.kind] then
+			local r = ROLLS[e.kind] * m.scale
 			local hop = max(0, 1 - (now - e.born) / 0.4)
 			pose(m, base * CFrame.new(0, hop * abs(sin(hop * 9)) * 2.5, 0), { roll = CFrame.new(0, r, 0) * CFrame.Angles((e.gone / r) % TAU, 0, 0) * CFrame.new(0, -r, 0) })
 		elseif e.under and e.kind ~= "sheet" and (not m.smooth or e.kind ~= "mole") then
@@ -1991,6 +2002,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("bags", drawBags, dt)
 	safe("effects", drawFx, dt)
 	safe("pots", drawPots, dt)
+	safe("zoo", drawZoo, now, dt)
 	safe("mark", drawMark)
 	safe("aim", aimStep)
 	safe("leaders", leadStep)

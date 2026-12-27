@@ -29,6 +29,15 @@ local GAIT = {
 	nurse = { leg = 1.62, amp = 0.55, knee = 0.8, lean = 0.12, sway = 0.08, arm = -0.6, arm2 = -0.3, fore = -0.8, wild = 0.3, limp = 0, head = 0.12, hop = 0.12 },
 	dj = { leg = 1.74, amp = 0.5, knee = 0.6, lean = -0.04, sway = 0.16, arm = -0.6, arm2 = -0.6, fore = -1.1, wild = 0.4, limp = 0, head = 0.16, wide = 0.3, hop = 0.35 },
 	ringmaster = { leg = 2.1, amp = 0.6, knee = 0.8, lean = -0.06, sway = 0.1, arm = -0.5, arm2 = -0.6, fore = -0.8, wild = 0.5, limp = 0, head = 0.12, wide = 0.12, hop = 0.12 },
+	courier = { leg = 1.8, amp = 0.75, knee = 1.2, lean = 0.3, sway = 0.06, arm = -0.3, arm2 = -0.9, fore = -1.1, wild = 0.35, limp = 0, head = 0.12, hop = 0.3 },
+	trolley = { leg = 1.68, amp = 0.55, knee = 0.8, lean = 0.3, sway = 0.05, arm = -1.15, arm2 = -1.15, fore = -0.25, wild = 0.03, limp = 0, head = 0.1 },
+	paster = { leg = 1.68, amp = 0.45, knee = 0.6, lean = 0.05, sway = 0.13, arm = -0.15, arm2 = -0.9, fore = -0.5, wild = 0.2, limp = 0, head = 0.14, wide = 0.1 },
+	washer = { leg = 1.6, amp = 0.5, knee = 0.6, lean = 0.08, sway = 0.12, arm = -1.5, arm2 = -1.5, fore = -0.5, wild = 0.08, limp = 0, head = 0.12, wide = 0.75, hop = 0.12 },
+	ladder = { leg = 1.74, amp = 0.42, knee = 0.6, lean = 0.12, sway = 0.15, arm = -0.3, arm2 = -0.8, fore = -0.6, wild = 0.3, limp = 0.15, head = 0.1 },
+	hush = { leg = 1.97, amp = 0.28, knee = 0.35, lean = -0.04, sway = 0.04, arm = -0.15, arm2 = -0.5, fore = -1.1, wild = 0.06, limp = 0, head = 0.16 },
+	gong = { leg = 1.74, amp = 0.34, knee = 0.4, lean = 0.04, sway = 0.2, arm = -0.35, arm2 = -0.6, fore = -0.7, wild = 0.25, limp = 0, head = 0.08, wide = 0.2 },
+	purl = { leg = 1.5, amp = 0.42, knee = 0.5, lean = 0.02, sway = 0.24, arm = -0.55, arm2 = -0.55, fore = -0.9, wild = 0.3, limp = 0, head = 0.12, wide = 0.35 },
+	suds = { leg = 1.45, amp = 0.4, knee = 0.5, lean = -0.03, sway = 0.18, arm = -0.45, arm2 = -0.45, fore = -0.9, wild = 0.35, limp = 0, head = 0.1, wide = 0.4, hop = 0.2 },
 }
 Animate.GAIT = GAIT
 
@@ -195,6 +204,117 @@ function ACTS.arms(J, t, len, s, p) -- both arms out, and round and round
 end
 Animate.LINGER = { toss = 0.3, leap = 0, arms = 2.6, heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.35, spikes = 0.45, juggle = 1.1, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
 
+-- Late arrivals. Joints that only one of them has, moving whatever the rest does
+local ALSO = {}
+function ALSO.trolley(J, e, now, s)
+	local fast = clamp(e.v / 30, 0, 1)
+	J.cart = V(0, abs(sin(now * 31)) * 0.09 * fast * s, 0) * A(sin(now * 27) * 0.02 * fast - (e.act == "trolley" and now - e.actAt < e.actLen and 0.12 or 0), sin(now * 9) * 0.03 * fast, 0)
+	J.tail = A(-0.9 + fast * 0.9 + sin(now * 13) * 0.14, sin(now * 8 + e.phase) * 0.25, 0)
+end
+function ALSO.ladder(J, e, now)
+	J.steps = A(-0.06 + sin(now * 5 + e.phase) * 0.025, 0, 0.1 + sin(now * 3.4 + e.phase) * 0.05)
+end
+function ALSO.gong(J, e, now)
+	J.pend = A(0, 0, sin(now * pi * 2) * 0.42) -- once a second, there and back
+	J.bigHand = A(0, 0, -floor(now * 2) * pi / 6 - (e.act == "hands" and now * 5 or 0))
+end
+function ALSO.purl(J, e, now, s)
+	J.scarf = A(-0.12 - clamp(e.v / 40, 0, 0.8) + sin(now * 4) * 0.1, sin(now * 2.6) * 0.3, 0)
+	J.wool = V(0, abs(sin(now * 5)) * 0.06 * s, 0) * A(0, 0, sin(now * 2.5) * 0.06)
+end
+function ALSO.suds(J, e, now, s)
+	local quick = e.act == "spin" and 26 or 3.2
+	e.drum = ((e.drum or 0) + quick / 60) % (2 * pi)
+	J.drum = A(0, 0, e.drum)
+	J.foam = V(0, sin(now * 6.1) * 0.05 * s, 0) * A(sin(now * 3.3) * 0.05, 0, sin(now * 4.7) * 0.06)
+end
+function ACTS.deliver(J, t, len, s, p) -- bends down, puts the box on the ground and pats it
+	local down, back = ease(t / (len * 0.4)), ease((t - len * 0.75) / (len * 0.3))
+	local k = down * (1 - back)
+	arms(J, -1.5 * k, -1.5 * k - 0.3 + abs(sin(t * 18)) * 0.25 * k, -0.2, -0.3, 0.05)
+	J.body, J.head = A(1.0 * k, 0, 0), A(-0.6 * k, 0, 0)
+	legs(J, -0.7 * k, -0.5 * k, 1.1 * k, 0.9 * k, 0.1)
+	return V(0, -0.35 * s * k, 0)
+end
+function ACTS.trolley(J, t, len, s, p, w) -- rocks the trolley back and forth, then jumps on
+	if t < len then
+		local u = ease(t / 0.2)
+		local rock = sin(t * 13)
+		arms(J, (-1.15 + rock * 0.12) * u, (-1.15 + rock * 0.12) * u, -0.35 - rock * 0.2, -0.35 - rock * 0.2, 0.05)
+		J.body, J.head = A(0.3 + rock * 0.1, 0, 0), A(-0.35, 0, sin(t * 30) * 0.06)
+		legs(J, 0.5 + rock * 0.2, -0.3, 0.3, 0.4 + max(0, rock) * 0.5, 0)
+		return V(0, -0.15 * s, rock * 0.35 * s - 0.3 * s * u)
+	end
+	local f = sin(t * 9)
+	arms(J, -1.35, -1.35, -0.2, -0.2, 0.08)
+	J.body, J.head = A(0.45, 0, f * 0.06), A(-0.6, 0, f * 0.1)
+	legs(J, 1.15 + f * 0.12, 1.0 - f * 0.12, 0.25, 0.35, 0.12)
+	return V(0, 0.55 * s, 0.1 * s)
+end
+function ACTS.dizzy(J, t, len, s, p) -- one hand on the head, knees like jelly
+	local u = ease(t / 0.12) * (1 - ease((t - len + 0.25) / 0.25))
+	local q = t * 6
+	arms(J, -2.3 * u, (0.3 + sin(q) * 0.4) * u, -1.7 * u, -0.5 * u, 0.45 * u)
+	J.body, J.head = A((0.12 + cos(q) * 0.16) * u, 0, sin(q) * 0.24 * u), A((0.2 + sin(q) * 0.25) * u, 0, cos(q) * 0.4 * u)
+	legs(J, sin(q) * 0.25 * u, -sin(q) * 0.25 * u, 0.3 * u, 0.3 * u, 0.2 * u)
+	return V(sin(q) * 0.25 * s * u, -0.12 * s * u, 0)
+end
+function ACTS.hush(J, t, len, s) -- a finger to the lips, very tall, and then she looks round
+	local u = ease(t / 0.18) * (1 - ease((t - len + 0.15) / 0.15))
+	arms(J, -0.35 * u, -1.25 * u, -1.2 * u, -2.25 * u, 0.1)
+	J.armR = A(-1.25 * u, 0.55 * u, 0.12 * u)
+	J.body, J.head = A(-0.1 * u + (t < 0.4 and sin(t * 8) * 0.25 or 0), 0, 0), A(0.12 * u, sin(t * 2.6) * 0.65 * u, 0)
+	legs(J, 0, 0, 0.03, 0.03, 0.03)
+	return V(0, 0.12 * s * u, 0)
+end
+function ACTS.hands(J, t, len, s, p) -- points like the two hands of a clock, tick, tick, tick
+	local u = ease(t / 0.25) * (1 - ease((t - len - 3.9) / 0.3))
+	local n = floor(t / 0.5)
+	local k = (n + ease((t % 0.5) / 0.14)) * pi / 6
+	J.armL, J.armR = A(0, 0, (pi * 0.5 + sin(k) * 1.2) * u), A(0, 0, -(pi * 0.5 + cos(k * 0.5) * 1.2) * u)
+	J.foreL, J.foreR = A(-0.05, 0, 0), A(-0.05, 0, 0)
+	J.body, J.head = A(0, 0, (n % 2 == 0 and 0.1 or -0.1) * u), A(-0.1, (n % 2 == 0 and 0.25 or -0.25) * u, 0)
+	legs(J, 0, 0, 0.05, 0.05, p.wide)
+	return V(0, abs(sin(t / 0.5 * pi)) * 0.12 * s * u, 0)
+end
+function ACTS.chime(J, t, len, s, p) -- hits the bells on his own shoulders: left, right, left, right
+	local u = ease(t / 0.2) * (1 - ease((t - len - 1.3) / 0.3))
+	local q = sin(t * 12)
+	arms(J, (-2.5 + q * 0.3) * u, (-2.5 - q * 0.3) * u, (-1.3 + q * 0.4) * u, (-1.3 - q * 0.4) * u, -0.15 * u)
+	J.body, J.head, J.jaw = A(-0.08 * u, 0, q * 0.13 * u), A(0, 0, -q * 0.22 * u), A(0.5 * u, 0, 0)
+	legs(J, 0, 0, 0.15 * u, 0.15 * u, p.wide)
+	return V(0, abs(q) * 0.2 * s * u, 0)
+end
+function ACTS.stitch(J, t, len, s, p) -- the needles go so fast that you hardly see them
+	local u = ease(t / 0.2) * (1 - ease((t - len - 1.0) / 0.3))
+	local q = t * 23
+	arms(J, (-1.25 + sin(q) * 0.28) * u, (-1.25 - sin(q) * 0.28) * u, (-0.55 - cos(q) * 0.3) * u, (-0.55 + cos(q) * 0.3) * u, -0.3 * u)
+	J.body, J.head = A(0.22 * u, sin(q * 0.25) * 0.16 * u, 0), A(0.18 * u, 0, sin(q * 0.5) * 0.08 * u)
+	legs(J, -0.2 * u, 0.15 * u, 0.35 * u, 0.2 * u, p.wide)
+	return V(0, abs(sin(q * 0.5)) * 0.12 * s * u, 0)
+end
+function ACTS.spin(J, t, len, s, p) -- the last minute of the washing: everything rattles
+	local u = ease(t / 0.3) * (1 - ease((t - len - 1.6) / 0.3))
+	arms(J, -0.5 * u, -0.5 * u, -1.6 * u, -1.6 * u, (0.85 + sin(t * 41) * 0.1) * u)
+	J.body, J.head, J.jaw = A(sin(t * 47) * 0.05 * u, sin(t * 11) * 0.3 * u, sin(t * 39) * 0.07 * u), A(sin(t * 43) * 0.1 * u, 0, sin(t * 37) * 0.12 * u), A(0.4 * u, 0, 0)
+	legs(J, sin(t * 22) * 0.2 * u, -sin(t * 22) * 0.2 * u, 0.2 * u, 0.2 * u, p.wide)
+	return V(sin(t * 33) * 0.14 * s * u, abs(sin(t * 22)) * 0.3 * s * u, 0)
+end
+function ACTS.socks(J, t, len, s, p) -- marches on the spot
+	local u = ease(t / 0.15) * (1 - ease((t - len - 1.1) / 0.3))
+	local f = sin(t / 0.15 * pi / 2)
+	arms(J, f * 0.9 * u, -f * 0.9 * u, -1.1 * u, -1.1 * u, 0.2)
+	J.body, J.head = A(-0.12 * u, -f * 0.15 * u, f * 0.1 * u), A(-0.1 * u, f * 0.1 * u, 0)
+	legs(J, -max(0, f) * 1.1 * u, -max(0, -f) * 1.1 * u, max(0, f) * 1.4 * u, max(0, -f) * 1.4 * u, p.wide * 0.6)
+	return V(0, abs(f) * 0.3 * s * u, 0)
+end
+for k, secs in { deliver = 0, trolley = 1.4, dizzy = 0, hush = 0, hands = 4.2, chime = 1.6, stitch = 1.3, spin = 1.9, socks = 1.4 } do
+	Animate.LINGER[k] = secs
+end
+for new, old in { gong = "girders", yarn = "tyres", cage = "stitch", bubbles = "burst" } do
+	ACTS[new], Animate.LINGER[new] = ACTS[old], Animate.LINGER[old]
+end
+
 for new, old in { anchor = "tyres", cannons = "girders", tide = "girders", swarm = "burst", comb = "hat", zap = "spikes", decree = "hat", stamps = "girders", medals = "tyres" } do -- same movement, other trouble
 	ACTS[new], Animate.LINGER[new] = ACTS[old], Animate.LINGER[old]
 end
@@ -230,6 +350,9 @@ function Animate.foe(J, e, now, dt, near)
 	local p, s, age = GAIT[e.kind], e.m.scale, now - e.born
 	if e.kind == "mole" then
 		J.mound = V(0, -4 * s, 0)
+	end
+	if ALSO[e.kind] then
+		ALSO[e.kind](J, e, now, s)
 	end
 	if e.under and e.kind ~= "sheet" then -- only the soil shows, and only for the mole
 		J.mound = V(sin(now * 31) * 0.12, 5.9 * s + abs(sin(now * 17)) * 0.25, 0) * A(sin(now * 23) * 0.1, now * 2, 0)
@@ -489,6 +612,20 @@ end
 function THING.glob(_, e, now)
 	local q = now * 13 + e.phase
 	return V(0, 2.2 + sin(q) * 0.25, 0) * A(q * 0.6, 0, sin(q * 0.8) * 0.5) * V(0, -2.2, 0)
+end
+function THING.ticker(J, e, now) -- shakes more and more, the closer it gets
+	local left = (e.a or 100) / 100
+	local q, wild = now * (9 + (1 - left) * 34), 0.03 + (1 - left) ^ 2 * 0.16
+	local y, u = hop(e, now, 1.6, 0.35)
+	J.hand = A(0, -(1 - left) * 2 * pi, 0)
+	return V(0, y + abs(sin(q)) * wild * 3, 0) * A(0, (1 - u) * 3, sin(q) * wild)
+end
+function THING.puddle(_, e, now) -- spreads out, and dries up at the end
+	local u = clamp((now - e.born) / 0.3, 0, 1)
+	return V(0, (u - 1) * 0.25, 0)
+end
+function THING.bubble(_, e, now)
+	return V(0, sin(now * 3 + e.phase) * 0.35, 0) * A(0, now * 1.4 + e.phase, sin(now * 5 + e.phase) * 0.2)
 end
 function Animate.thing(J, e, now)
 	local fn = THING[e.kind]

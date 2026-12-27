@@ -500,7 +500,7 @@ local function flush(R) -- send this tick's news
 				end
 			end
 			if h and not p.down then
-				local want = Data.WALK * p.st.speed
+				local want = Data.WALK * p.st.speed * ((p.slow or 0) > 0 and 0.55 or 1) -- slow: in a puddle of glue
 				if math.abs(h.WalkSpeed - want) > 0.01 then
 					h.WalkSpeed = want
 				end

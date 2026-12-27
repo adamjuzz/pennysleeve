@@ -4,7 +4,7 @@
 local fs = require("@lune/fs")
 local Fake = require("./fake")
 
-local FILES = { "client/Hud", "client/Main.client", "server/Sim", "server/Main.server", "shared/Data", "shared/Progress", "shared/Store", "shared/Extra", "client/Pages" }
+local FILES = { "client/Hud", "client/Main.client", "client/Zoo", "server/Sim", "server/Main.server", "shared/Data", "shared/Progress", "shared/Store", "shared/Extra", "client/Pages" }
 -- Text in these places is never shown
 local CODE = "^(GetService|new|make|IsA|FindFirstChild|FindFirstChildOfClass|FindFirstChildWhichIsA|WaitForChild|SetAttribute|GetAttribute|GetPropertyChangedSignal|SetCore|StarterGui|warn|print|error|assert|implement|Create|BindAction|BindToRenderStep|GetDataStore|GetOrderedDataStore|Kick)$"
 local CODES = {}
