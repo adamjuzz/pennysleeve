@@ -803,6 +803,7 @@ do
 	s, p = alone(10, 2) n = 0 s.fav = { k = "lamp", x = 0, z = 12 } go(s, 10, function(fx) n += camps(fx) end) check("nor under the broken lamp", n == 0)
 	s, p = game(7, 3) s:addPlayer(2, p.own, 90, 90) s.director = function() end local q = s.players[2] go(s, 15, function() p.hp, q.hp = p.max, q.max q.x = 90 - s.t * 5 % 60 end) check("a friend who walks keeps the crowd as it is", s:bored() == 1)
 end
+do local won = 0 for seed = 1, 3 do local s, p = game(7, seed) for i = 2, 3 do s:addPlayer(i, p.own, i * 4 - 8, 12) end go(s, 120) won += (s.won or not s.over) and 1 or 0 end check("three friends who never move lose too", won == 0, won) end
 -- a job does not do itself
 for _, lv in { 3, 9 } do local s, p = game(lv, 2) go(s, 160, function() p.hp = p.max end) check(`nobody does the job of level {lv} for you`, not s.won and s:progress() < 0.1, s:progress()) end
 -- nothing knocks you over in one go

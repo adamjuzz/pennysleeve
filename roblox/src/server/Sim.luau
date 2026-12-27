@@ -3809,7 +3809,7 @@ function Sim:step(dt)
 		if p.down then -- a friend standing next to you gets you back up
 			local help = false
 			for _, q in self.players do
-				if not q.down and not p.quit and dist(p.x, p.z, q.x, q.z) < 7 then
+				if not q.down and not p.quit and (q.still or 0) < Data.HARD.long and dist(p.x, p.z, q.x, q.z) < 7 then -- a whole team that never moves cannot keep itself up
 					help = true
 				end
 			end
