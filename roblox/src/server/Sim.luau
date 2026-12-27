@@ -31,8 +31,8 @@ function Sim.new(level, seed, base, day, encore)
 	if self.L.goal == "daily" then -- as hard as the level you are on, with today's twists
 		self.base = base or 5
 		self.tier, self.daily = floor(self.base * 0.75), day or 0
-		local like = Data.LEVELS[max(2, floor(self.base * 0.75))] -- a little easier than your own level: the twists make up for it
-		self.L = { goal = "survive", need = Data.DAILY_SECS, alive = like.alive, hp = like.hp, dmg = like.dmg, mix = table.clone(like.mix) }
+		local like = Data.LEVELS[max(2, floor(self.base * 0.6))] -- easier than your own level: the twists make up for it, and there is no help after a loss
+		self.L = { goal = "survive", need = Data.DAILY_SECS, alive = floor(like.alive * 0.9), hp = like.hp * 0.85, dmg = like.dmg * 0.85, grow = like.grow, rest = max(0.6, like.rest or 0), mix = table.clone(like.mix) }
 	end
 	if self.L.goal == "night" then
 		self.L = table.clone(self.L)
@@ -124,7 +124,8 @@ function Sim:stats(p)
 		local I = Data.ITEMS[k]
 		s[I.stat] += I.v * n
 	end
-	s.atk += Data.HARD.bag * min(40, p.took or 0)
+	local took = min(40, p.took or 0)
+	s.atk *= 1 + Data.HARD.bag * took + Data.HARD.soon * min(6, took)
 	s.armor = min(s.armor, 0.7)
 	local team = Data.teams(p.inv)
 	for k, T in team do
@@ -217,7 +218,7 @@ end
 function Sim:spawn(kind, x, z, opt)
 	local T = Data.FOES[kind]
 	local scale = (opt and opt.s) or (T.boss and 1 or self:rnd(0.94, 1.08))
-	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * (self.L.tough or 1) * Data.hpScale(max(0, self.t), self.L.goal == "night") * self:bored() * ((opt and opt.hp) or 1)
+	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * (self.L.tough or 1) * Data.hpScale(max(0, self.t), self.L) * self:bored() * ((opt and opt.hp) or 1)
 	local e = { id = self:id(), kind = Data.KIND_ID[kind], k = kind, T = T, x = x, z = z, vx = 0, vz = 0, rot = self:rnd(0, TAU), hp = hp, max = hp, r = T.r * scale, s = scale, sp = T.sp * self:rnd(0.9, 1.1), rise = 0.7, bite = 0, nails = 0, dance = 0, skid = 0, elite = opt and opt.elite, act = 2, cool = {}, born = self.t }
 	e.side = self:rnd(-1, 1) -- nobody walks in a straight line, so they come from everywhere
 	if (self.twist == "tiny" or self.twist == "giant") and not T.boss and not e.elite then
@@ -245,7 +246,7 @@ function Sim:elite(x, z)
 		k = "walker"
 	end
 	local hard = self.tier > 6
-	local e = self:spawn(k, x, z, { hp = (hard and 270 or 120) / Data.FOES[k].hp * self:crowd(), s = k == "brute" and 1.45 or 1.7, elite = true })
+	local e = self:spawn(k, x, z, { hp = (hard and 270 or 120) * (self.L.goal == "hunt" and hard and 0.65 or 1) / Data.FOES[k].hp * self:crowd(), s = k == "brute" and 1.45 or 1.7, elite = true })
 	local last = self.lastTrait
 	repeat
 		e.trait = Data.TRAIT_ORDER[self.rng:NextInteger(1, #Data.TRAIT_ORDER)]
@@ -3264,7 +3265,7 @@ function Sim:foeStep(e, dt)
 					local m = e.T.moves
 					e.turn = (e.turn or 0) % #m + 1
 					self:show("act", e.id, m[e.turn], WIND[m[e.turn]])
-					e.act = ACT[m[e.turn]](self, e, p) * (e.angry and 0.72 or 1)
+					e.act = ACT[m[e.turn]](self, e, p) * (e.angry and 0.72 or 1) * Data.HARD.pause
 				end
 			end
 		elseif e.k == "spitter" then

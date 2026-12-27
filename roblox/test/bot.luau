@@ -18,11 +18,13 @@ local lazy, tries_, helped = process.env.LAZY, tonumber(process.env.TRIES) or 3,
 local stuck = lazy ~= nil and lazy ~= "noups"
 -- TUNE="grow=2 top=18" tries other numbers from Data.HARD
 for k, v in (process.env.TUNE or ""):gmatch("(%w+)=([%d.]+)") do Data.HARD[k] = tonumber(v) end
+-- PAST=24: somebody who has won 24 levels, for the daily challenge (-1) and All night (0)
 -- LV="alive=30 dmg=0.7" changes the levels that are played
 for lv = from, to do for k, v in (process.env.LV or ""):gmatch("(%w+)=([%d.]+)") do Data.LEVELS[lv][k] = tonumber(v) end end
 -- One profile that grows the way a player's does: open crates, merge, wear the best, upgrade, learn talents
 -- PICKS=1 or PICKS=2 always takes the first or the second of a choice, otherwise luck decides
 local clock = 1.8e9
+if process.env.LATE then for lv = 1, 60 do Data.LEVELS[lv].grow = 1 + math.max(0, lv - 10) / 50 * tonumber(process.env.LATE) end end
 local rng = F.env.Random.new(from * 7 + n + 1000 * (tonumber(process.args[4]) or 0))
 local P = Progress.clean(nil, clock)
 local A = Progress.ACT
@@ -56,7 +58,7 @@ local function beaten(lv)
 	for _, won in { false, true } do Progress.finish(P, { level = lv, won = won, done = 0.6, coins = 60, coinMult = 1 + Progress.power(P).coin, kills = 200 + lv * 15, hp = 0.6 }, clock, rng) clock += 3000 end
 	spend()
 end
-for lv = 1, from - 1 do beaten(lv) end -- the levels before, won on the second try, about 14 levels a day
+for lv = 1, tonumber(process.env.PAST) or from - 1 do beaten(lv) end -- the levels before, won on the second try, about 14 levels a day
 local function value(b)
 	local v = 0
 	for _, o in b.items do v += o.type == "evo" and 9 or o.type == "weapon" and 2 * o.n + (o.to > o.n and 1 or 0) or 1.4 end
@@ -160,6 +162,7 @@ for lv = from, to do
 						local m = math.sqrt(dx * dx + dz * dz)
 						d = m > 2 and { dx / m, dz / m } or { 0, 0 }
 					elseif stuck then d = { 0, 0 } end
+					if lazy == "noups" and p.bags then for _, b in p.bags.list do b.land = 9 end end -- or it would step on one by accident
 					if lazy == "stand" and p.bags then
 						local best, bv = nil, -1
 						for _, b in p.bags.list do local v = value(b) if v > bv then best, bv = b, v end end
@@ -188,7 +191,7 @@ for lv = from, to do
 			table.insert(secs, s.won and "WON" .. math.floor(s.t) or s.over and math.floor(s.t) or "NOEND")
 			if tries < tries_ then continue end
 			print(`L{lv} {s.L.goal} {lazy} won {wins}/{tries_} secs {table.concat(secs, " ")} done {math.floor(far * 100)}%`)
-			beaten(lv)
+			if lv > 0 then beaten(lv) end
 			break
 		end
 		local p = s.players[1]

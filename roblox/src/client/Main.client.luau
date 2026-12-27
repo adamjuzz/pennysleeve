@@ -1004,6 +1004,18 @@ function FX.pot(x, z, t, r)
 	FX.warn("circle", x, z, r, 0, t, SUN)
 	table.insert(pots, { m = get("pot", 1), x = x, z = z, r = r, t = t, spin = math.random() * TAU })
 end
+local camped = false -- they have told you once
+function FX.camp(x, z, t, r, id) -- somebody stood still for too long: a tyre is on its way
+	FX.warn("circle", x, z, r, 0, t)
+	table.insert(pots, { m = get("tyre", 1.3), x = x, z = z, r = r, t = t, spin = math.random() * TAU, tyre = true })
+	if id == me.UserId then
+		play("slip")
+		if not camped then
+			camped = true
+			hud.note("Keep moving! If you stand still, they throw tyres at you")
+		end
+	end
+end
 local function drawPots(dt)
 	for i = #pots, 1, -1 do
 		local q = pots[i]
@@ -1011,6 +1023,14 @@ local function drawPots(dt)
 		if q.t <= 0 then
 			put(q.m)
 			table.remove(pots, i)
+			if q.tyre then
+				ring(q.x, q.z, q.r, Color3.fromHex("c9c4d4"), 0.3)
+				burst(q.x, 1, q.z, Color3.fromHex("8a96a3"), 8, 20, 1)
+				if near(q.x, q.z) then
+					play("clang")
+				end
+				continue
+			end
 			ring(q.x, q.z, q.r, Color3.fromHex("e8814f"), 0.3)
 			burst(q.x, 1, q.z, Color3.fromHex("d9693f"), 5, 20, 0.9)
 			burst(q.x, 1.5, q.z, Color3.fromHex("ff6fae"), 3, 16, 0.7)
@@ -1588,7 +1608,7 @@ function ON.start(r)
 	aim = nil
 	hud.banner(r.half and "On from half way!" or Data.goalText(r.level))
 	if r.help then
-		hud.note(`The neighbours lend you a hand: {r.help * 6}% more damage, {r.help * 8}% more health`)
+		hud.note(`The neighbours lend you a hand: {r.help * 20}% more damage, {r.help * 20}% more health`)
 	end
 	local job = Data.LEVELS[r.level].goal
 	if job == "light" then

@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 27
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 28
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -763,5 +763,59 @@ local coins, at = seen.profile.coins, seen.profile.talents F.ask(F.me, "pick", "
 for _, j in { "x", 0 / 0, {}, 3, true } do F.ask(F.me, "pick", j) F.ask(F.me, "talent", j) end F.ask(F.me, "pick") run(F, 0.3) check("junk does nothing", seen.profile.talents == at and seen.profile.coins == coins and #F.errors == 0, F.errors[1])
 local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end F.ask(F.me, "play", 6) run(F, 1) check("the run knows your choices", cur and cur.players[1].perk.quick and cur.players[1].perk.tenth) F.ask(F.me, "kick") run(F, 6)
 F.close() check("saved", F.saved.p1.path == 2 and F.saved.p1.talents == at and F.saved.p1.picks[1] == 2) check("no script errors", #F.errors == 0, F.errors[1])
+end
+if part == "28" then
+-- Standing still: it never wins, there is a warning first, and where the game asks you to stay it is allowed
+local F, seen = world({ saved = { p1 = { ver = 2, level = 6, beaten = 5 } } }) local Sh = F.place:GetService("ReplicatedStorage").Shared local D, Pr = F.server(Sh.Data), F.server(Sh.Progress) local Rules = F.server(F.place:GetService("ServerScriptService").Sim)
+local H, NOW = D.HARD, 1.8e9
+local function game(lv, seed, help) local s = Rules.new(lv, seed, lv) local own = Pr.power(Pr.clean({ ver = 2, level = math.max(1, lv), beaten = math.max(0, lv - 1) }, NOW)) Pr.lend(own, help or 0) return s, s:addPlayer(1, own, 0, 12) end
+local function go(s, secs, each) for _ = 1, math.floor(secs * 20 + 0.5) do if s.over then break end s:step(0.05) if each then each(s.fx) end s.fx = {} for _, p in s.players do p.out = {} end end end
+local function camps(fx) local n = 0 for _, f in fx do if f[1] == "camp" then n += 1 end end return n end
+-- a still player loses, also with all the help there is, in every kind of level
+for _, lv in { 1, 2, 3, 5, 7, 9, 14, 20, 34, 45, 60 } do
+	local won, long = 0, 0
+	for seed = 1, 3 do local s = game(lv, seed, seed == 3 and 5 or 0) go(s, 200) won += (s.won or not s.over) and 1 or 0 long = math.max(long, s.t) end
+	check(`standing still loses level {lv}`, won == 0 and long < (lv == 1 and 45 or 75), math.floor(long))
+end
+do local s = game(1, 5) go(s, 100) check("on the first level you have time to notice", s.t > 18 and s.t < 40, math.floor(s.t)) end
+do local s = game(0, 4) go(s, 200) check("All night does not go on by itself either", s.over and s.t < 90, math.floor(s.t)) local q = Rules.new(-1, 3, 10, 20000) q:addPlayer(1, Pr.power(Pr.clean(nil, NOW)), 0, 12) go(q, 120) check("nor the daily challenge", q.over and not q.won, math.floor(q.t)) end
+-- a camper gets the warning first: nobody else is on the street here
+local function alone(lv, seed) local s, p = game(lv, seed) s.director = function() end return s, p end
+do
+	local s, p = alone(10, 1) local told, hit, r, id
+	go(s, 12, function(fx) for _, f in fx do if f[1] == "camp" and not told then told, r, id = s.t, f[5], f[6] check("seven values at most", #f <= 8) end end if not hit and p.hp < p.max then hit = s.t end end)
+	check("three seconds, then a warning", told and told >= H.wait and told < H.wait + 0.3 and id == 1, told) check("then the tyre, not before", hit and hit - told >= H.fall - 0.06 and hit - told < H.fall + 0.2, hit)
+	local most = p.max * 0.35 local was, took = nil, {}
+	s, p = alone(10, 1) was = p.hp go(s, 12, function() if p.hp < was then table.insert(took, was - p.hp) end was = p.hp end)
+	check("every next one is harder", #took >= 3 and took[2] > took[1] and took[3] > took[2], #took) check("but never half of your health", took[1] < most / 2 and math.max(table.unpack(took)) <= most)
+	local a, b = alone(1, 1) local first go(a, 8, function() if not first and b.hp < b.max then first = (b.max - b.hp) / b.max end end) check("softer on the first level", first and first < took[1] / p.max * 0.5, first)
+end
+do
+	local s, p = alone(10, 1) go(s, 20, function(fx) if camps(fx) > 0 then p.x += 8 end end) check("a few steps away and it misses", p.hp == p.max and (p.campN or 0) > 0)
+	s, p = alone(10, 1) local n = 0 go(s, 20, function(fx) p.x += 0.4 if p.x > 40 then p.x = -40 end n += camps(fx) end) check("who walks is left alone", n == 0)
+	s, p = alone(10, 1) n = 0 go(s, 12, function(fx) p.x = math.floor(s.t * 4) % 2 * 3 n += camps(fx) end) check("wiggling is standing still", n >= 3, n)
+end
+-- where the game asks you to stay
+do
+	local s, p = game(3, 2) local n, lit = 0, 0 go(s, 60, function(fx) p.hp = p.max if s.job then p.x, p.z = s.job.x + 4, s.job.z end n += camps(fx) end) check("nobody throws at a lantern", n == 0 and s.done >= 2, s.done)
+	s, p = game(7, 2) n = 0 go(s, 25, function(fx) p.hp = p.max p.x, p.z = 6, 0 n += camps(fx) end) check("nor at the lemonade stand", n == 0 and s.job.k == "stand") check("but the crowd gets tougher there", s:bored() > 2, s:bored()) p.x = 14 go(s, 0.1) check("until you take a few steps", s:bored() == 1)
+	s, p = alone(20, 2) n = 0 s.hushed = { e = { T = { dmg = 1 } }, x = 0, z = 12, from = -9, to = 1e9, fined = {} } go(s, 10, function(fx) n += camps(fx) end) check("nor when the librarian said shh", n == 0)
+	s, p = alone(10, 2) n = 0 s.fav = { k = "lamp", x = 0, z = 12 } go(s, 10, function(fx) n += camps(fx) end) check("nor under the broken lamp", n == 0)
+	s, p = game(7, 3) s:addPlayer(2, p.own, 90, 90) s.director = function() end local q = s.players[2] go(s, 15, function() p.hp, q.hp = p.max, q.max q.x = 90 - s.t * 5 % 60 end) check("a friend who walks keeps the crowd as it is", s:bored() == 1)
+end
+-- a job does not do itself
+for _, lv in { 3, 9 } do local s, p = game(lv, 2) go(s, 160, function() p.hp = p.max end) check(`nobody does the job of level {lv} for you`, not s.won and s:progress() < 0.1, s:progress()) end
+-- bags and old zombies
+do
+	local s, p = game(5, 1) local near = 1e9 for _, at in { { 101, 101 }, { -101, 101 }, { 101, 0 }, { 0, -101 }, { 101, -101 } } do p.x, p.z = at[1], at[2] for _ = 1, 30 do s:sendBags(p, 1, false) for _, b in p.bags.list do near = math.min(near, math.sqrt((b.x - p.x) ^ 2 + (b.z - p.z) ^ 2)) end end end check("no bag lands on your head, not even in a corner", near > 6, near) p.bags = nil
+	local was = p.st.atk s:give(p, { type = "item", k = "shoes", n = 2 }) check("every thing from a bag makes you stronger", math.abs(p.st.atk / was - 1 - 2 * H.bag) < 1e-6)
+	local e = s:spawn("walker", 50, 50) check("a new zombie walks as always", s:hurry(e, 8) == 8) s.t += H.calm + 10 check("one that waited is faster", s:hurry(e, 8) > 12) s.t += 100 check("up to a point", s:hurry(e, 8) == H.top) local b = s:spawn("foreman", 40, 40) b.born = -99 check("bosses keep their pace", s:hurry(b, 10) == 10)
+	check("a nail gun is always there", Rules.new(5, 1):addPlayer(1, { start = "mine", startLevel = 2, level = 5 }, 0, 0).inv.nail == 1)
+end
+-- and in the real game: the message arrives
+do
+	local got = 0 F.place:GetService("ReplicatedStorage").Msg.OnClientEvent:Connect(function(what, a) if what == "fx" then got += camps(a) end end)
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 5) run(F, 9) check("the player hears about it", got >= 1, got) run(F, 60) check("and the run is lost", seen.over and seen.over.won == false) check("no script errors", #F.errors == 0, F.errors[1])
+end
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

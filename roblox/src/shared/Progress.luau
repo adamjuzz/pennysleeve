@@ -89,7 +89,7 @@ function Progress.helped(P, level) -- how much help this player gets here: from 
 	return level > 0 and P.slip.lv == level and math.clamp(P.slip.n - 1, 0, 5) or 0
 end
 function Progress.lend(own, n) -- own: from Progress.power, n: from Progress.helped
-	own.atk, own.hp = (1 + own.atk) * (1 + n * 0.1) - 1, (1 + own.hp) * (1 + n * 0.12) - 1
+	own.atk, own.hp = (1 + own.atk) * (1 + n * 0.2) - 1, (1 + own.hp) * (1 + n * 0.2) - 1
 end
 function Progress.friendBonus(P) -- 10% more coins for each friend on the server, up to three
 	return 1 + 0.1 * min(P.friends or 0, 3)

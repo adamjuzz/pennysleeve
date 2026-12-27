@@ -1089,4 +1089,6 @@ return {
 	["New boss at level {1}: {2}"] = "Nuevo jefe en el nivel {1}: {2}",
 	["New special move at level {1}: {2}"] = "Nuevo truco en el nivel {1}: {2}",
 	["New buddy at level {1}: {2}"] = "Nuevo amigo en el nivel {1}: {2}",
+	-- Standing still
+	["Keep moving! If you stand still, they throw tyres at you"] = "¡No te pares! Si te quedas quieto, te lanzan neumáticos",
 }
