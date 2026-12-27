@@ -20,7 +20,7 @@
 - `src/server/Track.luau`: what is sent to Roblox Analytics. `Doctor.luau` and `src/client/Check.luau`: the checklist in Studio.
 - `src/client/Main.client.luau`: drawing, camera, sound. `Hud.luau`: menus and bars.
 
-You can edit scripts in Studio directly. To rebuild the place from these files instead, run `./build.sh` (needs `rojo` and `lune`); it overwrites `HordeStreet.rbxl`, so anything changed only in Studio is lost.
+You can edit scripts in Studio directly. To rebuild the place from these files instead, run `./build.sh` (needs `rojo` and `lune` 0.11.0); it overwrites `HordeStreet.rbxl`, so anything changed only in Studio is lost.
 
 The smooth models work in Studio straight away. In a published game the owner must be ID verified and turn on "Allow Mesh / Image APIs" in Game Settings > Security. The Output window says whether they are on, and why not.
 

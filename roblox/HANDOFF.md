@@ -1,6 +1,6 @@
 # Handoff: Horde Street (Roblox)
 
-State on 2026-12-27, branch `claude/zen-gates-t9sxil`. Everything is committed and pushed. No pull request is open.
+State on 2026-12-27, branch `claude/tender-einstein-gimdrb` (it continues `claude/zen-gates-t9sxil`). Everything is committed and pushed. No pull request is open.
 Read this first, then `README.md` (where things are in the code) and `PUBLISH.md` (putting it online).
 
 ## 1. The goal
@@ -38,10 +38,11 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 | "The zombies look stupid" | 25 ordinary zombies: smaller heads, glowing eyes, angry brows, teeth, claws | `tools/blender_people.py` |
 | "Maxed out at the start" | The opening with borrowed strong weapons is gone | `src/server/Fun.luau` |
 | "I can stand still and win" | Tyres are thrown at campers, the crowd grows faster, bosses are tougher | `src/server/Camp.luau`, `Data.HARD` |
+| Found while checking | The menu script did not start: more than 200 locals in `Hud.new`. Pages now sit in `do ... end`; the build checks it | `src/client/Hud.luau`, `tools/room.luau` |
 | The TikTok about menu sounds | Hover, press, open, close, set, good and bad; one at a time; follows the Sound switch | `src/client/Taps.luau`, `test/taps.luau` |
 
 **Last test results**
-- The test parts listed in section 6 pass, and the code analyzer is clean.
+- All 44 test parts listed in section 6 pass with lune 0.11.0.
 - Standing still: 0 wins in 57 runs (levels 1 to 8 and 20 to 22), most over in 15 to 35 seconds.
 - An earlier, wider check: standing still *with* upgrades won 11 of 180 runs, mostly on levels 39 and 56. Never upgrading won 1 of 177.
 - A bot that moves and upgrades clears levels 1 to 60 in 1 to 4 tries each.
@@ -57,6 +58,9 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
   `grep -L "Finished in" src/shared/Mesh/*.luau` must print nothing.
 - **Smooth models can fall back to blocks.** They need the owner's ID check and "Allow Mesh / Image APIs". The owner says both are on;
   nobody has confirmed it in the published game.
+- **The menu script stopped loading after merges.** Luau allows 200 locals in one function. Each branch fitted, together they did not.
+  Versions of the place file from before this fix have no menus. `./build.sh` now stops when a script has fewer than 10 left.
+- **Other lune versions give false failures.** Up to 0.10.4 part 21 fails, and 0.10.5 looks the wrong way with the camera. Use 0.11.0.
 - **Old servers keep the old version after an update.** Shut them down every time.
 
 ## 5. Not checked yet
@@ -77,7 +81,7 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 8. **Developer:** after a few days, look at Funnels in the Creator Dashboard and fix the biggest drop first.
 
 ### Tools and tests
-Needs `rojo` and `lune`; models also need `node` and `pip install bpy`; sounds need `numpy` and `ffmpeg`.
+Needs `rojo` (7.5.1) and `lune` (0.11.0, no other); models also need `node` and `pip install bpy`; sounds need `numpy` and `ffmpeg`.
 
 ```sh
 cd roblox

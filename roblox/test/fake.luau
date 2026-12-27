@@ -78,10 +78,10 @@ function Fake.new(opt)
 	m("RunService", "BindToRenderStep", function(_, _, _, fn) F.render = fn end)
 	m("StarterGui", "SetCoreGuiEnabled", function() end)
 	m("StarterGui", "SetCore", function() end)
-	m("GuiService", "GetGuiInset", function() return roblox.Vector2.new(0, 58), roblox.Vector2.zero end)
 	F.pad = opt.pad
 	m("UserInputService", "GetLastInputType", function() return { Name = F.finger and "Touch" or F.pad and "Gamepad1" or "Keyboard" } end)
-	function F.picked() return svc("GuiService").SelectedObject end
+	F.gui = { GetGuiInset = function() return roblox.Vector2.new(0, 58), roblox.Vector2.zero end } -- a table: lune cannot set SelectedObject back to nil
+	function F.picked() return F.gui.SelectedObject end
 	m("ContextActionService", "BindAction", function(_, name, fn) F.actions = F.actions or {} F.actions[name] = fn if name == "Kick" then F.action = fn end end)
 	m("UserInputService", "GetMouseLocation", function() return F.mouse or roblox.Vector2.zero end)
 	m("Camera", "ViewportPointToRay", function(c, x, y)
@@ -247,10 +247,18 @@ function Fake.new(opt)
 	-- running scripts
 	local env = {}
 	for _, k in { "Instance", "Enum", "CFrame", "Vector3", "Vector2", "Color3", "UDim2", "UDim", "Font", "ColorSequence", "NumberSequence" } do env[k] = roblox[k] end
+	-- Roblox takes half pixels, lune does not: cut them off, as older versions of lune did
+	local function whole(x) return type(x) == "number" and (x < 0 and math.ceil(x) or math.floor(x)) or x end
+	env.UDim = { new = function(s, o) return roblox.UDim.new(s or 0, whole(o or 0)) end }
+	env.UDim2 = {
+		new = function(a, b, c, d) if c == nil then return roblox.UDim2.new(a, b) end return roblox.UDim2.new(a, whole(b), c, whole(d)) end,
+		fromScale = roblox.UDim2.fromScale,
+		fromOffset = function(x, y) return roblox.UDim2.fromOffset(whole(x), whole(y)) end,
+	}
 	env.Content = { fromObject = function(o) return { object = o } end }
 	env.TweenInfo = { new = function(...) return { ... } end }
 	env.task, env.workspace = task, ws
-	env.game = { JobId = "here", GetService = function(_, n) return place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
+	env.game = { JobId = "here", GetService = function(_, n) return n == "GuiService" and F.gui or place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
 	env.warn = function(...) table.insert(F.errors, "warn") print("WARN", ...) end
 	env.print = print
 	env.os = setmetatable({ clock = function() return F.t end }, { __index = os })
