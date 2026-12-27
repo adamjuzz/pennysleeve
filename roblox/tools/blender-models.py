@@ -357,7 +357,7 @@ if __name__ == '__main__':
     names = sys.argv[1:]
     paths = [os.path.join(DIR, n + '.luau') for n in names] or sorted(glob.glob(DIR + '/*.luau'))
     a = b = 0
-    with Pool(min(4, os.cpu_count() or 1), maxtasksperchild=20) as pool:
+    with Pool(int(os.environ.get('JOBS', min(4, os.cpu_count() or 1))), maxtasksperchild=20) as pool:
         for name, x, y in pool.imap_unordered(one, paths):
             a, b = a + x, b + y
             if names or y > 6000:
