@@ -313,7 +313,7 @@ function Hud.new(send)
 		local f = box(card, { Position = UDim2.fromOffset(x, 102), Size = UDim2.fromOffset(124, 64), BackgroundColor3 = PAPER }, 10)
 		starText[i] = { f = f, name = label(f, 0, 5, 124, 18, s, 12, INK, { Font = BODY }), gain = label(f, 0, 24, 124, 32, "", 15, BROWN, { TextWrapped = true }) }
 	end
-	local soon = label(home, 0, 224, 402, 18, "", 14, Color3.fromHex("c2410c")) -- what waits further on. Only its name: the rest is a surprise
+	local soon = label(home, 0, 223, 402, 16, "", 13, Color3.fromHex("c2410c")) -- what waits further on. Only its name: the rest is a surprise
 	local SOON = {
 		zombie = function(q)
 			return `New zombie at level {q.level}: {q.name}`
@@ -795,10 +795,10 @@ function Hud.new(send)
 
 	-- Special moves: one button in the run, and here you choose what it does
 	local moveRows = {}
-	local moveList = make("ScrollingFrame", { Size = UDim2.fromOffset(408, 312), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, #Data.MOVE_ORDER * 62) }, subs.Moves)
+	local moveList = make("ScrollingFrame", { Size = UDim2.fromOffset(408, 312), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, #Data.MOVE_ORDER * 59) }, subs.Moves) -- the next row peeks out, so you see that there is more
 	for i, k in Data.MOVE_ORDER do
 		local M = Data.MOVES[k]
-		local f = box(moveList, { Position = UDim2.fromOffset(0, (i - 1) * 62), Size = UDim2.fromOffset(398, 57), BackgroundColor3 = SAND }, 12)
+		local f = box(moveList, { Position = UDim2.fromOffset(0, (i - 1) * 59), Size = UDim2.fromOffset(398, 55), BackgroundColor3 = SAND }, 12)
 		Hud.icon(M.icon, f, { Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1 })
 		label(f, 60, 4, 220, 20, M.name, 17, INK, { TextXAlignment = LEFT })
 		label(f, 60, 23, 236, 32, `{M.text}. Ready every {M.cd} seconds`, 11, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top })
@@ -1113,11 +1113,38 @@ function Hud.new(send)
 	local oText = label(over, 24, 78, 382, 66, "", 18, INK, { Font = BODY, TextWrapped = true })
 	local oStars = make("Frame", { Position = UDim2.fromOffset(125, 146), Size = UDim2.fromOffset(180, 24), BackgroundTransparency = 1 }, over)
 	local oGot = make("Frame", { Position = UDim2.fromOffset(24, 186), Size = UDim2.fromOffset(382, 90), BackgroundTransparency = 1 }, over)
-	local oNames = label(over, 24, 284, 382, 70, "", 16, PLUM, { Font = BODY, TextWrapped = true })
+	local oNames = label(over, 24, 284, 382, 64, "", 16, PLUM, { Font = BODY, TextWrapped = true })
 	local again = button(over, { Position = UDim2.fromOffset(24, 380), Size = UDim2.fromOffset(382, 58), Text = "Continue", TextSize = 28 }, function()
 		over.Visible = false
 	end)
+	-- After a loss: once more from half way. And the silly award, or how full the never-give-up bar is
+	local halfBtn = button(over, { Position = UDim2.fromOffset(24, 380), Size = UDim2.fromOffset(222, 58), Text = "From half way", TextSize = 24, Visible = false }, function()
+		over.Visible = false
+		send("again")
+	end)
+	local oFun = label(over, 24, 352, 382, 24, "", 15, BROWN, { TextTruncate = Enum.TextTruncate.AtEnd })
+	local oBar = box(over, { Position = UDim2.fromOffset(65, 148), Size = UDim2.fromOffset(300, 22), BackgroundColor3 = DULL, Visible = false }, 8)
+	local oFill = box(oBar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = SUN }, 8)
+	local oBarText = label(oBar, 0, 0, 300, 22, "", 13, INK, { ZIndex = 3 })
+	local function extras(r) -- r: what the server said about the run, or nil
+		local A
+		for _, q in r and r.award and Data.AWARDS or {} do
+			A = q.k == r.award[1] and q or A
+		end
+		oFun.Text = A and `{A.name}: {r.award[2]} {A.text}` or ""
+		oBar.Visible = r ~= nil and r.grit ~= nil
+		oStars.Visible = not oBar.Visible
+		if oBar.Visible then
+			oFill.Size = UDim2.fromScale(math.clamp(r.grit / Progress.GRIT, 0.04, 1), 1)
+			oBarText.Text = r.prize and "Bar full: a prize for not giving up!" or `Never-give-up prize: {r.grit} of {Progress.GRIT}`
+		end
+		local half = r ~= nil and r.half == true
+		halfBtn.Visible = false
+		again.Position, again.Size, again.TextSize = UDim2.fromOffset(half and 254 or 24, 380), UDim2.fromOffset(half and 152 or 382, 58), half and 20 or 28
+		return half
+	end
 	local function result(title, color, s, got, stars)
+		extras(nil)
 		oTitle.Text, oTitle.TextColor3, oText.Text = title, color, s
 		clear(oGot)
 		clear(oStars)
@@ -1438,7 +1465,7 @@ function Hud.new(send)
 			local name, what, tag = Data.describe(o)
 			local hint, sure = Data.teamHint(inv, o)
 			local r = make("Frame", { Size = UDim2.new(1, 0, 0, hint and 55 or 40), BackgroundTransparency = 1, LayoutOrder = i }, offer)
-			Hud.icon(o.k, r, { Size = UDim2.fromOffset(38, 38) })
+			Hud.icon(o.icon or o.k, r, { Size = UDim2.fromOffset(38, 38) })
 			text(r, { Position = UDim2.fromOffset(46, 0), Size = UDim2.new(1, -46, 0, 18), Text = tag ~= "" and `{name} ({tag})` or name, TextColor3 = INK, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left })
 			text(r, { Position = UDim2.fromOffset(46, 18), Size = UDim2.new(1, -46, 0, 22), Text = what, TextColor3 = INK, Font = BODY, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
 			if hint then
@@ -1520,14 +1547,20 @@ function Hud.new(send)
 			result(r.record and "New record" or "Morning came early", r.record and Color3.fromHex("2f8f4a") or PLUM, `You held out for {Data.clock(r.secs)} and cleared {r.kills} zombies.` .. (r.record and "" or ` Your best is {Data.clock(self.profile and self.profile.night or r.secs)}.`), r.got)
 		else
 		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.opened and newMove(r.level + 1) or "") .. (r.guest and ` You helped on level {r.level}: that is above your own level, so it does not count for you yet.` or "") .. (r.team and " First win of the day as a team!" or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)
+		if not r.won and (r.done or 0) >= 0.2 then
+			oTitle.Text = r.done >= 0.8 and "So close!" or "Overrun"
+			oText.Text = `You got {math.floor(r.done * 100)}% of the way! ` .. oText.Text
+		end
 		end
 		local title, words = more.over(r, self.profile)
 		if title then
 			oTitle.Text, oText.Text = title, words
 		end
+		local half = extras(r)
 		again.Visible = false
 		task.delay(1.2, function()
 			again.Visible = true
+			halfBtn.Visible = half
 		end)
 	end
 	function self.lobby() -- the results sheet stays until you close it

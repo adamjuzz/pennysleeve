@@ -331,7 +331,7 @@ end
 local function news(player) -- what a run is, for someone who joins it
 	local R = roomOf[player]
 	local sim = R.sim
-	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId, help = R.help and R.help[player], look = sim.daily and select(3, Data.daily(sim.daily)) or nil })
+	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId, help = R.help and R.help[player], first = sim.intro ~= nil or nil, half = sim.half ~= nil or nil, look = sim.daily and select(3, Data.daily(sim.daily)) or nil })
 end
 local function join(player, place)
 	local P, R = profiles[player], roomOf[player]
@@ -391,6 +391,7 @@ local function useRevive(player)
 end
 
 local looking, match = {}, nil -- looking: [player] = true: happy to play with anyone
+local grow
 local function toLobby(R)
 	R.phase, R.sim = "lobby", nil
 	for _, player in R.crew do
@@ -404,7 +405,7 @@ local function toLobby(R)
 		end
 	end
 end
-local function start(R, level, base)
+local function start(R, level, base, half) -- half: go on from the middle of the game that was just lost
 	local lv, encore = Extra.split(level)
 	local sim = Sim.new(lv, nil, base, math.floor(os.time() / 86400), Extra.encore(lv, encore))
 	function sim.wait()
@@ -416,7 +417,14 @@ local function start(R, level, base)
 		end
 		return false
 	end
-	R.sim, R.phase, R.help, R.trouble = sim, "run", nil, 0
+	if half then
+		sim:goOn(half)
+	end
+	local P = profiles[R.lead]
+	if lv == 1 and encore == 0 and #R.crew == 1 and P and P.beaten == 0 and P.kills == 0 then -- the very first game
+		sim:opening()
+	end
+	R.sim, R.phase, R.help, R.trouble, R.half, R.code = sim, "run", nil, 0, nil, level
 	for i, player in table.clone(R.crew) do
 		lie(player, false)
 		join(player, i)
@@ -430,6 +438,8 @@ local function stop(R)
 	for _ in sim.players do
 		team += 1
 	end
+	R.half = not sim.won and sim.halfway or nil
+	local awards = sim:awards()
 	for _, player in table.clone(R.crew) do
 		local P, p = profiles[player], sim.players[player.UserId]
 		if P and p then
@@ -437,14 +447,14 @@ local function stop(R)
 			local data = {
 				level = sim.level, base = sim.base, won = sim.won, done = sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
 				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max, secs = (p.quitAt or sim.t) - p.since, album = p.album, favs = p.favs,
-				team = team, gaveUp = p.quit, encore = sim.encore, evo = p.evo, twists = sim.twists,
+				half = sim.half ~= nil, team = team, gaveUp = p.quit, encore = sim.encore, evo = p.evo, twists = sim.twists,
 			}
 			local r = Progress.finish(P, data, os.time(), rng)
 			if r.record then
 				task.spawn(sendNight, player, r.secs)
 			end
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, back = sim.gotBack })
 			tellProfile(player)
 			Track.finish(player, data, Data.LEVELS[sim.level].name, sim.L.goal)
 			Track.coins(player, P.coins - had, P.coins, "Run")
@@ -452,6 +462,9 @@ local function stop(R)
 				Track.step(player, P, sim.level >= 5 and 8 or sim.level >= 3 and 7 or 4)
 			end
 			task.spawn(save, player)
+		end
+		if p and p.wasBig then
+			grow(player, 1)
 		end
 		player:SetAttribute("Playing", false)
 		lie(player, false)
@@ -468,6 +481,17 @@ local function sendMe(sim, player, p)
 	})
 end
 
+local tall = {} -- [character] = how big it really is
+function grow(player, k)
+	pcall(function()
+		local c = player.Character
+		tall[c] = tall[c] or c:GetScale()
+		c:ScaleTo(tall[c] * k)
+		if k == 1 then
+			tall[c] = nil
+		end
+	end)
+end
 local tick = 0
 local function flush(R) -- send this tick's news
 	local sim = R.sim
@@ -501,6 +525,11 @@ local function flush(R) -- send this tick's news
 			end
 			if h and not p.down then
 				local want = Data.WALK * p.st.speed * ((p.slow or 0) > 0 and 0.55 or 1) -- slow: in a puddle of glue
+				local big = p.giant and 1.8 or nil
+				if p.wasBig ~= big then -- a wild bag: twice as tall for a while
+					p.wasBig = big
+					grow(player, big or 1)
+				end
 				if math.abs(h.WalkSpeed - want) > 0.01 then
 					h.WalkSpeed = want
 				end
@@ -877,6 +906,12 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 		elseif R.phase == "lobby" or (R.phase == "over" and R.overT < 4) then
 			Track.step(player, P, arg == 2 and 5 or 2)
 			start(R, arg, P.level)
+			crewDirty = true
+		end
+	elseif what == "again" then -- lost: once more from half way
+		local R = roomOf[player]
+		if R.lead == player and R.half and (R.phase == "lobby" or R.phase == "over" and R.overT < 4) then
+			start(R, R.code, P.level, R.half)
 			crewDirty = true
 		end
 	elseif what == "kick" then

@@ -547,6 +547,33 @@ for _, p in cur.players do p.hp, p.max, p.safe = 1e6, 1e6, 1e6 end cur.t = cur.L
 check("both are saved", F.saved.p1.enc[1] == 1 and F.saved.p1.event >= 3 and F.saved.p2.enc[1] == 0 and F.saved.p2.event >= 3 and F.saved.p1.level == 60, F.saved.p1.event)
 run(F, 6) seen.over = nil F.ask(one, "play", 1002) run(F, 1) check("the next one is open now", cur.level == 2 and cur.encore == 1)
 F.close() check("no script errors", #F.errors == 0, F.errors[1])
+elseif part == "27" then
+-- The opening, going on from half way, wild bags, the never-give-up bar and the awards
+local F, seen = world({ saved = { p2 = { ver = 2, level = 12, beaten = 11, kills = 900 } } })
+local Sh, SS = F.place:GetService("ReplicatedStorage").Shared, F.place:GetService("ServerScriptService")
+local D, Rules, Pr = F.server(Sh.Data), F.server(SS.Sim), F.server(Sh.Progress)
+local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
+F.me = F.addPlayer("New", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 1) run(F, 1)
+local p = cur.players[1] check("the first game opens strong", seen.start.first and cur.intro ~= nil and p.inv.nail == 5 and p.evo.nail == 1 and cur.t < 0)
+run(F, 8) check("a crowd to play with", cur.kills > 30 and p.hp == p.max, cur.kills) run(F, 1.5) local big = cur.intro and cur.intro.big check("Bertram comes", big and not big.dead)
+run(F, 4) check("and takes it all", cur.intro == nil and p.inv.nail == 1 and p.inv.saw == nil and next(p.evo) == nil and cur.kills < 15 and seen.begin == nil and cur.t < 3 and p.lvl == 1, cur.t)
+cur.t = cur.L.need - 24 run(F, 0.5) check("he is back for the end", type(cur.rival) == "table") for _, q in cur.players do q.safe = 99 end cur:hit(cur.rival, 1e6, p) run(F, 0.5) check("beaten: the level is won", seen.over and seen.over.won and seen.over.back == true)
+run(F, 6) F.ask(F.me, "play", 1) run(F, 1) check("only the first time", cur.intro == nil and seen.start.first == nil) F.ask(F.me, "leave") F.ask(F.me, "stay") run(F, 8)
+-- half way
+local two = F.addPlayer("Two", 2) F.me = two F.ask(two, "hello") run(F, 0.5) F.ask(two, "again") run(F, 0.5) check("nothing to go on from", seen.start.level == 1)
+F.ask(two, "play", 6) run(F, 3) p = cur.players[2] p.inv.bowl, p.items.coffee, p.lvl = 4, 3, 9 cur.done = math.floor(cur.L.need * 0.87) run(F, 0.2) check("half way is kept", cur.halfway ~= nil) p.inv.bowl = 5
+cur:finish(false) run(F, 0.5) check("told how far", seen.over.half == true and seen.over.done > 0.8 and seen.over.grit >= 85, seen.over.grit) run(F, 6)
+F.ask(two, "again") run(F, 1) p = cur.players[2] check("on from there, with your things", seen.start.half and seen.start.level == 6 and p.inv.bowl == 4 and p.items.coffee == 3 and p.lvl >= 9 and cur:progress() > 0.8)
+p.safe = 99 cur:finish(true) run(F, 0.5) check("two stars at most", seen.over.won and seen.over.stars == 2, seen.over.stars) run(F, 6) F.ask(two, "again") run(F, 0.5) check("not after a win", cur.over)
+F.ask(two, "play", 6) run(F, 3) cur.done = math.floor(cur.L.need * 0.9) run(F, 0.2) cur:finish(false) run(F, 0.5) check("the bar pays", seen.over.prize == true and seen.over.grit < 85, seen.over.grit) run(F, 6)
+F.ask(two, "again") run(F, 1) cur:finish(false) run(F, 0.5) check("once more only", seen.over.half == nil) run(F, 6)
+for lv = 2, 60 do local s = make(lv, 5) s:addPlayer(9, {}, 0, 0) for _ = 1, 60 do s:step(0.05) end if D.LEVELS[lv].goal == "boss" then s.met = true else s.done = D.LEVELS[lv].need * 0.6 s.t = math.max(s.t, D.LEVELS[lv].need * 0.6) end s:keepHalf() local H = s.halfway local q = make(lv, 6) q:goOn(H) q:addPlayer(9, {}, 0, 0) for _ = 1, 100 do q.players[9].safe = 9 q:step(0.05) end if q.over and not q.won then check("level " .. lv .. " goes on", false) end end check("every level can go on", true)
+-- wild bags
+do local s = make(20, 3) local q = s:addPlayer(9, {}, 0, 0) local n = 0 for k in D.WEAPONS do n += 1 if n <= D.SLOTS then q.inv[k], q.evo[k] = 5, 1 end end n = 0 for k in D.ITEMS do n += 1 if n <= D.SLOTS then q.items[k] = 5 end end while true do local m = 0 for _ in q.inv do m += 1 end if m <= D.SLOTS then break end q.inv.nail = nil end s:stats(q) for _ = 1, 80 do s:step(0.05) end
+s:sendBags(q, 3, false) local w = 0 for _, b in q.bags.list do w += b.items[1].type == "wild" and #b.items == 1 and 1 or 0 end check("three wild bags", w == 3, w)
+for _, k in D.WILD_ORDER do q.safe = 99 s:give(q, { type = "wild", k = k, n = 1, to = 1 }) for _ = 1, 400 do q.safe = 9 q.xp, q.pending = 0, 0 s:step(0.05) end check(k, #D.describe({ type = "wild", k = k, n = 1, to = 1 }) > 0 and q.giant == nil and q.risk == nil) end
+check("it is fun", q.coins > 25 and s.kills > 20, s.kills) s:count(q, "slip", 900) check("an award", s:awards()[9][1] == "slip") end
+check("a broken bar", Pr.clean({ ver = 2, grit = 0 / 0 }, 1e9).grit == 0) check("no errors", #F.errors == 0, F.errors[1])
 end
 if part == "24" then
 -- Late arrivals: six zombies, three bosses, two special moves, and the line that says what comes next

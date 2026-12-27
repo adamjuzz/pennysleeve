@@ -380,23 +380,23 @@ local NAMES = {
 }
 local RULES = { [6] = "tiny", [12] = "ice", [16] = "disco", [17] = "big", [19] = "fuses", [21] = "pay", [23] = "vans", [28] = "tiny", [29] = "disco", [32] = "giant", [34] = "fuses", [36] = "rush", [38] = "pay", [41] = "vans", [43] = "tiny", [46] = "ice", [47] = "giant", [52] = "ice", [53] = "vans", [54] = "giant", [57] = "disco", [59] = "rush" }
 local GOALS = { s = "survive", k = "kills", h = "hunt", l = "light", p = "push", g = "guard", b = "boss" }
-Data.STAND_HP = 440 -- how many bites the lemonade stand can take
+Data.STAND_HP = 390 -- how many bites the lemonade stand can take
 Data.PUSH = 150 -- how far the van has to go
 for lv, L in ipairs(Data.LEVELS) do
 	L.name, L.twist = NAMES[lv], RULES[lv]
 	L.goal = GOALS[JOBS:sub(lv, lv)]
 	if L.goal == "survive" then
-		L.need = lv == 1 and 60 or math.min(150, 70 + lv * 3)
+		L.need = lv == 1 and 60 or math.min(125, 68 + lv * 2)
 	elseif L.goal == "kills" then
 		L.need = math.floor((lv <= 20 and 106 + lv * 42 or 620 + lv * 5) * (L.twist == "tiny" and 1.3 or 1) / 10) * 10
 	elseif L.goal == "hunt" then
 		L.need = lv < 8 and 3 or lv < 13 and 5 or lv < 40 and 6 or 7
 	elseif L.goal == "light" then
-		L.need = lv < 10 and 3 or lv < 50 and 4 or 5
+		L.need = lv < 20 and 3 or 4
 	elseif L.goal == "push" then
 		L.need = Data.PUSH
 	elseif L.goal == "guard" then
-		L.need = math.min(90, 63 + lv)
+		L.need = math.min(80, 60 + lv)
 	end
 	if L.goal == "hunt" and lv > 20 then
 		L.alive = math.floor(L.alive * 0.88)
@@ -676,7 +676,30 @@ Data.SURPRISES = {
 }
 
 -- What is written on a grocery bag: name, what it does, and a short tag
+-- Wild bags: they come when your weapons are finished, and last a few seconds
+Data.WILD = {
+	giant = { name = "Giant you", text = "Grow huge and stomp everybody flat for 11 seconds", icon = "shoes" },
+	party = { name = "Dance party", text = "All zombies dance for 7 seconds", icon = "boombox" },
+	risk = { name = "Dare you!", text = "18 seconds with far more zombies. Stay up and your coins count double", icon = "fuel" },
+	show = { name = "Big fireworks", text = "Three rounds of fireworks. Stay out of the circles", icon = "star" },
+	money = { name = "Money rain", text = "Coins fall from the sky. Go and get them", icon = "coin" },
+}
+Data.WILD_ORDER = { "giant", "party", "risk", "show", "money" }
+-- The silly award after a run. par: what an ordinary run gives; you get the one you are furthest above
+Data.AWARDS = {
+	{ k = "slip", par = 60, name = "Banana boss", text = "zombies slipped" },
+	{ k = "bowl", par = 160, name = "Strike machine", text = "zombies bowled over" },
+	{ k = "kick", par = 60, name = "Busy feet", text = "zombies in reach of your moves" },
+	{ k = "walk", par = 420, name = "Marathon walker", text = "metres on foot" },
+	{ k = "bags", par = 20, name = "Bag collector", text = "bags carried home" },
+	{ k = "coins", par = 60, name = "Coin magnet", text = "coins picked up" },
+	{ k = "ouch", par = 45, name = "Rubber duck", text = "bumps, and still smiling" },
+}
 function Data.describe(o)
+	if o.type == "wild" then
+		local W = Data.WILD[o.k]
+		return W.name, W.text, "Wow"
+	end
 	if o.type == "heal" then
 		return "Hot meal", "Heal 40% of your health", ""
 	elseif o.type == "cash" then

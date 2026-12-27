@@ -9,7 +9,7 @@ for _ = 1, 30 do F.step(1 / 30) end
 local want
 F.event(F.place:GetService("ReplicatedStorage").Msg, "OnClientEvent"):Connect(function(what, a) if what == "bags" then want = #a > 0 and a[1] or nil end end)
 F.ask(F.me, "play", 1)
-local steps, seen, count = { "Drag on the left", "That is it", "Walk onto the bag", "Every bag makes you", "Every zombie you clear", "You are doing great" }, {}, 0
+local steps, seen, count = { "Drag on the left", "He took your toolbox", "Walk onto the bag", "Every bag makes you", "Every zombie you clear", "You are doing great" }, {}, 0
 for i = 1, 1700 do
 	local r = F.root(F.me)
 	local p, a = r.CFrame.Position, i / 30 * 0.7
