@@ -3727,9 +3727,6 @@ end
 -- How far along the goal is: 0 to 1, and what to write
 function Sim:progress()
 	local L = self.L
-	if self.intro then
-		return min(0.99, self.intro.t / 14), "Have fun!"
-	end
 	if L.goal == "survive" then
 		return clamp(self.t / L.need, 0, 1), `{max(0, math.ceil(L.need - max(0, self.t)))}s left` .. (self.daily and self.twistName and `  {self.twistName}` or "")
 	elseif L.goal == "kills" then
@@ -3764,14 +3761,8 @@ function Sim:step(dt)
 	if self.over then
 		return
 	end
-	if self.intro then
-		self:introStep(dt)
-	end
 	self:wildStep(dt)
 	self:keepHalf()
-	if self.rival then
-		self:rivalStep()
-	end
 	self.streakT -= dt
 	if self.streakT <= 0 then
 		self.streak = 0

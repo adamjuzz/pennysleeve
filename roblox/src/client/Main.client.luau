@@ -1583,10 +1583,10 @@ function ON.start(r)
 			wornBy(player.UserId)
 		end
 	end
-	guide = not r.first and hud.profile and hud.profile.level == 1 and r.level == 1 and 1 or nil
+	guide = hud.profile and hud.profile.level == 1 and r.level == 1 and 1 or nil
 	guideAt = nil
 	aim = nil
-	hud.banner(r.first and "Horde Street" or r.half and "On from half way!" or Data.goalText(r.level))
+	hud.banner(r.half and "On from half way!" or Data.goalText(r.level))
 	if r.help then
 		hud.note(`The neighbours lend you a hand: {r.help * 6}% more damage, {r.help * 8}% more health`)
 	end
@@ -1599,17 +1599,6 @@ function ON.start(r)
 		hud.tip("guard", "They want the lemonade. Stay close and keep them off the stand")
 	end
 	hud.tip("move", UserInputService.TouchEnabled and "Drag on the left to move. Your weapons fire by themselves" or "Move with WASD or the arrow keys. Your weapons fire by themselves")
-end
-function ON.begin() -- the opening is over: the real game starts, with one small nail gun
-	hud.reset()
-	guide = 2 -- you already know how to walk
-	guideAt = nil
-	hud.note("He took your toolbox! Win this level to get it back")
-	task.delay(2.2, function()
-		if hud.inRun then
-			hud.banner(Data.goalText(1))
-		end
-	end)
 end
 function ON.me(m)
 	if hud.inRun then
@@ -1722,7 +1711,7 @@ function ON.over(r)
 	clearBags()
 	hud.setOffer(nil)
 	shake = max(shake, 0.6)
-	hud.banner(r.back and "You got your toolbox back!" or "Street saved!", 2)
+	hud.banner("Street saved!", 2)
 	play("up")
 	local h = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
 	if h then

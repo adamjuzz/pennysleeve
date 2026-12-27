@@ -349,7 +349,7 @@ end
 local function news(player) -- what a run is, for someone who joins it
 	local R = roomOf[player]
 	local sim = R.sim
-	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId, help = R.help and R.help[player], first = sim.intro ~= nil or nil, half = sim.half ~= nil or nil, look = sim.daily and select(3, Data.daily(sim.daily)) or nil })
+	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId, help = R.help and R.help[player], half = sim.half ~= nil or nil, look = sim.daily and select(3, Data.daily(sim.daily)) or nil })
 end
 local function join(player, place)
 	local P, R = profiles[player], roomOf[player]
@@ -439,10 +439,6 @@ local function start(R, level, base, half) -- half: go on from the middle of the
 	if half then
 		sim:goOn(half)
 	end
-	local P = profiles[R.lead]
-	if lv == 1 and encore == 0 and #R.crew == 1 and P and P.beaten == 0 and P.kills == 0 then -- the very first game
-		sim:opening()
-	end
 	R.sim, R.phase, R.help, R.trouble, R.half, R.code = sim, "run", nil, 0, nil, level
 	for i, player in table.clone(R.crew) do
 		lie(player, false)
@@ -473,7 +469,7 @@ local function stop(R)
 				task.spawn(sendNight, player, r.secs)
 			end
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, back = sim.gotBack })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, })
 			tellProfile(player)
 			Track.finish(player, data, Data.LEVELS[sim.level].name, sim.L.goal)
 			Track.coins(player, P.coins - had, P.coins, "Run")

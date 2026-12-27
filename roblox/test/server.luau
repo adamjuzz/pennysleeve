@@ -629,10 +629,7 @@ local Sh, SS = F.place:GetService("ReplicatedStorage").Shared, F.place:GetServic
 local D, Rules, Pr = F.server(Sh.Data), F.server(SS.Sim), F.server(Sh.Progress)
 local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
 F.me = F.addPlayer("New", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 1) run(F, 1)
-local p = cur.players[1] check("the first game opens strong", seen.start.first and cur.intro ~= nil and p.inv.nail == 5 and p.evo.nail == 1 and cur.t < 0)
-run(F, 8) check("a crowd to play with", cur.kills > 30 and p.hp == p.max, cur.kills) run(F, 1.5) local big = cur.intro and cur.intro.big check("Bertram comes", big and not big.dead)
-run(F, 4) check("and takes it all", cur.intro == nil and p.inv.nail == 1 and p.inv.saw == nil and next(p.evo) == nil and cur.kills < 15 and seen.begin == nil and cur.t < 3 and p.lvl == 1, cur.t)
-cur.t = cur.L.need - 24 run(F, 0.5) check("he is back for the end", type(cur.rival) == "table") for _, q in cur.players do q.safe = 99 end cur:hit(cur.rival, 1e6, p) run(F, 0.5) check("beaten: the level is won", seen.over and seen.over.won and seen.over.back == true)
+check("the first game starts small", F.me and #cur.players <= 1 and cur.players[1].inv.nail == 1 and next(cur.players[1].evo) == nil and cur.players[1].inv.saw == nil) F.ask(F.me, "leave") F.ask(F.me, "stay") run(F, 8)
 run(F, 6) F.ask(F.me, "play", 1) run(F, 1) check("only the first time", cur.intro == nil and seen.start.first == nil) F.ask(F.me, "leave") F.ask(F.me, "stay") run(F, 8)
 -- half way
 local two = F.addPlayer("Two", 2) F.me = two F.ask(two, "hello") run(F, 0.5) F.ask(two, "again") run(F, 0.5) check("nothing to go on from", seen.start.level == 1)

@@ -162,13 +162,8 @@ if process.args[15] then -- weapons of your choice: hose=5+kite=6 (6 and 7 are t
 end
 if process.args[14] then F.me:SetAttribute("Hat", process.args[14]) end
 F.ask(F.me, "play", level)
-if process.args[8] == "first" then -- the opening, wild bags and a loss
-	for i = 1, 17 * 30 do
-		local a = i / 30 * 0.6
-		F.root(F.me).CFrame = require("@lune/roblox").CFrame.new(math.sin(a) * 22, 3, math.cos(a) * 22)
-		F.step(1 / 30)
-		if i == 210 then dump("hero") elseif i == 375 then dump("giant") elseif i == 440 then dump("lost") end
-	end
+if process.args[8] == "first" then -- wild bags and a loss
+	for _ = 1, 30 do F.step(1 / 30) end
 	local function wild(k, t) return { x = F.root(F.me).CFrame.Position.X + t, z = F.root(F.me).CFrame.Position.Z - 7, land = 0.1, big = true, items = { { type = "wild", k = k, icon = ({ giant = "shoes", party = "boombox", risk = "fuel" })[k], n = 1, to = 1 } } } end
 	F.tell("bags", { wild("giant", -10), wild("party", 0), wild("risk", 10) }) for _ = 1, 40 do F.step(1 / 30) end dump("wild")
 	F.tell("over", { won = false, level = 6, kills = 420, time = 80, stars = 1, ups = 0, rank = 6, done = 0.87, grit = 112, half = true, award = { "slip", 214 }, got = { { k = "coins", n = 88 }, { k = "bolts", n = 6 } } }) for _ = 1, 50 do F.step(1 / 30) end dump("close")
