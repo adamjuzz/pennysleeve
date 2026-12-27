@@ -1,13 +1,22 @@
 -- Runs server and client together from the finished place file. lune run test/play OUTDIR LEVEL SECONDS WIDTH HEIGHT touch|keys
+-- LEVEL 2005 is level 5 of encore 2, played by someone who has come that far
 local process = require("@lune/process")
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local Fake = require("./fake")
 local dir, level, secs, w, h, touch = process.args[1], tonumber(process.args[2]), tonumber(process.args[3]), tonumber(process.args[4]), tonumber(process.args[5]), process.args[6] == "touch"
 local V2 = require("@lune/roblox").Vector2
+local veteran = level >= 1000
 local F = Fake.new({ size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", saved = { p7 = { ver = 2, level = math.max(20, tonumber(process.args[2]) or 20), coins = 1700, bolts = 64, wood = 2, gold = 1, kills = 4210, rank = 14, rxp = 60, talents = 17, stars = { 3, 3, 2, 3, 2, 1 }, patrolAt = os.time() - 9000, quests = { 3, 210, 1 }, day = os.time() // 86400,
 	worn = { tool = 1, hat = 2, gloves = 3, jacket = 4, shoes = 5 }, gear = { { id = 1, k = "nail", q = 3, l = 12 }, { id = 2, k = "hardhat", q = 2, l = 8 }, { id = 3, k = "boxgloves", q = 1, l = 4 }, { id = 4, k = "raincoat", q = 4, l = 21 }, { id = 5, k = "wellies", q = 2, l = 3 },
 	{ id = 6, k = "toolbelt", q = 5, l = 1 }, { id = 7, k = "lunchbox", q = 1, l = 1 }, { id = 8, k = "woolhat", q = 2, l = 1 }, { id = 9, k = "workgloves", q = 3, l = 1 }, { id = 10, k = "boxgloves", q = 1, l = 1 }, { id = 11, k = "boxgloves", q = 1, l = 2 }, { id = 12, k = "bird", q = 1, l = 1 }, { id = 13, k = "vest", q = 1, l = 1 }, { id = 14, k = "shoes", q = 2, l = 1 }, { id = 15, k = "bowl", q = 4, l = 1 } } } } })
+if veteran then
+	local P = F.saved.p7
+	P.level, P.beaten, P.kills, P.dailies, P.enc, P.week, P.event, P.weeks = 60, 60, 38420, 31, {}, (os.time() // 86400 + 3) // 7, 143, 2
+	for i = 1, 60 do P.stars[i] = i % 7 == 0 and 2 or 3 end
+	for n = 1, level // 1000 do P.enc[n] = n < level // 1000 and 60 or level % 1000 + 3 end
+	P.evoWins, P.elites, P.album, P.eventGot, P.titles, P.title = { nail = 10, saw = 4, bird = 7 }, { stomp = 20, split = 11 }, { foreman = 40, mayor = 9 }, { true, true, true, true, true, true, true }, { gran = true }, "enc1"
+end
 F.runServer()
 F.me = F.addPlayer("Tester", 7)
 F.runClient()
@@ -87,10 +96,16 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 	end
 	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Weapons") dump("weapons") press("Moves") dump("moves") press("Buddies") press("Adopt") press("Feed") dump("buddies") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
-	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night") press("Back") press("Daily challenge") dump("today") press("Back") press("Skills") press("Hats") F.ask(F.me, "hat", "propeller") for _ = 1, 45 do F.step(1 / 30) end dump("hats")
+	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night") press("Back") press("Daily challenge") dump("today") press("Back") press("Skills") press("Hats") dump("hats0") F.ask(F.me, "hat", "propeller") for _ = 1, 45 do F.step(1 / 30) end dump("hats")
+	press("Daily") press("Weekly event") dump("week") press("Daily") press("Mastery") dump("mastery") press("Your titles") dump("titles")
+	if veteran then
+		press("Street") dump("encore") press("Story") dump("story") press(tostring(level // 1000)) press("<")
+		press("Daily") press("Weekly event") F.ask(F.me, "week", 10) for _ = 1, 45 do F.step(1 / 30) end dump("weekgot") press("Continue")
+		F.tell("over", { won = true, level = 5, encore = 2, kills = 420, opened = true, ups = 1, rank = 15, got = { { k = "coins", n = 688 }, { k = "bolts", n = 6 }, { k = "gold", n = 1 }, { k = "gear", gear = "woolhat", q = 3, n = 1 }, { k = "event", n = 5 } } }) for _ = 1, 50 do F.step(1 / 30) end dump("encoreover") press("Continue")
+	end
 end
 if process.args[9] == "boss" then -- meet the boss early, van early, and take little damage, to look at the fight
-	local L = F.server(F.place:GetService("ReplicatedStorage").Shared.Data).LEVELS[level]
+	local L = F.server(F.place:GetService("ReplicatedStorage").Shared.Data).LEVELS[level % 1000]
 	L.at, L.dmg, L.mix.mole, L.mix.coach = 5, 0.1, 1, 0.5
 	F.server(F.place:GetService("ServerScriptService").Sim).new = (function(old) return function(...) local s = old(...) s.vanT = 14 local add = s.addPlayer s.addPlayer = function(...) local p = add(...) p.inv.dog, p.inv.rocket = 4, 4 return p end return s end end)(F.server(F.place:GetService("ServerScriptService").Sim).new)
 end

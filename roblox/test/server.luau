@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 18
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 22
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -425,5 +425,86 @@ do -- the part version moves along, and back
 	check("cars move to the plan and back", math.abs(there.Z - was.Z - 36) < 1.5 and (back - was).Magnitude < 0.01 and n >= 4 and #root.Things:GetChildren() == 0, there.Z - was.Z)
 end
 F.close() check("no script errors", #F.errors == 0, #F.errors)
+end
+if part == "22" then
+-- Reasons to come back: encores, the weekly event, mastery and titles
+local WEEK, NOW = 7 * 86400, 2900 * 7 * 86400 - 3 * 86400 + 3600 -- an hour into a week
+local all = {} for i = 1, 60 do all[i] = 2 end
+local F, seen = world({ saved = { p1 = { ver = 2, level = 60, beaten = 60, coins = 50, stars = all }, p2 = { level = 3, coins = 100, shop = { atk = 1 } } } })
+local Sh = F.place:GetService("ReplicatedStorage").Shared local D, Pr, Ex = F.server(Sh.Data), F.server(Sh.Progress), F.server(Sh.Extra) local Rules = F.server(F.place:GetService("ServerScriptService").Sim)
+local rng = F.env.Random.new(3) local ACT = Pr.ACT
+local function amount(got, k) for _, e in got do if e.k == k then return e.n end end return 0 end
+local function run_(o) local r = { level = 1, won = true, done = 1, coins = 0, coinMult = 1, kills = 0, hp = 1, secs = 60 } for k, v in o do r[k] = v end return r end
+local function near(a, b) local function same(x, y) if type(x) ~= "table" or type(y) ~= "table" then return x == y end for k, v in x do if not same(v, y[k]) then return false end end for k in y do if x[k] == nil then return false end end return true end return same(a, b) end
+-- saves
+do
+	local P = Pr.clean({ ver = 2, level = 12, beaten = 11, coins = 7, kills = 900 }, NOW) check("an old save loads", P.coins == 7 and P.level == 12 and #P.enc == Ex.ENCORES and P.enc[1] == 0 and P.event == 0 and P.masters == 0 and P.title == "")
+	local first = Pr.clean(nil, NOW) check("a new player too", first.level == 1 and first.event == 0 and #first.eventGot == #Ex.TRACK)
+	local Q = Pr.clean({ ver = 2, level = 60, beaten = 60, enc = { 60, 60, 60, 60, 60 }, title = "enc5", event = 30, week = 2900, eventGot = { true }, weeks = 4, evoWins = { nail = 3 }, elites = { stomp = 9 }, mastery = { kills = true }, titles = { gran = true } }, NOW) check("new things are remembered", Q.encores == 5 and Q.title == "enc5" and Q.event == 30 and Q.eventGot[1] and not Q.eventGot[2] and Q.weeks == 4 and Q.evoWins.nail == 3 and Q.elites.stomp == 9 and Q.masters == 1 and Q.titles.gran) check("loading twice changes nothing", near(Pr.clean(Q, NOW), Q))
+	local B = Pr.clean({ ver = 2, level = 20, beaten = 19, enc = { 60, 60, 99 }, title = "enc5", titles = { enc5 = true, legend = true, nope = true }, event = 0 / 0, week = 1e9, eventGot = "x", evoWins = { nail = {} }, elites = 5, mastery = { nope = true }, weeks = -4 }, NOW) check("a broken save is put right", B.enc[1] == 0 and B.enc[3] == 0 and B.encores == 0 and B.title == "" and next(B.titles) == nil and B.event == 0 and B.week <= 2901 and B.evoWins.nail == 0 and B.masters == 0 and B.weeks == 0)
+	local C = Pr.clean({ ver = 2, level = 60, beaten = 60, enc = { 30, 60, 60 } }, NOW) check("no encore without the one before", C.enc[1] == 30 and C.enc[2] == 0 and C.enc[3] == 0)
+end
+-- encores
+do
+	local P = Pr.clean({ ver = 2, level = 60, beaten = 59 }, NOW) check("closed until the end", not Ex.encoreOpen(P, 1) and not Ex.mayPlay(P, 1001))
+	Pr.finish(P, run_({ level = 60 }), NOW, rng) check("open when level 60 is beaten", Ex.mayPlay(P, 1001) and not Ex.mayPlay(P, 1002) and not Ex.mayPlay(P, 2001))
+	local yes = false for _, c in { 0, -1, 1, 60, 1000, 1061, 1000.5, 6001, 7001, 1e7, 1 / 0, -1001, 0 / 0, "1001", {}, true } do yes = yes or Ex.mayPlay(P, c) end check("only real encore levels", not yes and not Ex.mayPlay(P, nil))
+	local lv, n = Ex.split(Ex.join(7, 3)) check("one number for both", lv == 7 and n == 3 and Ex.join(7, 0) == 7 and select(2, Ex.split(-1)) == 0 and Ex.split(0) == 0)
+	local stars, level = table.clone(P.stars), P.level
+	local a = Pr.finish(P, run_({ level = 1, encore = 1 }), NOW, rng) local ac = amount(a.got, "coins") local b = Pr.finish(P, run_({ level = 1, encore = 1 }), NOW, rng) check("the first win pays more, and a key", P.enc[1] == 1 and a.opened and not b.opened and amount(a.got, "wood") == 1 and ac > amount(b.got, "coins"), `{ac}, then {amount(b.got, "coins")}`)
+	check("the story is left alone", near(P.stars, stars) and P.level == level and P.beaten == 60)
+	local more = true for q = 1, 60 do for e = 1, 5 do local c = Ex.encorePay(q, e) more = more and c > D.pay(q) and c <= D.pay(q) * 2 end end check("every win pays more than the plain level, at most double", more)
+	Pr.finish(P, run_({ level = 9, encore = 1 }), NOW, rng) check("no jumping ahead", P.enc[1] == 1) Pr.finish(P, run_({ level = 2, encore = 1, won = false, done = 0.5 }), NOW, rng) check("losing opens nothing", P.enc[1] == 1)
+	P.enc[1] = 59 local gold = P.gold local l = Pr.finish(P, run_({ level = 60, encore = 1 }), NOW, rng) check("the end of an encore: keys, a title, the next one", P.encores == 1 and P.titles.enc1 and Ex.mayPlay(P, 2001) and l.opened and P.gold >= gold + 4) check("and a hat only for that", ACT.hat(P, "stars") ~= nil and ACT.hat(P, "disco") == nil)
+	Pr.finish(P, run_({ level = 60, encore = 1 }), NOW, rng) check("once", P.encores == 1 and P.enc[1] == 60)
+	local G = Pr.clean({ ver = 2, level = 5, beaten = 4 }, NOW) local g = Pr.finish(G, run_({ level = 10, encore = 1 }), NOW, rng) check("a friend who comes along gets the plain level's pay", amount(g.got, "coins") <= D.pay(10) + 400 and G.enc[1] == 0 and G.level == 5 and G.beaten == 4, amount(g.got, "coins"))
+	local ok_, twist, solid = true, true, true
+	for e = 1, 5 do for q, L in ipairs(D.LEVELS) do
+		local E, was = Ex.encore(q, e), e > 1 and Ex.encore(q, e - 1) or { L = L } ok_ = ok_ and E.L.hp > was.L.hp and E.L.dmg > was.L.dmg and E.L.alive >= was.L.alive and E.L.alive <= 100 and E.L.goal == L.goal and E.L.need == L.need and (not L.bossHp or E.L.bossHp > was.L.bossHp)
+		twist = twist and (L.twist == nil) == (E.L.extra == nil) and E.L.twist ~= nil and E.L.twist ~= E.L.extra and D.twist(E.L.extra or E.L.twist) == Ex.rule(q, e) solid = solid and E.L.mix ~= L.mix
+	end end
+	check("tougher every time, the same job", ok_) check("one more twist on each level", twist) check("the plain levels do not change", solid and D.LEVELS[1].hp == 1 and D.LEVELS[1].twist == nil and Ex.encore(5, 0) == nil)
+	local s = Rules.new(6, 5, nil, nil, Ex.encore(6, 1)) s:addPlayer(1, { start = "nail", hp = 5000, armor = 0 }, 0, 0) s.weapons = function() end s:step(0.05) for _ = 1, 70 do s:step(0.05) end local one_ = s.twist s.done = s.L.need * 0.55 s:step(0.05) check("the second twist comes half way", one_ == "tiny" and s.twist == s.L.extra and s.twists.tiny and s.twists[s.twist], s.twist)
+	check("a plain run knows no encore", Rules.new(6, 5).encore == 0 and Rules.new(6, 5).L.extra == nil)
+end
+-- the week
+do
+	check("nine themes, all real", #Ex.WEEKS >= 6) local fine = true for _, T in Ex.WEEKS do fine = fine and D.twist(T.twist) ~= nil and D.FOES[T.foe] ~= nil and D.LOOKS[T.street] ~= nil and Ex.TITLE[T.k] ~= nil end local last = 0 for _, Q in Ex.TRACK do fine = fine and Q.at > last and Pr.NAMES[Q.k] ~= nil last = Q.at end check("and a track that goes up", fine and #Ex.TRACK == 10)
+	local w, T, left = Ex.week(NOW) check("a week is seven days and starts on Monday", w == 2900 and left == WEEK - 3600 and Ex.week(NOW + left - 1) == w and Ex.week(NOW + left) == w + 1 and os.date("!%A", NOW) == "Monday", os.date("!%A", NOW)) check("the next one is different", select(2, Ex.week(NOW + WEEK)) ~= T)
+	local P = Pr.clean({ ver = 2, level = 20 }, NOW) local r = Pr.finish(P, run_({ level = 36 }), NOW, rng) local base = P.event check("a win gives stamps, and they are on the results", base >= 3 and amount(r.got, "event") == base, base)
+	Pr.finish(P, run_({ level = 1, won = false, done = 0.1 }), NOW, rng) check("walking off gives none", P.event == base)
+	for _, m in { { level = 0, won = false, done = 0, secs = 300 }, { level = -1, base = 9 }, { level = 3, encore = 1 }, { level = 3, won = false, done = 0.6 } } do local e = P.event Pr.finish(P, run_(m), NOW, rng) check("stamps for mode " .. m.level .. (m.encore and " encore" or ""), P.event > e, P.event - e) end
+	local plain = Ex.stamps(run_({ level = 36 }), NOW) check("the zombie and the twist of the week", Ex.stamps(run_({ level = 36, album = { [T.foe] = T.per * 50 }, twists = { [T.twist] = true } }), NOW) == plain + 4)
+	P.event = 11 local coins, bolts = P.coins, P.bolts check("a prize", amount(ACT.week(P, 1, NOW), "coins") == 100 and P.coins == coins + 100) check("not twice", ACT.week(P, 1, NOW) == nil and P.coins == coins + 100) check("not too early", ACT.week(P, 3, NOW) == nil)
+	local no = true for _, j in { 0, 11, 1.5, 0 / 0, "1", {}, true, -1, 1 / 0 } do no = no and ACT.week(P, j, NOW) == nil end check("nothing for junk", no and ACT.week(P, nil, NOW) == nil)
+	local wood = P.wood Pr.newDay(P, NOW + WEEK) check("a new week starts at nothing, forgotten prizes are paid", P.event == 0 and P.week == w + 1 and P.bolts == bolts + 10 and P.coins == coins + 100 and P.wood == wood and P.eventGot[1] == false)
+	Pr.newDay(P, NOW + WEEK) check("but only once", P.bolts == bolts + 10) P.event = 5 Pr.newDay(P, NOW) check("a clock that runs behind changes nothing", P.event == 5 and P.week == w + 1 and P.bolts == bolts + 10) check("an old prize cannot be taken now", ACT.week(P, 2, NOW + WEEK) == nil)
+	P.event = 140 local saved = Pr.clean(P, NOW + WEEK) check("saved half way", saved.event == 140) local _, title = ACT.week(saved, 10, NOW + WEEK) check("the last prize gives the title", title == select(2, Ex.week(NOW + WEEK)).k and saved.titles[title] and saved.weeks == 1) local again = Pr.clean(saved, NOW + WEEK) check("still taken after a reload", ACT.week(again, 10, NOW + WEEK) == nil and again.weeks == 1)
+	local away = Pr.clean(P, NOW + 9 * WEEK) check("months away: paid once, the week is new", away.event == 0 and away.weeks == 1 and away.gold == P.gold + 2 and Pr.clean(away, NOW + 9 * WEEK).gold == away.gold) saved.weeks = 3 check("the cake", ACT.hat(saved, "cake") ~= nil)
+	local sum, got = 0, { coins = 0, gold = 0 } for _, Q in Ex.TRACK do sum += 1 got[Q.k] = (got[Q.k] or 0) + Q.n end check("modest prizes", got.coins <= 1000 and got.gold <= 2, got.coins)
+end
+-- mastery
+do
+	local P = Pr.clean({ ver = 2, level = 20, kills = 49999 }, NOW) check("about twenty goals", #Ex.MASTERY >= 20 and #Ex.MASTERY <= 26, #Ex.MASTERY)
+	for _ = 1, 9 do Pr.finish(P, run_({ level = 2, evo = { nail = 1, saw = 2, nope = 1 } }), NOW, rng) end Pr.finish(P, run_({ level = 2, won = false, evo = { nail = 1 } }), NOW, rng) check("only wins count", P.evoWins.nail == 9 and P.evoWins.nope == nil and ACT.mastery(P, "evo_nail") == nil) Pr.finish(P, run_({ level = 2, evo = { nail = 1 }, kills = 1 }), NOW, rng)
+	local coins = P.coins check("ten wins with a final form", amount(ACT.mastery(P, "evo_nail"), "coins") == 500 and P.coins == coins + 500) check("paid once", ACT.mastery(P, "evo_nail") == nil and ACT.mastery(Pr.clean(P, NOW), "evo_nail") == nil and P.masters == 1) check("50,000 zombies", ACT.mastery(P, "kills") ~= nil)
+	local no = true for _, j in { "nope", "", 1, {}, true, 0 / 0, "legend" } do no = no and ACT.mastery(P, j) == nil and ACT.title(P, j) == nil end check("junk gives nothing", no and ACT.mastery(P) == nil and ACT.title(P) == nil)
+	Pr.finish(P, run_({ level = 2, album = { elite_stomp = 20, elite_nope = 5, walker = 3 } }), NOW, rng) check("elites are counted by their trick", P.elites.stomp == 20 and P.elites.nope == nil and P.album.elite_stomp == nil and P.album.walker == 3 and ACT.mastery(P, "elite_stomp") ~= nil)
+	local s = Rules.new(8, 5) s:addPlayer(1, { start = "nail" }, 0, 0) s.t = 5 local e = s:elite(30, 0) s:gridUp() s:kill(e, s.players[1]) check("the rules report them", s.players[1].album["elite_" .. e.trait] == 1)
+	for _, G in Ex.MASTERY do P.mastery[G.k] = G.k ~= "favs" or nil end P.favs = 150 local _, title = ACT.mastery(P, "favs") check("every goal: a legend", title == "legend" and P.masters == #Ex.MASTERY and ACT.title(P, "legend") ~= nil and P.title == "legend" and ACT.hat(P, "trophy") ~= nil) ACT.title(P, "legend") check("and off again", P.title == "")
+	local M = F.server(Sh.Models) local there = true for _, G in Ex.MASTERY do there = there and M.list[G.icon] ~= nil and G.have(P) ~= nil end for _, H in D.HATS do there = there and M.list["hat" .. H.k] ~= nil and Sh.Mesh:FindFirstChild("hat" .. H.k) ~= nil and select(3, Pr.need(P, H.need)) ~= nil end check("a picture for everything", there)
+end
+-- the server
+F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5)
+local two = F.addPlayer("Two", 2) F.ask(two, "hello") run(F, 0.5)
+local one = F.me check("an old save on the server", seen.profile ~= nil and #F.errors == 0)
+for _, junk in { { "play", 1002 }, { "play", 2001 }, { "play", 1000 }, { "play", 1e9 }, { "play", 1001.5 }, { "play", "1001" }, { "week", 1 }, { "week", {} }, { "week" }, { "week", 0 / 0 }, { "mastery", "kills" }, { "mastery", {} }, { "mastery" }, { "title", "enc1" }, { "title", {} }, { "title" }, { "count", 1 }, { "newWeek" }, { "hat", "stars" }, { "hat", "trophy" } } do F.ask(one, junk[1], junk[2]) run(F, 0.1) end run(F, 1)
+F.ask(two, "play", 1001) run(F, 0.5) check("junk does nothing, and a beginner cannot start an encore", seen.start == nil and #F.errors == 0, F.errors[1])
+local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
+F.ask(one, "play", 1001) run(F, 4) check("the encore starts", cur ~= nil and cur.encore == 1 and cur.level == 1 and cur.L.hp > 5 and seen.start.level == 1)
+for _, p in cur.players do p.hp, p.max, p.safe = 1e6, 1e6, 1e6 end cur.t = cur.L.need - 0.3 run(F, 1) check("won, and told so", seen.over ~= nil and seen.over.won and seen.over.encore == 1)
+check("both are saved", F.saved.p1.enc[1] == 1 and F.saved.p1.event >= 3 and F.saved.p2.enc[1] == 0 and F.saved.p2.event >= 3 and F.saved.p1.level == 60, F.saved.p1.event)
+run(F, 6) seen.over = nil F.ask(one, "play", 1002) run(F, 1) check("the next one is open now", cur.level == 2 and cur.encore == 1)
+F.close() check("no script errors", #F.errors == 0, F.errors[1])
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

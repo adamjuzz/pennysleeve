@@ -232,6 +232,10 @@ Data.HATS = {
 	{ k = "detective", name = "Detective hat", need = { "trench", 60 } },
 	{ k = "phones", name = "Headphones", need = { "dj", 1 } },
 	{ k = "mayor", name = "Golden hat", need = { "mayor", 1 } },
+	{ k = "stars", name = "Encore stars", need = { "encores", 1 } },
+	{ k = "disco", name = "Mirror ball", need = { "encores", 5 } },
+	{ k = "cake", name = "Layer cake", need = { "weeks", 3 } },
+	{ k = "trophy", name = "Big trophy", need = { "masters", 12 } },
 }
 -- Street favours: small jobs in the middle of a run. Each one pays a toolbox
 Data.FAVOURS = {

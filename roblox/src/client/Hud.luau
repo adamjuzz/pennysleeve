@@ -6,6 +6,8 @@ local Data = require(Shared.Data)
 local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
+local Extra = require(Shared.Extra)
+local Pages = require(script.Parent:WaitForChild("Pages"))
 local Market = game:GetService("MarketplaceService")
 local GuiService = game:GetService("GuiService")
 local Input = game:GetService("UserInputService")
@@ -269,13 +271,15 @@ function Hud.new(send)
 
 	local pages, tabs, tabNames = {}, {}, { "Street", "Gear", "Skills", "Crates", "Daily", "Shop" }
 	local current, over, show = "Street", nil, nil
+	local more -- weekly event, mastery, titles and encores: see Pages.luau
+	local UNDER = { Spin = "Daily", Night = "Street", Today = "Street", Week = "Daily", Mastery = "Daily", Titles = "Daily" } -- pages behind a tab
 	local function open(name)
 		current = name
 		for k, p in pages do
 			p.Visible = k == name
 		end
 		for k, t in tabs do
-			t.b.BackgroundColor3 = (k == name or name == "Spin" and k == "Daily" or (name == "Night" or name == "Today") and k == "Street") and SUN or SAND
+			t.b.BackgroundColor3 = (k == name or UNDER[name] == k) and SUN or SAND
 		end
 		if show and self.profile then
 			show()
@@ -291,13 +295,14 @@ function Hud.new(send)
 
 	-- Street: pick a level and play
 	local home = pages.Street
-	label(home, 0, 0, 402, 48, "HORDE STREET", 42, Color3.fromHex("e8432f"))
+	local logo = label(home, 0, 0, 402, 48, "HORDE STREET", 42, Color3.fromHex("e8432f"))
 	local card = box(home, { Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(402, 176), BackgroundColor3 = SAND }, 16)
 	local lvStreet = label(card, 56, 8, 290, 20, "", 16, PLUM, { Font = BODY })
 	local lvName = label(card, 52, 28, 298, 40, "", 27)
 	local lvGoal = label(card, 56, 68, 290, 22, "", 17, INK, { Font = BODY })
 	local starText = {}
-	for i, s in { "Half way", "Win", "Win with half health" } do
+	local starWords = { "Half way", "Win", "Win with half health" }
+	for i, s in starWords do
 		local x = 10 + (i - 1) * 129
 		local f = box(card, { Position = UDim2.fromOffset(x, 102), Size = UDim2.fromOffset(124, 64), BackgroundColor3 = PAPER }, 10)
 		starText[i] = { f = f, name = label(f, 0, 5, 124, 18, s, 12, INK, { Font = BODY }), gain = label(f, 0, 24, 124, 32, "", 15, BROWN, { TextWrapped = true }) }
@@ -308,7 +313,7 @@ function Hud.new(send)
 		if not P then
 			return
 		end
-		self.level = math.clamp(self.level, 1, P.level)
+		self.level = math.clamp(self.level, 1, more.top(P))
 		local lv = self.level
 		local L = Data.LEVELS[lv]
 		lvName.Text, lvStreet.Text, lvGoal.Text = `{lv}. {L.name}`, Data.look(lv).name .. (L.late and ", overtime" or L.hard and ", night shift" or "") .. `. Your strength: {Progress.score(P)}`, Data.goalText(lv) .. (L.twist and `. {Data.twist(L.twist).name}!` or "")
@@ -318,7 +323,8 @@ function Hud.new(send)
 			s.f.BackgroundColor3 = have and SUN or PAPER
 			s.gain.Text = have and "Done" or gain[i]
 		end
-		prev.Visible, nxt.Visible = lv > 1, lv < P.level
+		more.card(P, lv, { logo = logo, street = lvStreet, goal = lvGoal, cells = starText, words = starWords })
+		prev.Visible, nxt.Visible = lv > 1, lv < more.top(P)
 		if self.onLevel then
 			self.onLevel(lv)
 		end
@@ -333,7 +339,7 @@ function Hud.new(send)
 	end)
 	local playBtn = button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(256, 64), Text = "Play", TextSize = 36 }, function()
 		if self.profile then
-			send("play", self.level)
+			send("play", Extra.join(self.level, more.encore))
 		end
 	end)
 	local nextSub, nextPage
@@ -702,15 +708,16 @@ function Hud.new(send)
 	end
 	-- Hats: tap to wear, tap again to take it off
 	local hatTiles = {}
+	local hatList = make("ScrollingFrame", { Size = UDim2.fromOffset(406, 312), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, math.ceil(#Data.HATS / 4) * 104) }, subs.Hats)
 	for i, T in Data.HATS do
-		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 4 * 101.5, (i - 1) // 4 * 104), Size = UDim2.fromOffset(97, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, subs.Hats)
+		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 4 * 99, (i - 1) // 4 * 104), Size = UDim2.fromOffset(95, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, hatList)
 		round(f, 12)
 		f.Activated:Connect(function()
 			send("hat", T.k)
 		end)
-		Hud.icon("hat" .. T.k, f, { Position = UDim2.fromOffset(25, 2), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1, Active = false })
-		label(f, 0, 50, 97, 16, T.name, 12)
-		hatTiles[T.k] = { f = f, T = T, n = label(f, 4, 67, 89, 28, "", 10, PLUM, { Font = BODY, TextWrapped = true }) }
+		Hud.icon("hat" .. T.k, f, { Position = UDim2.fromOffset(24, 2), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1, Active = false })
+		label(f, 0, 50, 95, 16, T.name, 12)
+		hatTiles[T.k] = { f = f, T = T, n = label(f, 3, 67, 89, 28, "", 10, PLUM, { Font = BODY, TextWrapped = true }) }
 	end
 	local function showHats()
 		local P = self.profile
@@ -796,15 +803,15 @@ function Hud.new(send)
 	local dailyPage = pages.Daily
 	local function line(y, h)
 		local f = box(dailyPage, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(402, h), BackgroundColor3 = SAND }, 12)
-		return f, label(f, 12, 3, 270, 22, "", 17, INK, { TextXAlignment = LEFT }), label(f, 12, 25, 270, 18, "", 13, PLUM, { Font = BODY, TextXAlignment = LEFT })
+		return f, label(f, 12, 3, 270, 22, "", 17, INK, { TextXAlignment = LEFT }), label(f, 12, 24, 270, 18, "", 13, PLUM, { Font = BODY, TextXAlignment = LEFT })
 	end
 	local function name(k, n)
-		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold" or k == "revives") and n > 1 and "s" or "")
+		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold" or k == "revives" or k == "event") and n > 1 and "s" or "")
 	end
 	local lines = {}
 	for i = 1, 6 do
-		local f, a, b = line((i - 1) * 55, 50)
-		local act = button(f, { Position = UDim2.fromOffset(292, 7), Size = UDim2.fromOffset(100, 36), Text = "Take", TextSize = 18 }, function()
+		local f, a, b = line((i - 1) * 48, 45)
+		local act = button(f, { Position = UDim2.fromOffset(292, 5), Size = UDim2.fromOffset(100, 35), Text = "Take", TextSize = 18 }, function()
 			if i == 1 then
 				open("Spin")
 			elseif i == 2 then
@@ -976,6 +983,17 @@ function Hud.new(send)
 		over.Visible = true
 	end
 
+	more = Pages.new({
+		make = make, round = round, box = box, button = button, label = label, icon = Hud.icon, send = send, open = open, panel = panel, pages = pages,
+		INK = INK, PAPER = PAPER, SUN = SUN, GREEN = GREEN, SAND = SAND, PLUM = PLUM, BROWN = BROWN, DULL = DULL,
+		dot = function(b)
+			return edge(box(b, { Position = UDim2.new(1, -12, 0, -4), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = RED, Visible = false }, 7), 2)
+		end,
+		newLevel = function() -- another encore was picked
+			self.level = more.top(self.profile)
+			showLevel()
+		end,
+	})
 	function show()
 		local P = self.profile
 		rankText.Text = `Rank {P.rank}`
@@ -1001,6 +1019,7 @@ function Hud.new(send)
 		subDot.Buddies.Visible = buddyReady(P)
 		tabs.Crates.dot.Visible = P.wood + P.gold > 0
 		tabs.Daily.dot.Visible = showDaily()
+		tabs.Daily.dot.Visible = more.ready(P) or tabs.Daily.dot.Visible
 		local todo = false
 		for _, g in P.gear do
 			local c, b = Progress.upCost(g)
@@ -1034,6 +1053,8 @@ function Hud.new(send)
 			showToday(math.floor((os.time() + clockOff) / 86400))
 		elseif current == "Shop" then
 			showShop()
+		else
+			more.show(P, current, os.time() + clockOff)
 		end
 	end
 	task.spawn(function() -- the patrol keeps counting while the page is open
@@ -1052,7 +1073,7 @@ function Hud.new(send)
 		while gui.Parent do
 			task.wait(0.25)
 			local pad = Input:GetLastInputType().Name:sub(1, 7) == "Gamepad"
-			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or current == "Night" and nightPlay or current == "Today" and todayPlay or tabs[current == "Spin" and "Daily" or current].b)) or nil
+			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or current == "Night" and nightPlay or current == "Today" and todayPlay or tabs[UNDER[current] or current].b)) or nil
 			local now_ = GuiService.SelectedObject
 			local area = upBox.Visible and upBox or menu.Visible and (over.Visible and over or panel) or nil
 			if want and not (now_ and area and now_:IsDescendantOf(area)) then
@@ -1091,8 +1112,10 @@ function Hud.new(send)
 		local first = self.profile == nil
 		local grew = self.profile and P.level > self.profile.level
 		self.profile = P
-		if first or grew then
-			self.level = P.level
+		if more.moved(P) then
+			self.level = more.top(P)
+		elseif first or grew then
+			self.level, more.encore = P.level, 0
 		end
 		clockOff = P.now - os.time()
 		showLevel()
@@ -1104,7 +1127,7 @@ function Hud.new(send)
 				end
 			end)
 		elseif note and #note.got > 0 and not self.inRun then
-			result(note.did == "open" and "You found" or note.did == "buy" and "Thank you" or (note.did == "merge" or note.did == "mergeall") and "Merged" or "Collected", INK, "", note.got)
+			result(note.did == "open" and "You found" or note.did == "buy" and "Thank you" or (note.did == "merge" or note.did == "mergeall") and "Merged" or "Collected", INK, more.words(note), note.got)
 		end
 	end
 	local shown = {}
@@ -1267,6 +1290,10 @@ function Hud.new(send)
 			return `New hat: {hat.name}`, "Skills", "Hats"
 		elseif P.level >= Data.DAILY_FROM and P.dailyDay < math.floor((os.time() + clockOff) / 86400) then
 			return "Today's challenge", "Today"
+		end
+		local extra, where = more.next(P)
+		if extra then
+			return extra, where
 		elseif tabs.Gear.dot.Visible then
 			return "Make your gear better", "Gear"
 		elseif subDot.Talents.Visible then
@@ -1307,6 +1334,10 @@ function Hud.new(send)
 			result(r.record and "New record" or "Morning came early", r.record and Color3.fromHex("2f8f4a") or PLUM, `You held out for {Data.clock(r.secs)} and cleared {r.kills} zombies.` .. (r.record and "" or ` Your best is {Data.clock(self.profile and self.profile.night or r.secs)}.`), r.got)
 		else
 		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.opened and newMove(r.level + 1) or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)
+		end
+		local title, words = more.over(r, self.profile)
+		if title then
+			oTitle.Text, oText.Text = title, words
 		end
 		again.Visible = false
 		task.delay(1.2, function()
