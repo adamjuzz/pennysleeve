@@ -140,7 +140,7 @@ def bigduck():  # the giant bath duck with a hard hat
 
 def snowball():
     W, B = '#f4faff', '#cfe2f6'
-    core = join(0.2, egg((0, 0, 0), 0.72), *[egg((math.cos(a) * r * 0.56, y * 0.56, math.sin(a) * r * 0.56), 0.22 + 0.03 * (i % 3)) for i in range(11) for y in (1 - (i + 0.5) / 5.5,) for r in (math.sqrt(1 - y * y),) for a in (i * 2.4,)])
+    core = join(0.2, egg((0, 0, 0), 0.755), *[egg((math.cos(a) * r * 0.55, y * 0.55, math.sin(a) * r * 0.55), 0.215 + 0.03 * (i % 3)) for i in range(11) for y in (1 - (i + 0.5) / 5.5,) for r in (math.sqrt(1 - y * y),) for a in (i * 2.4,)])
     return {None: [(core, W, 1.5), *[(patch(core, egg((math.cos(a) * r * 0.74, y * 0.74, math.sin(a) * r * 0.74), (0.17, 0.15, 0.16)), 0.02, 0.03), B, 0.7) for i in range(7) for y in (1 - (i + 0.5) / 3.5,) for r in (math.sqrt(1 - y * y),) for a in (i * 2.4 + 1,)]],
             'extra': {None: [tube([(0.3, 0.5, 0.2), (0.45, 0.72, 0.3), (0.62, 0.86, 0.33)], [0.03, 0.026, 0.016], '#6b4636', 6), tube([(0.45, 0.72, 0.3), (0.43, 0.88, 0.38)], [0.02, 0.012], '#6b4636', 5)]}}
 

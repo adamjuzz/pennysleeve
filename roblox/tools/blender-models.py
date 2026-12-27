@@ -7,8 +7,9 @@
 #   3. the shade where things meet is baked into the colours, so nothing looks pasted on
 # The files in src/shared/Mesh keep their format and joints; only the shape and colours get better.
 import base64, glob, math, os, re, struct, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+CLEAN = dict(os.environ)  # before Blender changes it
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from multiprocessing.pool import ThreadPool
 import bpy, bmesh
 import numpy as np
 import blender_things as things
@@ -17,6 +18,7 @@ from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, '../src/shared/Mesh')
+import blender_people as people  # zombies and bosses are made there
 GROUND = re.compile(r'^(road|pave|yard|corner)')  # floors and houses: only the shade
 CROWD = set('walker walker2 walker3 walker4 runner runner2 runner3 brute spitter bomber lid mole coach trench nurse gran cook frog sheet'.split())  # there are dozens of these at a time
 PLAIN = {'crate', 'piano', 'bus', 'boat'}
@@ -183,7 +185,7 @@ def paint(V, p, f, col):
     return out
 
 
-def shade(pieces, floor):
+def shade(pieces, floor, deep=False):
     """How much sky each corner sees, from 24 directions, with everything else of the model in the way."""
     allV, allT, n = [], [], 0
     for q in pieces:
@@ -202,23 +204,37 @@ def shade(pieces, floor):
         dirs.append((r * math.cos(a), y, r * math.sin(a)))
     dirs = np.array(dirs)
     for q in pieces:
-        out = np.ones(len(q['V']))
+        out, stuck = np.ones(len(q['V'])), np.zeros(len(q['V']), bool)
         for i, (v, nn) in enumerate(zip(q['V'] + q['at'], q['N'])):
             nn = nn / (np.linalg.norm(nn) or 1) if np.any(nn) else np.array([0, 1.0, 0])
             t = np.cross(nn, (1, 0, 0) if abs(nn[0]) < 0.8 else (0, 0, 1))
             t /= np.linalg.norm(t)
             b = np.cross(nn, t)
-            start, lost, all_ = Vector(v + nn * span * 0.006), 0.0, 0.0
+            start, lost, all_, inside = Vector(v + nn * span * 0.006), 0.0, 0.0, 0
             for d in dirs:
                 w = d[1]
                 hit = tree.ray_cast(start, Vector(t * d[0] + nn * d[1] + b * d[2]), far)
                 all_ += w
                 if hit[0] is not None:
                     lost += w * (1 - hit[3] / far * 0.7)
+                    inside += hit[1].dot(t * d[0] + nn * d[1] + b * d[2]) > 0
             open_ = 1 - lost / all_
             down = 0.93 + 0.07 * min(1, max(0, (v[1] - low) / (span * 0.35))) if floor else 1
             out[i] = (0.5 + 0.5 * open_ ** 0.8) * down * (0.97 + 0.05 * max(-0.6, nn[1]))
-        q['ao'] = np.minimum(1, out)
+            stuck[i] = deep and inside > 13
+        for _ in range(4):  # a corner that sits inside another part is black: it takes the shade of its neighbours, or the visible end goes dark
+            if not stuck.any():
+                break
+            add, num = np.zeros(len(out)), np.zeros(len(out))
+            for a, b in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)):
+                a, b = q['T'][:, a], q['T'][:, b]
+                good = stuck[a] & ~stuck[b]
+                np.add.at(add, a[good], out[b[good]])
+                np.add.at(num, a[good], 1)
+            got = num > 0
+            out[got] = add[got] / num[got]
+            stuck &= ~got
+        q['ao'] = np.clip(out, q.get('least', 0), 1)
 
 
 def one(path):
@@ -230,7 +246,11 @@ def one(path):
     rows = [l for l in text.split('\n') if 'data = "' in l]
     pieces, before = [], 0
     flat, crowd = bool(GROUND.match(name)), name in CROWD
-    for row in rows:
+    folk = name in people.names()
+    if folk:
+        before = sum(len(read(re.search(r'data = "([^"]*)"', r).group(1))[3]) for r in rows)
+        pieces, _ = people.build(name, {re.search(r'joint = "(\w+)"', r).group(1): r for r in rows})
+    for row in rows if not folk else []:
         num = lambda k: float(re.search(r'\b%s = (-?[\d.e-]+)' % k, row).group(1))
         P, N, C, F, pal = read(re.search(r'data = "([^"]*)"', row).group(1))
         P = P * num('half') / 32000
@@ -322,7 +342,7 @@ def one(path):
             V.append(v), NN.append(nn), T.append(t + n), CC.append(c)
             n += len(v)
         pieces.append(dict(V=np.concatenate(V), N=np.concatenate(NN), T=np.concatenate(T), C=np.concatenate(CC).astype(float), at=np.array([num('x'), num('y'), num('z')]), row=row))
-    shade(pieces, not flat)
+    shade(pieces, not flat, things.ours(name))
     after, new = 0, []
     for q in pieces:
         n = q['N'] / np.maximum(np.linalg.norm(q['N'], axis=1, keepdims=True), 1e-6)
@@ -351,30 +371,33 @@ def one(path):
     return name, before, after
 
 
-def chunk(names):
-    """Some models in a process of their own: Blender now and then falls over, then what is left is simply done again."""
-    out = ''
-    for _ in range(6):
-        r = subprocess.run([sys.executable, os.path.abspath(__file__), '--here', *names], capture_output=True, text=True)
-        out += r.stdout
-        if r.returncode == 0:
-            return out
-    raise SystemExit('Blender keeps failing on one of ' + ' '.join(names) + '\n' + r.stderr[-2000:])
-
-
 if __name__ == '__main__':
     names = sys.argv[1:]
-    if names[:1] == ['--here']:
+    if names[:1] == ['--one']:  # a helper process: makes these and says so
         for n in names[1:]:
-            print('=', *one(os.path.join(DIR, n + '.luau')), flush=True)
-        raise SystemExit
-    todo = names or sorted(os.path.basename(p)[:-5] for p in glob.glob(DIR + '/*.luau'))
-    a = b = 0
-    with ThreadPool(min(int(os.environ.get('JOBS', 4)), os.cpu_count() or 1)) as pool:
-        for text in pool.imap_unordered(chunk, [todo[i:i + 6] for i in range(0, len(todo), 6)]):
-            for line in re.findall(r'^= (\S+) (\d+) (\d+)', text, re.M):
-                name, x, y = line[0], int(line[1]), int(line[2])
-                a, b = a + x, b + y
-                if names or y > 6000:
-                    print(name, x, '->', y)
-    print(len(todo), 'models,', a, 'triangles before,', b, 'after')
+            print('made', *one(os.path.join(DIR, n + '.luau')), flush=True)
+        sys.exit()
+    left = names or sorted(os.path.basename(p)[:-5] for p in glob.glob(DIR + '/*.luau'))
+    count, a, b = len(left), 0, 0
+
+    def helper(batch):
+        q = subprocess.run([sys.executable, os.path.abspath(__file__), '--one', *batch], env=CLEAN, capture_output=True, text=True)
+        return [l.split()[1:] for l in q.stdout.split('\n') if l.startswith('made ')], q.stderr if q.returncode else ''
+
+    for again in range(4):  # Blender sometimes falls over: whatever is missing then is made in a fresh process
+        size = 6 if again == 0 else 1
+        with ThreadPoolExecutor(int(os.environ.get('JOBS', min(4, os.cpu_count() or 1)))) as pool:
+            for made, wrong in pool.map(helper, [left[i:i + size] for i in range(0, len(left), size)]):
+                for name, x, y in made:
+                    left = [n for n in left if n != name]
+                    a, b = a + int(x), b + int(y)
+                    if names or int(y) > 6000:
+                        print(name, x, '->', y, flush=True)
+                if wrong:
+                    print(wrong[-600:], file=sys.stderr)
+        if not left:
+            break
+        print('again:', *left)
+    if left:
+        sys.exit('not made: ' + ' '.join(left))
+    print(count, 'models,', a, 'triangles before,', b, 'after')
