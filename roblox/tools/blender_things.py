@@ -4,11 +4,12 @@
 import os, re, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import sculpt, buddies, toys
+import sculpt, buddies, toys, blender_friends as friends
 
 ROUGH = re.compile(r'^(walker|runner|brute|spitter|bomber|foreman|tyreking|lid|mole|coach|frost|ringmaster|trench|nurse|dj|gran|cook|frog|sheet|captain|queen|professor|mayor)\d?$')
 GROUND = re.compile(r'^(road|pave|yard|corner)')
-SHAPES, SCALE = {**buddies.SHAPES, **toys.SHAPES}, {**buddies.SCALE, **toys.SCALE}
+SHAPES, SCALE = {**buddies.SHAPES, **toys.SHAPES, **friends.SHAPES}, {**buddies.SCALE, **toys.SCALE, **friends.SCALE}
+LIFT, BUDGET = {**toys.LIFT, **friends.LIFT}, {**toys.BUDGET, **friends.BUDGET}
 SEEN = {}
 
 
@@ -24,7 +25,8 @@ def sculpted(name, joint):
         SEEN[name] = SHAPES[name]()
     all_, k = SEEN[name], SCALE[name]
     extra = all_.get('extra', {})
-    left = toys.BUDGET.get(name, 4250) - sum(len(q[2]) for l in extra.values() for q in l)
+    left = BUDGET.get(name, 4250) - sum(len(q[2]) for l in extra.values() for q in l)
+    left = max(left, 75 * sum(len(s) for j, s in all_.items() if j != 'extra'))
     weight = {j: sum((float(np.prod(np.sort(f.hi - f.lo)[1:])) ** 0.55) * (w[0] if w else 1) for f, _, *w in s) for j, s in all_.items() if j != 'extra'}
     if all_.get(joint):
         V, N, T, C = sculpt.build(all_[joint], left * weight[joint] / sum(weight.values()))
@@ -33,7 +35,7 @@ def sculpted(name, joint):
     for v, n, t, c in extra.get(joint, []):
         T = np.vstack([T, t + len(V)])
         V, N, C = np.vstack([V, v]), np.vstack([N, n]), np.vstack([C, c])
-    return V * k + [0, toys.LIFT.get(name, 0), 0], N, T, C
+    return V * k + [0, LIFT.get(name, 0), 0], N, T, C
 
 
 def finish(B, name, joint, P, N, C, F, pal, at):
