@@ -333,7 +333,7 @@ def ball(r, D, sc=(1, 1, 1)):
 
 def torus(R, t, D, arc=2 * math.pi, sc=1):
     full = arc > 6.28
-    n = max(7, int(round(sides(D, R * sc, 10.5, 9, 34) * (1 if full else arc / 6.283 + 0.1))))
+    n = max(7, int(round(sides(D, R * sc, 10.5, 13 if R * sc > 0.1 else 9, 34) * (1 if full else arc / 6.283 + 0.1))))
     m = min(9, sides(D, min(0.069, t * 1.4), 7, 5, 9))
     a = np.linspace(0, arc, n, endpoint=False) if full else np.linspace(0, arc, n)
     b = np.arange(m) / m * 2 * math.pi
@@ -449,7 +449,7 @@ def cloth(top, low, h, n, bite, sz, seed, D):
 
 
 def lump(r, seed, amt, D):
-    V, N, T = ball(r, D * 1.15)
+    V, N, T = ball(r, D * 1.4 if r < 0.16 else D * 1.15)
     u = V / r
     f = 1 + amt * 0.7 * (np.sin(u[:, 0] * 5 + seed) + np.sin(u[:, 1] * 6 + seed * 2.3) + np.sin(u[:, 2] * 5.5 + seed * 1.7))
     N = u + amt * 2.4 * np.stack([np.cos(u[:, 0] * 5 + seed), np.cos(u[:, 1] * 6 + seed * 2.3), np.cos(u[:, 2] * 5.5 + seed * 1.7)], 1)
@@ -780,7 +780,8 @@ def body(o, joints, held):
             calf = join(0.04, cone([kx, end + 0.06, 0], [kx, 0.13 * s, -0.005], lt * 0.72, lt * 0.52), ell([kx, 0.14 * s + (knee - 0.14 * s) * 0.58, -lt * 0.14], [lt * 0.68, (knee - 0.1) * 0.27, lt * 0.72]))
             S.append(Soft('shin' + k, calf, [kx - lt, 0.1 * s, -lt], [kx + lt, end + 0.1, lt], skin, 80, 26))
             sock = o.get('sock')
-            S.append(Hard('shin' + k, lambda D, kx=kx, r=lt * 0.66, s=s: move(turn_profile([(r * 0.98, 0, 1, 0), (r * 1.15, 0.055 * s, 1, 0.1), (r * 1.15, 0.085 * s, 1, 0.3), (r * 0.9, 0.095 * s, 0.1, 1)], sides(D, r, 9, 7, 14)), [kx, 0.16 * s, -0.004]), sock or '#f4efe2'))
+            if end > 0.29 * s:
+                S.append(Hard('shin' + k, lambda D, kx=kx, r=lt * 0.66, s=s: move(turn_profile([(r * 0.98, 0, 1, 0), (r * 1.15, 0.055 * s, 1, 0.1), (r * 1.15, 0.085 * s, 1, 0.3), (r * 0.9, 0.095 * s, 0.1, 1)], sides(D, r, 9, 7, 14)), [kx, 0.16 * s, -0.004]), sock or '#f4efe2'))
         # a shoe with a heel, a waist and a round toe, on a sole that follows it
         toe = ell([kx + g * 0.004, 0.088 * s, 0.175 * s], A([0.122, 0.078, 0.118]) * s)
         heel = ell([kx, 0.092 * s, -0.035 * s], A([0.098, 0.088, 0.1]) * s)
@@ -1170,7 +1171,9 @@ def build(name, rows):
                     c = (v.max(0) + v.min(0)) / 2
                     big = np.hypot(v[:, 0] - c[0], v[:, 2] - c[2]).max()
                     r = min(q['args'][:2]) if q['kind'] == 'cyl' else q['args'][0]
-                    grow = max(1, (big + 0.016) / r)
+                    grow = max(1, (big * 1.13 + 0.008) / r)
+                    if os.environ.get('COUNT'):
+                        print('band', q['joint'], r, big, grow)
                     q['sc'] *= [grow, 1, grow] if q['kind'] == 'cyl' else [grow, grow, 1]
                     q['t'][[0, 2]] = c[[0, 2]]
     # cut away what is hidden, before anything is made simpler
