@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 22
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 25
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -547,5 +547,84 @@ for _, p in cur.players do p.hp, p.max, p.safe = 1e6, 1e6, 1e6 end cur.t = cur.L
 check("both are saved", F.saved.p1.enc[1] == 1 and F.saved.p1.event >= 3 and F.saved.p2.enc[1] == 0 and F.saved.p2.event >= 3 and F.saved.p1.level == 60, F.saved.p1.event)
 run(F, 6) seen.over = nil F.ask(one, "play", 1002) run(F, 1) check("the next one is open now", cur.level == 2 and cur.encore == 1)
 F.close() check("no script errors", #F.errors == 0, F.errors[1])
+end
+if part == "25" then
+-- The talent path: steps, choices, old saves, and what every choice does in a run
+local F, seen = world({ saved = { p1 = { ver = 2, level = 20, coins = 1e6, rank = 40, talents = 45 } } })
+local Sh = F.place:GetService("ReplicatedStorage").Shared
+local D, Pr, T, Rules, M = F.server(Sh.Data), F.server(Sh.Progress), F.server(Sh.Talents), F.server(F.place:GetService("ServerScriptService").Sim), F.server(Sh.Models)
+Rules.init(D)
+local A, NOW, rng = Pr.ACT, 1.8e9, F.env.Random.new(4)
+-- the path itself
+do
+	local cost, last, gap, real = 0, 0, 0, true
+	for i, e in T.LIST do
+		cost += e.cost gap = e.pick and 0 or gap + 1 real = real and gap <= 2 and e.rank >= last and e.cost > 0 last = e.rank
+		for _, q in e.pick or { e } do real = real and M.list[q.icon] ~= nil and q.name ~= nil and q.text ~= nil end
+	end
+	local _, old = T.old(90) check("30 steps, a choice at least every third", #T.LIST == 30 and real and #T.PICKS == 10) check("they cost what the 90 cost", math.abs(cost - old) < 100, `{cost} and {old}`) check("the same ranks", T.LIST[1].rank == 1 and T.LIST[30].rank >= 40 and T.LIST[30].rank <= 45, T.LIST[30].rank)
+	local s = { atk = 0, hp = 0, armor = 0, coin = 0, roll = 0, haste = 0, life = 0, crit = 0, speed = 0, area = 0 } T.power({ talents = 30, picks = {} }, s) local w = T.old(90) check("and give what the 90 gave", math.abs(s.atk - w.atk) < 0.01 and math.abs(s.hp - w.hp) < 0.01 and math.abs(s.armor - w.armor) < 0.03 and s.life == w.life, `{s.atk} {s.hp} {s.armor}`)
+end
+-- old saves
+do
+	local fair, up, lastN, bonus = true, true, 0, 0
+	for n = 0, 90 do
+		local P = Pr.clean({ ver = 2, level = 9, coins = 5, rank = 45, talents = n }, NOW)
+		local now, was, paid = Pr.power(P), T.old(n)
+		for _, k in { "atk", "hp", "armor", "coin", "haste", "speed", "area", "life" } do fair = fair and now[k] >= was[k] - 1e-6 end
+		if not (now.crit >= was.crit or now.perk.tenth) or now.roll < math.min(2, was.roll) and not now.perk.door then fair = false end
+		local worth = P.coins - 5 for i = 1, P.talents do worth += T.LIST[i].cost end
+		fair = fair and worth >= select(2, T.old(n)) up = up and P.talents >= lastN lastN = P.talents bonus = math.max(bonus, P.talents - math.ceil(n / 3))
+		local again = Pr.clean(P, NOW) fair = fair and again.talents == P.talents and again.coins == P.coins
+	end
+	check("nobody loses strength or coins, and it happens once", fair) check("more is never less", up and lastN == 30) check("and it is no big gift", bonus <= 3, bonus)
+	local ok = true for _, j in { "x", -4, 1e9, 0 / 0, 1 / 0, {}, 2.7, true } do for _, path in { 2, 1, "2", {} } do for _, picks in { 5, "x", {}, { 9, -1, 0 / 0, "1", {} } } do local P = Pr.clean({ ver = 2, talents = j, path = path, picks = picks }, NOW) ok = ok and P.talents % 1 == 0 and P.talents >= 0 and P.talents <= 30 and #P.picks == 10 Pr.power(P) for n, v in P.picks do ok = ok and (v == 0 or v == 1 or v == 2) and (v == 0 or T.PICKS[n] <= P.talents) end end end end check("broken saves load", ok)
+end
+-- learning and switching
+do
+	local P = Pr.clean({ ver = 2, level = 9, coins = 1e6, rank = 1, path = 2, talents = 0 }, NOW)
+	check("the first step", A.talent(P, 1) ~= nil and P.talents == 1 and P.coins == 1e6 - 39) check("a double tap is one step", A.talent(P, 1) == nil) check("the rank counts", A.talent(P) == nil) P.rank = 99
+	check("not the choice of another step", A.talent(P, "head") == nil and A.talent(P, {}) == nil and A.talent(P, "zzz") == nil and A.pick(P, "quick") == nil) check("the second of two", A.talent(P, "quick") ~= nil and P.picks[1] == 2 and Pr.power(P).perk.quick and not Pr.power(P).perk.confetti)
+	local c = P.coins check("switching is free", A.pick(P, "confetti") ~= nil and P.coins == c and Pr.power(P).perk.confetti and A.pick(P, "confetti") == nil) for _, j in { "gnome", "", 1, {}, true, 0 / 0 } do check("no junk", A.pick(P, j) == nil) end
+	A.talent(P) A.talent(P) check("not chosen yet: the first counts, and you are reminded", T.waiting(P) == 4 and Pr.power(P).perk.head) A.pick(P, "backpack") check("until you do", T.waiting(P) == nil) P.coins = 0 check("not without coins", A.talent(P) == nil)
+	local s = Pr.clean(P, NOW) check("choices are remembered", s.talents == P.talents and s.picks[1] == 1 and s.picks[2] == 2)
+end
+-- in a run. Each gets a street of its own
+local function street(perk, more)
+	local own = { start = "nail", level = 30, perk = {} } for _, k in type(perk) == "table" and perk or { perk } do own.perk[k] = true end for k, v in more or {} do own[k] = v end
+	local s = Rules.new(6, 3) s:addPlayer(1, own, 0, 0) s.t = 1 s.director = function() end s:step(0.05) s.weapons = function() end local p = s.players[1] p.safe, p.bagWait, p.xp = 0, 1e9, -1e9 s.fx = {}
+	return s, p
+end
+local function crowd(s, n, r, hp) local l = {} for i = 1, n do local e = s:spawn("walker", math.sin(i) * r, math.cos(i) * r) e.rise, e.hp, e.max, e.sp = 0, hp or 1e6, hp or 1e6, 0 table.insert(l, e) end s:gridUp() return l end
+local function saw(s, k) for _, f in s.fx do if f[1] == k then return f end end return nil end
+local function go(s, secs) for _ = 1, secs * 20 do s:step(0.05) end end
+do
+	local s, p = street("confetti") crowd(s, 1, 13, 1) local e = crowd(s, 1, 19)[1] s:kick(1) local after = e.hp go(s, 0.4) check("confetti hurts the others", saw(s, "confetti") and e.hp < after) go(s, 3) s.fx = {} s:kill(crowd(s, 1, 5)[1], p) go(s, 0.3) check("only after the move", not saw(s, "confetti"))
+	s, p = street("quick") s:kick(1) check("ready sooner", p.kickT < D.MOVES.kick.cd * 0.7)
+	s, p = street("head", { startLevel = 2 }) check("head start", p.inv.nail == 3) s, p = street("backpack") local n = 0 for _ in p.inv do n += 1 end check("an extra weapon", n == 2) s, p = street("backpack", { level = 1 }) for k in p.inv do check("one that is open", D.weaponOpen(k, 1)) end
+	s, p = street("tenth") p.st.crit = 0 e = crowd(s, 1, 5)[1] for _ = 1, 10 do s:hit(e, 10, p) end check("every tenth is a big one", math.abs(1e6 - e.hp - 120 * p.st.atk) < 0.01 and saw(s, "bam"), 1e6 - e.hp)
+	s, p = street("firework") e = crowd(s, 1, 9)[1] for _, q in crowd(s, 20, 5, 1) do s:kill(q, p) end check("a firework every 20", saw(s, "star") and e.hp < 1e6)
+	s, p = street("door") local sizes = {} for i = 1, 3 do s:sendBags(p, 2, false) local k = 0 for _, o in p.bags.list[2].items do k += o.n end sizes[i] = k end local b = p.bags.list[1] check("close, and the third has more", sizes[3] == 3 and p.bags.list[1].big and math.sqrt((b.x - p.x) ^ 2 + (b.z - p.z) ^ 2) < 14, table.concat(sizes, " "))
+	s, p = street("four") s:sendBags(p, 2, false) check("four bags", #p.bags.list == 4) p.bags.list[4].land = 0 p.x, p.z = p.bags.list[4].x, p.bags.list[4].z p.bagWait = 0 for _ = 1, 60 do s:bagStep(p, 0.05) end check("and the fourth can be taken", p.bags == nil)
+	s, p = street("magnet") s:drop("coin", 20, 0) go(s, 1.2) check("coins fly to you", p.coins > 0) s, p = street({}) s:drop("coin", 20, 0) go(s, 1.2) check("only with the magnet", p.coins == 0)
+	s, p = street("snack") p.hp = 50 s:drop("coin", 0, 0) s:step(0.05) check("coins heal", p.hp > 53 and saw(s, "heal"), p.hp)
+	s, p = street({}, { life = 1 }) s:hurtPlayer(p, 1e6) check("up again by yourself", not p.down and p.hp > 0 and p.life == 0)
+	s, p = street("bubble") go(s, 3.5) check("a bubble", p.bubble and saw(s, "guard")[3] == true) p.hp = p.max s:hurtPlayer(p, 50) check("takes one hit", p.hp == p.max and not p.bubble) p.hurt = 0 s:hurtPlayer(p, 10) check("not two", p.hp < p.max) go(s, 21) check("and comes back", p.bubble == true)
+	s, p = street("roll") for _ = 1, 72 do p.x += 1 if p.x > 60 then p.x = -60 p.px = -61 end s:step(0.05) end check("a running start", p.rolling ~= nil and saw(s, "zoom")) e = crowd(s, 1, 1)[1] e.x, e.z = p.x + 3, p.z s:gridUp() p.x += 1 s:step(0.05) check("knocks them over", e.hp < 1e6 and math.abs(e.vx) > 20) go(s, 3) check("standing still ends it", p.rolling == nil and p.moved < 0.1)
+	s, p = street("sugar") local was = p.st.speed s:sendBags(p, 1, false) b = p.bags.list[1] b.land = 0 p.x, p.z = b.x, b.z for _ = 1, 40 do s:bagStep(p, 0.05) end check("a sugar rush", p.st.speed > was and p.st.haste >= 1 and saw(s, "sugar")) go(s, 5.2) check("that ends", p.st.speed == was)
+	s, p = street("bouncy") e = crowd(s, 1, 4)[1] s:hurtPlayer(p, 5) s:step(0.05) check("whoever hurts you flies", saw(s, "bounce") and math.abs(e.vx) + math.abs(e.vz) > 30)
+	s, p = street("lunch") p.hp = p.max * 0.3 s:step(0.05) local meals = 0 for _, o in s.props do meals += o.k == "meal" and 1 or 0 end check("lunch is served", meals == 1)
+	s, p = street("echo") e = crowd(s, 1, 5)[1] s:kick(1) local h1 = e.hp e.x, e.z, e.vx, e.vz = 5, 0, 0, 0 go(s, 1.5) check("the move comes twice", e.hp < h1 and saw(s, "again"))
+	s, p = street("dance") e = crowd(s, 1, 18)[1] s:kick(1) check("they dance", e.dance > 2 and saw(s, "disco"))
+	for _, k in { "pots", "gnome" } do s, p = street(k) crowd(s, 12, 10) go(s, 19) check("help comes: " .. k, k == "pots" and saw(s, "pot") or k == "gnome" and #s.lures > 0) end
+	local all = {} for k in T.SIDE do table.insert(all, k) end local thin = true for _, lv in { 6, 10, 0 } do s = Rules.new(lv, 9) s:addPlayer(1, { start = "nail", level = 60, hp = 50, perk = (function() local t = {} for _, k in all do t[k] = true end return t end)() }, 0, 0) for i = 1, 2400 do s.players[1].x = math.sin(i / 40) * 30 s.players[1].z = math.cos(i / 40) * 30 if i % 40 == 0 then s:kick(1) end s:step(0.05) for _, f in s.fx do thin = thin and #f <= 8 end s.fx = {} s.players[1].out = {} end end check("all of them at once, two minutes on three levels", thin)
+	s = Rules.new(6, 3) s:addPlayer(1, { start = "nail" }, 0, 0) s:addPlayer(2, { start = "nail", perk = { four = true } }, 5, 0) go(s, 5) check("a friend's choices are their own", s.players[1].perk.four == nil and s.players[2].perk.four)
+end
+-- on the server
+F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) check("45 old ones on the server", seen.profile.talents == T.convert(45) and #seen.profile.picks == 10, seen.profile.talents)
+local coins, at = seen.profile.coins, seen.profile.talents F.ask(F.me, "pick", "quick") run(F, 0.2) check("switched, for free", seen.profile.picks[1] == 2 and seen.profile.coins == coins)
+for _, j in { "x", 0 / 0, {}, 3, true } do F.ask(F.me, "pick", j) F.ask(F.me, "talent", j) end F.ask(F.me, "pick") run(F, 0.3) check("junk does nothing", seen.profile.talents == at and seen.profile.coins == coins and #F.errors == 0, F.errors[1])
+local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end F.ask(F.me, "play", 6) run(F, 1) check("the run knows your choices", cur and cur.players[1].perk.quick and cur.players[1].perk.tenth) F.ask(F.me, "kick") run(F, 6)
+F.close() check("saved", F.saved.p1.path == 2 and F.saved.p1.talents == at and F.saved.p1.picks[1] == 2) check("no script errors", #F.errors == 0, F.errors[1])
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

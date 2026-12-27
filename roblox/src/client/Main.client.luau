@@ -1303,6 +1303,90 @@ function FX.shell(x, z)
 	burst(x, 3, z, Color3.fromHex("6fc7a4"), 8, 16, 0.8)
 	play("take")
 end
+-- The choices on the talent path
+function FX.confetti(x, z, r)
+	ring(x, z, r, PARTY[math.random(#PARTY)], 0.3, 0.2, 0.5)
+	if near(x, z) then
+		for i = 1, #PARTY do
+			burst(x, 3, z, PARTY[i], 3, 20, 0.7)
+		end
+		play("slip")
+	end
+end
+function FX.bam(x, z) -- Lucky ten
+	ring(x, z, 3.4, SUN, 0.2, 0.3)
+	burst(x, 4, z, SUN, 5, 18, 0.9)
+	play("clang")
+end
+function FX.bounce(x, z, r)
+	ring(x, z, r, PARTY[1], 0.35)
+	ring(x, z, r * 0.7, PARTY[2], 0.3)
+	play("boing")
+end
+function FX.disco(x, z, r)
+	for i = 1, 4 do
+		task.delay((i - 1) * 0.14, function()
+			ring(x, z, r * (0.4 + i * 0.15), PARTY[i], 0.45, 0.2, 0.4)
+		end)
+	end
+	play("bags")
+end
+function FX.again(x, z) -- the special move is about to happen a second time
+	ring(x, z, 8, PARTY[5], 0.3)
+	play("take")
+end
+local trails, guards = {}, {} -- [user id]: who leaves a trail until when, and who has a soap bubble
+function FX.zoom(id, secs)
+	trails[id] = { t = now + secs, at = 0 }
+	play("launch")
+end
+function FX.sugar(id, secs)
+	trails[id] = { t = now + secs, at = 0, sweet = true }
+	play("up")
+end
+function FX.guard(id, on)
+	local q, r = guards[id], rootOf(Players:GetPlayerByUserId(id))
+	if q then
+		q:Destroy()
+		guards[id] = nil
+	end
+	if on then
+		q = plain("ball", false)
+		q.Color, q.Transparency, q.CastShadow, q.CFrame = Color3.fromHex("bfe9ff"), 0.72, false, AWAY
+		q.Parent = world
+		guards[id] = q
+	elseif r then
+		local at = r.CFrame.Position
+		ring(at.X, at.Z, 7, Color3.fromHex("8fe3ff"), 0.35)
+		burst(at.X, 3, at.Z, Color3.fromHex("bfe9ff"), 14, 20, 0.8)
+		play("ice")
+	end
+end
+local function perkStep()
+	for id, q in trails do
+		local r = rootOf(Players:GetPlayerByUserId(id))
+		if not hud.inRun or now > q.t or not r then
+			trails[id] = nil
+		elseif now > q.at then
+			q.at = now + 0.06
+			local at = r.CFrame.Position
+			burst(at.X, q.sweet and 2.5 or 0.6, at.Z, q.sweet and PARTY[math.random(#PARTY)] or WHITE, 2, 9, q.sweet and 0.6 or 1.1)
+			if not q.sweet then
+				ring(at.X, at.Z, 4, SUN, 0.16, 0.6, 0.6)
+			end
+		end
+	end
+	for id, q in guards do
+		local r = rootOf(Players:GetPlayerByUserId(id))
+		if not hud.inRun or not r then
+			q:Destroy()
+			guards[id] = nil
+		else
+			q.Size = Vector3.one * (7.4 + sin(now * 3) * 0.2)
+			q.CFrame = CFrame.new(r.CFrame.Position)
+		end
+	end
+end
 function FX.say(s)
 	hud.banner(s)
 end
@@ -1322,7 +1406,7 @@ end
 
 -- ---------- Grocery bags ----------
 local bags = nil
-local BAGC = { Color3.fromHex("4bd5f0"), Color3.fromHex("ff8fc0"), Color3.fromHex("9be05a") }
+local BAGC = { Color3.fromHex("4bd5f0"), Color3.fromHex("ff8fc0"), Color3.fromHex("9be05a"), Color3.fromHex("c98aff") }
 local guide, guideAt, guideBag -- the very first run: one thing at a time, when it matters
 local function clearBags()
 	for _, b in bags or {} do
@@ -1365,7 +1449,7 @@ local function setBags(list, gold, form)
 		end
 		local arrow = Hud.icon(q.items[1].k, hud.labels, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(44, 44), Visible = false }, c)
 		arrow:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
-		bags[i] = { x = q.x, z = q.z, land = now + q.land, items = q.items, m = get("bag", 1), c = get("chute", 1, gold and "ffc62e" or ({ "4bd5f0", "ff8fc0", "9be05a" })[i]), disc = disc, label = label, arrow = arrow, scale = size, got = 0 }
+		bags[i] = { x = q.x, z = q.z, land = now + q.land, items = q.items, m = get("bag", 1), c = get("chute", 1, gold and "ffc62e" or ({ "4bd5f0", "ff8fc0", "9be05a", "c98aff" })[i]), disc = disc, label = label, arrow = arrow, scale = size, got = 0 }
 	end
 	hud.banner(guide and guide < 4 and "Walk onto the bag you want" or gold and "Golden groceries" or form and `{form}: choose its final form` or "Groceries coming down")
 	hud.tip("bags", "The neighbours sent food and tools. Stand on the bag you want")
@@ -1994,6 +2078,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("mark", drawMark)
 	safe("aim", aimStep)
 	safe("leaders", leadStep)
+	safe("perks", perkStep)
 	safe("music", Music.step, now, dt)
 	if frame % 20 == 0 then
 		safe("others", hideOthers)

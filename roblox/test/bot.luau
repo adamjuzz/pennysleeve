@@ -11,10 +11,19 @@ local Extra = F.start(RS.Shared.Extra, "b")
 local encore, maxed = tonumber(process.env.ENCORE) or 0, process.env.MAXED == "1"
 local from, to, n = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or 5, tonumber(process.args[3]) or 1
 -- One profile that grows the way a player's does: open crates, merge, wear the best, upgrade, learn talents
+-- PICKS=1 or PICKS=2 always takes the first or the second of a choice, otherwise luck decides
 local clock = 1.8e9
 local rng = F.env.Random.new(from * 7 + n + 1000 * (tonumber(process.args[4]) or 0))
 local P = Progress.clean(nil, clock)
 local A = Progress.ACT
+local taste = F.env.Random.new((tonumber(process.args[4]) or 0) + 77)
+local function choose() -- every choice on the talent path that is still open
+	local i = Progress.talents.waiting(P)
+	while i do
+		A.pick(P, Progress.TALENTS[i].pick[tonumber(process.env.PICKS) or taste:NextInteger(1, 2)].k)
+		i = Progress.talents.waiting(P)
+	end
+end
 local function spend()
 	A.gift(P, nil, clock) A.patrol(P, nil, clock)
 	for i = 1, 3 do A.quest(P, i, clock) end
@@ -29,6 +38,7 @@ local function spend()
 	for _, g in best do A.wear(P, g.id) end
 	repeat
 		local did = A.talent(P) ~= nil
+		choose()
 		for _, s in Progress.SLOTS do if best[s] and A.up(P, best[s].id) then did = true end end
 	until not did
 end
@@ -92,7 +102,7 @@ if process.args[7] then P.buddy = process.args[7] P.buddies[P.buddy] = tonumber(
 if process.args[6] then Data.MOVES[process.args[6]].at = 1 P.move = process.args[6] end
 if process.args[5] then -- start as someone who has already reached this level
 	local lv = tonumber(process.args[5])
-	P.level, P.talents, P.coins, P.bolts = lv, math.min(lv, 20), lv * 300, lv * 20
+	P.level, P.talents, P.coins, P.bolts = lv, math.min(lv, 20) // 3, lv * 300, lv * 20
 	P.wood = lv * 2
 end
 if maxed then

@@ -8,6 +8,7 @@ local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
 local Extra = require(Shared.Extra)
 local Pages = require(script.Parent:WaitForChild("Pages"))
+local Path = require(script.Parent:WaitForChild("Path"))
 local Words = require(Shared.Words)
 local Market = game:GetService("MarketplaceService")
 local GuiService = game:GetService("GuiService")
@@ -691,7 +692,7 @@ function Hud.new(send)
 		end
 	end
 
-	-- Talents: one ladder, bought in order
+	-- Talents: the first of the pages under Skills. The path itself is in Path.luau
 	local skills, skillTab = pages.Skills, "Talents"
 	local subs, subBtn = {}, {}
 	local function pickSub(k)
@@ -713,40 +714,9 @@ function Hud.new(send)
 		subDot[k] = edge(box(subBtn[k], { Position = UDim2.new(1, -12, 0, -4), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = RED, Visible = false }, 7), 2)
 	end
 	local talentPage = subs.Talents
-	local ladder = make("ScrollingFrame", { ClipsDescendants = true, Size = UDim2.fromOffset(402, 206), BackgroundColor3 = SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, 12 * 62 + 12) }, talentPage)
-	round(ladder, 12)
-	local steps, SHORT = {}, { atk = "Damage", hp = "Health", armor = "Armor", coin = "Coins", roll = "Bags", haste = "Reload", life = "Revive", crit = "Double", speed = "Speed", area = "Area" }
-	for i, T in Progress.TALENTS do
-		local f = box(ladder, { Position = UDim2.fromOffset(10 + (i - 1) % 5 * 76, 10 + (i - 1) // 5 * 62), Size = UDim2.fromOffset(70, 54), BackgroundColor3 = PAPER }, T.big and 27 or 10)
-		steps[i] = { f = f, name = label(f, 0, 9, 70, 18, SHORT[T.stat], 14, INK), sub = label(f, 0, 28, 70, 16, "", 11, PLUM, { Font = BODY }), line = edge(f, 2) }
-	end
-	local tName = label(talentPage, 0, 211, 402, 24, "", 20)
-	local tText = label(talentPage, 0, 235, 402, 20, "", 15, PLUM, { Font = BODY })
-	local learn = button(talentPage, { Position = UDim2.fromOffset(60, 260), Size = UDim2.fromOffset(282, 48), Text = "", TextSize = 20 }, function()
-		send("talent")
-	end)
-	local lastTalents
+	local path = Path.new({ make = make, round = round, edge = edge, box = box, button = button, label = label, icon = Hud.icon, send = send, SUN = SUN, SAND = SAND, PLUM = PLUM, BROWN = BROWN, DULL = DULL, INK = INK, PAPER = PAPER }, talentPage)
 	local function showTalents()
-		local P = self.profile
-		for i, s in steps do
-			local T, done, now_ = Progress.TALENTS[i], i <= P.talents, i == P.talents + 1
-			s.f.BackgroundColor3 = done and (T.big and SUN or Color3.fromHex("a8dc86")) or PAPER
-			s.sub.Text = done and "Done" or `Rank {T.rank}`
-			s.line = s.f:FindFirstChildOfClass("UIStroke")
-			s.line.Thickness = now_ and 4 or 1
-		end
-		if lastTalents ~= P.talents then
-			lastTalents = P.talents
-			ladder.CanvasPosition = Vector2.new(0, math.max(0, P.talents // 5 * 62 - 62))
-		end
-		local T = Progress.TALENTS[P.talents + 1]
-		tName.Text, tText.Text = T and T.name or "All talents learned", T and T.text or "The whole street looks up to you"
-		learn.Visible = T ~= nil
-		if T then
-			local ok = P.rank >= T.rank
-			learn.Text = ok and `Learn for {T.cost} coins` or `Needs rank {T.rank}`
-			learn.BackgroundColor3 = ok and P.coins >= T.cost and SUN or DULL
-		end
+		path.show(self.profile)
 	end
 
 	-- Weapons: what you can find in the bags, what each one turns into, and who works with whom
@@ -1144,7 +1114,7 @@ function Hud.new(send)
 		end
 		-- a red dot where there is something to do
 		local T = Progress.TALENTS[P.talents + 1]
-		subDot.Talents.Visible = T ~= nil and P.rank >= T.rank and P.coins >= T.cost
+		subDot.Talents.Visible = T ~= nil and P.rank >= T.rank and P.coins >= T.cost or Progress.talents.waiting(P) ~= nil
 		subDot.Album.Visible = albumReady(P)
 		tabs.Skills.dot.Visible = subDot.Talents.Visible or subDot.Album.Visible or buddyReady(P) or Progress.hatReady(P) ~= nil
 		subDot.Hats.Visible = Progress.hatReady(P) ~= nil
@@ -1465,7 +1435,7 @@ function Hud.new(send)
 		elseif tabs.Gear.dot.Visible then
 			return "Make your gear better", "Gear"
 		elseif subDot.Talents.Visible then
-			return "Learn a new talent", "Skills", "Talents"
+			return Progress.talents.waiting(P) and "Choose your talents" or "Learn a new talent", "Skills", "Talents"
 		elseif subDot.Album.Visible then
 			return "Take an album reward", "Skills", "Album"
 		elseif tabs.Daily.dot.Visible then
