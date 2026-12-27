@@ -5,7 +5,7 @@ import math
 import numpy as np
 from blender_people import (A, INK, BONE, Soft, Hard, rgb, dim, mix, step, unit, ell, cone, path, turned, smin, smax, join, cut, slope, matrix,
                             ball, torus, tube, boxy, star, rings, soften, turn_profile, own, fine, smooth)
-from blender_crowd import zig, crease, pit
+from blender_crowd import pit
 
 PI = math.pi
 SIDES = (('L', 1), ('R', -1))
@@ -335,7 +335,7 @@ def shapes(name, o, joints, S):
     if name not in BOSSES:
         return S
     k = Kit(name, o, joints, S)
-    o['tris'] = 8600
+    o['tris'] = 8150 if name in ('queen', 'professor', 'mayor', 'gong', 'purl', 'suds') else 8600
     BOSSES[name](k)
     return k.S
 
@@ -485,7 +485,7 @@ def frayed(col, holes, most=0.55):
     return f
 
 
-def seam(k, joint, f, a, b, n, w=0.045, col=INK, z0=0.0, r=0.012):
+def stitch(k, joint, f, a, b, n, w=0.045, col=INK, z0=0.0, r=0.012):
     """Big stitches along a line on a field, from (angle, height) to (angle, height)."""
     a, b = A(a, float), A(b, float)
     d = unit((b - a) * [0.4, 1])
@@ -495,7 +495,7 @@ def seam(k, joint, f, a, b, n, w=0.045, col=INK, z0=0.0, r=0.012):
         for t, out in ((-1, -0.004), (0, r * 1.3), (1, -0.004)):
             q = onto(f, A([m[0] - d[1] * t * w / 0.45 * (1 + 0.3 * (i % 2))]), A([m[1] + d[0] * t * w + t * 0.008 * (-1) ** i]), z0)
             pts.append([*(q[0] + unit(slope(f, q, 0.012))[0] * out), r])
-        k.tube(joint, pts, col, 1, 4)
+        wire(k, joint, pts, col)
 
 
 def rags(k, col, r0, elbow, wrist, end=0.05, cut_=None, hole=None, flare=1.3):
@@ -525,6 +525,18 @@ def rags(k, col, r0, elbow, wrist, end=0.05, cut_=None, hole=None, flare=1.3):
             k.tube('fore' + kk, [[*(e + [g * elbow * 0.5, -0.02, -elbow * 0.55]), elbow * 0.36], [*(e + [g * elbow * 0.75, 0.01, -elbow * 1.05]), elbow * 0.24]], BONE, 1, 6)
 
 
+def gash(k, joint, p, R, w, h, inside, edge, bones=0):
+    """A tear that is only laid on: dark inside, with a frayed edge that stands up. bones: ribs in it."""
+    def fn(u, v):
+        a = u * 2 * PI
+        r_ = np.interp(v, [0, 0.5, 1], [0.0, 0.80, 1.0]) * (1 + 0.22 * zig(a * 6) * np.clip(v * 2, 0, 1))
+        return np.stack([np.sin(a) * r_ * w, np.cos(a) * r_ * h, np.interp(v, [0, 0.5, 1], [0.012, 0.012, 0.026])], -1) @ R.T + p
+    k.grid(joint, fn, 24, 2, lambda V: mix(inside, edge, step(0.88, 1.0, np.hypot(*(((V - p) @ R)[:, :2] / [w, h]).T))[:, None]), True, lambda P: P.reshape(-1, 3).mean(0) - R[:, 2])
+    for i in range(bones):
+        y = (i - (bones - 1) / 2) * 1.2 * h / max(bones, 1)
+        wire(k, joint, [[*(p + R @ A([x * w * 0.75, y - abs(x) * h * 0.15, 0.014])), 0.028 * (1.1 - 0.4 * abs(x))] for x in (-1, 0, 1)], mix(BONE, '#c9b98a', 0.3), 4)
+
+
 def aged(k, old, seed, dirt=0.3, grey=0.13, keep=()):
     """Everything new gets less bright, with dirt in patches. keep: colours that stay (eyes, lights)."""
     for q in k.S:
@@ -550,9 +562,82 @@ def rusty(col, seed=0, much=1.0):
     return f
 
 
-def spike(k, joint, at, to, r, col=BONE, n=1.0):
+def shell(k, joint, rows, n, col, torn=0.0, teeth=9, c=(0, 0, 0), R=None, d=1.0, seed=0, notch=0.0):
+    """A ring of horn, hair or cloth from rows of [radius, height]. The last but one row is the lower edge, in points."""
+    q = A(rows, float)
+    m = len(q) - 1
+    def fn(u, v):
+        a, t = u * 2 * PI, np.clip(v, 0, 1) * m
+        rr, y = np.interp(t, np.arange(m + 1), q[:, 0]), np.interp(t, np.arange(m + 1), q[:, 1])
+        w = np.clip(1 - np.abs(t - m + 1), 0, 1)
+        z = zig(a * teeth + seed) * (0.6 + 0.4 * np.sin(a * 2 + seed))
+        rr = rr * (1 + notch * w * z)
+        return np.stack([np.sin(a) * rr, y - torn * w * z, np.cos(a) * rr * d], -1) @ (np.eye(3) if R is None else R).T + A(c, float)
+    k.grid(joint, fn, n, m, col, True, lambda P: P.reshape(-1, 3).mean(0))
+
+
+def battered(k, new, spots):
+    """Dents in shapes made from numbers: pushes points towards an axis. spots: [[x, y, z, radius, dx, dy, dz], ...]"""
+    for q in new:
+        def make(D, f=q.make):
+            V, N, T = f(D)
+            def w(P):
+                P = A(P, float).copy()
+                for x, y, z, r_, *m in spots:
+                    P = P + np.exp(-((P - [x, y, z]) ** 2).sum(1) / (r_ * r_))[:, None] * A(m)
+                return P
+            return (*warped(w, V, N), T)
+        q.make = make
+
+
+def wire(k, joint, pts, col, n=3):
+    """A thin tube with few sides and no lids: [x, y, z, radius] and so on. The same at every detail."""
+    q = A(pts, float)
+    def make(D):
+        p, d = q[:, :3], unit(np.gradient(q[:, :3], axis=0))
+        up = A([0, 0, 1.0]) if abs(unit(q[-1, :3] - q[0, :3])[2]) < 0.8 else A([0, 1.0, 0])
+        x = unit(np.cross(d, up))
+        y = np.cross(d, x)
+        a = np.arange(n) * 2 * PI / n + 0.3
+        N = x[:, None] * np.cos(a)[None, :, None] + y[:, None] * np.sin(a)[None, :, None]
+        return rings(p[:, None] + N * q[:, 3][:, None, None], N)
+    k.S.append(Hard(joint, make, col))
+
+
+def spike(k, joint, at, to, r, col=BONE, n=5):
     at, to = A(at, float), A(to, float)
-    k.tube(joint, [[*at, r], [*(at + (to - at) * 0.5 + [0, 0.02, 0]), r * 0.62], [*to, r * 0.05]], col, n, 6)
+    wire(k, joint, [[*at, r], [*(at + (to - at) * 0.5 + [0, 0.02, 0]), r * 0.62], [*to, r * 0.05]], col, n)
+
+
+def plank(k, joint, x, y, z, col, cut0=0.0, cut1=0.0, seed=0):
+    """An upright board from (x0, x1), (y0, y1), (z0, z1), with ends that may be broken in points."""
+    def make(D):
+        V, N, T = [], [], []
+        wide = 0 if x[1] - x[0] > z[1] - z[0] else 2
+        o_ = 2 - wide
+        w, t = (x, z) if wide == 0 else (z, x)
+        m = 5 if cut0 or cut1 else 1
+        u = np.linspace(w[0], w[1], m + 1)
+        j = lambda c, e: c * A([0.2, 1, 0.1, 0.75, 0, 0.9])[(np.arange(m + 1) * (1 + e) + seed) % 6]
+        lo, hi = y[0] + (j(cut0, 0) if cut0 else 0 * u), y[1] - (j(cut1, 1) if cut1 else 0 * u)
+        P = lambda a, b, c: np.stack([a, b, c] if wide == 0 else [c, b, a], -1)
+        def sheet(p, q, n):
+            i = len(V) and sum(len(v) for v in V)
+            V.append(np.concatenate([p, q])), N.append(np.tile(A(n, float), (2 * len(p), 1)))
+            for r_ in range(len(p) - 1):
+                for tri in ((r_, r_ + 1, len(p) + r_), (r_ + 1, len(p) + r_ + 1, len(p) + r_)):
+                    a, b, c = (np.concatenate([p, q])[h] for h in tri)
+                    T.append(A(tri if np.dot(np.cross(b - a, c - a), n) > 0 else tri[::-1]) + i)
+        e = np.eye(3)
+        for q, g in zip(t, (-1, 1)):
+            sheet(P(u, lo, 0 * u + q), P(u, hi, 0 * u + q), e[o_] * g)
+        for yy, g in ((lo, -1), (hi, 1)):
+            sheet(P(u, yy, 0 * u + t[0]), P(u, yy, 0 * u + t[1]), e[1] * g)
+        for i, g in ((0, -1), (-1, 1)):
+            r_ = A([t[0], t[1]])
+            sheet(P(0 * r_ + u[i], 0 * r_ + lo[i], r_), P(0 * r_ + u[i], 0 * r_ + hi[i], r_), e[wide] * g)
+        return np.concatenate(V), np.concatenate(N), np.stack(T)
+    k.S.append(Hard(joint, make, col))
 
 
 # ---------- The Foreman: hard hat, open vest over a big belly, tool belt, a spanner as long as his arm ----------
@@ -1042,17 +1127,15 @@ def queen(k):
     # a waist like a wasp, and hard plates that lie over each other, with broken edges
     f = trunk(k, [0.36, 0.44, 0.56, 0.70, 0.84, 0.95, 1.06, 1.20, 1.32, 1.38], [0.30, 0.47, 0.545, 0.50, 0.37, 0.205, 0.245, 0.375, 0.29, 0.11], 0.90, 0, hunch=0.09)
     cuts = [(0.33, 0.47, Y), (0.47, 0.60, B), (0.60, 0.73, Y), (0.73, 0.85, B), (0.85, 1.0, Y)]
+    under = turned([0.30, 0.44, 0.62, 0.84, 0.97], [0.38, 0.45, 0.46, 0.32, 0.19], 0.90, 0.0)
+    k.soft('body', under, [-0.6, 0.28, -0.6], [0.6, 1.0, 0.6], '#2a2030', 170, 34)
     for n, (y0, y1, c) in enumerate(cuts):
-        def plate(p, y0=y0, y1=y1, n=n):
-            a = np.arctan2(p[:, 0], p[:, 2])
-            u = np.clip((y1 - p[:, 1]) / (y1 - y0), 0, 1.3)
-            d = f(p) - 0.075 * u ** 1.5 + 0.02 - 0.012 * crease(a * 9 + n)
-            return smax(smax(d, p[:, 1] - y1 - 0.03, 0.01), (y0 - 0.03 + 0.05 * zig(a * 7 + n * 2.1) * (0.6 + 0.4 * np.sin(a * 2 + n)) - p[:, 1]) * 0.7, 0.006)
-        k.soft('body', plate, [-0.68, y0 - 0.1, -0.66], [0.68, y1 + 0.06, 0.66], lambda V, c=c, y0=y0, y1=y1: rgb(c) * (0.62 + 0.38 * step(y0 - 0.03, y1 - 0.02, V[:, 1]))[:, None], 230, 56, under=y0 + 0.03)
+        lo, hi = (float(np.interp(y, [0.33, 0.47, 0.60, 0.73, 0.85, 1.0], [0.60, 0.58, 0.545, 0.48, 0.38, 0.205])) for y in (y0, y1))
+        shell(k, 'body', [[hi * 0.95, y1 + 0.02], [hi * 0.55 + lo * 0.5, y1 * 0.6 + y0 * 0.4], [lo + 0.055, y0 - 0.02], [lo * 0.8, y0 + 0.05]], 42, lambda V, c=c, y0=y0, y1=y1: rgb(c) * (0.6 + 0.4 * step(y0 - 0.06, y1 - 0.03, V[:, 1]))[:, None], 0.055, 7, d=0.9, seed=n * 2.1, notch=0.05)
     holes = [rip(0.75, 1.13, 0.62, 0.13, 1), rip(-2.5, 1.18, 0.4, 0.12, 2)]
     chest = open_up(k, 'body', f, holes, [-0.6, 0.96, -0.5], [0.6, 1.4, 0.5], 0.04, want=360)
     k.soft('body', lambda p: smax(np.maximum(chest(p), 0.92 - p[:, 1]) - 0.014 * (crease(np.arctan2(p[:, 0], p[:, 2]) * 9 + p[:, 1] * 9) - 0.4) * step(1.3, 1.1, p[:, 1]), -9 + 0 * p[:, 0], 0.01), [-0.6, 0.9, -0.5], [0.6, 1.44, 0.5], frayed(Y, holes), 420, 56)
-    seam(k, 'body', f, (-0.62, 1.06), (-0.5, 1.26), 4, 0.05)
+    stitch(k, 'body', f, (-0.62, 1.06), (-0.5, 1.26), 4, 0.05)
     k.strip('body', f, [[-PI, 0.975, 0.04], [0, 0.95, 0.04], [PI, 0.975, 0.04]], 0.03, B, 24, True)
     p, R = k.spot(f, 0, 0.97, 0.035)
     k.spin('body', [[0.03, 0], [0.075, 0.0], [0.07, 0.02], [0.03, 0.04], [0, 0.045]], '#ff8a1f', p, 6, R=R @ rot(PI / 2), bevel=0)
@@ -1066,6 +1149,7 @@ def queen(k):
         q = A([0, 1.35 - 0.07 * math.cos(a), 0.02])
         tufts.append(path([[*(q + d * 0.20), 0.075], [*(q + d * 0.31 + [0, -0.02, 0]), 0.055], [*(q + d * (0.29 + L) + [0, -0.13 if i % 2 else 0.05, 0]), 0.005]]))
     k.soft('body', join(0.02, *tufts), [-0.62, 1.05, -0.6], [0.62, 1.58, 0.68], lambda V: mix('#8f7f70', '#f3e6cf', step(1.18, 1.36, V[:, 1])[:, None]), 520, 60)
+    rags(k, Y, 0.125, 0.10, 0.10, 0.08, None, 'R', 1.15)
     for g in (1, -1):  # horn on the shoulders
         T = k.arms['L' if g > 0 else 'R'][0]
         j = 'armL' if g > 0 else 'armR'
@@ -1092,13 +1176,9 @@ def queen(k):
                 q = np.stack([s_ * W * np.sin(PI * v ** 0.72) ** 0.8 * (1 + 0.12 * s_), v * L, np.where(w <= 1, 1, -1) * 0.014 * (1 - np.abs(s_)) ** 0.5 + 0.10 * np.sin(v * PI) - 0.05 * s_ * s_], -1)
                 return q @ R.T + base
             k.grid('body', wing, 26, 8, lambda V, c=c, y=y: rgb(c) * (0.72 + 0.28 * np.sin(V[:, 0] * 14) * np.sin(V[:, 1] * 13))[:, None], True)
-            rim = []
-            for t, s_ in [(q, 1) for q in np.linspace(0.62, 0.02, 6)] + [(q, -1) for q in np.linspace(0.02, 0.74, 6)]:
-                q = A([s_ * W * math.sin(PI * t ** 0.72) ** 0.8 * (1 + 0.12 * s_), t * L, 0.10 * math.sin(t * PI) - 0.05])
-                rim.append([*(R @ q + base), 0.017])
-            k.tube('body', rim, '#5f8a9f', 1, 4)
-            k.tube('body', [[*(R @ A([0, t * L, 0.10 * math.sin(t * PI) + 0.004]) + base), 0.014 * (1.2 - t)] for t in (0.05, 0.4, 0.8)], '#5f8a9f', 1, 4)
-    rags(k, Y, 0.125, 0.10, 0.10, 0.08, None, 'R', 1.15)
+            for u_, t0, t1, w_, z_ in ((0.5 if g > 0 else 0.0, 0.03, 0.93, 0.026, 0), (0.25, 0.03, 0.85, 0.017, 0.006), (0.12, 0.25, 0.8, 0.011, 0.004), (0.38, 0.25, 0.8, 0.011, 0.004)):
+                q = [wing(A([[u_]]), A([[t]]))[0, 0] for t in np.linspace(t0, t1, 6)]
+                wire(k, 'body', [[*(p_ - R[:, 2] * z_), w_ * (1.15 - i * 0.17)] for i, p_ in enumerate(q)], '#4f6f86')
     for kk, g in SIDES:  # long gloves with a fluffy edge
         e, w = k.arms[kk][1], k.wy
         k.S = [q for q in k.S if not (q.joint == 'fore' + kk and q.tag == 'big' and q.want == 260)]
@@ -1125,22 +1205,28 @@ def queen(k):
     R = rot(-0.06, 0, -0.05)
     prof = [(0.0, 0.44), (0.18, 0.50), (0.40, 0.47), (0.62, 0.38), (0.82, 0.27), (0.98, 0.15), (1.08, 0.06)]
     rad = lambda y: np.interp(y, [a for a, _ in prof], [b for _, b in prof])
-    pitch = 0.205
+    hy = [0.02, 0.21, 0.40, 0.58, 0.74, 0.88, 1.02]
     def hive(p):
         q = (p - hc) @ R
-        a = np.arctan2(q[:, 0], q[:, 2])
-        y = q[:, 1]
-        base = (np.hypot(q[:, 0], q[:, 2]) - rad(np.clip(y, 0, 1.08))) * 0.86
-        u = (y / pitch - a / (2 * PI)) % 1.0
-        coil = 0.055 * np.sqrt(np.clip(1 - (2 * u - 1) ** 2, 0, 1)) - 0.012 * (np.abs(np.sin(a * 11 + y * 14)) > 2)
-        gone = np.min([ell([math.sin(b) * rad(h_) * 1.02, h_, math.cos(b) * rad(h_) * 1.02], [0.075, 0.062, 0.075])(q) for b, h_ in ((0.45, 0.62), (0.78, 0.47), (-0.75, 0.55), (2.4, 0.55), (-2.2, 0.4))], 0)
-        return smax(smax(smax(base - coil * 1.15, -gone, 0.012), y - 1.10, 0.05), -0.06 - y + 0.42 * np.clip(q[:, 2] / 0.5, -1, 1), 0.05)
-    k.soft('head', hive, hc + A([-0.62, -0.5, -0.62]), hc + A([0.62, 1.16, 0.62]), lambda V: mix('#a8622a', '#ffc65a', step(-0.05, 0.02, np.hypot(((V - hc) @ R)[:, 0], ((V - hc) @ R)[:, 2]) - rad(np.clip(((V - hc) @ R)[:, 1], 0, 1.08)) * 1.0)[:, None]), 1050, 66, calm=(hc, 3.0))
-    # honey runs down over it
-    dome = lambda p: hive(p) - 0.0
-    for a, y0, y1, w_ in ((0.35, 0.60, 0.20, 0.05), (-0.55, 0.62, 0.36, 0.045), (-0.1, 0.66, 0.42, 0.05), (1.1, 0.60, 0.30, 0.045), (-1.3, 0.6, 0.22, 0.05)):
+        base = (np.hypot(q[:, 0], q[:, 2]) - rad(np.clip(q[:, 1], 0, 1.08)) + 0.045) * 0.86
+        return smax(smax(base, q[:, 1] - 1.0, 0.03), -0.06 - q[:, 1] + 0.42 * np.clip(q[:, 2] / 0.5, -1, 1), 0.05)
+    dark = '#5c3418'
+    k.soft('head', hive, hc + A([-0.62, -0.5, -0.62]), hc + A([0.62, 1.1, 0.62]), dark, 300, 44, calm=(hc, 3.0))
+    old_n = len(k.S)
+    for i, (y0, y1) in enumerate(zip(hy, hy[1:])):  # paper combs in layers, with a broken lower edge
+        r0, r1 = rad(y0), rad(y1)
+        shell(k, 'head', [[r1 - 0.035, y1 + 0.03], [(r0 + r1) / 2 + 0.045, (y0 + y1) / 2 + 0.035], [r0 + 0.055, y0 + 0.0], [r0 - 0.05, y0 + 0.025]], 34, lambda V, i=i, y0=y0, y1=y1: mix('#a86a28', '#ffcb62', step(y0 - 0.02, y1 - 0.02, ((V - hc) @ R)[:, 1])[:, None]), 0.038 if i else 0.02, 6, hc + R @ A([0.018 * (-1) ** i, 0, 0]), R, seed=i * 1.7, notch=0.03)
+    k.spin('head', [[rad(1.02) - 0.03, 0.0], [0.045, 0.07], [0, 0.11]], '#e0a040', hc + R @ A([0, 1.04, 0]), 12, R=R, bevel=0)
+    for q in k.S[old_n:]:
+        q.calm = (hc, 3.0)
+    for a, y in ((0.55, 0.50), (-0.60, 0.67), (2.3, 0.5), (-2.4, 0.32), (0.1, 0.80), (3.0, 0.68)):  # holes that somebody lives in
+        n = R @ A([math.sin(a), 0.12, math.cos(a)])
+        q = hc + R @ A([math.sin(a) * (rad(y) + 0.028), y, math.cos(a) * (rad(y) + 0.028)])
+        k.spin('head', [[0.066, 0.0], [0.05, 0.026], [0.036, 0.022], [0.026, 0.004], [0, 0.004]], lambda V, q=q, n=n: mix('#22131c', '#c98a35', step(0.032, 0.044, np.linalg.norm((V - q) - ((V - q) @ n)[:, None] * n, axis=1))[:, None]), q, 6, R=facing(n) @ rot(PI / 2), bevel=0)
+    dome = lambda p: hive(p) - 0.085
+    for a, y0, y1, w_ in ((0.25, 0.62, 0.20, 0.05), (-0.35, 0.50, 0.16, 0.045), (1.15, 0.60, 0.30, 0.045), (-1.3, 0.6, 0.22, 0.05)):
         y0, y1 = hc[1] + y0, hc[1] + y1
-        k.strip('head', dome, [[a, y0, w_ * 0.9], [a, (y0 + y1) / 2, w_ * 0.62], [a, y1 + 0.03, w_ * 0.95], [a, y1 - 0.03, w_ * 0.5]], 0.028, '#ff9f1c', 6, z0=hc[2])
+        k.strip('head', dome, [[a, y0, w_ * 0.5], [a, (y0 + y1) / 2, w_ * 0.62], [a, y1 + 0.03, w_ * 0.95], [a, y1 - 0.05, w_ * 0.2]], 0.028, '#ff9f1c', 6, z0=hc[2])
     T = hc + R @ A([0, 0.90, 0])
     def crown(u, v):
         a = u * 2 * PI
@@ -1173,7 +1259,7 @@ def professor(k):
     holes = [rip(1.15, 0.98, 0.42, 0.17, 1), rip(-2.55, 1.12, 0.40, 0.16, 2), rip(-1.25, 1.18, 0.24, 0.08, 4)]
     torn_ = open_up(k, 'body', lambda p: f(p) - 0.03, holes, [-0.6, 0.72, -0.66], [0.6, 1.36, 0.5], 0.05, want=460)
     k.soft('body', lambda p: smax(smax(torn_(p) - 0.016 * (crease((p[:, 1] + np.abs(p[:, 0]) * 0.8) * 46) - 0.35) * step(1.36, 1.2, p[:, 1]), -gap(p), 0.012), 0.70 - p[:, 1], 0.015), [-0.68, 0.66, -0.7], [0.68, 1.56, 0.62], frayed(W, holes, 0.75), 640, 60)
-    seam(k, 'body', lambda p: f(p) - 0.03, (-0.62, 0.84), (-0.95, 1.08), 5, 0.05)
+    stitch(k, 'body', lambda p: f(p) - 0.03, (-0.62, 0.84), (-0.95, 1.08), 5, 0.05)
     low = lambda a: 0.27 + 0.13 * np.clip(zig(a * 6 + 1), -0.4, 1) + 0.07 * np.clip(np.sin(a * 2 + 1), 0, 1)  # a little burnt off
     open_ = lambda y: 0.05 + 0.33 * step(0.72, 0.26, y)
     skirt(k, 'body', body, open_, 0.74, low, 0.018, lambda V: mix(W, '#4a3f48', step(0.52, 0.26, V[:, 1])[:, None]), 60, 6)
@@ -1262,6 +1348,7 @@ def professor(k):
 def gong(k):
     o, C, h = k.o, k.C, k.h
     W, D, G = '#96582f', '#6b3a20', '#ffc62e'
+    old = {id(q) for q in k.S}
     k.drop('body', 'Soft', 1)
     # the case: broad at the foot and the shoulders, a waist between, round edges
     def case(p):
@@ -1269,24 +1356,68 @@ def gong(k):
         s_ = 1 + 0.07 * np.cos((y - 0.5) * 5.6)
         q = p / np.stack([s_, 0 * y + 1, 0.5 + 0.5 * s_], 1)
         return rbox([0, 1.0, 0], [0.96, 1.16, 0.68], 0.10)(q) - 0.0035 * np.sin(p[:, 0] * 34 + 1.6 * np.sin(y * 6))
-    k.soft('body', case, [-0.6, 0.38, -0.45], [0.6, 1.62, 0.45], W, 520, 44)
-    k.soft('body', join(0.03, rbox([0, 0.455, 0], [1.14, 0.13, 0.84], 0.05), rbox([0, 0.53, 0], [1.05, 0.07, 0.76], 0.03)), [-0.62, 0.36, -0.46], [0.62, 0.6, 0.46], D, 230, 44)
-    k.soft('body', join(0.03, rbox([0, 1.575, 0], [1.10, 0.10, 0.80], 0.045), rbox([0, 1.51, 0], [1.02, 0.06, 0.74], 0.03)), [-0.6, 1.46, -0.44], [0.6, 1.66, 0.44], D, 230, 44)
+    # the case is nailed together from boards, and has burst open at the side and behind: there are wheels in it
+    k.box('body', [0, 1.0, 0], [0.70, 1.06, 0.42], '#1f1626', None, 0)
+    wood = lambda V: mix(W, '#4a2a1c', np.clip(0.55 * step(0.85, 0.5, V[:, 1]) + 0.25 * np.sin(V[:, 1] * 6 + V[:, 0] * 31 + V[:, 2] * 27), 0, 0.8)[:, None])
+    plank(k, 'body', (-0.49, 0.49), (0.5, 1.52), (0.27, 0.335), wood)
+    for i in range(5):
+        x, z = -0.49 + i * 0.196, 0.018 * (-1) ** i
+        y = [((0.5, 1.52),), ((1.20, 1.52), (0.5, 0.74)), ((1.28, 1.52), (0.5, 0.86)), ((0.5, 1.52),), ((0.5, 1.52),)][i]
+        for j, (a, b) in enumerate(y):
+            two = len(y) == 2
+            plank(k, 'body', (x + 0.006, x + 0.188), (a, b), (-0.345 + z, -0.285 + z), wood, 0.17 if two and j == 0 else 0, 0.17 if two and j else 0, i + j)
+    for g in (1, -1):
+        for i in range(3):
+            z, x = -0.29 + i * 0.19, g * (0.475 + 0.016 * (i % 2))
+            y = ((0.5, 1.52),)
+            if (g, i) in ((1, 1), (1, 2)):
+                y = ((1.24 - 0.08 * i, 1.52), (0.5, 0.72 + 0.03 * i))
+            if (g, i) == (-1, 0):
+                y = ((0.98, 1.52), (0.5, 0.66))
+            for j, (a, b) in enumerate(y):
+                two = len(y) == 2
+                plank(k, 'body', (x - 0.03, x + 0.03), (a, b), (z + 0.005, z + 0.183), wood, 0.17 if two and j == 0 else 0, 0.17 if two and j else 0, i + j + g)
+    def wheel(at, rr, n, R, col='#c9962e'):  # a toothed wheel
+        def fn(u, v):
+            a = u * 2 * PI
+            t = np.interp(v, [0, 0.34, 0.67, 1], [0.0, 1, 1, 0.0])
+            q = rr * (1 + 0.16 * np.clip(zig(a * n) * 2, -1, 1) * (t > 0.5)) * t
+            return np.stack([np.sin(a) * q, np.cos(a) * q, np.interp(v, [0, 0.34, 0.67, 1], [0.035, 0.03, -0.03, -0.035])], -1) @ R.T + A(at, float)
+        k.grid('body', fn, n * 4, 3, rusty(col, n), True)
+    wheel([0.43, 1.02, 0.06], 0.155, 8, rot(0, PI / 2 - 0.1)), wheel([0.45, 0.82, -0.05], 0.095, 6, rot(0, PI / 2 + 0.15), '#8a94a6')
+    wheel([-0.14, 1.06, -0.28], 0.165, 8, rot(0.08)), wheel([-0.02, 0.86, -0.30], 0.095, 6, rot(-0.1), '#8a94a6')
+    wire(k, 'body', [[*(A([0.47, 0.98, 0.06]) + [0.045 * t, 0.06 * math.sin(t * 5), 0.06 * math.cos(t * 5)]), 0.012] for t in np.linspace(0, 5, 18)], '#8a94a6')
+    for x, y, z, X, Y, Z in ((0.49, 0.80, 0.16, 0.63, 0.93, 0.19), (0.49, 1.20, -0.02, 0.60, 1.08, -0.04), (-0.2, 0.74, -0.32, -0.17, 0.89, -0.47)):
+        wire(k, 'body', [[x, y, z, 0.030], [X, Y, Z, 0.003]], '#c98a4b', 4)
+    k.soft('body', join(0.03, rbox([0, 0.455, 0], [1.18, 0.13, 0.88], 0.02), rbox([0, 0.53, 0], [1.06, 0.07, 0.77], 0.012)), [-0.64, 0.36, -0.48], [0.64, 0.6, 0.48], D, 200, 44)
+    k.soft('body', join(0.03, rbox([0, 1.575, 0], [1.20, 0.10, 0.84], 0.015), rbox([0, 1.51, 0], [1.06, 0.06, 0.76], 0.012)), [-0.64, 1.46, -0.46], [0.64, 1.66, 0.46], D, 200, 44)
     # a scarf hides where the neck goes in
-    k.soft('body', lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.08) / 0.95) - 0.24, (p[:, 1] - 1.63 - 0.02 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 3)) * 0.85) - 0.085 - 0.007 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 13 + p[:, 1] * 40), [-0.4, 1.48, -0.3], [0.4, 1.8, 0.46], '#e8432f', 240, 44)
+    k.soft('body', lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.08) / 0.95) - 0.24, (p[:, 1] - 1.63 - 0.02 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 3)) * 0.85) - 0.075 - 0.030 * (crease(np.arctan2(p[:, 0], p[:, 2]) * 9 + p[:, 1] * 30) - 0.3), [-0.4, 1.48, -0.3], [0.4, 1.8, 0.46], '#e8432f', 240, 44)
     k.box('body', [0, 0.80, 0.345], [0.52, 0.54, 0.05], '#251a30', None, 0.02)
+    def shawl(u, v):  # its end, torn, over the back
+        w = (u % 1) * 2
+        s_ = np.where(w <= 1, w, 2 - w)
+        y = 1.62 - v * (0.52 + 0.10 * zig(s_ * 18))
+        return np.stack([-0.20 + (s_ - 0.5) * (0.22 + 0.05 * v) + 0.03 * np.sin(v * 6), y, -0.30 - 0.20 * np.clip(v * 3, 0, 1) + 0.03 * np.sin(s_ * 12) - np.where(w <= 1, 1, -1) * 0.012], -1)
+    k.grid('body', shawl, 26, 5, lambda V: mix('#e8432f', '#7a2028', step(1.35, 1.12, V[:, 1])[:, None]), True)
     fr = join(0.015, *[rbox(c, z, 0.024) for c, z in (([-0.275, 0.80, 0.375], [0.06, 0.60, 0.07]), ([0.275, 0.80, 0.375], [0.06, 0.60, 0.07]), ([0, 0.52, 0.375], [0.60, 0.06, 0.07]))])
     k.soft('body', fr, [-0.34, 0.46, 0.3], [0.34, 1.13, 0.44], G, 230, 50, '')
-    for g in (1, -1):
-        k.spin('body', [[0.05, 0.0], [0.085, 0.01], [0.085, 0.05], [0.05, 0.08], [0.062, 0.24], [0.05, 0.42], [0.06, 0.62], [0.048, 0.78], [0.085, 0.82], [0.085, 0.86], [0.05, 0.88]], '#b8733c', [g * 0.43, 0.60, 0.36], 12, bevel=0)
+    k.spin('body', [[0.05, 0.0], [0.085, 0.01], [0.085, 0.05], [0.05, 0.08], [0.062, 0.24], [0.05, 0.42], [0.06, 0.62], [0.048, 0.78], [0.085, 0.82], [0.085, 0.86], [0.05, 0.88]], '#b8733c', [0.43, 0.60, 0.36], 8, bevel=0)
+    # the other column has snapped
+    k.spin('body', [[0.05, 0.0], [0.085, 0.01], [0.085, 0.05], [0.05, 0.08], [0.062, 0.24], [0.052, 0.33], [0.012, 0.40], [0, 0.36]], '#b8733c', [-0.43, 0.60, 0.36], 8, bevel=0)
+    k.spin('body', [[0, 0.50], [0.015, 0.49], [0.055, 0.58], [0.048, 0.78], [0.085, 0.82], [0.085, 0.86], [0.05, 0.88]], '#b8733c', [-0.43, 0.60, 0.36], 8, R=rot(0, 0, 0.0), bevel=0)
+    for q in ((0.43, 1.2, 0.36), (-0.43, 1.4, 0.36)):  # tin straps
+        k.box('body', A(q) + [0, 0.12, -0.0], [0.17, 0.055, 0.16], rusty('#8a94a6', 3), rot(0, 0, 0.1), 0)
     # the face of the clock
     F, Q = A([0, 1.28, 0.36]), rot(PI / 2)
-    k.spin('body', [[0.30, 0.0], [0.375, 0.0], [0.395, 0.04], [0.375, 0.085], [0.33, 0.10], [0.30, 0.075]], G, F, 36, R=Q, bevel=0)
-    k.spin('body', [[0.315, 0.06], [0.2, 0.082], [0, 0.088]], '#fffaf0', F, 32, R=Q, bevel=0)
+    k.spin('body', [[0.30, 0.0], [0.375, 0.0], [0.395, 0.04], [0.375, 0.085], [0.33, 0.10], [0.30, 0.075]], rusty(G, 7, 0.8), F, 28, R=Q, bevel=0)
+    k.spin('body', [[0.315, 0.06], [0.2, 0.082], [0, 0.088]], lambda V: mix('#fff6e0', '#c9b48a', step(0.2, 0.33, np.hypot(V[:, 0], V[:, 1] - F[1]))[:, None]), F, 24, R=Q, bevel=0)
     for i in range(12):
         a = i * PI / 6
         big = i % 3 == 0
-        k.ball('body', F + A([math.sin(a) * 0.262, math.cos(a) * 0.262, 0.072]), [0.018, 0.04, 0.014] if big else [0.013, 0.022, 0.012], INK, rot(0, 0, -a), 0.6)
+        k.ball('body', F + A([math.sin(a) * 0.262, math.cos(a) * 0.262, 0.072]), [0.018, 0.04, 0.014] if big else [0.013, 0.022, 0.012], INK, rot(0, 0, -a), 0.5)
+    for q in ([(-0.30, 0.10), (-0.17, 0.05), (-0.12, 0.12), (-0.02, 0.09)], [(-0.17, 0.05), (-0.13, -0.06), (-0.20, -0.17)], [(-0.13, -0.06), (-0.03, -0.10), (0.02, -0.26)]):  # a crack
+        wire(k, 'body', [[*(F + A([x, y, 0.098 - 0.14 * (x * x + y * y)])), 0.009] for x, y in q], INK)
     k.soft('body', join(0.012, cone(F + [0, 0, 0.10], F + [0.12, 0.09, 0.10], 0.014, 0.011), ell(F + [0.10, 0.075, 0.10], [0.032, 0.032, 0.012])), F + [-0.03, -0.03, 0.07], F + [0.16, 0.13, 0.13], INK, 60, 34, '')
     B = F + [0, 0, 0.145]
     k.soft('bigHand', join(0.012, cone(B, B + [0, 0.23, 0], 0.017, 0.010), cone(B, B - [0, 0.07, 0], 0.016, 0.022), ell(B + [0, 0.15, 0], [0.035, 0.035, 0.014])), B - [0.05, 0.11, 0.04], B + [0.05, 0.26, 0.04], '#e8432f', 90, 44, '')
@@ -1295,13 +1426,17 @@ def gong(k):
     k.spin('pend', [[0, -0.02], [0.115, -0.02], [0.13, 0.0], [0.115, 0.028], [0.06, 0.04], [0, 0.044]], G, [0, 0.665, 0.405], 22, R=Q, bevel=0)
     k.ball('pend', [0, 0.665, 0.44], [0.045, 0.045, 0.022], '#fff0b0')
     # night shirt sleeves, and a bell on each shoulder
-    k.sleeve('#7f9fd8', 0.16, 0.145, 0.15, '#fff6e6', 1.25, 0.10, 0.05, 0.08)
+    rags(k, '#7f9fd8', 0.165, 0.135, 0.15, 0.06, {'L': 0.10}, 'L', 1.3)
+    shoulders = len(k.S)
     for kk, g in SIDES:
         a, R = k.arms[kk][0], rot(0, 0, g * -0.10)
         T = a + [g * 0.0, 0.115, 0]
-        k.spin('arm' + kk, [[0.19, 0.0], [0.245, 0.0], [0.255, 0.02], [0.225, 0.06], [0.195, 0.14], [0.165, 0.21], [0.09, 0.26], [0, 0.27]], G, T, 24, R=R, bevel=0)
-        k.spin('arm' + kk, [[0.03, 0.25], [0.035, 0.29], [0.058, 0.32], [0.045, 0.36], [0, 0.375]], '#e09a1f', T, 12, R=R, bevel=0)
-        k.ring('arm' + kk, T + R @ A([0, 0.10, 0]), 0.212, 0.014, '#ffe08a', R @ rot(PI / 2))
+        k.spin('arm' + kk, [[0.21, 0.0], [0.285, -0.03], [0.295, 0.0], [0.25, 0.06], [0.215, 0.15], [0.185, 0.23], [0.10, 0.29], [0, 0.30]], rusty('#e8b02e', 2 + g), T, 18, R=R, bevel=0)
+        k.spin('arm' + kk, [[0.05, 0.28], [0.045, 0.33], [0.075, 0.36], [0.02, 0.44], [0, 0.56]], '#8a94a6', T, 6, R=R, bevel=0)
+        k.ring('arm' + kk, T + R @ A([0, 0.10, 0]), 0.238, 0.016, '#8a5a2a', R @ rot(PI / 2)) if False else k.spin('arm' + kk, [[0.225, 0.07], [0.252, 0.08], [0.245, 0.11], [0.215, 0.12]], '#8a5a2a', T, 18, R=R, bevel=0)
+    for g in (1, -1):
+        T = k.arms['L' if g > 0 else 'R'][0]
+        battered(k, [q for q in k.S[shoulders:] if q.joint == ('armL' if g > 0 else 'armR')], [[T[0] + g * 0.17, T[1] + 0.27, 0.13, 0.11, -g * 0.07, -0.05, -0.05], [T[0] + g * 0.22, T[1] + 0.2, -0.15, 0.09, -g * 0.06, -0.02, 0.05]])
     # moustache like two brooms, whiskers
     for g in (1, -1):
         beard(k, 'head', [[[g * 0.04, -0.26, 1.14, 0.10], [g * 0.30, -0.32, 1.12, 0.17], [g * 0.66, -0.30, 1.0, 0.13], [g * 1.0, -0.12, 0.94, 0.09], [g * 1.22, 0.16, 0.92, 0.02]], [[g * 0.06, -0.34, 1.10, 0.09], [g * 0.34, -0.50, 1.06, 0.11], [g * 0.62, -0.60, 0.95, 0.025]]], '#ffffff', '#dfe2f4', 260, 0.04, 54, 0.008)
@@ -1309,38 +1444,74 @@ def gong(k):
     # a night cap that has fallen asleep
     H = C + [0, 0.20, -0.05]
     cap = path(fine([[*(H + [0, -0.02, 0]), 0.44], [*(H + [0.02, 0.30, -0.02]), 0.35], [*(H + [0.12, 0.60, -0.05]), 0.235], [*(H + [0.32, 0.78, -0.02]), 0.15], [*(H + [0.52, 0.70, 0.05]), 0.095], [*(H + [0.60, 0.50, 0.10]), 0.055]]))
-    wrinkle = lambda p: smax(cap(p) - 0.010 * np.sin((p[:, 1] * 0.8 + p[:, 0] * 0.6) * 34), H[1] + 0.02 - p[:, 1] - 0.0, 0.02)
-    k.soft('head', wrinkle, H + A([-0.5, -0.02, -0.5]), H + A([0.72, 1.0, 0.46]), lambda V: mix('#3f7fc0', '#6fb0e4', step(H[1], H[1] + 0.8, V[:, 1])[:, None]), 560, 54)
-    k.soft('head', lambda p: np.hypot(np.hypot(p[:, 0] - H[0], p[:, 2] - H[2]) - 0.44, (p[:, 1] - H[1] - 0.05 - 0.10 * (H[2] - p[:, 2])) * 0.9) - 0.078 - 0.012 * noise(p, 30, 2), H - A([0.58, 0.14, 0.58]), H + A([0.58, 0.24, 0.58]), '#fff6e6', 420, 56)
+    wrinkle = lambda p: smax(cap(p) - 0.040 * (crease((p[:, 1] * 0.9 + p[:, 0] * 0.6 + 0.10 * np.sin(np.arctan2(p[:, 0] - H[0], p[:, 2] - H[2]) * 2)) * 30) - 0.35), H[1] + 0.02 - p[:, 1] - 0.0, 0.02)
+    sp = A(fine([[*(H + [0, -0.02, 0]), 0.44], [*(H + [0.02, 0.30, -0.02]), 0.36], [*(H + [0.10, 0.62, -0.06]), 0.25], [*(H + [0.32, 0.84, -0.03]), 0.165], [*(H + [0.56, 0.74, 0.05]), 0.10], [*(H + [0.63, 0.46, 0.10]), 0.05]]))
+    s_ = np.linspace(0, 1, len(sp))
+    def crumple(u, v):
+        t = np.clip(v, 0, 1)
+        q = np.stack([np.interp(t, s_, sp[:, i]) for i in range(4)], -1)
+        d = np.stack([np.interp(np.clip(t + 0.02, 0, 1), s_, sp[:, i]) - np.interp(np.clip(t - 0.02, 0, 1), s_, sp[:, i]) for i in range(3)], -1)
+        d = d / np.linalg.norm(d, axis=-1, keepdims=True)
+        z = A([0, 0, 1.0]) - d * d[..., 2:]
+        z = z / np.linalg.norm(z, axis=-1, keepdims=True)
+        x, a = np.cross(z, d), u * 2 * PI
+        rr = q[..., 3] * (1 + 0.13 * zig(t * 2 * PI * 5 + 1.2 * np.sin(a + t * 5)) * step(0.05, 0.2, t) + 0.04 * np.sin(a * 5 + t * 9))
+        return q[..., :3] + (x * np.sin(a)[..., None] + z * np.cos(a)[..., None]) * rr[..., None]
+    k.grid('head', crumple, 24, 20, lambda V: mix('#2c5590', '#6fb0e4', np.clip(0.75 * step(H[1], H[1] + 0.6, V[:, 1]) + 0.3 * np.sin(V[:, 1] * 38 + V[:, 0] * 20), 0, 1)[:, None]), True, lambda P: P.mean(1, keepdims=True))
+    wrinkle = lambda p: cap(p) - 0.03
+    for a, y, w_ in ((0.62, 0.30, 0.11), (-2.3, 0.36, 0.13)):  # moth holes
+        p, R = k.spot(wrinkle, a, H[1] + y, 0.012, H[2])
+        gash(k, 'head', p, R, w_, w_ * 0.8, '#1d2138', '#8fc4ec')
+    k.strip('head', wrinkle, [[-0.55, H[1] + 0.40, 0.085], [-0.25, H[1] + 0.42, 0.085]], 0.016, '#c9823a', 3, z0=H[2])  # a patch
+    stitch(k, 'head', lambda p: wrinkle(p) - 0.012, (-0.60, H[1] + 0.33), (-0.60, H[1] + 0.49), 3, 0.035, z0=H[2])
+    stitch(k, 'head', lambda p: wrinkle(p) - 0.012, (-0.20, H[1] + 0.34), (-0.20, H[1] + 0.50), 3, 0.035, z0=H[2])
+    k.soft('head', lambda p: np.hypot(np.hypot(p[:, 0] - H[0], p[:, 2] - H[2]) - 0.44, (p[:, 1] - H[1] - 0.05 - 0.10 * (H[2] - p[:, 2])) * 0.9) - 0.070 - 0.042 * (crease(np.arctan2(p[:, 0] - H[0], p[:, 2] - H[2]) * 13 + p[:, 1] * 16) - 0.3), H - A([0.58, 0.14, 0.58]), H + A([0.58, 0.24, 0.58]), lambda V: mix('#9a9088', '#fff6e6', step(H[1] - 0.05, H[1] + 0.12, V[:, 1])[:, None]), 460, 56)
     k.soft('head', lambda p: ell(H + [0.60, 0.42, 0.11], 0.12)(p) - 0.012 * noise(p, 46, 1), H + A([0.44, 0.27, -0.05]), H + A([0.76, 0.58, 0.28]), G, 130, 26, '')
-    for a, y in ((-0.45, 0.30), (0.35, 0.34), (-1.6, 0.35), (2.4, 0.3), (0.05, 0.52)):
+    for a, y in ((0.12, 0.30), (-1.6, 0.35), (2.4, 0.3), (0.05, 0.55)):
         p, R = k.spot(wrinkle, a, H[1] + y, 0.0, H[2])
         k.star('head', p, 0.06, 0.02, '#ffe27a', R)
     # the beater of the gong
     x, y = k.arms['R'][1][0], k.wy - 0.12
     k.tube('foreR', [[x, y, -0.22, 0.05], [x, y, 0.1, 0.04], [x, y, 0.72, 0.048]], '#c98a4b', 1.2, 8)
-    k.spin('foreR', [[0, -0.20], [0.13, -0.20], [0.175, -0.17], [0.195, -0.08], [0.20, 0.0], [0.195, 0.08], [0.175, 0.17], [0.13, 0.20], [0, 0.20]], '#e8432f', [x, y, 0.72], 24, bevel=0)
+    k.spin('foreR', [[0, -0.25], [0.17, -0.25], [0.225, -0.21], [0.215, -0.09], [0.205, 0.0], [0.215, 0.09], [0.225, 0.21], [0.17, 0.25], [0, 0.25]], rusty('#d8432f', 4), [x, y, 0.72], 14, bevel=0)
+    for i in range(7):  # nails right through it
+        a = i * 2 * PI / 7
+        spike(k, 'foreR', [x + math.sin(a) * 0.19, y + 0.02 * (-1) ** i, 0.72 + math.cos(a) * 0.19], [x + math.sin(a) * 0.36, y + 0.05 * (-1) ** i, 0.72 + math.cos(a) * 0.36], 0.035, '#aab4c4')
     for g in (1, -1):
-        k.spin('foreR', [[0.19, -0.035], [0.212, -0.02], [0.212, 0.02], [0.19, 0.035]], G, [x, y + g * 0.125, 0.72], 24, bevel=0)
+        k.spin('foreR', [[0.19, -0.035], [0.24, -0.02], [0.24, 0.02], [0.19, 0.035]], rusty('#c9962e', 1), [x, y + g * 0.15, 0.72], 14, bevel=0)
+    aged(k, old, 3, 0.3, 0.12, (INK,))
 
 
 # ---------- Auntie Purl: a jumper that got out of hand ----------
 def purl(k):
     o, C, h = k.o, k.C, k.h
     K = ['#c93f8a', '#ff8a4c', '#ffd23e', '#3fb6c0', '#7a5ad0']
+    old = {id(q) for q in k.S}
     k.drop('body', 'Soft', 1)
-    f = trunk(k, [0.34, 0.42, 0.58, 0.78, 0.98, 1.16, 1.32, 1.40], [0.42, 0.53, 0.625, 0.66, 0.61, 0.52, 0.38, 0.14], 0.92, 0.02, hunch=0.05)
-    knit = lambda p: f(p) - 0.010 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 22)
+    f = trunk(k, [0.34, 0.42, 0.58, 0.78, 0.98, 1.16, 1.32, 1.40], [0.48, 0.60, 0.66, 0.61, 0.57, 0.56, 0.42, 0.14], 0.90, 0.02, hunch=0.18)
+    # knitting in ribs, unravelled below, with holes in it
+    holes = [rip(0.42, 0.72, 0.34, 0.17, 1), rip(-1.0, 1.06, 0.30, 0.13, 2), rip(2.7, 0.95, 0.42, 0.20, 3)]
+    ribbed = lambda p: f(p) - 0.030 * np.abs(np.sin(np.arctan2(p[:, 0], p[:, 2]) * 12 + 0.5 * np.sin(p[:, 1] * 9)))
+    torn_ = open_up(k, 'body', ribbed, holes, [-0.8, 0.45, -0.8], [0.8, 1.28, 0.8], 0.06, want=420)
     edges = [0.36, 0.50, 0.65, 0.80, 0.95, 1.09, 1.22, 1.44]
-    bands(k, 'body', knit, [-0.75, 0.34, -0.72], [0.75, 1.48, 0.74], [(a, b, K[(i + 4) % 5]) for i, (a, b) in enumerate(zip(edges, edges[1:]))], 1250, 50, 0.032)
-    # bobbles
-    for y, n, off in ((0.575, 9, 0), (0.875, 9, 0.35)):
-        for i in range(n):
-            a = (i / n) * 2 * PI + off
-            k.dot('body', lambda p: f(p) - 0.028, a, y + (0.025 if i % 2 else -0.025), 0.058, '#fff6e6', 0.8, 0.02, 0.62)
+    def stripes(V):
+        a = np.arctan2(V[:, 0], V[:, 2])
+        i = np.clip(np.searchsorted(edges, V[:, 1] + 0.012 * np.sin(a * 24)) - 1, 0, 6)
+        d = np.min(np.abs(V[:, 1][:, None] - A(edges)[None]), 1)
+        return A([rgb(c) for c in K])[(i + 4) % 5] * (0.72 + 0.28 * step(0.0, 0.03, d))[:, None]
+    hem = lambda a: 0.33 + 0.10 * zig(a * 6 + 1) * (0.6 + 0.4 * np.sin(a * 2))
+    k.soft('body', lambda p: smax(torn_(p) - 0.026 * np.abs(np.sin((p[:, 1] - 0.36) * PI / 0.145)) , (hem(np.arctan2(p[:, 0], p[:, 2])) - p[:, 1]) * 0.7, 0.006), [-0.78, 0.2, -0.78], [0.78, 1.48, 0.78], frayed(stripes, holes, 0.5), 1500, 70)
+    for i, a in enumerate((0.15, 0.7, 1.4, -0.5, -1.15, 2.2, 2.9, -2.5)):  # loose ends
+        q = onto(f, A([a]), A([0.40]))[0]
+        n = A([math.sin(a), 0, math.cos(a)])
+        L = 0.16 + 0.05 * (i * 5 % 4)
+        wire(k, 'body', [[*(q + n * (0.02 + 0.03 * math.sin(t * 9 + i)) - [0.03 * math.sin(t * 7 + i), L * t, 0]), 0.017 * (1.1 - 0.6 * t)] for t in (0, 0.25, 0.5, 0.75, 1)], K[(i + 3) % 5])
+    for a, y in ((0.12, 0.58), (-0.16, 1.02)):  # odd buttons
+        k.dot('body', lambda p: f(p) - 0.055, a, y, 0.062, '#fff0d0', 0.6, 0.02, 0.4)
+    stitch(k, 'body', lambda p: f(p) - 0.05, (-0.75, 0.55), (-0.45, 0.78), 5, 0.055)
     # a roll of scarf round the neck; the end hangs down behind and swings
     def roll(y, r, t, c, s_):
-        g = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.09) / 0.97) - r, (p[:, 1] - y - 0.02 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 2 + s_)) * 0.9) - t - 0.008 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 17 + p[:, 1] * 45)
+        g = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.09) / 0.97) - r, (p[:, 1] - y - 0.02 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 2 + s_)) * 0.9) - t - 0.045 * (crease(np.arctan2(p[:, 0], p[:, 2]) * 11 + p[:, 1] * 36) - 0.35)
         k.soft('body', g, [-r - t - 0.04, y - t - 0.05, -r - t + 0.03], [r + t + 0.04, y + t + 0.05, r + t + 0.14], c, 270, 48)
     roll(1.40, 0.31, 0.105, '#3fb6c0', 0.5), roll(1.53, 0.285, 0.085, '#fff6e6', 2.2)
     def tail(a, b, th):
@@ -1349,19 +1520,19 @@ def purl(k):
             s_ = np.where(w <= 1, w, 2 - w)
             t = a + (b - a) * v
             x = 0.24 + (s_ - 0.5) * (0.30 + 0.05 * t) + 0.03 * np.sin(t * 5)
-            return np.stack([x, 1.42 - 1.05 * t, -0.42 - 0.48 * np.sin(np.minimum(t * 1.8, 1.4)) + 0.05 * np.sin(t * 7) - np.where(w <= 1, th, -th) * np.clip(np.minimum(s_, 1 - s_) * 10, 0, 1) ** 0.5], -1)
+            return np.stack([x + 0.03 * np.sin(t * 19) * (s_ - 0.5) * 2, 1.42 - 1.05 * t, -0.42 - 0.48 * np.sin(np.minimum(t * 1.8, 1.4)) + 0.05 * np.sin(t * 7) - np.where(w <= 1, th, -th) * np.clip(np.minimum(s_, 1 - s_) * 10, 0, 1) ** 0.5], -1)
         return fn
     for i in range(6):
         k.grid('scarf', tail(i / 6, (i + 1) / 6, 0.05), 12, 2, '#fff6e6' if i % 2 else '#3fb6c0', True)
     e = tail(0, 1, 0)
     for i in range(5):
         p = e(A([[0.06 + i * 0.095]]), A([[1.0]]))[0, 0]
-        k.tube('scarf', [[*(p + [0, 0.02, 0]), 0.026], [*(p + [0, -0.05, -0.01]), 0.03], [*(p + [0.005, -0.12, 0]), 0.012]], '#3fb6c0', 1, 5)
+        wire(k, 'scarf', [[*(p + [0, 0.03, 0]), 0.034], [*(p + [0.01 * (i - 2), -0.07, -0.01]), 0.026], [*(p + [0.018 * (i - 2), -0.16 - 0.09 * (i % 2), 0.02]), 0.003]], '#3fb6c0', 4)
     for kk, g in SIDES:
         a, e = k.arms[kk]
         k.drop('arm' + kk, 'Soft')
         puff = join(0.08, ell(a + [g * 0.02, 0.0, 0], [0.255, 0.235, 0.255]), cone(a, e, 0.17, 0.165))
-        k.soft('arm' + kk, lambda p, puff=puff, a=a: puff(p) - 0.013 * np.cos(np.arctan2(p[:, 0] - a[0], p[:, 2] - a[2]) * 9) * step(e[1], e[1] + 0.1, p[:, 1]), a - A([0.31, 0.54, 0.31]), a + A([0.31, 0.27, 0.31]), '#ff8a4c', 360, 40, calm=(e, 0.28))
+        k.soft('arm' + kk, lambda p, puff=puff, a=a: puff(p) - 0.050 * (crease(np.arctan2(p[:, 0] - a[0], p[:, 2] - a[2]) * 9 + p[:, 1] * 7) - 0.35) * step(e[1], e[1] + 0.1, p[:, 1]), a - A([0.31, 0.54, 0.31]), a + A([0.31, 0.27, 0.31]), lambda V, a=a: mix('#a8452a', '#ff8a4c', step(-0.30, -0.02, V[:, 1] - a[1])[:, None]), 380, 46, calm=(e, 0.28))
         w = A([e[0], k.wy, e[2]])
         arm = join(0.04, cone(e, w, 0.16, 0.15), ell(e, 0.165))
         for i, (y0, y1) in enumerate(((0.10, 0.19), (0.0, 0.10))):
@@ -1371,8 +1542,8 @@ def purl(k):
         k.hand(kk, e[1] - 0.22)
         # needles
         x, y, c = e[0] + g * 0.0, k.wy - 0.13, '#4bd5f0' if g > 0 else '#ffd23e'
-        k.tube('fore' + kk, [[x, y, -0.18, 0.040], [x, y, 0.5, 0.040], [x, y, 0.95, 0.036], [x, y, 1.16, 0.006]], c, 1.3, 8)
-        k.ball('fore' + kk, [x, y, -0.20], 0.095, '#e8432f')
+        k.tube('fore' + kk, [[x, y, -0.18, 0.050], [x, y, 0.95, 0.046], [x, y, 1.02, 0.056], [x, y, 1.42, 0.003]], c, 1.0, 7)
+        k.ball('fore' + kk, [x, y, -0.20], 0.105, '#e8432f', None, 0.8)
     # work in progress on the left needle
     x, y = k.arms['L'][1][0], k.wy - 0.13
     for i in range(4):
@@ -1383,15 +1554,17 @@ def purl(k):
             return np.stack([x + np.where(w <= 1, 1, -1) * 0.028 * np.clip(np.minimum(s_, 1 - s_) * 10, 0, 1) ** 0.5 + 0.02 * np.sin(s_ * 9 + i), yy, 0.36 + s_ * 0.44 + 0.012 * np.sin(yy * 60)], -1)
         k.grid('foreL', patch, 14, 1, K[i], True)
     # curls, cheeks, half glasses, earrings
-    cur = [[g * x, y, z, r] for g in (1, -1) for x, y, z, r in ((0.78, 0.58, 0.45, 0.25), (0.98, 0.25, 0.15, 0.24), (1.0, -0.12, -0.05, 0.21), (0.42, 0.82, 0.55, 0.25), (0.92, -0.42, -0.2, 0.18))] + [[0, 0.9, 0.52, 0.24]]
-    curls = join(0.035, *[ell(k.U(x, y, z), h * r) for x, y, z, r in cur])
-    k.soft('head', lambda p: curls(p) - 0.007 * np.sin(p[:, 0] * 60 + p[:, 1] * 46), k.U(-1.35, -0.75, -0.6), k.U(1.35, 1.3, 1.0), lambda V: mix('#d9602f', '#ff9a5c', step(C[1] - 0.2, C[1] + 0.45, V[:, 1])[:, None]), 620, 56)
+    # hair in matted locks that stand out, with loops of wool in it
+    locks = []
+    for g in (1, -1):
+        locks += [[[g * 0.55, 0.72, 0.45, 0.26], [g * 0.85, 0.95, 0.42, 0.17], [g * 1.25, 1.02, 0.38, 0.01]], [[g * 0.80, 0.45, 0.30, 0.27], [g * 1.15, 0.50, 0.28, 0.18], [g * 1.60, 0.72, 0.18, 0.01]], [[g * 0.90, 0.12, 0.05, 0.26], [g * 1.25, 0.02, 0.10, 0.19], [g * 1.72, 0.18, 0.12, 0.01]], [[g * 0.88, -0.2, -0.12, 0.24], [g * 1.15, -0.45, -0.05, 0.16], [g * 1.45, -0.62, 0.10, 0.01]], [[g * 0.7, 0.3, -0.6, 0.36], [g * 1.1, 0.35, -0.95, 0.20], [g * 1.4, 0.55, -1.2, 0.01]], [[g * 0.45, -0.25, -0.8, 0.34], [g * 0.65, -0.6, -1.0, 0.18], [g * 0.8, -0.95, -1.05, 0.01]], [[g * 0.24, 0.86, 0.62, 0.21], [g * 0.36, 0.72, 0.98, 0.10], [g * 0.52, 0.52, 1.12, 0.01]]]
+    beard(k, 'head', locks, '#f08a4a', '#8a3a1c', 900, 0.03, 64, 0.016)
     for g in (1, -1):
         k.ball('head', k.U(g * 0.62, -0.26, 0.72), h * A([0.21, 0.18, 0.12]), '#ff9fb8', rot(0, g * 0.6))
         k.ball('head', k.U(g * 1.08, -0.72, 0.0), 0.055, '#ffd23e')
         at, R = k.U(g * 0.40, -0.07, 1.10), rot(0.25, g * 0.22, 0)
-        k.tube('head', [[*(at + R @ A([math.sin(t) * 0.125, -math.cos(t) * 0.085, 0])), 0.015] for t in np.linspace(-1.7, 1.7, 9)] , '#ffd23e', 1, 5)
-        k.tube('head', [[*(at + R @ A([-0.125, 0.01, 0])), 0.015], [*(at + R @ A([0.125, 0.01, 0])), 0.015]], '#ffd23e', 1, 5)
+        wire(k, 'head', [[*(at + R @ A([math.sin(t) * 0.135, -math.cos(t) * 0.095, 0])), 0.018] for t in np.linspace(-1.7, 1.7, 8)], '#ffd23e', 4)
+        wire(k, 'head', [[*(at + R @ A([-0.135, 0.01, 0])), 0.018], [*(at + R @ A([0.135, 0.01 - 0.04 * (g > 0), 0])), 0.018]], '#ffd23e', 4)
     # the ball of wool
     B = C + [0, 0.70, -0.10]
     ax = [unit(A(v, float)) for v in ((1, 0.25, 0.1), (0.2, 1, 0.5), (-0.4, 0.3, 1))]
@@ -1405,40 +1578,67 @@ def purl(k):
         return r - 0.375 - 0.016 * np.cos(t * 26)
     k.soft('wool', wool, B - 0.42, B + 0.42, lambda V: mix('#4f35a0', '#9a7cf4', step(0.355, 0.392, np.linalg.norm(V - B, axis=1))[:, None]), 820, 60)
     for a, t in (((0.5, 0.2, 0.3), 0), ((-0.7, 0.9, 0.2), 1), ((1.3, -0.4, 0.8), 2)):
-        k.ring('wool', B, 0.385, 0.026, '#b49cff' if t else '#9a7cf4', rot(*a))
+        R = rot(*a)
+        wire(k, 'wool', [[*(B + R @ A([math.cos(q) * (0.395 + 0.02 * math.sin(q * 3)), math.sin(q) * (0.395 + 0.02 * math.sin(q * 3)), 0])), 0.028] for q in np.linspace(0, 2 * PI, 15)], '#b49cff' if t else '#9a7cf4')
+    for i, d in enumerate(((0.5, 0.85, 0.3), (-0.35, 0.8, 0.5), (0.1, 0.7, -0.75), (-0.9, 0.35, -0.3), (0.95, 0.15, 0.25), (0.15, 0.35, 0.95))):  # pins stuck in it
+        d = unit(A(d, float))
+        wire(k, 'wool', [[*(B + d * 0.36), 0.014], [*(B + d * (0.60 + 0.05 * (i % 2))), 0.014]], '#c4ccd8')
+        k.ball('wool', B + d * (0.62 + 0.05 * (i % 2)), 0.042, K[i % 5], None, 0.5)
+    for i, (a, L) in enumerate(((0.9, 0.55), (2.5, 0.75), (3.6, 0.7), (5.2, 0.5))):  # thread comes off
+        n = A([math.sin(a), 0, math.cos(a)])
+        wire(k, 'wool', [[*(B + n * (0.36 + 0.10 * math.sin(t * 3.1)) + [0.05 * math.sin(t * 8 + i), 0.02 - 0.12 * t - L * t * t, 0]), 0.022 * (1.1 - 0.5 * t)] for t in np.linspace(0, 1, 7)], '#9a7cf4')
     k.tube('wool', [[*(B + [0.30, -0.22, 0.12]), 0.024], [*(B + [0.43, -0.36, 0.16]), 0.024], [*(B + [0.40, -0.56, 0.20]), 0.022], [*(B + [0.50, -0.70, 0.18]), 0.02]], '#9a7cf4', 1, 5)
     for g, c in ((1, '#ffb52e'), (-1, '#4bd5f0')):
         d = A([g * math.sin(0.95), math.cos(0.95), 0.06])
-        k.tube('wool', [[*(B - d * 0.62), 0.008], [*(B - d * 0.48), 0.030], [*(B + d * 0.62), 0.030]], c, 1.2, 7)
-        k.ball('wool', B + d * 0.66, 0.080, '#e8432f')
+        k.tube('wool', [[*(B - d * 0.78), 0.004], [*(B - d * 0.48), 0.036], [*(B + d * 0.70), 0.036]], c, 1.0, 6)
+        k.ball('wool', B + d * 0.74, 0.088, '#e8432f', None, 0.8)
+    aged(k, old, 5, 0.28, 0.12, (INK,))
 
 
 # ---------- Duchess Suds: a washing machine in a wig of foam ----------
 def suds(k):
     o, C, h = k.o, k.C, k.h
+    old = {id(q) for q in k.S}
     k.drop('body', 'Soft', 1)
     def tub(p):
         y = p[:, 1]
         s_ = 1 + 0.045 * np.cos((y - 0.9) * 3.0)
-        d = rbox([0, 0.94, 0], [1.08, 1.04, 0.78], 0.13)(p / np.stack([s_, 0 * y + 1, s_], 1))
+        d = rbox([0, 0.94, 0], [1.10, 1.04, 0.80], 0.045)(p / np.stack([s_, 0 * y + 1, s_], 1))
+        for x, yy, z, r_, t in ((-0.52, 1.05, 0.30, 0.16, 0.10), (0.55, 0.60, 0.05, 0.17, 0.11), (0.30, 1.10, -0.40, 0.18, 0.09), (-0.30, 0.62, -0.40, 0.16, 0.08), (-0.54, 0.55, 0.36, 0.13, 0.08)):  # kicked in
+            d = d + t * np.exp(-((p - [x, yy, z]) ** 2).sum(1) / (r_ * r_))
         return d + 0.018 * np.exp(-((p[:, 0] - 0.40) ** 2 + (y - 0.62) ** 2) / 0.006) * (p[:, 2] > 0)
     w_ = lambda V: mix('#ffffff', '#d3dff2', step(0.8, 0.42, V[:, 1])[:, None])
-    k.soft('body', lambda p: smax(tub(p), p[:, 1] - 1.255, 0.015), [-0.64, 0.38, -0.5], [0.64, 1.3, 0.5], w_, 560, 48)
-    k.soft('body', lambda p: smax(tub(p) - 0.018, 1.245 - p[:, 1], 0.02), [-0.66, 1.2, -0.52], [0.66, 1.52, 0.52], '#6fb8ec', 330, 48)
+    # rusted through at two places: there is something in the machine
+    def eaten(c, rr, seed):
+        def hole(p):
+            v = (p - A(c)) / A(rr)
+            return (np.linalg.norm(v, axis=1) - 1 - 0.25 * zig(np.arctan2(v[:, 1], v[:, 2] + v[:, 0]) * 7 + seed)) * min(rr) * 0.7
+        return hole
+    holes = [eaten([0.56, 0.98, -0.08], [0.16, 0.21, 0.20], 1), eaten([-0.12, 0.98, -0.42], [0.24, 0.24, 0.16], 2)]
+    shell_ = open_up(k, 'body', tub, holes, [-0.6, 0.6, -0.5], [0.62, 1.25, 0.2], 0.07, want=380)
+    def paint(V):  # rust comes from the holes, the edges and below, and runs down
+        near = np.min([h_(V) for h_ in holes], 0)
+        run = 0.10 * np.sin(V[:, 0] * 31) * np.sin(V[:, 2] * 27 + 1) + 0.06 * np.sin(V[:, 0] * 63 + V[:, 2] * 50)
+        t = np.maximum(step(0.09, 0.0, near + run * 0.4), step(0.72, 0.50, V[:, 1] + run * 1.6))
+        t = np.maximum(t, 0.9 * step(0.62, 0.85, np.sin(V[:, 0] * 11 + 2) * np.sin(V[:, 2] * 9 + 1) + 0.5 * np.sin(V[:, 1] * 7 + V[:, 0] * 4)))
+        c = w_(V)
+        return c + (mix('#7a3c22', '#c26a30', (0.5 + 0.5 * np.sin(V[:, 1] * 29 + V[:, 0] * 23))[:, None]) - c) * t[:, None]
+    k.soft('body', lambda p: smax(shell_(p), p[:, 1] - 1.255, 0.006), [-0.64, 0.38, -0.5], [0.64, 1.3, 0.5], paint, 900, 62)
+    k.soft('body', lambda p: smax(tub(p) - 0.018, 1.245 - p[:, 1], 0.008), [-0.66, 1.2, -0.52], [0.66, 1.52, 0.52], rusty('#6fb8ec', 6), 330, 52)
     # frills under the machine
-    def frill(y1, y0, r1, r0, col, n, ph):
-        def fn(u, v):
-            a = u * 2 * PI
-            r = r1 + (r0 - r1) * np.clip(v, 0, 1) ** 1.3 + 0.035 * v * np.cos(a * n + ph)
-            return np.stack([np.sin(a) * r, y1 + (y0 - y1) * v + 0.012 * v * np.cos(a * n + ph + 1), np.cos(a) * r * 0.80], -1)
-        k.grid('body', fn, n * 4, 3, col, True, lambda P: P.reshape(-1, 3).mean(0))
-        k.grid('body', lambda u, v: fn(u, v) * [0.92, 1, 0.92], n * 4, 1, dim(col, 0.6), True, lambda P: P.reshape(-1, 3).mean(0) + (P - P.reshape(-1, 3).mean(0)) * 2)
-    frill(0.47, 0.24, 0.50, 0.63, '#ff9ac8', 13, 0)
+    shell(k, 'body', [[0.48, 0.48], [0.60, 0.38], [0.70, 0.28], [0.56, 0.32]], 52, lambda V: mix('#7a2f58', '#ff9ac8', step(0.20, 0.44, V[:, 1])[:, None]), 0.07, 9, d=0.80, seed=1, notch=0.06)
+    shell(k, 'body', [[0.46, 0.44], [0.58, 0.18], [0.50, 0.22]], 34, '#6a4a8a', 0.09, 6, d=0.80, seed=3, notch=0.05)
     # door
     Z, Q = A([0, 0.88, 0.40]), rot(PI / 2)
-    k.spin('body', [[0.31, 0.0], [0.41, 0.0], [0.43, 0.035], [0.405, 0.075], [0.355, 0.085], [0.325, 0.06]], '#8fa2c2', Z, 36, R=Q, bevel=0)
-    k.spin('body', [[0.30, 0.05], [0.335, 0.075], [0.325, 0.10], [0.29, 0.10], [0.275, 0.05]], '#ffc62e', Z, 34, R=Q, bevel=0)
+    k.spin('body', [[0.31, 0.0], [0.42, 0.0], [0.44, 0.04], [0.40, 0.085], [0.325, 0.06]], rusty('#8fa2c2', 5), Z, 28, R=Q, bevel=0)
+    k.spin('body', [[0.30, 0.05], [0.335, 0.075], [0.325, 0.10], [0.29, 0.10], [0.275, 0.05]], rusty('#ffc62e', 1), Z, 26, R=Q, bevel=0)
     k.spin('body', [[0.33, 0.02], [0.2, 0.012], [0, 0.008]], '#2b4478', Z, 28, R=Q, bevel=0)
+    for i in range(10):  # the machine has got teeth
+        a = i * 2 * PI / 10 + 0.15
+        u = A([math.sin(a), math.cos(a), 0])
+        spike(k, 'body', Z + u * 0.315 + [0, 0, 0.09], Z + u * (0.17 + 0.03 * (i % 3)) + [0, 0, 0.17], 0.052, '#efe3c0', 4)
+    for q in ([(-0.44, 0.52), (-0.36, 0.40), (-0.42, 0.30)], [(0.42, 0.52), (0.36, 0.44), (0.44, 0.36)]):
+        wire(k, 'body', [[x, 0.55 + y - 0.0, 0.405, 0.010] for x, y in q], INK)
     k.soft('body', join(0.02, rbox([0.415, 0.88, 0.485], [0.075, 0.20, 0.06], 0.028), rbox([0.41, 0.88, 0.45], [0.05, 0.10, 0.08], 0.02)), [0.36, 0.76, 0.38], [0.47, 1.0, 0.54], '#ffc62e', 90, 28, '')
     # what goes round inside: water and socks
     wave = lambda p: smax(ell([0, 0.88, 0.40], [0.285, 0.285, 0.075])(p), p[:, 1] - 0.86 - 0.03 * np.sin(p[:, 0] * 17), 0.012)
@@ -1448,43 +1648,54 @@ def suds(k):
         q = [Z + u * 0.06 + [0, 0, 0.075], Z + u * 0.17 + [0, 0, 0.085], Z + u * 0.21 + v * 0.05 + [0, 0, 0.085], Z + u * 0.20 + v * 0.13 + [0, 0, 0.08]]
         k.tube('drum', [[*q[0], 0.044], [*q[1], 0.046], [*q[2], 0.050], [*q[3], 0.036]], c, 1.1, 7)
         k.ball('drum', q[0] - u * 0.005, [0.052, 0.022, 0.052], '#ffffff', rot(0, 0, -a), 0.8)
-    bub = [(math.sin(i * 0.9 + 0.3) * 0.235, math.cos(i * 0.9 + 0.3) * 0.235, 0.03 + 0.012 * (i % 3)) for i in range(7)]
-    for x, y, r in bub:
-        k.ball('drum', Z + [x, y, 0.07], [r, r, r * 0.6], '#ffffff', None, 0.7)
+    for i in range(4):
+        r = 0.03 + 0.012 * (i % 3)
+        k.ball('drum', Z + [math.sin(i * 1.6 + 0.3) * 0.22, math.cos(i * 1.6 + 0.3) * 0.22, 0.07], [r, r, r * 0.6], '#ffffff', None, 0.5)
     # knobs and a display
     for x, c in ((-0.40, '#e8432f'), (-0.20, '#ffc62e')):
         at = A([x, 1.375, 0.415])
+        if x == -0.20:  # this knob is gone; the wires hang out
+            k.disc('body', tub, math.atan2(x, 0.415), 1.375, 0.075, 0.03, '#2b1f3a', n=8)
+            for i, w_c in enumerate(('#ff5d5d', '#ffd23e', '#4bd5f0')):
+                wire(k, 'body', [[x + 0.02 * (i - 1), 1.375, 0.42, 0.014], [x + 0.05 * (i - 1), 1.38, 0.53, 0.014], [x + 0.08 * (i - 1), 1.27 - 0.03 * i, 0.56, 0.014], [x + 0.10 * (i - 1), 1.19 - 0.05 * (i % 2), 0.53, 0.012]], w_c)
+            continue
         k.spin('body', [[0.07, 0.0], [0.082, 0.01], [0.078, 0.05], [0.06, 0.068], [0, 0.07]], c, at, 16, R=Q, bevel=0)
         k.ball('body', at + [0.012, 0.028, 0.068], [0.012, 0.035, 0.012], '#ffffff', rot(0, 0, -0.4), 0.7)
     k.box('body', [0.23, 1.375, 0.425], [0.44, 0.125, 0.05], '#263a6a', None, 0.025)
     for i in range(4):
         k.box('body', [0.09 + i * 0.092, 1.375, 0.455], [0.06, 0.065 if i % 2 else 0.045, 0.02], '#8fffb0', None, 0.008)
-    k.tube('body', [[-0.40, 0.62, -0.40, 0.045], [-0.58, 0.66, -0.50, 0.045], [-0.66, 0.90, -0.46, 0.045], [-0.56, 1.10, -0.44, 0.045], [-0.38, 1.12, -0.36, 0.045]], '#8a9ab8', 1.1, 7)
+    k.tube('body', [[-0.40, 0.62, -0.40, 0.045], [-0.58, 0.66, -0.50, 0.045], [-0.66, 0.90, -0.46, 0.045], [-0.56, 1.10, -0.44, 0.045], [-0.38, 1.12, -0.36, 0.045]], '#6f7c94', 1.0, 6)
+    k.tube('body', [[0.34, 1.22, -0.38, 0.055], [0.38, 1.36, -0.56, 0.055], [0.30, 1.12, -0.70, 0.055], [0.36, 0.72, -0.62, 0.05], [0.26, 0.42, -0.72, 0.062]], '#6f7c94', 1.0, 6)  # a hose that has come off
     # a ruff of foam round the neck
-    ruff = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.10) / 0.9) - 0.33, (p[:, 1] - 1.50 + 0.12 * p[:, 2]) * 0.95) - 0.105 - 0.030 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 11) * np.cos((p[:, 1] - 1.5) * 9)
+    ruff = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.10) / 0.9) - 0.33, (p[:, 1] - 1.50 + 0.12 * p[:, 2]) * 0.95) - 0.10 - 0.075 * (crease(np.arctan2(p[:, 0], p[:, 2]) * 11 + p[:, 1] * 12) - 0.35)
     k.soft('body', ruff, [-0.54, 1.34, -0.42], [0.54, 1.68, 0.60], lambda V: mix('#d5e8fb', '#ffffff', step(1.40, 1.55, V[:, 1])[:, None]), 520, 54)
-    k.sleeve('#ffffff', 0.19, 0.145, 0.13, None, end=0.12, puff=0.10)
+    rags(k, lambda V: mix('#9aa6c0', '#ffffff', step(0.9, 1.3, V[:, 1])[:, None]), 0.19, 0.14, 0.13, 0.14, None, 'L', 1.4)
     for kk, g in SIDES:
         e, w = k.arms[kk][1], k.wy
-        k.ring('fore' + kk, [e[0], w + 0.235, e[2]], 0.158, 0.030, '#ff9ac8', rot(PI / 2))
+        shell(k, 'fore' + kk, [[0.12, 0.27], [0.21, 0.21], [0.13, 0.20]], 26, '#ff9ac8', 0.045, 7, [e[0], w, e[2]], seed=g, notch=0.08)
         k.ball('head', k.U(g * 1.03, -0.42, 0.0), 0.035, '#ffffff')
         k.ball('head', k.U(g * 1.03, -0.62, 0.02), 0.062, '#8fe9ff')
         k.ball('head', k.U(g * 0.62, -0.26, 0.72), h * A([0.21, 0.18, 0.12]), '#ff9fc8', rot(0, g * 0.6))
     # the wig: one tower of foam with curls at the sides
     L = [[0, 0.5, 0, 0.32], [-0.27, 0.4, 0.05, 0.23], [0.27, 0.42, 0.05, 0.22], [-0.42, 0.16, -0.05, 0.2], [0.42, 0.18, -0.05, 0.19], [-0.45, -0.1, -0.08, 0.16], [0.45, -0.08, -0.08, 0.15], [0.05, 0.42, -0.28, 0.27], [-0.14, 0.74, -0.04, 0.24], [0.15, 0.78, -0.02, 0.21], [0, 0.98, -0.05, 0.19], [0.06, 1.17, -0.04, 0.12], [-0.28, 0.6, 0.02, 0.15], [0.32, 0.62, 0.02, 0.14], [0.09, 1.29, -0.02, 0.06], [-0.40, -0.32, -0.06, 0.12], [0.42, -0.30, -0.06, 0.12], [0.30, 0.1, -0.30, 0.18], [-0.30, 0.1, -0.30, 0.18], [0, 0.05, -0.38, 0.2]]
     foam = join(0.035, *[ell(C + A(q[:3]), q[3]) for q in L])
-    k.soft('foam', foam, C + A([-0.68, -0.48, -0.62]), C + A([0.68, 1.40, 0.44]), lambda V: mix('#bfe0f8', '#ffffff', np.clip(1 + foam_shade(foam, V), 0, 1)[:, None]), 1350, 74)
+    top = join(0.02, foam, *[path([[*(C + A(q[:3])), q[3]], [*(C + A(q[4:7])), q[7]], [*(C + A(q[8:11])), 0.004]]) for q in (  # foam that has set in points and drips
+        (0.05, 1.12, -0.04, 0.13, 0.18, 1.38, -0.06, 0.075, 0.38, 1.50, -0.10), (0.28, 0.72, 0.0, 0.17, 0.48, 0.92, -0.02, 0.09, 0.66, 1.12, -0.05), (-0.28, 0.66, 0.0, 0.17, -0.50, 0.80, -0.02, 0.09, -0.72, 0.98, -0.05),
+        (0.44, 0.10, -0.05, 0.17, 0.66, 0.16, -0.05, 0.09, 0.84, 0.32, -0.05), (-0.45, 0.06, -0.05, 0.17, -0.66, 0.10, -0.05, 0.09, -0.86, 0.26, -0.05), (0.44, -0.30, -0.06, 0.13, 0.55, -0.46, -0.02, 0.07, 0.60, -0.68, 0.0), (-0.42, -0.32, -0.06, 0.13, -0.54, -0.48, -0.02, 0.07, -0.60, -0.70, 0.0),
+        (0.0, 0.10, -0.38, 0.20, 0.03, -0.18, -0.52, 0.11, 0.06, -0.48, -0.56), (0.25, 0.30, -0.36, 0.17, 0.36, 0.36, -0.58, 0.08, 0.44, 0.50, -0.74), (-0.22, 0.62, -0.26, 0.16, -0.34, 0.72, -0.46, 0.08, -0.40, 0.90, -0.60))])
+    foam = lambda p: top(p) - 0.012 * np.sin(p[:, 1] * 40 + 3 * np.sin(p[:, 0] * 7))
+    k.soft('foam', foam, C + A([-0.9, -0.74, -0.8]), C + A([0.9, 1.56, 0.44]), lambda V: mix('#8fbbe0', '#ffffff', np.clip(1 + foam_shade(foam, V), 0, 1)[:, None]), 1350, 74)
     for x, y, z, r in ((-0.36, 0.62, 0.20, 0.05), (0.22, 0.98, 0.14, 0.045), (0.46, 0.38, 0.16, 0.05), (-0.16, 1.0, 0.16, 0.035), (0.5, 0.02, 0.10, 0.04)):
-        k.ball('foam', C + A([x, y, z]), r, '#a8ecff')
-        k.ball('foam', C + A([x - r * 0.4, y + r * 0.4, z + r * 0.8]), r * 0.28, '#ffffff', None, 0.7)
+        k.ball('foam', C + A([x, y, z]), r, '#a8ecff', None, 0.6)
     # a tiara of clothes pegs
     for i in range(-2, 3):
         R = rot(-0.12, i * 0.28, i * -0.16)
         at = C + [i * 0.125, 0.45 - abs(i) * 0.035, 0.335 - abs(i) * 0.045]
         for q in (-1, 1):
-            k.box('foam', at + R @ A([q * 0.021, 0, 0]), [0.034, 0.25 - abs(i) * 0.025, 0.05], '#e0a35c', R @ rot(0, 0, q * -0.07), 0.012)
-        k.ring('foam', at + R @ A([0, 0.02, 0.012]), 0.030, 0.010, '#8a94a6', R)
-        k.ball('foam', at + R @ A([0, 0.155 - abs(i) * 0.012, 0]), 0.036, ('#ff5d7e', '#4bd5f0', '#ffd23e')[(i + 2) % 3])
+            k.box('foam', at + R @ A([q * 0.021, 0, 0]), [0.034, 0.30 - abs(i) * 0.03 - 0.10 * (i == 1) * (q > 0), 0.05], '#b87a3c', R @ rot(0, 0, q * -0.07), 0)
+        k.box('foam', at + R @ A([0, 0.02, 0.0]), [0.085, 0.03, 0.062], '#8a94a6', R, 0)
+        k.ball('foam', at + R @ A([0, 0.175 - abs(i) * 0.012, 0]), 0.036, ('#ff5d7e', '#4bd5f0', '#ffd23e')[(i + 2) % 3], None, 0.5)
+    aged(k, old, 6, 0.22, 0.08, (INK,))
 
 
 def foam_shade(f, V):
@@ -1496,20 +1707,27 @@ def foam_shade(f, V):
 def mayor(k):
     o, C, h = k.o, k.C, k.h
     V_, G = '#5f2a62', '#ffc31f'
+    old = {id(q) for q in k.S}
     k.drop('body', 'Soft', 1)
-    f = trunk(k, [0.40, 0.50, 0.66, 0.86, 1.06, 1.28, 1.44, 1.50], [0.46, 0.58, 0.68, 0.715, 0.67, 0.56, 0.40, 0.15], 0.90, 0.03, hunch=0.05)
+    f = trunk(k, [0.40, 0.50, 0.66, 0.86, 1.06, 1.28, 1.44, 1.50], [0.44, 0.60, 0.69, 0.66, 0.62, 0.64, 0.46, 0.15], 0.88, 0.03, hunch=0.16)
     fr = lambda p: smax(f(p), -p[:, 2] - 0.02, 0.02)
-    k.soft('body', fr, [-0.75, 0.38, -0.06], [0.75, 1.55, 0.78], '#fff6e6', 420, 46)
+    tears_ = [rip(0.20, 0.60, 0.26, 0.12, 2)]
+    shirt = open_up(k, 'body', f, tears_, [-0.3, 0.42, 0.3], [0.45, 0.8, 0.8], 0.03, False, 90, 40)
+    fr = lambda p: smax(shirt(p) - 0.022 * (crease((p[:, 1] + np.abs(p[:, 0]) * 0.5) * 38) - 0.35), -p[:, 2] - 0.02, 0.02)
+    k.soft('body', fr, [-0.75, 0.38, -0.06], [0.75, 1.55, 0.78], frayed(lambda V: mix('#a89a88', '#fff6e6', step(0.45, 0.85, V[:, 1])[:, None]), tears_), 420, 50)
     coat_ = lambda p: f(p) - 0.035
     edge = lambda y: 0.17 + 0.20 * step(1.15, 0.75, y) + 0.16 * step(0.80, 0.50, y)
     gap = lambda p: np.where(p[:, 2] > -0.05, np.abs(p[:, 0]) - edge(p[:, 1]), 1)
-    k.soft('body', lambda p: smax(smax(coat_(p), -gap(p), 0.025), 0.50 - p[:, 1], 0.02), [-0.86, 0.46, -0.76], [0.86, 1.6, 0.82], V_, 620, 56)
+    holes = [rip(1.12, 0.98, 0.26, 0.15, 1), rip(-1.25, 0.80, 0.30, 0.14, 2), rip(2.5, 1.12, 0.34, 0.17, 5)]
+    torn_ = open_up(k, 'body', coat_, holes, [-0.86, 0.6, -0.8], [0.86, 1.34, 0.8], 0.05, want=380)
+    k.soft('body', lambda p: smax(smax(torn_(p) - 0.022 * (crease((p[:, 1] + np.abs(p[:, 0]) * 0.7) * 36) - 0.35) * step(1.42, 1.25, p[:, 1]), -gap(p), 0.015), 0.50 - p[:, 1], 0.02), [-0.9, 0.46, -0.86], [0.9, 1.6, 0.86], frayed(V_, holes, 0.6), 900, 64)
+    stitch(k, 'body', coat_, (-2.35, 0.72), (-2.75, 1.22), 6, 0.06, '#e9dfc4')
     flare = turned([0.22, 0.40, 0.60, 0.80], [0.80, 0.72, 0.66, 0.60], 0.90, 0.0)
-    full = folds(join(0.10, lambda p: f(p) - 0.02, flare), 8, 0.03, 0.26, 0.6, 0.4)
-    low = lambda a: 0.27 + 0.02 * np.sin(a * 4)
+    full0 = join(0.10, lambda p: f(p) - 0.055, flare)
+    full = lambda p: full0(p) - 0.05 * (crease(np.arctan2(p[:, 0], p[:, 2]) * 9 + 1.2 * np.sin(p[:, 1] * 6)) - 0.3) * step(0.75, 0.3, p[:, 1])
+    low = lambda a: 0.24 + 0.12 * np.clip(zig(a * 7 + 1), -0.5, 1) * (0.7 + 0.3 * np.sin(a * 3))
     open_ = lambda y: 0.75 + 0.35 * step(0.58, 0.28, y)
-    skirt(k, 'body', full, open_, 0.60, low, 0.024, V_, 38, 5)
-    skirt(k, 'body', full, open_, 0.31, low, 0.034, G, 38, 1)
+    skirt(k, 'body', full, open_, 0.66, low, 0.022, lambda V: mix(V_, '#2a1830', step(0.50, 0.22, V[:, 1])[:, None]), 42, 3)
     for g in (1, -1):
         # lapels, gold on the edges, buttons that hold on for dear life
         k.strip('body', coat_, [[g * 0.46, 1.44, 0.05], [g * 0.50, 1.30, 0.095], [g * 0.44, 1.12, 0.09], [g * 0.44, 0.94, 0.035]], 0.026, '#8a4a90', 8)
@@ -1519,13 +1737,18 @@ def mayor(k):
     k.strip('body', f, [[-0.40, 1.0, 0.008], [0, 0.985, 0.008], [0.40, 1.0, 0.008]], 0.008, '#d9cbb4', 5)
     # sash from shoulder to hip, with a rosette
     sash = lambda p: f(p) - 0.052
-    k.strip('body', sash, [[-0.75, 1.40, 0.075], [-0.38, 1.22, 0.085], [0.02, 1.0, 0.09], [0.45, 0.78, 0.085], [0.85, 0.60, 0.08], [1.25, 0.52, 0.075]], 0.022, '#e8432f', 16)
+    k.strip('body', sash, [[-0.75, 1.40, 0.075], [-0.38, 1.22, 0.085], [0.02, 1.0, 0.09], [0.45, 0.78, 0.085], [0.80, 0.62, 0.075]], 0.020, '#d8432f', 14)
     for q in (1, -1):
         k.strip('body', lambda p: f(p) - 0.074, [[-0.75, 1.40 + q * 0.055, 0.010], [-0.38, 1.22 + q * 0.06, 0.010], [0.02, 1.0 + q * 0.068, 0.010], [0.45, 0.78 + q * 0.066, 0.010], [0.85, 0.60 + q * 0.06, 0.010]], 0.010, '#ffe08a', 12)
     p, R = k.spot(sash, 0.72, 0.655, 0.03)
     Q = R @ rot(PI / 2)
-    for i, a in enumerate((0.35, -0.35)):
-        k.box('body', p + R @ A([math.sin(a) * 0.12, -0.15, 0.0]), [0.085, 0.20, 0.02], '#ffe27a', R @ rot(0, 0, a), 0.008)
+    for a, L, c in ((0.28, 0.42, '#d8432f'), (-0.22, 0.34, '#b8342a'), (0.02, 0.27, '#ffe27a')):  # ends in shreds
+        def end(u, v, a=a, L=L):
+            w = (u % 1) * 2
+            s_ = np.where(w <= 1, w, 2 - w)
+            q = np.stack([(s_ - 0.5) * (0.10 + 0.05 * v), -v * (L + 0.07 * zig(s_ * 12.6)), np.where(w <= 1, 1, -1) * 0.009 + 0.03 * np.sin(v * 7 + a * 9)], -1)
+            return q @ (R @ rot(0, 0, a)).T + p
+        k.grid('body', end, 14, 4, c, True)
     def rose(u, v):
         a = u * 2 * PI
         r = 0.06 + 0.10 * v
@@ -1539,17 +1762,25 @@ def mayor(k):
     for i, q in enumerate(ch):
         n = unit(slope(f, q[None], 0.012))[0]
         if i % 2 == 0:
-            k.spin('body', [[0.058, -0.015], [0.066, 0.01], [0.045, 0.026], [0, 0.03]], G, q + n * 0.028, 12, R=facing(n) @ rot(PI / 2), bevel=0)
+            k.spin('body', [[0.058, -0.015], [0.066, 0.01], [0.045, 0.026], [0, 0.03]], G, q + n * 0.028, 9, R=facing(n) @ rot(PI / 2), bevel=0)
         else:
-            k.ball('body', q + n * 0.028, 0.030, '#ffe08a', None, 0.7)
+            k.ball('body', q + n * 0.028, 0.030, '#ffe08a', None, 0.5)
     p, R = k.spot(sash, 0, 0.94, 0.035)
     k.spin('body', [[0, -0.02], [0.115, -0.02], [0.135, 0.005], [0.115, 0.03], [0.09, 0.02], [0, 0.026]], G, p, 24, R=R @ rot(PI / 2), bevel=0)
     k.star('body', p + R @ A([0, 0, 0.022]), 0.085, 0.028, '#fffbe4', R)
-    # a ruff in curls, like a judge
-    ruff = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.09) / 0.92) - 0.345, (p[:, 1] - 1.53 + 0.16 * p[:, 2]) * 0.95) - 0.10 - 0.032 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 12) * np.cos((p[:, 1] - 1.53) * 9)
-    k.soft('body', ruff, [-0.54, 1.34, -0.42], [0.54, 1.72, 0.60], lambda V: mix('#ded5c6', '#ffffff', step(1.42, 1.58, V[:, 1])[:, None]), 460, 54)
-    k.sleeve(V_, 0.21, 0.185, 0.185, G, 1.2, 0.12, 0.05, 0.06)
-    k.epaulette(G, '#ffe08a', 0.255, 0.0, 13, 0.11)
+    # a ruff in curls, like a judge, crushed and grey
+    ruff = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.09) / 0.92) - 0.355, (p[:, 1] - 1.52 + 0.16 * p[:, 2]) * 1.25) - 0.085 - 0.085 * (crease(np.arctan2(p[:, 0], p[:, 2]) * 13 + p[:, 1] * 9) - 0.35)
+    k.soft('body', ruff, [-0.54, 1.34, -0.42], [0.54, 1.72, 0.60], lambda V: mix('#8f8478', '#fff8ea', step(1.40, 1.58, V[:, 1])[:, None]), 480, 58)
+    rags(k, V_, 0.205, 0.175, 0.185, 0.05, {'L': 0.06}, 'R', 1.25)
+    for kk, g in SIDES:
+        T = k.arms[kk][0] + [0, 0.235, 0]
+        R = rot(0, 0, g * -0.2)
+        k.spin('arm' + kk, [[0.29, -0.03], [0.30, 0.0], [0.16, 0.055], [0, 0.065]], rusty('#e0a62a', 3, 0.7), T, 14, R=R, bevel=0)
+        shell(k, 'arm' + kk, [[0.27, -0.01], [0.315, -0.10], [0.24, -0.08]], 34, lambda V, T=T: mix('#6f4a1c', '#d9b04a', step(-0.17, -0.05, V[:, 1] - T[1])[:, None]), 0.06, 11, T, R)
+    for kk, g in SIDES:
+        T = k.arms[kk][0] + [0, 0.23, 0]
+        for x, z in ((0.17, 0.10), (0.20, -0.08), (0.03, -0.17), (0.02, 0.19)):
+            spike(k, 'arm' + kk, T + [g * x, 0, z], T + [g * x * 1.7, 0.17, z * 1.7], 0.042, '#f0c040')
     # wig, moustache, eyeglass
     for g in (1, -1):
         rolls = [cone(k.U(g * 0.88, y, -0.10 - 0.08 * i), k.U(g * 1.06, y - 0.02, 0.06 - 0.08 * i), h * r, h * r) for i, (y, r) in enumerate(((0.18, 0.22), (-0.14, 0.23), (-0.46, 0.21)))]
@@ -1558,16 +1789,35 @@ def mayor(k):
         beard(k, 'head', [[[g * 0.04, -0.26, 1.14, 0.12], [g * 0.30, -0.30, 1.13, 0.18], [g * 0.62, -0.42, 1.0, 0.14], [g * 0.90, -0.40, 0.88, 0.09], [g * 1.06, -0.18, 0.84, 0.02]]], '#ffffff', '#e2deef', 200, 0.04, 50, 0.007)
     at, R = k.U(0.40, 0.13, 1.06), rot(0, 0.2, 0)
     k.ring('head', at, 0.150, 0.020, G, R)
+    for q in ([(-0.12, 0.08), (-0.03, 0.04), (0.0, -0.05), (0.09, -0.11)], [(-0.03, 0.04), (0.05, 0.13)]):
+        wire(k, 'head', [[*(at + R @ A([x, y, 0.004])), 0.007] for x, y in q], '#e8f4ff')
     k.tube('head', [[*(at + R @ A([0.14, -0.06, 0])), 0.010], [*k.U(0.86, -0.35, 0.86), 0.010], [*k.U(0.80, -0.78, 0.80), 0.010], [*k.U(0.62, -1.02, 0.86), 0.010]], G, 1, 4)
-    w = tophat(k, 0.26, 0.68, 0.405, 0.50, '#ffc62e', V_, 0.66, '#d9a42e', (-0.07, -0.04), -0.08, 0.08, 0.05, 36, 0.15)
+    n0 = len(k.S)
+    w = tophat(k, 0.36, 0.78, 0.405, 0.52, lambda V: mix('#a87420', '#f2b92c', step(0.3, 0.75, (V[:, 1] - C[1]))[:, None]), V_, 0.68, '#c9942a', (-0.07, -0.06), -0.16, 0.10, 0.06, 26, 0.15)
+    H = C + [0, 0.36, 0]
+    battered(k, k.S[n0:], [[H[0] + 0.33, H[1] + 0.46, 0.38, 0.20, -0.10, -0.02, -0.12], [H[0] - 0.50, H[1] + 0.34, 0.10, 0.17, 0.12, 0, 0], [H[0] + 0.1, H[1] + 0.45, -0.42, 0.2, 0, 0, 0.14], [H[0] + 0.68, H[1], 0.28, 0.17, -0.14, 0.02, -0.05], [H[0] - 0.52, H[1], -0.42, 0.15, 0.10, 0.10, 0.08]])
+    # the lid has come loose and bites
+    lid_ = rot(-1.12, 0, -0.16)
+    T = w(A([[0, 0.79, -0.50]]))[0]
+    shell(k, 'head', [[0, 0.05], [0.44, 0.045], [0.52, 0.01], [0.44, -0.02], [0, -0.02]], 28, lambda V: mix('#8a5a1c', '#e0a62a', step(-0.01, 0.03, ((V - T) @ lid_)[:, 1])[:, None]), 0.0, 7, T + lid_ @ A([0, 0.0, 0.50]), lid_, notch=0.12)
+    k.spin('head', [[0, 0.80], [0.47, 0.80]], '#2a1830', [0, 0, 0], 22, warp=w, bevel=0)
+    for m in (1.0, 0.95):  # torn felt stands up along the edge like teeth
+        k.grid('head', lambda u, v, m=m: w((np.stack([np.sin(u * 2 * PI) * 0.51 * m, 0.75 + v * (0.05 + (0.15 + 0.05 * np.sin(u * 13)) * np.clip(zig(u * 2 * PI * 8), 0, 1)), np.cos(u * 2 * PI) * 0.51 * m], -1)).reshape(-1, 3)).reshape(*np.shape(u), 3), 48, 1, '#f2b92c' if m == 1 else '#7a4a1c', True, (lambda P: P.reshape(-1, 3).mean(0)) if m == 1 else (lambda P: P.reshape(-1, 3).mean(0) + (P - P.reshape(-1, 3).mean(0)) * 2))
+    for y, a in ((0.30, -0.42), (0.38, -0.40), (0.46, -0.42), (0.54, -0.39)):  # sewn up
+        q = w(A([[math.sin(a + t) * 0.445, y + t * 0.1, math.cos(a + t) * 0.445] for t in (-0.10, 0, 0.10)]))
+        wire(k, 'head', [[*q[0], 0.014], [*(q[1] + [0, 0, 0.018]), 0.015], [*q[2], 0.014]], INK)
     q = w(A([[0.0, 0.095, 0.44]]))[0]
     k.spin('head', [[0.0, 0.0], [0.075, 0.0], [0.08, 0.02], [0.05, 0.05], [0, 0.056]], '#e8432f', q, 12, R=rot(PI / 2 - 0.1), bevel=0)
     # the seal of the town
     x, y = k.arms['R'][1][0], k.wy - 0.14
     k.spin('foreR', [[0, -0.14], [0.08, -0.12], [0.125, -0.06], [0.115, 0.01], [0.07, 0.06], [0.062, 0.18], [0.075, 0.34], [0.13, 0.44], [0.24, 0.49], [0.25, 0.50]], '#a8703c', [x, y, 0], 20, R=rot(PI / 2), bevel=0)
-    k.spin('foreR', [[0.0, 0.48], [0.32, 0.48], [0.35, 0.51], [0.35, 0.60], [0.33, 0.63], [0, 0.63]], '#8a5630', [x, y, 0], 30, R=rot(PI / 2), bevel=0.014)
-    k.spin('foreR', [[0.30, 0.62], [0.345, 0.625], [0.355, 0.65], [0.335, 0.685], [0.29, 0.69], [0.28, 0.665], [0, 0.665]], '#e8432f', [x, y, 0], 30, R=rot(PI / 2), bevel=0)
+    k.spin('foreR', [[0.0, 0.48], [0.32, 0.48], [0.35, 0.51], [0.35, 0.60], [0.33, 0.63], [0, 0.63]], '#8a5630', [x, y, 0], 18, R=rot(PI / 2), bevel=0)
+    for i in range(9):  # iron teeth round the seal
+        a = i * 2 * PI / 9
+        spike(k, 'foreR', [x + math.sin(a) * 0.32, y + math.cos(a) * 0.32, 0.55], [x + math.sin(a) * 0.49, y + math.cos(a) * 0.49, 0.60], 0.055, '#8a94a6')
+    k.spin('foreR', [[0.30, 0.62], [0.345, 0.625], [0.355, 0.65], [0.335, 0.685], [0.29, 0.69], [0.28, 0.665], [0, 0.665]], rusty('#e8432f', 2, 0.6), [x, y, 0], 26, R=rot(PI / 2), bevel=0)
     k.star('foreR', [x, y, 0.655], 0.21, 0.04, '#fff6e6')
+    aged(k, old, 4, 0.28, 0.10, (INK,))
 
 
 def zigzag(q, r):
