@@ -34,6 +34,7 @@ function View.new(c)
 
 	-- ---------- Buttons and lists ----------
 	local gui = make("ScreenGui", { Name = "HordeStreetCorner", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 4 }, hud.gui.Parent)
+	hud.watch(gui)
 	local page = make("Frame", { Name = "Corner", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, gui)
 	local scale = make("UIScale", { Scale = 1 }, page)
 	local shade = make("ScreenGui", { Name = "HordeStreetCurtain", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 7 }, hud.gui.Parent)
@@ -83,6 +84,7 @@ function View.new(c)
 	local use = button(bar, { Position = UDim2.fromOffset(12, 36), Size = UDim2.fromOffset(150, 40), Text = "", TextSize = 18, BackgroundColor3 = GREEN }, function()
 		self.use()
 	end)
+	use:SetAttribute("Quiet", true) -- the thing you play with has its own sound
 	local change = button(bar, { Position = UDim2.fromOffset(168, 36), Size = UDim2.fromOffset(150, 40), Text = "", TextSize = 18, BackgroundColor3 = SAND }, function()
 		self.change()
 	end)
@@ -582,6 +584,9 @@ function View.new(c)
 		list.CanvasPosition = Vector2.zero
 	end
 	function self.close()
+		if panel.Visible then
+			hud.ui("close")
+		end
 		wipe()
 		panel.Visible, target = false, nil
 		words()
@@ -597,6 +602,9 @@ function View.new(c)
 			return
 		end
 		local at = keep and list.CanvasPosition
+		if not keep then
+			hud.ui("open")
+		end
 		wipe()
 		target, panel.Visible = i, true
 		words()
@@ -633,6 +641,7 @@ function View.new(c)
 				elseif T.cost then
 					if P.coins < T.cost then
 						hud.toast(`{T.cost - P.coins} more coins needed`)
+						hud.ui("bad")
 					elseif os.clock() - sure > 3 then -- asks once
 						sure = os.clock()
 						b.Under.Text = "Sure?"
@@ -647,6 +656,7 @@ function View.new(c)
 				else
 					local _, _, text = Corner.need(P, T.need)
 					hud.toast(text)
+					hud.ui("bad")
 				end
 			end)
 			local v = make("ViewportFrame", { Position = UDim2.fromOffset(32, 5), Size = UDim2.fromOffset(60, 56), BackgroundTransparency = 1, Ambient = Color3.fromRGB(170, 160, 175), LightColor = WHITE, LightDirection = Vector3.new(-1, -1.6, -1), ImageTransparency = open and 0 or 0.35 }, b)
@@ -672,6 +682,7 @@ function View.new(c)
 		end)
 	end
 	function openVisits()
+		hud.ui("open")
 		wipe()
 		target, panel.Visible = "visits", true
 		words()
@@ -720,6 +731,7 @@ function View.new(c)
 				build += 1
 				self.id, seen, near = nil, nil, nil
 				self.close()
+				hud.ui("close")
 				page.Visible, curtain.Visible, nice.Visible = false, false, false
 				empty()
 				letGo()
@@ -735,6 +747,7 @@ function View.new(c)
 			near = nil
 			self.close()
 			empty()
+			hud.ui("open")
 			c.look(Corner.LOOK)
 			hud.setAway(true)
 			page.Visible = true
@@ -794,7 +807,7 @@ function View.new(c)
 				hud.toast(`+{a} coins for you both`)
 			end
 		elseif kind == "bought" and type(target) == "number" then
-			play("take")
+			hud.ui("good")
 			send("cornerput", `{target} {a}`)
 			self.close()
 		end

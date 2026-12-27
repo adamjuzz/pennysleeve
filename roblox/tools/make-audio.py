@@ -708,6 +708,39 @@ def sfx_quack():  # a very large bath duck
     return fade(voice(d, f, [(900, 220, 1), (1700, 320, 0.8), (3000, 500, 0.3)], 0.5, 0.03) * line(d, (0, 0), (0.03, 1), (0.2, 0.7), (d, 0)))
 
 
+# ---------- Buttons and menus: wood, a toy piano and a paper bag ----------
+def sfx_hover():  # a fingernail on a bottle
+    return ring(pitch("E7"), 0.06, [(1, 1, 0.012), (2.7, 0.2, 0.005)])
+
+
+def sfx_press():  # a knock on a wooden crate
+    return mix((wood(620), 0, 1), (bloop(0.1, 260, 150, 0.025), 0, 0.7))
+
+
+def bag(d):
+    return hiss(d, 1800, 8000) * env(d, 0.05) * (0.6 + 0.4 * np.sin(TAU * 38 * clock(d)))
+
+
+def sfx_open():  # a paper bag opens, two notes up
+    return fade(mix((bag(0.2), 0, 0.5), (toypiano(pitch("C5"), 0.1), 0, 0.6), (toypiano(pitch("G5"), 0.1), 0.07, 0.8))[:int(0.42 * SR)], 0.002, 0.15)
+
+
+def sfx_close():  # the same two notes down, and shut
+    return fade(mix((toypiano(pitch("G5"), 0.1), 0, 0.7), (toypiano(pitch("C5"), 0.1), 0.07, 0.7), (wood(420), 0.08, 0.6))[:int(0.4 * SR)], 0.002, 0.15)
+
+
+def sfx_set():  # a buckle clicks shut
+    return fade(mix((wood(1500), 0, 0.7), (wood(1050), 0.05, 0.9), (glock(pitch("A5"), 0.1), 0.06, 0.6))[:int(0.5 * SR)], 0.001, 0.2)
+
+
+def sfx_good():  # a full till: up the scale and coins on top
+    return mix((notes(toypiano, "C5 E5 G5 C6", 0.08), 0, 0.7), (notes(glock, "C6 E6 G6 C7", 0.08), 0, 0.35), (sfx_coin(), 0.3, 0.5))
+
+
+def sfx_bad():  # two dull knocks and a low grunt: locked
+    return mix((wood(240), 0, 1), (reed(pitch("E3"), 0.08), 0, 0.5), (wood(190), 0.14, 1), (reed(pitch("C3"), 0.14), 0.14, 0.6))
+
+
 SFX = {k[4:]: f for k, f in list(globals().items()) if k.startswith("sfx_")}
 
 

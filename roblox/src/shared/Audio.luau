@@ -50,6 +50,14 @@ Audio.SFX = {
 	up = { id = 0, volume = 0.4 },
 	tune = { id = 0, volume = 0.3 }, -- the music box in your corner
 	quack = { id = 0, volume = 0.35 },
+	-- Buttons and menus (Client/Taps.luau). `secs`: how long it is heard
+	hover = { id = 0, volume = 0.1, secs = 0.06 },
+	press = { id = 0, volume = 0.3, secs = 0.12 },
+	open = { id = 0, volume = 0.3, secs = 0.42 },
+	close = { id = 0, volume = 0.3, secs = 0.4 },
+	set = { id = 0, volume = 0.35, secs = 0.5 }, -- worn, upgraded, switched: the server said yes
+	good = { id = 0, volume = 0.45, secs = 1.1 }, -- you got something
+	bad = { id = 0, volume = 0.4, secs = 0.34 }, -- that did not work
 }
 
 return Audio

@@ -142,6 +142,9 @@ local function save(player, P, last) -- last: they are leaving, so let go of the
 	return ok
 end
 
+local function tone(player, kind) -- how it went, for the ear: "set", "good", "bad" or "close" (Client/Taps.luau)
+	Msg:FireClient(player, "ui", kind)
+end
 local function tellProfile(player, note)
 	local P = profiles[player]
 	if P then
@@ -742,16 +745,19 @@ function CREW.ask(player, id) -- invite someone on this server
 	local other = type(id) == "number" and id == id and Players:GetPlayerByUserId(id)
 	local R = roomOf[player]
 	if not other or other == player or not profiles[other] or roomOf[other] == R or #R.crew >= Data.TEAM then
+		tone(player, "bad")
 		return
 	end
 	local list = invites[other] or {}
 	invites[other] = list
 	if list[player] and os.clock() - list[player] < 10 then -- no nagging
+		tone(player, "bad")
 		return
 	end
 	list[player] = os.clock()
 	Msg:FireClient(other, "invited", { id = player.UserId, name = player.DisplayName, level = profiles[player].level })
 	Msg:FireClient(player, "toast", `Invite sent to {other.DisplayName}`)
+	tone(player, "set")
 end
 function CREW.yes(player, id)
 	local other = type(id) == "number" and id == id and Players:GetPlayerByUserId(id)
@@ -759,10 +765,14 @@ function CREW.yes(player, id)
 	if at and os.clock() - at < 60 and roomOf[other] and not mine(player) then
 		if moveTo(player, roomOf[other]) then
 			Msg:FireClient(other, "toast", `{player.DisplayName} joined your team`)
+			tone(player, "good")
 			Track.event(player, "Joined a team")
 		else
 			Msg:FireClient(player, "toast", "That team is full")
+			tone(player, "bad")
 		end
+	else
+		tone(player, "bad")
 	end
 end
 function CREW.no(player, id)
@@ -775,6 +785,7 @@ function CREW.part(player)
 	if #roomOf[player].crew > 1 then
 		local was = mine(player)
 		alone(player)
+		tone(player, "set")
 		if was then
 			lie(player, false)
 			Msg:FireClient(player, "lobby")
@@ -784,6 +795,7 @@ function CREW.part(player)
 end
 function CREW.look(player)
 	looking[player] = not looking[player] or nil
+	tone(player, "set")
 	crewDirty = true
 	if looking[player] then
 		match(player)
@@ -816,6 +828,7 @@ end
 function buy(player, key)
 	local P, Q = profiles[player], Store.get(key)
 	if not Q or Q.once and P.starter or P.passes[key] then
+		tone(player, "bad")
 		return
 	end
 	local p = mine(player)
@@ -824,6 +837,7 @@ function buy(player, key)
 			print(`Horde Street: test purchase of {Q.name}. Put its id in Store.luau to sell it`)
 			if Store.PASSES[key] then
 				ownPass(player, key)
+				tone(player, "good")
 			else
 				deliver(player, key)
 			end
@@ -840,6 +854,9 @@ end
 Market.PromptProductPurchaseFinished:Connect(function(userId, id, paid)
 	local player = Players:GetPlayerByUserId(userId)
 	local p = player and mine(player)
+	if player and not paid then
+		tone(player, "close")
+	end
 	if p and p.down and p.offer and id == Store.PRODUCTS.revive.id then
 		if paid then
 			p.offer = os.clock() + 30 -- the receipt is on its way
@@ -852,6 +869,9 @@ Market.PromptGamePassPurchaseFinished:Connect(function(player, id, paid)
 	for key, Q in Store.PASSES do
 		if paid and Q.id == id then
 			ownPass(player, key)
+			tone(player, "good")
+		elseif Q.id == id then -- changed their mind
+			tone(player, "close")
 		end
 	end
 end)
@@ -918,16 +938,23 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 		if R.lead ~= player then -- the leader picks the level and starts
 			Msg:FireClient(R.lead, "toast", `{player.DisplayName} wants to play`)
 			Msg:FireClient(player, "toast", `{R.lead.DisplayName} starts the game`)
+			tone(player, "bad")
 		elseif R.phase == "lobby" or (R.phase == "over" and R.overT < 4) then
 			Track.step(player, P, arg == 2 and 5 or 2)
 			start(R, arg, P.level)
 			crewDirty = true
+		else
+			tone(player, "bad")
 		end
+	elseif what == "play" then -- not open yet
+		tone(player, "bad")
 	elseif what == "again" then -- lost: once more from half way
 		local R = roomOf[player]
 		if R.lead == player and R.half and (R.phase == "lobby" or R.phase == "over" and R.overT < 4) then
 			start(R, R.code, P.level, R.half)
 			crewDirty = true
+		else
+			tone(player, "bad")
 		end
 	elseif what == "kick" then
 		local p, sim = mine(player)
@@ -948,6 +975,8 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 				Track.step(player, P, 6)
 			end
 			tellProfile(player, { did = what, got = got, stop = stop })
+		else
+			tone(player, "bad")
 		end
 	elseif what == "revive" then
 		useRevive(player)

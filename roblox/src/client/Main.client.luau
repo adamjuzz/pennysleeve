@@ -113,10 +113,15 @@ group.Name = "HordeStreet"
 group.Parent = SoundService
 local Music = require(script.Parent:WaitForChild("Music"))
 Music.start(group)
+local Taps = require(script.Parent:WaitForChild("Taps")) -- buttons and menus
+Taps.start(group)
+Taps.watch(hud.gui)
+hud.ui, hud.watch = Taps.play, Taps.watch
 Music.mode("menu")
 hud.onSound = function(on)
 	group.Volume = on and 1 or 0
 	Music.on(on)
+	Taps.on(on)
 end
 for k, s in SOUNDS do
 	sounds[k] = {}
@@ -1545,9 +1550,6 @@ local ON = {}
 function ON.profile(P, note)
 	hud.setProfile(P, note)
 	corner.profile()
-	if note then
-		play("take")
-	end
 end
 function ON.corner(msg)
 	corner.show(msg)
@@ -1596,6 +1598,7 @@ function ON.start(r)
 	painted = painted or nil
 	paint(r.look or r.level)
 	hud.setRun(true)
+	Taps.play("set")
 	Music.run(r.level)
 	foldChat()
 	for _, player in Players:GetPlayers() do
@@ -1655,9 +1658,12 @@ end
 function ON.toast(s)
 	hud.toast(s)
 end
+function ON.ui(kind) -- the answer to something you pressed: Taps.luau
+	Taps.play(kind)
+end
 function ON.invited(q)
 	hud.invited(q)
-	play("bags")
+	Taps.play("open")
 end
 function ON.took(i, items)
 	local b = bags and bags[i]
@@ -1715,6 +1721,7 @@ end
 function endRun(r)
 	finale = nil
 	sweep()
+	Taps.hush(1.4) -- the tune of the result goes first
 	hud.setOver(r)
 	Music.mode("menu")
 	if not Music.jingle(r.won and "win" or "lose") then
@@ -2214,6 +2221,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("leaders", leadStep)
 	safe("perks", perkStep)
 	safe("music", Music.step, now, dt)
+	safe("taps", Taps.step)
 	if frame % 20 == 0 then
 		safe("others", hideOthers)
 		if check then

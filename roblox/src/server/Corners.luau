@@ -99,6 +99,7 @@ function Corners.new(h)
 	function ACT.corner(player, id) -- go to a corner: no id means your own
 		local P, owner = profiles[player], id == nil and player or person(id)
 		if not owner or h.busy(player) or P.level < Corner.FROM or profiles[owner].level < Corner.FROM or inside[player] == owner then
+			send(player, "ui", "bad")
 			return
 		end
 		if owner == player then
@@ -130,6 +131,9 @@ function Corners.new(h)
 				P.dirty = true
 				h.spent(player, P.coins - had, "corner")
 				h.tell(player)
+				if k == "put" then
+					send(player, "ui", "set")
+				end
 				if k == "buy" then
 					send(player, "cornerfx", "bought", arg)
 				else
@@ -142,6 +146,8 @@ function Corners.new(h)
 						end
 					end
 				end
+			else
+				send(player, "ui", "bad")
 			end
 		end
 	end
@@ -164,6 +170,7 @@ function Corners.new(h)
 		local P, Q = profiles[player], profiles[owner]
 		local a, b = Corner.nice(P, owner.UserId, Q, os.time())
 		if not a then
+			send(player, "ui", "bad")
 			return
 		end
 		P.dirty, Q.dirty = true, true

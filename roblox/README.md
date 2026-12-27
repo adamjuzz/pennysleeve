@@ -30,8 +30,9 @@ Saving needs a published place. To test it in Studio, turn on "Enable Studio Acc
 
 ## Music and sounds
 
-- `audio/` holds four songs, two jingles and 28 sounds, all made for this game by `python3 tools/make-audio.py` (needs numpy and ffmpeg; `--check` measures the files).
+- `audio/` holds four songs, two jingles and 35 sounds, all made for this game by `python3 tools/make-audio.py` (needs numpy and ffmpeg; `--check` measures the files).
 - Roblox only plays uploaded files. Upload them and paste their ids in `src/shared/Audio.luau`, which says how. Until then the game plays small tunes on Roblox's own sounds.
+- `src/client/Taps.luau` is the sound of every button and menu: hover, press, open, close, set, good and bad, one at a time. `good`, `set` and `bad` only follow an answer from the server (`Msg "ui"`). `lune run test/taps` checks it.
 - `src/client/Music.luau` picks the song and fades between them. `lune run test/music` checks it.
 
 ## Languages

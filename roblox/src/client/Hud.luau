@@ -151,6 +151,7 @@ function Hud.new(send)
 	local kick = button(hud, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -28, 1, -36), Size = UDim2.fromOffset(92, 92), Text = "Kick", TextSize = 26 }, function()
 		send("kick")
 	end)
+	kick:SetAttribute("Quiet", true) -- it has its own sound
 	kick:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
 	local leave = button(left, { Position = UDim2.new(0, 16, 0, 212), Size = UDim2.fromOffset(84, 30), Text = "Give up", TextSize = 16, BackgroundColor3 = PAPER }, function() end)
 	local sure = 0
@@ -187,6 +188,7 @@ function Hud.new(send)
 	button(upBox, { Position = UDim2.fromOffset(18, 144), Size = UDim2.fromOffset(294, 44), TextSize = 19, Text = "No thanks", BackgroundColor3 = Color3.fromHex("f3dfc4") }, function()
 		upId += 1
 		upBox.Visible = false
+		self.ui("close")
 		send("stay")
 	end)
 	local prices = {} -- the real prices, asked from Roblox
@@ -205,6 +207,7 @@ function Hud.new(send)
 		upHave = o.have
 		upYes.Text = o.have > 0 and `Get back up ({o.have} left)` or `Get back up: {price("revive")}`
 		upBox.Visible = true
+		self.ui("open")
 		task.spawn(function()
 			for t = math.ceil(o.secs), 1, -1 do
 				if id ~= upId then
@@ -281,7 +284,11 @@ function Hud.new(send)
 	local current, over, show = "Street", nil, nil
 	local more -- weekly event, mastery, titles and encores: see Pages.luau
 	local UNDER = { Spin = "Daily", Night = "Street", Today = "Street", Team = "Street", Week = "Daily", Mastery = "Daily", Titles = "Daily" } -- pages behind a tab
+	self.ui = self.ui or function(_kind) end -- a menu sound, see Taps.luau. Main puts the real one here
 	local function open(name)
+		if current and current ~= name then
+			self.ui(name == "Street" and "close" or "open")
+		end
 		current = name
 		for k, p in pages do
 			p.Visible = k == name
@@ -399,6 +406,7 @@ function Hud.new(send)
 	local cornerBtn = button(home, { Position = UDim2.fromOffset(302, 277), Size = UDim2.fromOffset(100, 29), Text = "Your corner", TextSize = 14, BackgroundColor3 = Color3.fromHex("a8dc86") }, function()
 		if self.profile and self.profile.level < Corner.FROM then
 			self.toast(`Opens at level {Corner.FROM}`)
+			self.ui("bad")
 		else
 			send("corner")
 		end
@@ -460,6 +468,8 @@ function Hud.new(send)
 					asked[q.id] = os.clock()
 					send("ask", q.id)
 					showTeam()
+				else
+					self.ui("bad")
 				end
 			end)
 		end
@@ -516,6 +526,7 @@ function Hud.new(send)
 		answer("yes")
 	end)
 	button(askBox, { Position = UDim2.fromOffset(224, 56), Size = UDim2.fromOffset(122, 42), Text = "No thanks", TextSize = 16, BackgroundColor3 = SAND }, function()
+		self.ui("close")
 		answer("no")
 	end)
 	function self.invited(q)
@@ -551,6 +562,8 @@ function Hud.new(send)
 	local todayPlay = button(pages.Today, { Position = UDim2.fromOffset(110, 288), Size = UDim2.fromOffset(292, 58), Text = "", TextSize = 26 }, function()
 		if self.profile and self.profile.level >= Data.DAILY_FROM then
 			send("play", -1)
+		else
+			self.ui("bad")
 		end
 	end)
 	local function showToday(day)
@@ -588,6 +601,8 @@ function Hud.new(send)
 	local nightPlay = button(pages.Night, { Position = UDim2.fromOffset(110, 288), Size = UDim2.fromOffset(292, 58), Text = "", TextSize = 26 }, function()
 		if self.profile and self.profile.level >= Data.NIGHT_FROM then
 			send("play", 0)
+		else
+			self.ui("bad")
 		end
 	end)
 	local best = {}
@@ -729,6 +744,9 @@ function Hud.new(send)
 	local skills, skillTab = pages.Skills, "Talents"
 	local subs, subBtn = {}, {}
 	local function pickSub(k)
+		if k ~= skillTab then
+			self.ui("open")
+		end
 		skillTab = k
 		for q, f in subs do
 			f.Visible, subBtn[q].BackgroundColor3 = q == k, q == k and SUN or SAND
@@ -1010,6 +1028,8 @@ function Hud.new(send)
 	local spinBtn = button(pages.Spin, { Position = UDim2.fromOffset(110, 282), Size = UDim2.fromOffset(292, 58), Text = "", TextSize = 24 }, function()
 		if not spinning and self.profile and Progress.spinsLeft(self.profile) > 0 then
 			send("spin")
+		else
+			self.ui("bad")
 		end
 	end)
 	button(pages.Spin, { Position = UDim2.fromOffset(0, 282), Size = UDim2.fromOffset(100, 58), Text = "Back", TextSize = 20, BackgroundColor3 = SAND }, function()
@@ -1102,6 +1122,7 @@ function Hud.new(send)
 	local oNames = label(over, 24, 284, 382, 64, "", 16, PLUM, { Font = BODY, TextWrapped = true })
 	local again = button(over, { Position = UDim2.fromOffset(24, 380), Size = UDim2.fromOffset(382, 58), Text = "Continue", TextSize = 28 }, function()
 		over.Visible = false
+		self.ui("close")
 	end)
 	-- After a loss: once more from half way. And the silly award, or how full the never-give-up bar is
 	local halfBtn = button(over, { Position = UDim2.fromOffset(24, 380), Size = UDim2.fromOffset(222, 58), Text = "From half way", TextSize = 24, Visible = false }, function()
@@ -1292,10 +1313,14 @@ function Hud.new(send)
 			spinTo(note.stop, function()
 				if not self.inRun then
 					result("You won", INK, "", note.got)
+					self.ui("good") -- only now: the wheel has stopped
 				end
 			end)
 		elseif note and #note.got > 0 and not self.inRun then
+			self.ui("good")
 			result(note.did == "open" and "You found" or note.did == "buy" and "Thank you" or (note.did == "merge" or note.did == "mergeall") and "Merged" or "Collected", INK, more.words(note), note.got)
+		elseif note then
+			self.ui(#note.got > 0 and "good" or "set")
 		end
 	end
 	local shown = {}

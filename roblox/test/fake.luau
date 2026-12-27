@@ -59,7 +59,7 @@ function Fake.new(opt)
 		end)
 	end
 	F.event = function(inst, name) return inst[name] end
-	event("Players", "PlayerAdded") event("Players", "PlayerRemoving") event("Player", "CharacterAdded") event("GuiButton", "Activated") event("UserInputService", "TouchTapInWorld") event("UserInputService", "InputBegan")
+	event("Players", "PlayerAdded") event("Players", "PlayerRemoving") event("Player", "CharacterAdded") event("GuiButton", "Activated") event("GuiObject", "MouseEnter") event("GuiObject", "SelectionGained") event("UserInputService", "TouchTapInWorld") event("UserInputService", "InputBegan")
 	event("RunService", "Heartbeat") event("RunService", "Stepped")
 	F.players = {}
 	local chars = {}
@@ -80,7 +80,7 @@ function Fake.new(opt)
 	m("StarterGui", "SetCore", function() end)
 	m("GuiService", "GetGuiInset", function() return roblox.Vector2.new(0, 58), roblox.Vector2.zero end)
 	F.pad = opt.pad
-	m("UserInputService", "GetLastInputType", function() return { Name = F.pad and "Gamepad1" or "Keyboard" } end)
+	m("UserInputService", "GetLastInputType", function() return { Name = F.finger and "Touch" or F.pad and "Gamepad1" or "Keyboard" } end)
 	function F.picked() return svc("GuiService").SelectedObject end
 	m("ContextActionService", "BindAction", function(_, name, fn) F.actions = F.actions or {} F.actions[name] = fn if name == "Kick" then F.action = fn end end)
 	m("UserInputService", "GetMouseLocation", function() return F.mouse or roblox.Vector2.zero end)
