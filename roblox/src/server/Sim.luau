@@ -83,7 +83,7 @@ function Sim:addPlayer(id, own, x, z)
 	end
 	local p = {
 		team = {}, id = id, move = own.move or "kick", album = {}, favs = 0, px = x or 0, pz = z or 0, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
-		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
+		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, fun = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
 	}
 	p.pending = floor(best * 0.6) -- someone who joins late catches up
 	self.players[id] = p
@@ -92,6 +92,7 @@ function Sim:addPlayer(id, own, x, z)
 	if own.buddy then
 		self:own(p, "buddy", own.buddy, p.x - 3, p.z - 3, { b = own.buddy, lv = own.buddyLv, cd = 3, s = 1.4 })
 	end
+	self:goOnAs(p)
 	for _, q in self.players do
 		self:showGear(q)
 	end
@@ -175,6 +176,7 @@ function Sim:hurtPlayer(p, dmg)
 	end
 	p.hp -= dmg * self.L.dmg * (1 - p.st.armor)
 	p.hurt = 0.35
+	self:count(p, "ouch", 1)
 	table.insert(p.out, { "hurt" })
 	if p.hp <= 0 then
 		if p.life > 0 then
@@ -440,7 +442,7 @@ function Sim:kill(e, p)
 			self.done += 1
 		end
 		self:drop("toolbox", e.x, e.z)
-	elseif self.rng:NextNumber() < (self.twist == "pay" and 0.14 or 0.03) then
+	elseif self.rng:NextNumber() < ((self.twist == "pay" or (self.riskT or 0) > 0) and 0.14 or 0.03) then
 		self:drop("coin", e.x, e.z)
 	end
 	if e == self.pal or e == self.boss and self.pal then -- one of the two is beaten
@@ -599,6 +601,7 @@ function Sim:sendBags(p, n, gold)
 		local big = self.rng:NextNumber() < 0.08 + (p.own.roll or 0) * 0.07
 		table.insert(list, { items = self:pack(p, n + (big and 1 or 0), lead, used), big = big, got = 0, land = 1 + i * 0.12, x = 0, z = 0 })
 	end
+	self:wildBags(p, list, k)
 	p.bags = { list = list, gold = gold, form = k }
 	self:placeBags(p)
 end
@@ -635,6 +638,8 @@ function Sim:give(p, o)
 		p.inv[o.k] = min(5, (p.inv[o.k] or 0) + o.n)
 	elseif o.type == "item" then
 		p.items[o.k] = min(5, (p.items[o.k] or 0) + o.n)
+	elseif o.type == "wild" then
+		self:wild(p, o.k)
 	elseif o.type == "heal" then
 		p.hp = min(p.max, p.hp + p.max * 0.4)
 	else
@@ -690,6 +695,7 @@ function Sim:bagStep(p, dt)
 				self:give(p, o)
 			end
 			table.insert(p.out, { "took", i, b.items })
+			self:count(p, "bags", 1)
 			p.bags, p.bagWait, p.safe = nil, 0.9, max(p.safe, 0.8)
 			return
 		end
@@ -1103,6 +1109,7 @@ function MOVE.mine(self, o, dt, p)
 				local e = got[i]
 				self:shove(e, sin(e.rot), cos(e.rot), 62, o.w.dmg * 0.6)
 				self:hit(e, o.w.dmg, p)
+				self:count(p, "slip", 1)
 			end
 			if o.w.path == 2 then
 				self:show("splat", o.x, o.z, o.w.r)
@@ -1132,6 +1139,7 @@ function MOVE.bowl(self, o, dt, p)
 		for _, e in self:within(o.x, o.z, 1.9 * o.s) do
 			if not o.hits[e] then
 				o.hits[e] = true
+				self:count(p, "bowl", 1)
 				self:shove(e, o.dx * 1.4 + (e.x - o.x) * 0.25, o.dz * 1.4 + (e.z - o.z) * 0.25, 70, o.w.dmg * 0.5)
 				self:hit(e, o.w.dmg, p)
 			end
@@ -1891,6 +1899,7 @@ function Sim:kick(id)
 		return
 	end
 	p.kickT = Data.MOVES[p.move].cd
+	self:count(p, "kick", #self:within(p.x, p.z, 15))
 	SPECIAL[p.move](self, p)
 end
 
@@ -2729,10 +2738,17 @@ end
 -- The jobs of a level: lanterns to light, a van to push, a stand to guard. self.job is the thing it is about
 function Sim:jobStep(dt)
 	local L, job = self.L, self.job
+	-- Nobody should be at it for much longer than two minutes: after a while the neighbours lend a hand
+	local late = (L.goal == "light" or L.goal == "push") and self.t - 65 or 0
+	local help = clamp(late / 20, 0, 2.5)
+	if help > 0 and not self.helping then
+		self.helping = true
+		self:show("say", L.goal == "push" and "The neighbours help you push!" or "The neighbours bring matches!")
+	end
 	if L.goal == "light" then
 		if not job then
 			local o = { x = 0, z = 0 }
-			o.x, o.z = self:spot(26, 46)
+			o.x, o.z = self:spot(22, 38)
 			o.x, o.z = clamp(o.x, -78, 78), clamp(o.z, -78, 78)
 			push(o, 5)
 			self.job = { id = self:id(), kind = Data.KIND_ID.lantern, k = "lantern", x = floor(o.x), z = floor(o.z), rot = 0, s = 1, a = 0, r = 10, on = 0 }
@@ -2746,9 +2762,11 @@ function Sim:jobStep(dt)
 			end
 		end
 		if near > 0 then
-			job.on += dt * (1 + (near - 1) * 0.25)
+			job.on += dt * (1 + (near - 1) * 0.25 + help)
+		elseif help > 1 then
+			job.on += dt * 0.8
 		end
-		job.u = min(1, job.on / 11)
+		job.u = min(1, job.on / 9)
 		job.a = floor(job.u * 100)
 		if job.u >= 1 then
 			self.done += 1
@@ -2767,8 +2785,8 @@ function Sim:jobStep(dt)
 	elseif L.goal == "push" then
 		if not job then
 			local p = self:nearestPlayer(0, 0)
-			local way = p and p.z > 0 and -1 or 1
-			self.job = { id = self:id(), kind = Data.KIND_ID.van, k = "job", x = 0, z = -way * Data.PUSH / 2, way = way, rot = way > 0 and 0 or math.pi, s = 1, a = 0, r = 13, u = 0 }
+			local way = self.half and self.half.way or p and p.z > 0 and -1 or 1
+			self.job = { id = self:id(), kind = Data.KIND_ID.van, k = "job", x = 0, z = way * (self.done - Data.PUSH / 2), way = way, rot = way > 0 and 0 or math.pi, s = 1, a = 0, r = 13, u = 0 }
 			table.insert(self.props, self.job)
 			return
 		end
@@ -2778,16 +2796,21 @@ function Sim:jobStep(dt)
 				near += 1
 			end
 		end
-		job.a = near > 0 and 1 or 0
-		if near > 0 and self.done < L.need then
-			local go = min(L.need - self.done, 2.5 * (1 + (near - 1) * 0.2) * dt)
+		job.a = (near > 0 or help > 1) and 1 or 0
+		if (near > 0 or help > 1) and self.done < L.need then
+			local go = min(L.need - self.done, (near > 0 and 3 * (1 + (near - 1) * 0.2 + help * 0.5) or 1.2) * dt)
 			self.done += go
 			job.z += job.way * go
 			local quarter = floor(self.done / L.need * 4)
 			if quarter > (job.quarter or 0) then
 				job.quarter = quarter
 				if quarter < 4 then
-					self:show("say", quarter == 2 and "Half way there" or quarter == 3 and "Nearly home" or "It moves!")
+					self:show("say", quarter == 2 and "Half way there" or quarter == 3 and "Nearly home" or "The van radio comes on!")
+					for _, e in self:within(job.x, job.z, 30) do -- and what a tune
+						if not e.T.boss and not e.under then
+							e.dance = 3
+						end
+					end
 					self:drop(quarter == 2 and "toolbox" or "meal", job.x + 7, job.z)
 				end
 			end
@@ -2858,7 +2881,7 @@ function Sim:director(dt)
 		self.last, self.hordeT = true, 0
 		self:show("say", "Last push!")
 	end
-	local grow = clamp(0.4 + t / 55, 0.4, 1) * (self.last and 1.15 or 1) * (self.twist == "tiny" and 1.35 or self.twist == "giant" and 0.6 or 1)
+	local grow = clamp(0.4 + t / 55, 0.4, 1) * (self.last and 1.15 or 1) * ((self.riskT or 0) > 0 and 1.5 or 1) * (self.twist == "tiny" and 1.35 or self.twist == "giant" and 0.6 or 1)
 	local want = min(120, L.alive * grow * self:crowd())
 	self.spawnT -= dt
 	if #self.foes < want and self.spawnT <= 0 then
@@ -2870,7 +2893,7 @@ function Sim:director(dt)
 	end
 	self.eliteT -= dt
 	if self.eliteT <= 0 and not self.boss then
-		self.eliteT = self.twist == "big" and 9 or L.goal == "hunt" and 13 or 32
+		self.eliteT = self.twist == "big" and 9 or L.goal == "hunt" and 11.5 or 32
 		local n = 0
 		for _, e in self.foes do
 			n += e.elite and not e.dead and 1 or 0
@@ -2926,6 +2949,10 @@ function Sim:finish(won)
 	end
 	self.over, self.won = true, won
 	if won then
+		for _, p in self.players do -- a dare still going on counts
+			p.risk = p.risk and 0
+		end
+		self:wildStep(0)
 		for _, e in self.foes do
 			if not e.dead then
 				e.dead = true
@@ -2938,6 +2965,9 @@ end
 -- How far along the goal is: 0 to 1, and what to write
 function Sim:progress()
 	local L = self.L
+	if self.intro then
+		return min(0.99, self.intro.t / 14), "Have fun!"
+	end
 	if L.goal == "survive" then
 		return clamp(self.t / L.need, 0, 1), `{max(0, math.ceil(L.need - max(0, self.t)))}s left` .. (self.daily and self.twistName and `  {self.twistName}` or "")
 	elseif L.goal == "kills" then
@@ -2972,6 +3002,14 @@ function Sim:step(dt)
 	if self.over then
 		return
 	end
+	if self.intro then
+		self:introStep(dt)
+	end
+	self:wildStep(dt)
+	self:keepHalf()
+	if self.rival then
+		self:rivalStep()
+	end
 	self.streakT -= dt
 	if self.streakT <= 0 then
 		self.streak = 0
@@ -2983,6 +3021,7 @@ function Sim:step(dt)
 		local mx, mz = p.x - p.px, p.z - p.pz -- which way you are walking, for the skateboard
 		if mx * mx + mz * mz > 0.09 and mx * mx + mz * mz < 25 then
 			p.way = atan2(mx, mz)
+			self:count(p, "walk", sqrt(mx * mx + mz * mz) / 3)
 		end
 		p.px, p.pz = p.x, p.z
 		if p.dash and p.dash > 0 then
@@ -3092,4 +3131,7 @@ function Sim:snapshot()
 	return out
 end
 
+require(script.Parent.Fun)(Sim, { push = push, SURPRISE = SURPRISE, data = function()
+	return Data
+end })
 return Sim
