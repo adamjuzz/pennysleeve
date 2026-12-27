@@ -254,7 +254,7 @@ def shapes(name, o, joints, S):
     if name not in BOSSES:
         return S
     k = Kit(name, o, joints, S)
-    o['tris'] = 8700
+    o['tris'] = 8600
     BOSSES[name](k)
     return k.S
 
