@@ -20,6 +20,8 @@ Data.KINDS = {
 	"trench", "nurse", "dj", "record",
 	"gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal",
 	"tramp", "kite", "vacuum", "lantern", "stand",
+	"courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds",
+	"ticker", "puddle", "yarn", "bubble", "brolly", "cheese",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -202,8 +204,10 @@ Data.MOVES = {
 	gnome = { at = 6, cd = 15, name = "Singing gnome", short = "Gnome", icon = "gnome", text = "Zombies run to its song. Then it goes off" },
 	soda = { at = 9, cd = 14, name = "Shaken soda", short = "Soda", icon = "soda", text = "Freezes everyone near you. Frozen zombies take triple damage" },
 	pots = { at = 13, cd = 13, name = "Flower pots", short = "Pots", icon = "pot", text = "The neighbours drop flower pots on the crowd" },
+	brolly = { at = 24, cd = 14, name = "Big umbrella", short = "Umbrella", icon = "brolly", text = "Nothing can hurt you for 3 seconds, and whatever they throw flies back" },
+	cheese = { at = 38, cd = 13, name = "Cheese wheel", short = "Cheese", icon = "cheese", text = "Rolls through the biggest crowd, and comes back" },
 }
-Data.MOVE_ORDER = { "kick", "dash", "gnome", "soda", "pots" }
+Data.MOVE_ORDER = { "kick", "dash", "gnome", "soda", "pots", "brolly", "cheese" }
 -- Buddies follow you and help. You earn each one by playing; coins make them better, up to level 10.
 -- need: what opens it. cd and dmg: at level 1 and at level 10
 Data.BUDDIES = {
@@ -250,7 +254,8 @@ Data.FAVOUR_ORDER = { "parcels", "lamp", "clear", "thief" }
 Data.ALBUM = {
 	{ "walker", "Walker" }, { "runner", "Runner" }, { "spitter", "Spitter" }, { "brute", "Brute" }, { "bomber", "Bomber" }, { "lid", "Bin man" }, { "mole", "Mole" }, { "coach", "Coach" }, { "trench", "Trench coat" }, { "nurse", "Nurse" },
 	{ "gran", "Grumpy gran" }, { "cook", "Cook" }, { "frog", "Frog suit" }, { "sheet", "Bedsheet" },
-	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" }, { "captain", "Capt. Soggy" }, { "queen", "Honeywax" }, { "professor", "Prof. Sparks" }, { "dj", "DJ Moan" }, { "mayor", "Mayor Mould" },
+	{ "courier", "Courier" }, { "trolley", "Trolley racer" }, { "paster", "Poster man" }, { "washer", "Washing line" }, { "ladder", "Window cleaner" }, { "hush", "Librarian" },
+	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" }, { "captain", "Capt. Soggy" }, { "queen", "Honeywax" }, { "professor", "Prof. Sparks" }, { "dj", "DJ Moan" }, { "gong", "Grandpa Gong" }, { "purl", "Auntie Purl" }, { "suds", "Duchess Suds" }, { "mayor", "Mayor Mould" },
 }
 Data.FOES = {
 	walker = { hp = 10, sp = 8, dmg = 6, r = 1.5, xp = 1 },
@@ -270,6 +275,14 @@ Data.FOES = {
 	cook = { hp = 32, sp = 7, dmg = 10, r = 1.9, xp = 5 },
 	frog = { hp = 20, sp = 7, dmg = 9, r = 1.6, xp = 3 },
 	sheet = { hp = 15, sp = 9, dmg = 7, r = 1.6, xp = 3 },
+	-- Levels 27 to 57, see Data.DEBUTS. courier: run to the ticking box and stamp on it. trolley: let him crash, then hit him. paster: walk around the glue
+	courier = { hp = 30, sp = 9.5, dmg = 6, r = 1.6, xp = 5 },
+	trolley = { hp = 44, sp = 7.5, dmg = 11, r = 1.9, xp = 5 },
+	paster = { hp = 34, sp = 8, dmg = 6, r = 1.6, xp = 5 },
+	-- washer: two of them with a line between, so never go through the middle. ladder: step aside when he is beaten. hush: stand still when she says so
+	washer = { hp = 26, sp = 9, dmg = 8, r = 1.5, xp = 3 },
+	ladder = { hp = 40, sp = 7.2, dmg = 12, r = 1.7, xp = 5 },
+	hush = { hp = 46, sp = 7.5, dmg = 11, r = 1.6, xp = 6 },
 	foreman = { hp = 3200, sp = 10, dmg = 18, r = 4, xp = 0, heavy = true, boss = "The Foreman", moves = { "charge", "girders" } },
 	tyreking = { hp = 6500, sp = 9.5, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Tyre King", moves = { "tyres", "burst", "charge" } },
 	frost = { hp = 8000, sp = 9, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Mister Frost", moves = { "snowballs", "spikes", "charge" } },
@@ -278,6 +291,9 @@ Data.FOES = {
 	captain = { hp = 10000, sp = 8.5, dmg = 12.5, r = 4.2, xp = 0, heavy = true, boss = "Captain Soggy", moves = { "anchor", "cannons", "tide" } },
 	queen = { hp = 10000, sp = 10, dmg = 15, r = 3.8, xp = 0, heavy = true, boss = "Madame Honeywax", moves = { "swarm", "comb", "charge" } },
 	professor = { hp = 11000, sp = 8, dmg = 11, r = 3.8, xp = 0, heavy = true, boss = "Professor Sparks", moves = { "zap", "arms", "vanish" } },
+	gong = { hp = 12000, sp = 7.5, dmg = 24, r = 4.2, xp = 0, heavy = true, boss = "Grandpa Gong", moves = { "hands", "chime", "gong" } },
+	purl = { hp = 12000, sp = 8, dmg = 24, r = 4.2, xp = 0, heavy = true, boss = "Auntie Purl", moves = { "yarn", "stitch", "cage" } },
+	suds = { hp = 12000, sp = 8.5, dmg = 24, r = 4.4, xp = 0, heavy = true, boss = "Duchess Suds", moves = { "bubbles", "spin", "socks" } },
 	mayor = { hp = 14000, sp = 8.5, dmg = 20, r = 4.8, xp = 0, heavy = true, boss = "Mayor Mould", moves = { "decree", "stamps", "medals", "crowd" } },
 }
 
@@ -322,8 +338,8 @@ for i = 1, 20 do
 	L.boss = B.boss and ({ "captain", "queen", "professor", "dj" })[i // 5]
 	Data.LEVELS[20 + i] = L
 end
--- Levels 41 to 60: overtime. Everybody turns up, the bosses come in pairs, and the mayor waits at the end
-Data.DUOS = { { "foreman", "tyreking" }, { "frost", "ringmaster" }, { "captain", "queen" }, { "mayor" } }
+-- Levels 41 to 60: overtime. Everybody turns up, three new bosses come, and the mayor waits at the end
+Data.DUOS = { { "foreman", "tyreking" }, { "frost", "ringmaster" }, { "captain", "queen" } } -- they come back in pairs, late in All night
 for i = 1, 20 do
 	local B = Data.LEVELS[20 + i]
 	local L = table.clone(B)
@@ -336,12 +352,21 @@ for i = 1, 20 do
 	end
 	if B.goal == "boss" then
 		L.alive = 70
-		L.boss, L.duo = Data.DUOS[i // 5][1], Data.DUOS[i // 5][2]
-		L.bossHp = 20000 + i * 1200
+		L.boss = ({ "gong", "purl", "suds", "mayor" })[i // 5]
+		L.bossHp = (20000 + i * 1200) * (L.boss == "mayor" and 1 or 1.8) -- on their own, so they last a little longer
 	elseif B.goal == "survive" then
 		L.need = math.min(150, B.need + 25)
 	end
 	Data.LEVELS[40 + i] = L
+end
+-- Somebody new every few levels. Each one comes often on the first level, so you learn the trick, and turns up now and then later
+Data.DEBUTS = { { 27, "courier", 0.4 }, { 32, "trolley", 0.5 }, { 42, "paster", 0.4 }, { 47, "washer", 0.35 }, { 52, "ladder", 0.55 }, { 57, "hush", 0.3 } }
+for _, q in Data.DEBUTS do
+	for lv = q[1], 60 do
+		if Data.LEVELS[lv].goal ~= "boss" and (lv == q[1] or (lv + q[1]) % 3 ~= 1) then
+			Data.LEVELS[lv].mix[q[2]] = q[3] * (lv == q[1] and 1 or 0.55)
+		end
+	end
 end
 -- Every level has its own job. s: survive, k: clear zombies, h: hunt elites, l: light the lanterns, p: push the van, g: guard the stand, b: boss
 local JOBS = "sklhbkghpbskhgbphlkb" .. "klsgbhpksbghlkbsphgb" .. "pgklbshgpblkshbgplkb"
@@ -350,8 +375,8 @@ local NAMES = {
 	"Snowed in", "Black ice", "Pie fight", "Hot lemonade", "Cold shoulder", "Engine trouble", "Heavyweights", "Fairy lights", "Short fuses", "Last ticket",
 	"Night shift", "The lighthouse", "High tide", "Fish and lemonade", "Abandon ship", "Spring hunt", "Flat battery", "Flower power", "Picnic crashers", "The beehive",
 	"Break time", "Overtime pay", "Power cut", "Loose screws", "Blown fuse", "Rush hour", "Tow truck", "Big spenders", "Happy hour", "Last song",
-	"The long way home", "Lemon aid", "Full house", "Sunset lights", "Double trouble", "White night", "Giant steps", "Cold drinks", "Winter tyres", "Snow and circus",
-	"Harbour lights", "Man overboard", "Storm warning", "Big fish", "Honey and salt", "Town fair", "Motorcade", "Bright ideas", "Everybody out", "The last vote",
+	"The long way home", "Lemon aid", "Full house", "Sunset lights", "Against the clock", "White night", "Giant steps", "Cold drinks", "Winter tyres", "A stitch in time",
+	"Harbour lights", "Man overboard", "Storm warning", "Big fish", "Wash day", "Town fair", "Motorcade", "Bright ideas", "Everybody out", "The last vote",
 }
 local RULES = { [6] = "tiny", [12] = "ice", [16] = "disco", [17] = "big", [19] = "fuses", [21] = "pay", [23] = "vans", [28] = "tiny", [29] = "disco", [32] = "giant", [34] = "fuses", [36] = "rush", [38] = "pay", [41] = "vans", [43] = "tiny", [46] = "ice", [47] = "giant", [52] = "ice", [53] = "vans", [54] = "giant", [57] = "disco", [59] = "rush" }
 local GOALS = { s = "survive", k = "kills", h = "hunt", l = "light", p = "push", g = "guard", b = "boss" }
@@ -415,8 +440,8 @@ Data.CLOTHES = {
 -- All night: no end, a twist every minute, a boss every second one. It opens at level 5 and is played as "level 0"
 Data.NIGHT_FROM = 5
 Data.LEVELS[0] = { goal = "night", alive = 34, hp = 1.15, dmg = 0.95, mix = { walker = 4, runner = 1.5 } }
-Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 }, { 6, "trench", 0.5 }, { 7, "nurse", 0.12 }, { 3, "gran", 0.4 }, { 4, "cook", 0.2 }, { 5, "frog", 0.5 }, { 6, "sheet", 0.4 } } -- after how many minutes, who, how many
-Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster", "captain", "queen", "professor", "dj", "mayor" }
+Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 }, { 6, "trench", 0.5 }, { 7, "nurse", 0.12 }, { 3, "gran", 0.4 }, { 4, "cook", 0.2 }, { 5, "frog", 0.5 }, { 6, "sheet", 0.4 }, { 8, "courier", 0.25 }, { 9, "trolley", 0.3 }, { 10, "paster", 0.25 }, { 11, "washer", 0.2 }, { 12, "ladder", 0.35 }, { 13, "hush", 0.15 } } -- after how many minutes, who, how many
+Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster", "captain", "queen", "professor", "dj", "mayor", "gong", "purl", "suds" }
 Data.TWISTS = {
 	{ k = "pay", name = "Pay day", text = "zombies drop far more coins" },
 	{ k = "rush", name = "Rush hour", text = "they run faster, but groceries come sooner" },
@@ -463,6 +488,42 @@ function Data.goalText(lv)
 		return "Hold out as long as you can"
 	end
 	return `Beat {Data.FOES[L.boss].boss}` .. (L.duo and ` and {Data.FOES[L.duo].boss}` or "")
+end
+-- What comes next: { level, kind, name } of the first level from this one on with somebody or something new, or nil when
+-- everything has been met. kind: "zombie", "boss", "move" or "buddy". Moves and buddies of this very level are already yours, so those are skipped
+function Data.nextNew(level)
+	if not Data.FIRST then -- who turns up where for the first time
+		local met, first = {}, {}
+		for lv, L in ipairs(Data.LEVELS) do
+			for _, e in Data.ALBUM do -- in the order of the album, so it is always the same one
+				local k = e[1]
+				if not met[k] and (L.boss == k or L.goal ~= "boss" and (L.mix[k] or 0) > 0) then
+					met[k] = true
+					if not first[lv] or L.boss == k then
+						first[lv] = { level = lv, kind = L.boss == k and "boss" or "zombie", name = L.boss == k and Data.FOES[k].boss or e[2] }
+					end
+				end
+			end
+		end
+		Data.FIRST = first
+	end
+	for lv = math.max(2, level), #Data.LEVELS do
+		if Data.FIRST[lv] then
+			return table.clone(Data.FIRST[lv])
+		end
+		for _, k in lv > level and Data.MOVE_ORDER or {} do
+			if Data.MOVES[k].at == lv then
+				return { level = lv, kind = "move", name = Data.MOVES[k].name }
+			end
+		end
+		for _, k in lv > level and Data.BUDDY_ORDER or {} do
+			local B = Data.BUDDIES[k]
+			if B.need[1] == "level" and B.need[2] == lv then
+				return { level = lv, kind = "buddy", name = B.name }
+			end
+		end
+	end
+	return nil
 end
 function Data.pay(lv)
 	return 40 + lv * 14

@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds", "ticker", "puddle", "yarn", "bubble", "brolly", "cheese", "steps", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	for _, H in Data.HATS do
 		if not table.find(names, "hat" .. H.k) then
 			table.insert(names, "hat" .. H.k)
@@ -64,6 +64,10 @@ do
 		warn("Horde Street: smooth models are off, using simple ones. Reason: " .. tostring(Meshes.why))
 	end
 	gui:Destroy()
+	if Meshes.on and Meshes.why then -- some are missing: once more, while the menu is open
+		warn("Horde Street: some smooth models are missing: " .. tostring(Meshes.why))
+		task.spawn(Meshes.load, names)
+	end
 end
 
 local Animate = require(script.Parent:WaitForChild("Animate"))
@@ -176,7 +180,14 @@ local function dress(n) -- builds the smooth street for a look the first time it
 			Street.strip(street, false)
 			Street.arrange(street, Data, Models, n)
 			Street.paint(street, Data.LOOKS[n], Models)
-			if not Meshes.load(need) then
+			for _ = 1, 3 do -- a street with holes in it is worse than a simple one, so try again
+				Meshes.load(need)
+				if Meshes.all(need) then
+					break
+				end
+				task.wait(1)
+			end
+			if not Meshes.all(need) then
 				warn("Horde Street: simple street, because " .. tostring(Meshes.why))
 				return
 			end
@@ -302,16 +313,16 @@ local function pose(m, base, joints)
 end
 local J, chain = {}, {} -- J: joint angles for the model being drawn, filled by Animate
 local function poseRig(m, base)
-	local g = m.rig
+	local g, n = m.rig, #moveParts
+	local ups, joints, rel, off = g.up, g.joint, g.rel, g.off
 	for i, p in m.parts do
-		local up, turn = g.up[i], J[g.joint[i]]
-		local at = (up == 0 and base or chain[up]) * g.rel[i]
+		local up, turn = ups[i], J[joints[i]]
+		local at = (up == 0 and base or chain[up]) * rel[i]
 		if turn then
 			at *= turn
 		end
 		chain[i] = at
-		table.insert(moveParts, p)
-		table.insert(moveTo, at * g.off[i])
+		moveParts[n + i], moveTo[n + i] = p, at * off[i]
 	end
 end
 
@@ -659,7 +670,7 @@ RunService.Stepped:Connect(function(_, dt) -- after the walk animation, before a
 		local shoulder = w.gun and (find(char, "RightUpperArm", "RightShoulder") or find(char, "Torso", "Right Shoulder"))
 		if shoulder then
 			local a = root.CFrame.LookVector
-			local kick = max(0, 0.1 - (now - w.t)) * 2.5
+			local kick = max(0, 1 - (now - w.t) / 0.18) ^ 2 * 0.3 -- up at once, and softly down again
 			if w.slide then -- the top of the gun jumps back with every shot
 				w.slide.weld.C0 = w.slide.at * CFrame.new(0, 0, -max(0, 0.12 - (now - w.t)) * 4)
 			end
@@ -703,7 +714,7 @@ function FX.pop(id)
 			chill(e.m, false)
 			burst(e.x, 3, e.z, COLD, 8, 22, 1.1)
 		end
-		table.insert(fallen, { m = e.m, x = e.x, z = e.z, rot = e.rot, t = now, style = id % 3, big = BOSS[e.kind], push = e.m.scale > 1.2 and 0.3 or 1 })
+		table.insert(fallen, { m = e.m, x = e.x, z = e.z, rot = e.rot, t = now, style = id % Animate.FALLS, big = BOSS[e.kind], push = e.m.scale > 1.2 and 0.3 or 1, f = e.f })
 	else
 		e = drop(id)
 	end
@@ -1415,6 +1426,16 @@ function FX.up()
 	play("up")
 end
 
+local drawZoo = require(script.Parent:WaitForChild("Zoo"))({ -- the zombies, bosses and moves of the later levels
+	FX = FX, ZOMBIE = ZOMBIE, HEAVY = HEAVY, BOSS = BOSS, TIPS = TIPS, BLOOD = BLOOD, things = things, get = get, put = put, pose = pose, ring = ring, burst = burst, streak = streak, play = play, near = near, plain = plain, hud = hud, lite = lite, world = world, rootOf = rootOf, player = me, Players = Players,
+	bump = function(much)
+		shake = max(shake, much)
+	end,
+	lastWarn = function()
+		return warns[#warns]
+	end,
+})
+
 -- ---------- Grocery bags ----------
 local bags = nil
 local BAGC = { Color3.fromHex("4bd5f0"), Color3.fromHex("ff8fc0"), Color3.fromHex("9be05a"), Color3.fromHex("c98aff") }
@@ -1742,12 +1763,13 @@ end, false, Enum.KeyCode.Q, Enum.KeyCode.Space, Enum.KeyCode.ButtonX, Enum.KeyCo
 local function plainPose(e, m) -- the simple part-built models, when Roblox does not allow meshes
 	local kind, s, at = e.kind, m.scale, CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
 	if ZOMBIE[kind] then
-		local f, b = sin(now * 9 * ZOMBIE[kind] + e.phase), sin(now * 12 + e.phase)
+		local step = e.gone / (1.5 * s) + e.phase -- legs go as fast as the street does
+		local f, b = sin(step) * min(1, e.v / 2), sin(now * 12 + e.phase)
 		local function swing(y, a)
 			return CFrame.new(0, y * s, 0) * CFrame.Angles(a, 0, 0) * CFrame.new(0, -y * s, 0)
 		end
 		local up = min(0, ((now - e.born) / 0.6 - 1) * 6 * s)
-		pose(m, at * CFrame.new(0, up + abs(e.dance and b or cos(now * 9)) * 0.3 * s, 0), { leg = swing(1.6, f * 0.75), leg2 = swing(1.6, -f * 0.75), arm = swing(3, e.dance and b - 1.5 or f * 0.1), arm2 = swing(3, e.dance and -b - 1.5 or -f * 0.1), body = CFrame.Angles(0.1, 0, f * 0.08) })
+		pose(m, at * CFrame.new(0, up + abs(e.dance and b or cos(step) * min(1, e.v / 2)) * 0.3 * s, 0), { leg = swing(1.6, f * 0.75), leg2 = swing(1.6, -f * 0.75), arm = swing(3, e.dance and b - 1.5 or f * 0.1), arm2 = swing(3, e.dance and -b - 1.5 or -f * 0.1), body = CFrame.Angles(0.1, 0, f * 0.08) })
 	else
 		local f = sin(now * 26 + e.phase) * 0.6
 		local wing = CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, f) * CFrame.new(0, -4.4, 0)
@@ -1755,6 +1777,7 @@ local function plainPose(e, m) -- the simple part-built models, when Roblox does
 	end
 end
 
+local ROLLS = { ball = 1.7, tyre = 2.2, snowball = 2.7, yarn = 2.2, cheese = 4 } -- how high the middle is
 local frame = 0
 local function drawThings(dt)
 	frame += 1
@@ -1769,7 +1792,8 @@ local function drawThings(dt)
 	for _ in things do
 		count += 1
 	end
-	local skip = lite and count > 45 -- a big crowd on a phone: each zombie moves every second frame
+	local skip = lite and count > 28 -- a big crowd on a phone: each zombie moves every second frame
+	local busy = count > 24 and not skip and dt < 0.025 -- the ones at the back get a new pose every second frame, and still move in every frame
 	for id, e in things do
 		if now - e.seen > 0.6 then -- gone, and we missed why
 			drop(id)
@@ -1822,8 +1846,8 @@ local function drawThings(dt)
 		end
 		e.away = nil
 		local base = CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
-		if e.kind == "ball" or e.kind == "tyre" or e.kind == "snowball" then
-			local r = (e.kind == "ball" and 1.7 or e.kind == "tyre" and 2.2 or 2.7) * m.scale
+		if ROLLS[e.kind] then
+			local r = ROLLS[e.kind] * m.scale
 			local hop = max(0, 1 - (now - e.born) / 0.4)
 			pose(m, base * CFrame.new(0, hop * abs(sin(hop * 9)) * 2.5, 0), { roll = CFrame.new(0, r, 0) * CFrame.Angles((e.gone / r) % TAU, 0, 0) * CFrame.new(0, -r, 0) })
 		elseif e.under and e.kind ~= "sheet" and (not m.smooth or e.kind ~= "mole") then
@@ -1842,7 +1866,7 @@ local function drawThings(dt)
 				end
 			end
 			table.clear(J)
-			poseRig(m, base * Animate.foe(J, e, e.still or now, e.still and 0 or dt + (e.owed or 0), near))
+			poseRig(m, base * Animate.foe(J, e, e.still or now, e.still and 0 or dt + (e.owed or 0), near, busy))
 			e.owed = nil
 			if e.under and e.kind ~= "sheet" and (e.soil or 0) < now then
 				e.soil = now + (lite and 0.24 or 0.12)
@@ -2172,6 +2196,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("bags", drawBags, dt)
 	safe("effects", drawFx, dt)
 	safe("pots", drawPots, dt)
+	safe("zoo", drawZoo, now, dt)
 	safe("mark", drawMark)
 	safe("aim", aimStep)
 	safe("leaders", leadStep)

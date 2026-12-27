@@ -52,6 +52,7 @@ local function value(b)
 	return v
 end
 local function steer(s, p, slow)
+	if s:mustStand(p) then return 0, 0 end -- the librarian said shh
 	local ax, az = -p.x * 0.004, -p.z * 0.004
 	for _, e in s.foes do
 		if e.under then continue end
@@ -78,6 +79,13 @@ local function steer(s, p, slow)
 		local d = math.sqrt(dx * dx + dz * dz) + 0.1
 		ax += dx / d * 1.3
 		az += dz / d * 1.3
+	end
+	for _, o in s.props do -- a box that ticks
+		if o.k == "ticker" and p.hp > p.max * 0.4 then
+			local dx, dz = o.x - p.x, o.z - p.z
+			local d = math.sqrt(dx * dx + dz * dz) + 0.1
+			if d < 30 then ax += dx / d * 1.2 az += dz / d * 1.2 end
+		end
 	end
 	local j = s.job
 	if j then -- the job of the level
@@ -130,6 +138,8 @@ for lv = from, to do
 				if not p.down then
 					if math.floor(s.t * 20) % 4 == 0 then dirs[id] = { steer(s, p) } end -- people do not react every tick
 					local d = dirs[id] or { 0, 0 }
+					if s:mustStand(p) then d = { 0, 0 } end
+					sp = Data.WALK * ((p.slow or 0) > 0 and 0.55 or 1)
 					p.x = math.clamp(p.x + d[1] * sp * p.st.speed / 20, -Data.HALF + 2, Data.HALF - 2)
 					p.z = math.clamp(p.z + d[2] * sp * p.st.speed / 20, -Data.HALF + 2, Data.HALF - 2)
 					for _, b in s.map.blocks do local dx, dz = p.x - b[1], p.z - b[2] local m = math.sqrt(dx * dx + dz * dz) if m < b[3] + 1 then p.x, p.z = b[1] + dx / m * (b[3] + 1), b[2] + dz / m * (b[3] + 1) end end

@@ -183,7 +183,7 @@ def paint(V, p, f, col):
     return out
 
 
-def shade(pieces, floor):
+def shade(pieces, floor, deep=False):
     """How much sky each corner sees, from 24 directions, with everything else of the model in the way."""
     allV, allT, n = [], [], 0
     for q in pieces:
@@ -202,22 +202,36 @@ def shade(pieces, floor):
         dirs.append((r * math.cos(a), y, r * math.sin(a)))
     dirs = np.array(dirs)
     for q in pieces:
-        out = np.ones(len(q['V']))
+        out, stuck = np.ones(len(q['V'])), np.zeros(len(q['V']), bool)
         for i, (v, nn) in enumerate(zip(q['V'] + q['at'], q['N'])):
             nn = nn / (np.linalg.norm(nn) or 1) if np.any(nn) else np.array([0, 1.0, 0])
             t = np.cross(nn, (1, 0, 0) if abs(nn[0]) < 0.8 else (0, 0, 1))
             t /= np.linalg.norm(t)
             b = np.cross(nn, t)
-            start, lost, all_ = Vector(v + nn * span * 0.006), 0.0, 0.0
+            start, lost, all_, inside = Vector(v + nn * span * 0.006), 0.0, 0.0, 0
             for d in dirs:
                 w = d[1]
                 hit = tree.ray_cast(start, Vector(t * d[0] + nn * d[1] + b * d[2]), far)
                 all_ += w
                 if hit[0] is not None:
                     lost += w * (1 - hit[3] / far * 0.7)
+                    inside += hit[1].dot(t * d[0] + nn * d[1] + b * d[2]) > 0
             open_ = 1 - lost / all_
             down = 0.93 + 0.07 * min(1, max(0, (v[1] - low) / (span * 0.35))) if floor else 1
             out[i] = (0.5 + 0.5 * open_ ** 0.8) * down * (0.97 + 0.05 * max(-0.6, nn[1]))
+            stuck[i] = deep and inside > 13
+        for _ in range(4):  # a corner that sits inside another part is black: it takes the shade of its neighbours, or the visible end goes dark
+            if not stuck.any():
+                break
+            add, num = np.zeros(len(out)), np.zeros(len(out))
+            for a, b in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)):
+                a, b = q['T'][:, a], q['T'][:, b]
+                good = stuck[a] & ~stuck[b]
+                np.add.at(add, a[good], out[b[good]])
+                np.add.at(num, a[good], 1)
+            got = num > 0
+            out[got] = add[got] / num[got]
+            stuck &= ~got
         q['ao'] = np.minimum(1, out)
 
 
@@ -322,7 +336,7 @@ def one(path):
             V.append(v), NN.append(nn), T.append(t + n), CC.append(c)
             n += len(v)
         pieces.append(dict(V=np.concatenate(V), N=np.concatenate(NN), T=np.concatenate(T), C=np.concatenate(CC).astype(float), at=np.array([num('x'), num('y'), num('z')]), row=row))
-    shade(pieces, not flat)
+    shade(pieces, not flat, things.ours(name))
     after, new = 0, []
     for q in pieces:
         n = q['N'] / np.maximum(np.linalg.norm(q['N'], axis=1, keepdims=True), 1e-6)

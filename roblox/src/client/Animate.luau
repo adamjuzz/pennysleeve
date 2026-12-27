@@ -1,496 +1,1709 @@
+--!optimize 2
 -- How everything moves. Each function fills J (joint name -> CFrame) and returns how the whole model is moved.
 -- Limbs hang straight down at rest: a negative angle swings them forward. Models face +Z.
+--
+-- Zombies work in three steps, once per frame:
+--   1. A pose is written into P, a list of 27 numbers that belongs to the zombie (see "The pose" below).
+--      walk() writes it for walking, ACTS for special moves, DANCES, rise() and claw() for the rest.
+--      Feet are places on the ground, not angles.
+--   2. When the zombie starts something else, the old pose fades out over a moment, so nothing ever jumps.
+--   3. apply() bends hips and knees so that the feet get where they should be, and fills J.
+-- While it walks, a foot that is down stays at one spot of the street until it is lifted again.
 local Animate = {}
+type Many = { [any]: any }
 local sin, cos, min, max, abs, clamp, floor, pi = math.sin, math.cos, math.min, math.max, math.abs, math.clamp, math.floor, math.pi
+local sqrt, exp, acos, atan2 = math.sqrt, math.exp, math.acos, math.atan2
 local A, V = CFrame.Angles, CFrame.new
+local TAU = 2 * pi
 
--- leg: length in studs. amp: size of a step. arms: how high they are held. wild: how much they swing about
+-- amp: half a step, in leg lengths. knee: how high the feet come. lean: of the body. sway: from side to side.
+-- arm, arm2: how high the arms are held. fore: elbows. wild: how much they swing. limp: one leg drags.
+-- hop: up in the air between two steps. wide: feet and arms apart. heavy: sinks into every step. two: jumps with both feet
 local GAIT = {
-	walker = { leg = 1.62, amp = 0.5, knee = 0.75, lean = 0.16, sway = 0.1, arm = -1.15, arm2 = -0.75, fore = -0.35, wild = 0.16, limp = 0.35, head = 0.16 },
-	runner = { leg = 1.9, amp = 0.85, knee = 1.35, lean = 0.42, sway = 0.05, arm = -0.2, arm2 = -0.2, fore = -1.35, wild = 1.05, limp = 0, head = 0.05, hop = 0.35 },
-	brute = { leg = 1.45, amp = 0.5, knee = 0.55, lean = 0.2, sway = 0.17, arm = -0.3, arm2 = -0.3, fore = -0.55, wild = 0.42, limp = 0, head = 0.08, wide = 0.22 },
-	spitter = { leg = 1.62, amp = 0.42, knee = 0.6, lean = 0.05, sway = 0.13, arm = -0.45, arm2 = -0.45, fore = -1.5, wild = 0.12, limp = 0.1, head = 0.12, wide = 0.3 },
-	bomber = { leg = 1.33, amp = 0.75, knee = 1.0, lean = 0.12, sway = 0.12, arm = -2.75, arm2 = -2.75, fore = -0.35, wild = 0.3, limp = 0, head = 0.18, wide = 0.35, hop = 0.3 },
-	foreman = { leg = 1.57, amp = 0.5, knee = 0.55, lean = 0.12, sway = 0.12, arm = -0.35, arm2 = -0.7, fore = -0.7, wild = 0.35, limp = 0, head = 0.07, wide = 0.16 },
-	tyreking = { leg = 1.5, amp = 0.45, knee = 0.5, lean = 0.1, sway = 0.2, arm = -0.3, arm2 = -0.3, fore = -0.9, wild = 0.4, limp = 0, head = 0.07, wide = 0.4 },
-	lid = { leg = 1.62, amp = 0.42, knee = 0.6, lean = 0.22, sway = 0.08, arm = -0.55, arm2 = -0.2, fore = -1.0, wild = 0.05, limp = 0, head = 0.06, wide = 0.05 },
-	mole = { leg = 1.16, amp = 0.6, knee = 0.7, lean = 0.3, sway = 0.16, arm = -1.0, arm2 = -1.0, fore = -0.5, wild = 0.4, limp = 0, head = 0.14, wide = 0.25 },
-	coach = { leg = 1.62, amp = 0.6, knee = 0.9, lean = 0.08, sway = 0.07, arm = -0.3, arm2 = -0.5, fore = -0.9, wild = 0.4, limp = 0, head = 0.1, hop = 0.15 },
-	frost = { leg = 1.33, amp = 0.45, knee = 0.45, lean = 0.08, sway = 0.24, arm = -0.45, arm2 = -0.45, fore = -0.6, wild = 0.35, limp = 0, head = 0.1, wide = 0.45 },
-	gran = { leg = 1.4, amp = 0.34, knee = 0.4, lean = 0.36, sway = 0.12, arm = -0.7, arm2 = -1.2, fore = -0.9, wild = 0.25, limp = 0.1, head = 0.1 },
-	cook = { leg = 1.45, amp = 0.45, knee = 0.6, lean = 0, sway = 0.17, arm = -0.4, arm2 = -1.4, fore = -1.1, wild = 0.12, limp = 0, head = 0.1, wide = 0.2 },
-	frog = { leg = 1.33, amp = 0.5, knee = 1, lean = 0.2, sway = 0.1, arm = -0.5, arm2 = -0.5, fore = -0.8, wild = 0.4, limp = 0, head = 0.12, wide = 0.4, hop = 0.7 },
-	sheet = { leg = 1.5, amp = 0.35, knee = 0.4, lean = 0.05, sway = 0.2, arm = -1.5, arm2 = -1.5, fore = -0.3, wild = 0.2, limp = 0, head = 0.14, wide = 0.25, hop = 0.35 },
-	captain = { leg = 1.74, amp = 0.48, knee = 0.55, lean = 0.04, sway = 0.22, arm = -0.4, arm2 = -0.7, fore = -0.8, wild = 0.35, limp = 0.25, head = 0.1, wide = 0.2 },
-	queen = { leg = 1.8, amp = 0.5, knee = 0.7, lean = 0.06, sway = 0.18, arm = -0.6, arm2 = -0.6, fore = -1.2, wild = 0.3, limp = 0, head = 0.12, wide = 0.3, hop = 0.5 },
-	professor = { leg = 1.97, amp = 0.55, knee = 0.8, lean = 0.22, sway = 0.1, arm = -0.9, arm2 = -0.9, fore = -1.0, wild = 0.45, limp = 0, head = 0.2, wide = 0.15 },
-	mayor = { leg = 1.62, amp = 0.38, knee = 0.4, lean = -0.05, sway = 0.2, arm = -0.3, arm2 = -0.6, fore = -0.6, wild = 0.25, limp = 0, head = 0.06, wide = 0.3 },
-	trench = { leg = 1.8, amp = 0.32, knee = 0.45, lean = 0.02, sway = 0.24, arm = -0.6, arm2 = -0.4, fore = -0.9, wild = 0.2, limp = 0, head = 0.22, wide = 0.12 },
-	nurse = { leg = 1.62, amp = 0.55, knee = 0.8, lean = 0.12, sway = 0.08, arm = -0.6, arm2 = -0.3, fore = -0.8, wild = 0.3, limp = 0, head = 0.12, hop = 0.12 },
-	dj = { leg = 1.74, amp = 0.5, knee = 0.6, lean = -0.04, sway = 0.16, arm = -0.6, arm2 = -0.6, fore = -1.1, wild = 0.4, limp = 0, head = 0.16, wide = 0.3, hop = 0.35 },
-	ringmaster = { leg = 2.1, amp = 0.6, knee = 0.8, lean = -0.06, sway = 0.1, arm = -0.5, arm2 = -0.6, fore = -0.8, wild = 0.5, limp = 0, head = 0.12, wide = 0.12, hop = 0.12 },
+	walker = { amp = 0.6, knee = 0.75, lean = 0.2, sway = 0.13, arm = -1.15, arm2 = -0.75, fore = -0.35, wild = 0.22, limp = 0.4, head = 0.16, mirror = true },
+	runner = { amp = 0.74, knee = 1.7, lean = 0.5, sway = 0.05, arm = -0.1, arm2 = -0.1, fore = -1.45, wild = 1.0, limp = 0, head = 0.05, hop = 0.42 },
+	brute = { amp = 0.6, knee = 0.7, lean = 0.3, sway = 0.2, arm = -0.3, arm2 = -0.3, fore = -0.5, wild = 0.5, limp = 0, head = 0.08, wide = 0.3, heavy = 0.14 },
+	spitter = { amp = 0.5, knee = 0.6, lean = -0.02, sway = 0.15, arm = -0.45, arm2 = -0.45, fore = -1.5, wild = 0.12, limp = 0.1, head = 0.12, wide = 0.3, heavy = 0.06 },
+	bomber = { amp = 0.72, knee = 1.3, lean = 0.14, sway = 0.14, arm = -2.75, arm2 = -2.75, fore = -0.35, wild = 0.3, limp = 0, head = 0.18, wide = 0.35, hop = 0.35 },
+	foreman = { amp = 0.6, knee = 0.75, lean = 0.16, sway = 0.12, arm = -0.3, arm2 = -0.6, fore = -0.8, wild = 0.5, limp = 0, head = 0.07, wide = 0.2, heavy = 0.13 },
+	tyreking = { amp = 0.52, knee = 0.6, lean = 0.08, sway = 0.24, arm = -0.3, arm2 = -0.3, fore = -0.9, wild = 0.4, limp = 0, head = 0.07, wide = 0.45, heavy = 0.12 },
+	lid = { amp = 0.5, knee = 0.6, lean = 0.26, sway = 0.08, arm = -0.55, arm2 = -0.2, fore = -1.0, wild = 0.1, limp = 0, head = 0.06, wide = 0.1, heavy = 0.1 },
+	mole = { amp = 0.66, knee = 0.8, lean = 0.36, sway = 0.18, arm = -1.0, arm2 = -1.0, fore = -0.5, wild = 0.4, limp = 0, head = 0.14, wide = 0.25 },
+	coach = { amp = 0.62, knee = 1.6, lean = 0.05, sway = 0.06, arm = -0.35, arm2 = -0.35, fore = -1.5, wild = 0.7, limp = 0, head = 0.08, hop = 0.32 },
+	frost = { amp = 0.5, knee = 0.5, lean = 0.04, sway = 0.28, arm = -0.45, arm2 = -0.45, fore = -0.6, wild = 0.35, limp = 0, head = 0.1, wide = 0.5, heavy = 0.1 },
+	gran = { amp = 0.4, knee = 0.45, lean = 0.42, sway = 0.12, arm = -0.7, arm2 = -1.2, fore = -0.9, wild = 0.25, limp = 0.15, head = 0.1 },
+	cook = { amp = 0.52, knee = 0.6, lean = -0.05, sway = 0.18, arm = -0.4, arm2 = -1.4, fore = -1.1, wild = 0.2, limp = 0, head = 0.1, wide = 0.2, heavy = 0.08 },
+	frog = { amp = 0.8, knee = 1.0, lean = 0.3, sway = 0, arm = -0.5, arm2 = -0.5, fore = -0.8, wild = 0.4, limp = 0, head = 0.1, wide = 0.4, two = 1.1 },
+	sheet = { amp = 0.42, knee = 0.4, lean = 0.05, sway = 0.22, arm = -1.5, arm2 = -1.5, fore = -0.3, wild = 0.2, limp = 0, head = 0.14, wide = 0.25 },
+	captain = { amp = 0.55, knee = 0.6, lean = 0, sway = 0.26, arm = -0.4, arm2 = -0.7, fore = -0.8, wild = 0.35, limp = 0.35, head = 0.1, wide = 0.25, heavy = 0.1 },
+	queen = { amp = 0.55, knee = 0.8, lean = 0.02, sway = 0.2, arm = -0.6, arm2 = -0.6, fore = -1.2, wild = 0.3, limp = 0, head = 0.12, wide = 0.1, hop = 0.12 },
+	professor = { amp = 0.62, knee = 1.0, lean = 0.26, sway = 0.1, arm = -0.9, arm2 = -0.9, fore = -1.0, wild = 0.45, limp = 0, head = 0.2, wide = 0.15 },
+	mayor = { amp = 0.48, knee = 0.45, lean = -0.12, sway = 0.22, arm = -0.3, arm2 = -0.6, fore = -0.6, wild = 0.3, limp = 0, head = 0.06, wide = 0.35, heavy = 0.12 },
+	trench = { amp = 0.42, knee = 0.45, lean = 0.02, sway = 0.24, arm = -0.6, arm2 = -0.4, fore = -0.9, wild = 0.2, limp = 0, head = 0.22, wide = 0.12 },
+	nurse = { amp = 0.55, knee = 0.9, lean = 0.12, sway = 0.1, arm = -0.6, arm2 = -0.3, fore = -0.9, wild = 0.4, limp = 0, head = 0.12, hop = 0.12 },
+	dj = { amp = 0.55, knee = 0.7, lean = -0.04, sway = 0.18, arm = -0.6, arm2 = -0.6, fore = -1.1, wild = 0.4, limp = 0, head = 0.16, wide = 0.3, hop = 0.2 },
+	ringmaster = { amp = 0.62, knee = 1.5, lean = -0.1, sway = 0.08, arm = -0.5, arm2 = -0.6, fore = -0.8, wild = 0.6, limp = 0, head = 0.1, wide = 0.1, hop = 0.16 },
+	courier = { amp = 0.74, knee = 1.5, lean = 0.36, sway = 0.06, arm = -0.3, arm2 = -0.9, fore = -1.2, wild = 0.6, limp = 0, head = 0.1, hop = 0.35 },
+	trolley = { amp = 0.62, knee = 0.8, lean = 0.34, sway = 0.05, arm = -1.15, arm2 = -1.15, fore = -0.25, wild = 0.03, limp = 0, head = 0.1 },
+	paster = { amp = 0.55, knee = 0.6, lean = 0.05, sway = 0.15, arm = -0.15, arm2 = -0.9, fore = -0.5, wild = 0.25, limp = 0, head = 0.14, wide = 0.1 },
+	washer = { amp = 0.55, knee = 0.7, lean = 0.08, sway = 0.13, arm = -1.5, arm2 = -1.5, fore = -0.5, wild = 0.08, limp = 0, head = 0.12, wide = 0.6, hop = 0.12 },
+	ladder = { amp = 0.52, knee = 0.6, lean = 0.2, sway = 0.13, arm = -0.3, arm2 = -0.8, fore = -0.6, wild = 0.35, limp = 0.15, head = 0.1, heavy = 0.08 },
+	hush = { amp = 0.36, knee = 0.3, lean = -0.05, sway = 0.03, arm = -0.15, arm2 = -0.5, fore = -1.1, wild = 0.06, limp = 0, head = 0.16 },
+	gong = { amp = 0.48, knee = 0.5, lean = 0.04, sway = 0.22, arm = -0.35, arm2 = -0.6, fore = -0.7, wild = 0.3, limp = 0, head = 0.08, wide = 0.25, heavy = 0.12 },
+	purl = { amp = 0.52, knee = 0.55, lean = 0.02, sway = 0.26, arm = -0.55, arm2 = -0.55, fore = -0.9, wild = 0.35, limp = 0, head = 0.12, wide = 0.35, heavy = 0.08 },
+	suds = { amp = 0.48, knee = 0.6, lean = -0.05, sway = 0.2, arm = -0.45, arm2 = -0.45, fore = -0.9, wild = 0.35, limp = 0, head = 0.1, wide = 0.4, heavy = 0.1 },
 }
 Animate.GAIT = GAIT
 
-local function ease(u)
+-- ---------- Curves ----------
+local function ease(u: number) -- slow, fast, slow
 	u = clamp(u, 0, 1)
 	return u * u * (3 - 2 * u)
 end
-local function mix(a, b, u)
+local function speedup(u: number) -- faster and faster
+	u = clamp(u, 0, 1)
+	return u * u
+end
+local function snap(u: number) -- fast, a little too far, and back
+	u = clamp(u, 0, 1) - 1
+	return 1 + u * u * (2.4 * u + 1.4)
+end
+local function mix(a: number, b: number, u: number)
 	return a + (b - a) * u
 end
-local function arms(J, l, r, fl, fr, out, twist) -- upper arms, elbows, how far out to the sides
-	J.armL, J.armR = A(l, twist or 0, out), A(r, twist or 0, -out)
-	J.foreL, J.foreR = A(fl, 0, 0), A(fr, 0, 0)
+local function shock(t: number) -- shakes after a blow that landed at 0
+	return t > 0 and t < 0.6 and exp(-9 * t) * cos(t * 27) or 0
 end
-local function legs(J, l, r, kl, kr, wide)
-	J.legL, J.legR = A(l, 0, wide or 0), A(r, 0, -(wide or 0))
-	J.shinL, J.shinR = A(kl, 0, -(wide or 0)), A(kr, 0, wide or 0)
+local function bump(t: number, len: number) -- up and down again, once
+	return t > 0 and t < len and sin(t / len * pi) or 0
 end
 
--- What a boss (or a bomber, or a spitter) is winding up for. u goes from 0 to 1, and past 1 when it lets go
+-- ---------- The pose ----------
+-- Arms: forwards/back, turn, out. Then the elbow. Body and head: nod, turn, tilt.
+-- X, Y, Z: where the hips are, compared with standing still. L and R: feet, sideways (out), up, forwards.
+-- AIR: 1 when the feet go up with the hips. SQ: the body sinks into the hips and the head into the shoulders.
+local ALX, ALY, ALZ, FL, ARX, ARY, ARZ, FR = 1, 2, 3, 4, 5, 6, 7, 8
+local BX, BY, BZ, HX, HY, HZ, JAW = 9, 10, 11, 12, 13, 14, 15
+local X, Y, Z, YAW, LX, LY, LZ, RX, RY, RZ, AIR, SQ = 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27
+local N = 27
+local P: { number } = table.create(N, 0) -- the pose of the zombie whose turn it is
+
+local function rest(wide: number)
+	for i = 1, N do
+		P[i] = 0
+	end
+	P[LX], P[RX] = wide, wide
+end
+local function arms(l: number, r: number, fl: number, fr: number, out: number?, twist: number?)
+	P[ALX], P[ARX], P[FL], P[FR] = l, r, fl, fr
+	P[ALZ], P[ARZ], P[ALY], P[ARY] = out or 0, out or 0, twist or 0, twist or 0
+end
+local function body(x: number, y: number, z: number)
+	P[BX], P[BY], P[BZ] = x, y, z
+end
+local function head(x: number, y: number, z: number, jaw: number?)
+	P[HX], P[HY], P[HZ], P[JAW] = x, y, z, jaw or 0
+end
+local function hip(x: number, y: number, z: number)
+	P[X], P[Y], P[Z] = x, y, z
+end
+local function feet(l: number, r: number, ly: number?, ry: number?)
+	P[LZ], P[RZ], P[LY], P[RY] = l, r, ly or 0, ry or 0
+end
+local function to(i: number, v: number, u: number) -- part of the way to a value
+	P[i] += (v - P[i]) * u
+end
+
+-- What a zombie remembers between two frames
+local function fresh(e: any)
+	local id = e.id or 0
+	local function dice(n)
+		return (sin(id * 12.9898 + n * 78.233) * 43758.5453) % 1
+	end
+	return {
+		P = table.create(N, 0), D = table.create(N, 0), state = "", at = -9, len = 0.2,
+		x = e.x or 0, z = e.z or 0, rot = e.rot or 0, v = 0, slow = 0, w = dice(1), far = 0, turn = 0,
+		L = { on = true, x = 0, z = 0, ox = 0, oz = 0 }, R = { on = true, x = 0, z = 0, ox = 0, oz = 0 }, walks = false,
+		S = { 0, 0, 0, 0, 0, 0, 0, 0 }, reach = 0, r1 = dice(2), r2 = dice(3), r3 = dice(4), flip = dice(5) < 0.5,
+		hip = 0.4, leg = 1.6, L1 = 0.8, L2 = 0.8, toe = 0.4, heel = 0.25, toeL = 1, heelL = 1, toeA = 0, heelA = 0, m = nil, jaw = false, drum = 0, J = {}, kept = false, owed = 0, move = CFrame.identity,
+	}
+end
+local function measure(f: any, m: any) -- how long are the legs of this one?
+	f.m = m
+	local g, s = m.rig, m.scale
+	if not g then
+		return
+	end
+	local l, k = table.find(g.joint, "legL"), table.find(g.joint, "shinL")
+	if l and k then
+		local a, b = g.rel[l].Position, g.rel[k].Position
+		f.hip, f.leg, f.L1 = a.X / s, a.Y / s, -b.Y / s
+		f.L2 = f.leg - f.L1
+		f.toe, f.heel = f.leg * 0.27, f.leg * 0.17
+		f.toeL, f.heelL = sqrt(f.L2 ^ 2 + f.toe ^ 2), sqrt(f.L2 ^ 2 + f.heel ^ 2)
+		f.toeA, f.heelA = atan2(f.toe, f.L2), -atan2(f.heel, f.L2)
+	end
+	f.jaw = table.find(g.joint, "jaw") ~= nil
+end
+
+-- Springs, for everything that swings on afterwards. Stable however long a frame takes
+local function spring(S: any, i: number, goal: number, stiff: number, damp: number, dt: number)
+	local v = (S[i + 1] + dt * stiff * (goal - S[i])) / (1 + dt * damp + dt * dt * stiff)
+	S[i + 1] = v
+	S[i] += v * dt
+	return S[i]
+end
+
+-- ---------- From pose to joints ----------
+-- Two bones, a and b long, from the hip to a point `down` below and `on` in front of it: which way each of them points
+local function leg(f: any, P: { number }, side: number, i: number) -- i: where in P this foot is
+	local tilt = clamp((P[i] - P[X] * side) / (f.L1 + f.L2 * 0.5), -0.7, 0.7)
+	local on, down = P[i + 2] - P[Z], f.leg + P[Y] * (1 - P[AIR]) - P[i + 1]
+	local a, b, turn = f.L1 * (1 - tilt * tilt * 0.5), f.L2, 0
+	local far = on * on + down * down
+	local low = atan2(-on, down) + acos(min(1, (b * b + far - a * a) / (2 * b * sqrt(far)))) -- flat on the ground
+	if low > 0.02 then -- too far back for that. The heel comes up: it stands on its toes
+		on, b, turn = on + f.toe, f.toeL, f.toeA
+	elseif low < -0.02 then -- too far in front: the heel comes down first
+		on, b, turn = on - f.heel, f.heelL, f.heelA
+	end
+	far = max(0.02, on * on + down * down)
+	local d = min(sqrt(far), a + b)
+	far = d * d
+	local line = atan2(-on, down)
+	local up = line - acos(clamp((a * a + far - b * b) / (2 * a * d), -1, 1))
+	low = line + acos(clamp((b * b + far - a * a) / (2 * b * d), -1, 1)) + turn
+	return A(up, 0, tilt * side), A(clamp(low - up, 0, 2.6), 0, -tilt * side * 0.5)
+end
+local function apply(J: Many, f: any, s: number)
+	local P = P
+	J.armL, J.armR = A(P[ALX], P[ALY], P[ALZ]), A(P[ARX], -P[ARY], -P[ARZ])
+	J.foreL, J.foreR = A(P[FL], 0, 0), A(P[FR], 0, 0)
+	local sq = P[SQ]
+	if abs(sq) > 0.015 then
+		J.body, J.head = V(0, -sq * s, 0) * A(P[BX], P[BY], P[BZ]), V(0, -sq * 0.8 * s, 0) * A(P[HX], P[HY], P[HZ])
+	else
+		J.body, J.head = A(P[BX], P[BY], P[BZ]), A(P[HX], P[HY], P[HZ])
+	end
+	if f.jaw and P[JAW] > 0.03 then
+		J.jaw = A(P[JAW], 0, 0)
+	end
+	J.legL, J.shinL = leg(f, P, 1, LX)
+	J.legR, J.shinR = leg(f, P, -1, RX)
+	local at = V(P[X] * s, P[Y] * s, P[Z] * s)
+	return abs(P[YAW]) > 0.002 and at * A(0, P[YAW], 0) or at
+end
+
+-- ---------- Walking ----------
+-- One foot. u: where it is in its cycle, 0 to 1, on the ground until `down`. land: where it comes down, in front of the hips
+local function foot(f: any, P: { number }, q: any, i: number, side: number, u: number, down: number, land: number, wide: number, lift: number, s: number, sr: number, cr: number)
+	local x, z = f.x, f.z
+	if u < down then
+		if not q.on then -- touches the ground: from now on it stays there
+			q.on = true
+			local lx, lz = (f.hip + wide) * side, land * (1 - 2 * u / down)
+			q.x, q.z = x + (lx * cr + lz * sr) * s, z + (lz * cr - lx * sr) * s
+		end
+		local dx, dz = (q.x - x) / s, (q.z - z) / s
+		local out, on = (dx * cr - dz * sr) * side - f.hip, dx * sr + dz * cr
+		local far = f.leg * 0.98
+		if abs(on) > far or out > far * 0.6 or out < -f.hip * 1.3 then -- further than the leg is long: it drags along
+			on, out = clamp(on, -far, far), clamp(out, -f.hip * 1.3, far * 0.6)
+			local lx = (out + f.hip) * side
+			q.x, q.z = x + (lx * cr + on * sr) * s, z + (on * cr - lx * sr) * s
+		end
+		P[i], P[i + 1], P[i + 2] = out, 0, on
+	else
+		if q.on then
+			q.on = false
+			q.ox, q.oz = P[i], P[i + 2]
+		end
+		local t = (u - down) / (1 - down)
+		local k = t * t * (3 - 2 * t)
+		P[i], P[i + 1], P[i + 2] = mix(q.ox, wide, k), lift * sin(pi * t * (1.5 - 0.5 * t)), mix(q.oz, land, k)
+	end
+end
+
+-- How high the hips can be while a foot still gets to where it is
+local function reach(f: any, on: number, up: number)
+	local far = abs(on) - (on > 0 and f.heel or f.toe) - 0.06
+	local long = f.L1 + (on > 0 and f.heelL or f.toeL)
+	return (far > 0 and sqrt(max(0.1, long * long - far * far)) or long) * 0.985 + up - f.leg
+end
+
+local STYLE = {}
+local function walk(e: any, f: any, p: any, s: number, now: number, dt: number, dash: boolean)
+	local P = P
+	local v = f.v
+	local speed, size = abs(v) / s, f.leg
+	local go, S = clamp(speed / 2.2, 0, 1), f.S
+	local sr, cr = sin(f.rot), cos(f.rot)
+	if not f.walks then -- the feet are where the last move left them
+		f.walks = true
+		for n = 1, 2 do
+			local q, i, side = n == 1 and f.L or f.R, n == 1 and LX or RX, n == 1 and 1 or -1
+			local lx, lz = (f.hip + P[i]) * side, P[i + 2]
+			q.on, q.x, q.z = true, f.x + (lx * cr + lz * sr) * s, f.z + (lz * cr - lx * sr) * s
+		end
+	end
+	-- Long steps and little time on the ground when it is fast
+	local half = p.amp * size * mix(0.4, 1, clamp(speed / (size * 3.4), 0, 1))
+	local down = p.two and 0.42 or mix(0.63, 0.36, clamp(speed / (size * 7.5), 0, 1))
+	if dash then
+		half, down = size * 0.8, 0.36
+	end
+	local more = (f.far / s + abs(f.turn) * f.hip) / (2 * half / down)
+	local wide = (p.wide or 0) * 0.4
+	if speed < 0.8 and (not f.L.on or not f.R.on or abs(P[LZ]) > size * 0.24 or abs(P[RZ]) > size * 0.24 or abs(P[LX] - wide) > size * 0.2 or abs(P[RX] - wide) > size * 0.2) then
+		more = max(more, dt * 1.5) -- stands still with one foot in front: puts it back
+	end
+	f.w = (f.w + min(more, dt * 4.6)) % 1
+	local w = f.w
+	local a = w * TAU
+	local flip = p.mirror and f.flip
+	local lim = p.limp
+	local land, lift = half * (v < 0 and -1 or 1) * go, p.knee * 0.25 * size * (0.45 + 0.55 * go)
+	foot(f, P, f.L, LX, 1, w, down, flip and land * (1 - lim * 0.5) or land, wide, flip and lift * (1 - lim) or lift, s, sr, cr)
+	foot(f, P, f.R, RX, -1, p.two and w or (w + 0.5) % 1, down, flip and land or land * (1 - lim * 0.5), wide, flip and lift or lift * (1 - lim), s, sr, cr)
+	local idle = now * 1.7 + e.phase
+	-- Left foot in front: f1 is 1. Right foot in front: -1. Left foot carries: side is 1
+	local f1, side = cos(a - 0.15) * go, sin(a + 0.25) * go
+	local beat = cos(2 * a - 0.5) * go -- highest when a foot has just come down
+	local hop, y = p.hop or 0, 0
+	if p.two then -- up with both feet
+		local t = (w - down) / (1 - down)
+		y = (t > 0 and 4 * t * (1 - t) * p.two or -0.34 * sin(w / down * pi) * size) * go - 0.1 * size
+	else
+		y = -size * (0.02 + go * (0.015 + half / size * 0.07)) + (hop > 0 and hop * 0.5 * cos(2 * a + 0.35) * go or -(p.heavy or 0.05) * beat)
+	end
+	local room = min(reach(f, P[LZ], P[LY]), reach(f, P[RZ], P[RY])) -- a long step brings the hips down, so that no foot has to slide
+	if y > room then
+		y = room
+	end
+	-- The body: shoulders turn against the hips, and it leans over the foot that carries
+	local twist = f1 * (0.14 + p.wild * 0.22)
+	local limp = lim > 0 and max(0, flip and side or -side) * lim or 0
+	hip(side * p.sway * 0.75 + sin(idle * 0.6) * 0.05 * (1 - go), y - limp * 0.22, 0)
+	P[YAW], P[AIR], P[SQ] = 0, 0, 0
+	local acc, tilt, lag = S[1], S[3], clamp(S[5] - S[1], -0.7, 0.7)
+	body(p.lean * mix(0.45, 1, go) + acc + limp * 0.16 + sin(idle) * 0.025 + beat * (p.heavy or 0.03) * 0.6, twist, -side * p.sway + tilt - limp * (flip and 0.14 or -0.14) + sin(idle * 0.6) * 0.03 * (1 - go))
+	-- The head follows a moment later
+	local late = cos(a - 0.9) * go
+	head(-p.lean * 0.75 - acc * 0.5 - lag * 0.9 + cos(2 * a - 1.5) * go * 0.07 + sin(idle * 0.8) * 0.05, -late * (0.12 + p.wild * 0.17) + sin(idle * 0.45) * p.head, (sin(a - 0.5) * p.sway * 0.75 * go + sin(idle * 0.6) * p.head * 0.6) - tilt * 0.6, 0.1 + abs(sin(idle * 1.3)) * 0.12 + max(0, beat) * 0.1)
+	-- The arms: shoulder first, then the elbow
+	local wild = p.wild
+	local l, l2 = cos(a - 0.35) * go, cos(a - 1.1) * go
+	local slack = lag * 1.3 + acc * 0.6
+	local up, up2 = p.arm, p.arm2
+	if flip then
+		up, up2 = up2, up
+	end
+	arms(up + l * wild + sin(idle) * 0.05 + slack, up2 - l * wild + sin(idle + 1) * 0.05 + slack, p.fore + l2 * wild * 0.45 - lag * 0.5, p.fore - l2 * wild * 0.45 - lag * 0.5, (p.wide or 0.06) + abs(lag) * 0.3)
+	P[ALZ] += max(0, -tilt) * 0.8
+	P[ARZ] += max(0, tilt) * 0.8
+	local more_ = STYLE[e.kind]
+	if more_ then
+		more_(e, f, a, go, now, idle, l)
+	end
+	if v < -13 and not dash then -- knocked away: the feet drag behind, the arms fly up
+		local k = clamp((-v - 12) / 14, 0, 1)
+		to(BX, -0.55, k) to(HX, 0.45, k) to(Y, -0.2 * size, k)
+		to(ALX, -1.7 + sin(now * 23) * 0.3, k) to(ARX, -1.5 + cos(now * 21) * 0.3, k) to(FL, -0.4, k) to(FR, -0.2, k) to(ALZ, 0.7, k) to(ARZ, 0.7, k) to(JAW, 0.6, k)
+	end
+	return a, go
+end
+
+-- What makes each of them different. a: the step, go: 1 when walking, l: the swing of the left arm, 1 is back
+local function loose(f: any) -- how far the arms are behind the body
+	return f.S[5] - f.S[1]
+end
+function STYLE.walker(e: any, f: any, a: number, go: number, now: number, idle: number, l: number)
+	local n = f.r1
+	if n < 0.3 then -- both arms straight out, like in the films
+		P[ALX], P[ARX] = P[ALX] * 0.35 - 0.95, P[ARX] * 0.35 - 0.95
+		P[FL], P[FR] = P[FL] * 0.5, P[FR] * 0.5 - 0.15
+	elseif n < 0.55 then -- arms like wet towels
+		local slack = loose(f) * 1.6
+		P[ALX], P[ARX], P[FL], P[FR] = 0.1 + l * 0.5 + slack, 0.05 - l * 0.45 + slack, -0.15 + min(0, cos(a - 1.2)) * 0.5 * go, -0.15 + min(0, -cos(a - 1.2)) * 0.5 * go
+		P[BX] += 0.14
+		P[HX] -= 0.05
+	elseif n < 0.7 then -- one hand up, for attention
+		local i = f.flip and ARX or ALX
+		P[i], P[i + 3] = -2.3 + sin(idle * 2.1) * 0.25, -0.5 - sin(idle * 2.1 - 0.7) * 0.35
+	end
+	P[HZ] += (f.r2 - 0.5) * 0.7 -- a stiff neck, each in its own way
+	P[HX] += (f.r3 - 0.5) * 0.3
+	P[BZ] += (f.r3 - 0.5) * 0.12
+end
+function STYLE.runner(e: any, f: any, a: number, go: number) -- head down, elbows pumping, chin first
+	P[HX] += 0.12 * cos(2 * a - 1.8) * go
+	P[ALZ] += 0.12
+	P[ARZ] += 0.12
+	P[HZ] += (f.r2 - 0.5) * 0.3
+end
+function STYLE.brute(e: any, f: any, a: number, go: number) -- the shoulders do the walking
+	P[BY] *= 1.5
+	P[ALZ] += 0.12 + max(0, sin(a - 0.6)) * 0.2 * go
+	P[ARZ] += 0.12 + max(0, -sin(a - 0.6)) * 0.2 * go
+	P[SQ] = max(0, cos(2 * a - 1)) * 0.07 * go
+end
+function STYLE.spitter(e: any, f: any, a: number, go: number, now: number, idle: number) -- holds a very full belly
+	P[ALZ], P[ARZ], P[ALY], P[ARY] = -0.1, -0.1, -0.3, -0.3
+	local gulp = max(0, sin(idle * 1.1)) ^ 6
+	P[BX] -= gulp * 0.14
+	P[HX] += gulp * 0.3
+	P[SQ] = sin(2 * a - 1) * 0.05 * go
+end
+function STYLE.bomber(e: any, f: any, a: number, go: number, now: number) -- runs around in a panic
+	local q = now * 15 + e.phase
+	P[ALX], P[ARX], P[FL], P[FR] = -2.75 + sin(q) * 0.35, -2.75 + sin(q + 2) * 0.35, -0.3 + sin(q - 0.9) * 0.4, -0.3 + sin(q + 1.1) * 0.4
+	P[HY] += sin(now * 5 + e.phase) * 0.35
+	P[JAW] += 0.3
+end
+function STYLE.foreman() -- marches as if the street is his
+	P[HX] -= 0.06
+	P[BY] *= 1.25
+end
+function STYLE.tyreking(e: any, f: any, a: number, go: number)
+	P[ALZ] += max(0, sin(a - 0.5)) * 0.25 * go
+	P[ARZ] += max(0, -sin(a - 0.5)) * 0.25 * go
+	P[SQ] = max(0, cos(2 * a - 0.9)) * 0.08 * go
+end
+function STYLE.lid(e: any, f: any, a: number, go: number, now: number, idle: number) -- the lid stays up in front, and he looks over the edge now and then
+	local look = max(0, sin(idle * 0.7)) ^ 4
+	P[ALX], P[ALY], P[ALZ], P[FL] = -0.6 - P[BX] + loose(f) + look * 0.2, 0, -0.18, -1.0 + cos(2 * a) * 0.05 * go
+	P[HX] -= look * 0.15
+	P[Y] += look * 0.06
+end
+function STYLE.mole(e: any, f: any, a: number, go: number, now: number, idle: number) -- paddles with its paws, and sniffs
+	P[ALX], P[ARX], P[FL], P[FR] = -1.0 + cos(a - 0.3) * 0.6 * go, -1.0 - cos(a - 0.3) * 0.6 * go, -0.6 + sin(a) * 0.45 * go, -0.6 - sin(a) * 0.45 * go
+	P[HX] += max(0, sin(idle * 0.8)) * sin(now * 19 + e.phase) * 0.07
+end
+function STYLE.coach(e: any, f: any, a: number, go: number, now: number) -- a jog with high knees, always warming up
+	if go < 0.5 then -- on the spot
+		local q, k = sin(now * 9 + e.phase), 1 - go * 2
+		P[LY] += max(0, q) * 0.45 * k
+		P[RY] += max(0, -q) * 0.45 * k
+		P[ALX] += q * 0.5 * k
+		P[ARX] -= q * 0.5 * k
+	end
+end
+function STYLE.frost(e: any, f: any, a: number, go: number) -- three balls on top of each other
+	P[HZ] += sin(a - 1.3) * 0.2 * go
+	P[HX] -= loose(f) * 0.6
+	P[SQ] = max(0, cos(2 * a - 0.9)) * 0.1 * go
+end
+function STYLE.gran(e: any, f: any, a: number, go: number, now: number, idle: number) -- the stick goes down with the left foot
+	local up = max(0, sin(a + 1.2)) * go
+	P[ARX], P[FR] = -1.0 - up * 0.45, -0.7 + up * 0.35
+	P[HX] -= 0.12 + max(0, sin(idle * 0.6)) ^ 5 * 0.2
+end
+function STYLE.cook(e: any, f: any, a: number, go: number, now: number, idle: number) -- the pie must stay level
+	P[ARX] = -1.4 - P[BX] + sin(2 * a - 0.6) * 0.06 * go
+	P[ARZ] = 0.15 - P[BZ]
+	P[HY] = -0.2 + sin(idle * 0.7) * 0.15 -- and he watches it
+end
+function STYLE.frog(e: any, f: any, a: number, go: number) -- legs like springs, hands in front
+	local t = (f.w - 0.42) / 0.58
+	local air = (t > 0 and sin(t * pi) or 0) * go
+	P[BX] += (t < 0 and 0.3 * sin(f.w / 0.42 * pi) or -0.35 * air + t * 0.25) * go
+	P[ALX] = mix(-0.7, 0.7, air) - max(0, t) * 0.7 * go
+	P[ARX] = P[ALX]
+	P[LX] += 0.12 * (1 - air)
+	P[RX] += 0.12 * (1 - air)
+	P[ALZ] += air * 0.4
+	P[ARZ] += air * 0.4
+end
+function STYLE.sheet(e: any, f: any, a: number, go: number, now: number, idle: number) -- floats more than it walks
+	local q = idle * 1.6
+	P[Y] += sin(q) * 0.09
+	P[ALX], P[ARX], P[FL], P[FR] = -1.5 + sin(q) * 0.25, -1.5 + sin(q - 0.8) * 0.25, -0.3 + sin(q - 1) * 0.35, -0.3 + sin(q - 1.8) * 0.35
+	P[BZ] += sin(idle * 0.9) * 0.1
+end
+function STYLE.captain(e: any, f: any, a: number, go: number, now: number, idle: number) -- the street moves like a ship
+	P[BZ] += sin(idle * 0.55) * 0.09
+	P[HZ] -= sin(idle * 0.55 - 0.5) * 0.12
+	P[ALZ] += 0.1
+end
+function STYLE.queen(e: any, f: any, a: number, go: number) -- all from the hips
+	P[X] *= 1.5
+	P[BZ] *= -0.6
+	P[ALZ], P[ARZ] = 0.45 + sin(a - 0.8) * 0.1 * go, 0.45 - sin(a - 0.8) * 0.1 * go
+end
+function STYLE.professor(e: any, f: any, a: number, go: number, now: number) -- too much electricity
+	local jerk = (sin(floor(now * 9 + f.r1 * 9) * 12.9) * 43758.5) % 1
+	if jerk > 0.72 then
+		P[HZ] += (jerk - 0.86) * 3
+		P[ALX] -= 0.35
+		P[BY] += (jerk - 0.86) * 1.5
+	end
+	P[ALX] += sin(now * 7) * 0.12
+	P[ARX] += sin(now * 7.7 + 1) * 0.12
+end
+function STYLE.mayor(e: any, f: any, a: number, go: number, now: number, idle: number) -- belly first, nose up, and a wave for the voters
+	P[HX] -= 0.1
+	local wave = clamp(sin(idle * 0.42) * 3 - 1.6, 0, 1)
+	if wave > 0 then
+		to(ALX, -2.7, wave) to(FL, -0.3, wave) to(ALZ, 0.35 + sin(now * 8) * 0.25, wave)
+	end
+end
+function STYLE.trench(e: any, f: any, a: number, go: number, now: number, idle: number) -- the one on top has trouble keeping up
+	P[BZ] += sin(a - 0.9) * 0.1 * go
+	P[HZ] = sin(a - 1.9) * 0.32 * go + sin(idle) * 0.12
+	P[HX] = clamp(P[HX] - loose(f) * 1.2, -0.8, 0.8)
+	P[HY] += sin(idle * 1.3) * 0.2
+end
+function STYLE.nurse() -- quick and neat
+	P[ALZ], P[ARZ], P[ALY], P[ARY] = 0.28, 0.28, 0.25, 0.25
+end
+function STYLE.dj(e: any, f: any, a: number, go: number, now: number) -- hears a beat that nobody else hears
+	local b = max(0, sin(now * 7.4))
+	P[HX] += b * 0.28
+	P[Y] -= b * 0.07
+	P[BZ] += sin(now * 3.7) * 0.06
+end
+function STYLE.ringmaster(e: any, f: any, a: number, go: number, now: number) -- a parade of one, with a cane that never stops
+	P[ARX], P[FR], P[ARZ] = -1.25 + sin(now * 5) * 0.3, -0.5 + cos(now * 5) * 0.4, 0.3
+	P[HY] += sin(now * 0.9) * 0.2
+end
+function STYLE.courier(e: any, f: any, a: number, go: number, now: number) -- one arm runs, the other one looks after the box
+	P[ARX], P[FR], P[ARZ] = -0.85 + cos(2 * a - 0.8) * 0.08 * go, -1.25, 0.02
+	P[HY] += clamp(sin(now * 1.9 + e.phase) * 3 - 2, 0, 1) * 0.8 -- is somebody after me?
+end
+function STYLE.trolley() -- both hands stay on the bar
+	local x = -0.82 - P[BX] + P[Y] * 0.45
+	P[ALX], P[ARX], P[FL], P[FR], P[ALZ], P[ARZ] = x, x, -0.25, -0.25, 0.05, 0.05
+	P[BY] *= 0.3
+	P[BZ] *= 0.4
+	P[X] *= 0.5
+end
+function STYLE.paster(e: any, f: any, a: number, go: number, now: number, idle: number, l: number) -- a heavy bucket on one side
+	P[ALX], P[FL], P[ALZ] = 0.05 + l * 0.22 + loose(f) * 1.5, -0.1, 0.12
+	P[BZ] -= 0.09
+	P[ARX] = -0.9 - l * 0.3
+end
+function STYLE.washer(e: any, f: any, a: number, go: number, now: number) -- holds the line high
+	P[ALX], P[ARX] = -1.6 + sin(now * 5) * 0.08 - P[BX], -1.6 + sin(now * 5 + 1) * 0.08 - P[BX]
+end
+function STYLE.ladder() -- bent under the ladder, one hand on it
+	P[ARX], P[FR] = -1.9, -1.5
+	P[BZ] += 0.06
+end
+function STYLE.hush(e: any, f: any, a: number, go: number, now: number, idle: number) -- no sound at all, only the head turns
+	P[HY] = sin(idle * 0.5) * 0.55
+	P[Y] += 0.05
+end
+function STYLE.gong(e: any, f: any, a: number, go: number, now: number) -- tick, tock
+	P[BZ] += clamp(sin(now * pi) * 5, -1, 1) * 0.07
+	P[HZ] -= clamp(sin(now * pi - 0.35) * 5, -1, 1) * 0.12
+end
+function STYLE.purl(e: any, f: any, a: number, go: number, now: number) -- knits while she walks
+	local q, c = sin(now * 11), cos(now * 11)
+	P[ALX], P[ARX], P[FL], P[FR], P[ALZ], P[ARZ] = -0.75 + q * 0.12, -0.75 - q * 0.12, -0.95 - c * 0.15, -0.95 + c * 0.15, 0.05, 0.05
+	P[HX] += 0.1
+end
+function STYLE.suds(e: any, f: any, a: number, go: number, now: number) -- something is loose in there
+	P[BZ] += sin(now * 31) * 0.012
+	P[SQ] = sin(2 * a - 1) * 0.05 * go
+end
+
+-- Close to somebody: draws back, then snaps. Small ones use one arm after the other, big ones both
+local function swipe(u: number)
+	u %= 1
+	return u < 0.45 and mix(-0.9, -2.65, ease(u / 0.42)) or u < 0.6 and mix(-2.65, -0.5, speedup((u - 0.45) / 0.15)) or mix(-0.5, -0.9, ease((u - 0.64) / 0.36))
+end
+local function claw(e: any, f: any, s: number, now: number)
+	local k, both = f.reach, s > 1.2
+	local u = now * 1.25 + e.phase
+	local a, b = swipe(u), swipe(both and u or u + 0.5)
+	local n = both and u % 1 or (u + 0.4) % 0.5 + 0.1 -- 0.45 to 0.6 is the blow
+	local wind, hit = ease((n - 0.12) / 0.3) * (1 - speedup((n - 0.45) / 0.1)), n > 0.45 and exp(-((n - 0.6) * 9) ^ 2) or 0
+	to(ALX, a, k) to(ARX, b, k)
+	to(FL, -0.5 + (a + 0.9) * 0.2, k) to(FR, -0.5 + (b + 0.9) * 0.2, k)
+	P[BX] += (hit * 0.42 - wind * 0.16) * k
+	P[BY] += clamp(b - a, -1, 1) * 0.22 * k
+	P[HX] += (wind * 0.2 - hit * 0.4) * k
+	P[JAW] += (hit * 0.3 + wind * 0.5) * k
+	P[Z] += (hit * 0.35 - wind * 0.12) * k
+	P[Y] -= (hit * 0.14 + wind * 0.05) * k
+end
+
+-- Out of the ground: one hand comes up and finds the edge, then the other, then it pulls itself out and shakes off the soil
+local RISE = 0.65
+local function rise(e: any, f: any, u: number)
+	rest(0.1)
+	local one, two, up = snap(u / 0.22), snap((u - 0.14) / 0.22), ease((u - 0.34) / 0.42)
+	local tall = f.leg + 3.4 -- how deep it starts
+	local out = clamp((u - 0.72) / 0.28, 0, 1)
+	local flip = f.r2 < 0.5
+	local a, b = mix(mix(-3.1, -2.2, two), -0.9, up), mix(mix(-3.1, -2.2, ease((u - 0.3) / 0.2)), -0.7, up)
+	local grab = sin(u * 40) * 0.25 * (1 - up)
+	arms(flip and b or a, flip and a or b, -0.3 - grab, -0.3 + grab, 0.12 + 0.35 * up * (1 - out))
+	if u < 0.14 then
+		P[flip and ALX or ARX] = -1.6 -- the second hand is still looking for the way
+	end
+	body(0.55 * bump(u - 0.3, 0.5) - 0.12 * out, (flip and 0.35 or -0.35) * (1 - up), sin(u * 38) * 0.09 * (1 - out))
+	head(-0.45 * (1 - up) + 0.25 * bump(u - 0.7, 0.3), sin(u * 34) * 0.4 * up * (1 - out), sin(u * 30) * 0.2, 0.5)
+	hip(0, (-tall + 0.55 * one + 0.5 * two + (tall - 1.05) * up) * (1 - out) + bump(u - 0.66, 0.3) * 0.75, 0)
+	P[AIR] = 1 - out -- the legs hang until it stands
+	feet(0.25, -0.2, 0.5 * (1 - out), 0.2 * (1 - out))
+	P[YAW] = (f.r1 - 0.5) * 1.6 * (1 - ease(u / 0.9))
+end
+
+-- ---------- Special moves ----------
+-- What a boss (or a bomber, or a cook) is winding up for. t: seconds since the warning. The hit lands at `len`, the server counts too.
+-- Every blow has the same bones: a small move the other way, a pose that is held, a strike in a few frames, a shock, and slowly back.
 local ACTS = {}
-function ACTS.charge(J, t, len, s, p, w)
-	if t < len then -- paws the ground, leaning back like a spring
-		local u, paw = ease(t / 0.25), max(0, sin(t * 16))
-		legs(J, 0.35 * u, -0.5 * paw - 0.15, 0.5 * u, 0.5 + 0.7 * paw, p.wide)
-		arms(J, 0.95 * u, 0.95 * u, -1.6 * u, -1.6 * u, 0.4)
-		J.body, J.head = A(0.55 * u, sin(t * 16) * 0.08, 0), A(-0.55 * u, 0, sin(t * 40) * 0.05)
-		J.jaw = A(0.5 * u, 0, 0)
-		return V(0, -0.35 * s * u, -0.5 * s * u)
+local OVER = { shout = true, heal = true, spit = true, toss = true } -- only the upper half: the legs go on walking
+Animate.LINGER = { toss = 0.3, leap = 0.14, arms = 2.6, heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.4, spikes = 0.6, juggle = 1.2, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.5, tyres = 0.5, burst = 0.5, fuse = 0.6, spit = 0, deliver = 0, trolley = 1.4, dizzy = 0, hush = 0, hands = 4.2, chime = 1.8, stitch = 1.2, spin = 1.9, socks = 1.2, anchor = 1.1, cannons = 0.4, tide = 1.75, swarm = 0.4, comb = 0.7, zap = 1.85, decree = 0.45, stamps = 1.75, medals = 1.1, gong = 1.95, yarn = 2.1, cage = 1.05, bubbles = 0.6 }
+
+-- Both fists up, held, and down. up and hit: 0 to 1. after: seconds since the hit. k: 1, and 0 when it is over
+local function smash(up: number, hit: number, after: number, k: number, wide: number)
+	local q, tense = shock(after), up * (1 - hit)
+	local arm = mix(-2.95 * up, -0.62, hit) * k
+	arms(arm, arm, mix(-0.75 * up, -0.05, hit) * k + q * 0.2, mix(-0.75 * up, -0.05, hit) * k + q * 0.2, 0.12 + tense * 0.08)
+	body(mix(-0.36 * up, 0.9, hit) * k + q * 0.1, 0, 0)
+	head(mix(-0.3 * up, -0.55, hit) * k - q * 0.2, 0, 0, (0.55 * up + hit * 0.2) * k)
+	hip(0, mix(0.02 * up, -0.52, hit) * k - 0.05 - q * 0.12, mix(-0.22 * up, 0.3, hit) * k)
+	feet(0.5 * up * k, -0.35 * up * k, tense * 0.12, 0)
+	P[SQ] = max(0, hit * exp(-8 * max(0, after))) * 0.18
+	P[LX], P[RX] = wide + 0.12 * k, wide + 0.12 * k
+end
+function ACTS.girders(t: number, len: number, w: number)
+	local back = bump(t, len * 0.32) -- a small dip first
+	local hit = speedup((t - len + 0.12) / 0.12)
+	smash(ease((t - len * 0.12) / (len * 0.42)), hit, t - len, 1 - ease((t - len - 0.2) / 0.3), w)
+	P[ALX] += back * 0.55
+	P[ARX] += back * 0.55
+	P[BX] += back * 0.3
+	P[Y] -= back * 0.22
+	if t < len then -- trembling with effort
+		P[BZ] += sin(t * 46) * 0.025 * ease((t - len * 0.5) / 0.2)
 	end
-	local f = sin(w) -- flat out, head first
-	legs(J, -f * 0.95, f * 0.95, max(0, cos(w)) * 1.3, max(0, -cos(w)) * 1.3, 0.1)
-	arms(J, 0.9 + f * 0.3, 0.9 - f * 0.3, -0.6, -0.6, 0.5)
-	J.body, J.head, J.jaw = A(0.85, f * 0.12, 0), A(-0.75, 0, 0), A(0.6, 0, 0)
-	return V(0, abs(cos(w)) * 0.4 * s, 0)
 end
-function ACTS.girders(J, t, len, s, p) -- both fists up, then into the road
-	local up, down = ease(t / (len * 0.6)), ease((t - len * 0.7) / 0.12)
-	local back = ease((t - len) / 0.35)
-	local a = mix(mix(0, -2.9, up), -0.55, down)
-	arms(J, a, a, mix(-0.5 * up, 0, down), mix(-0.5 * up, 0, down), 0.15)
-	J.body, J.head, J.jaw = A(mix(-0.3 * up, 0.85, down) * (1 - back), 0, 0), A(mix(-0.35 * up, -0.5, down) * (1 - back), 0, 0), A(0.55 * up * (1 - back), 0, 0)
-	local dip = down * (1 - back)
-	legs(J, -0.5 * dip, -0.5 * dip, 0.95 * dip, 0.95 * dip, p.wide)
-	return V(0, -0.3 * dip * s, 0)
+function ACTS.charge(t: number, len: number, w: number) -- paws the ground, leaning back like a spring. The run itself is in walk
+	local u, go = ease(t / 0.22), speedup((t - len + 0.1) / 0.1)
+	local paw = t % 0.3 / 0.3
+	local low = 1 - go
+	arms(1.05 * u * low + 0.8 * go, 1.05 * u * low + 0.8 * go, -1.5 * u, -1.5 * u, 0.45 * u)
+	body(mix(0.5 * u, 0.95, go), sin(t * 21) * 0.07 * u, 0)
+	head(mix(-0.5 * u, -0.8, go), 0, sin(t * 42) * 0.05 * u, 0.55 * u)
+	hip(0.12 * u, -0.34 * u, mix(-0.5 * u, 0.35, go))
+	local back = paw < 0.35 and mix(0.35, 0.55, paw / 0.35) or mix(0.55, -0.55, ease((paw - 0.35) / 0.45)) -- scrapes over the ground
+	feet(0.45 * u, mix(back * u, -0.6, go), 0, paw < 0.4 and sin(paw / 0.4 * pi) * 0.32 * u or 0)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+	P[SQ] = 0.08 * u * low
 end
-function ACTS.tyres(J, t, len, s, p) -- a big bowling throw
-	local wind, go = ease(t / (len * 0.75)), ease((t - len * 0.8) / 0.14)
-	local back = ease((t - len - 0.1) / 0.3)
-	local a = mix(1.5 * wind, -2.1, go) * (1 - back)
-	arms(J, mix(-0.9 * wind, 0.6, go) * (1 - back), a, -0.5, -0.2, 0.35)
-	J.body, J.head = A(mix(0.2 * wind, 0.5, go) * (1 - back), mix(-0.75 * wind, 0.7, go) * (1 - back), 0), A(0, mix(0.7 * wind, -0.6, go) * (1 - back), 0)
-	legs(J, -0.55 * wind * (1 - back), 0.4 * wind * (1 - back), 0.35, 0.25, p.wide)
-	return V(0, -0.15 * s * wind * (1 - back), go * 0.5 * s * (1 - back))
+function ACTS.tyres(t: number, len: number, w: number) -- a big bowling throw
+	local wind, go = ease(t / (len * 0.6)), snap((t - len + 0.12) / 0.2)
+	local k = 1 - ease((t - len - 0.2) / 0.3)
+	arms(mix(-1.2 * wind, 0.7, go) * k, mix(1.35 * wind, -2.2, go) * k, -0.35, mix(-0.1, -0.5, go), 0.3)
+	body(mix(0.18 * wind, 0.55, go) * k, mix(-0.85 * wind, 0.65, go) * k, mix(-0.14 * wind, 0.1, go) * k)
+	head(mix(0, -0.35, go) * k, mix(0.75 * wind, -0.5, go) * k, 0, 0.35 * go * k)
+	hip(mix(-0.2 * wind, 0.2, go) * k, (-0.14 * wind - 0.26 * go) * k, mix(-0.3 * wind, 0.42, go) * k)
+	feet(mix(0.15 * wind, 0.75, go) * k, mix(-0.35 * wind, -0.5, go) * k, wind * (1 - clamp(go, 0, 1)) * 0.45, 0)
+	P[LX], P[RX] = w, w + 0.08
 end
-function ACTS.burst(J, t, len, s, p) -- curls up tight, shakes, then throws everything outwards
-	local curl, open = ease(t / (len * 0.8)), ease((t - len * 0.9) / 0.12)
-	local back = ease((t - len - 0.15) / 0.3)
-	local k, o = curl * (1 - open), open * (1 - back)
-	arms(J, -1.1 * k - 1.4 * o, -1.1 * k - 1.4 * o, -1.9 * k, -1.9 * k, -0.25 * k + 1.3 * o)
-	J.body, J.head, J.jaw = A(0.6 * k - 0.35 * o, sin(t * 45) * 0.1 * k, 0), A(0.4 * k - 0.6 * o, 0, 0), A(0.7 * o, 0, 0)
-	legs(J, -0.7 * k, -0.7 * k, 1.35 * k, 1.35 * k, p.wide)
-	return V(0, (-0.4 * k + 0.5 * o) * s, 0)
-end
-function ACTS.fuse(J, t, len, s, p) -- a bomber that knows what comes next
-	local q = t * (22 + t * 30)
-	arms(J, -2.9 + sin(q) * 0.35, -2.9 - sin(q) * 0.35, -0.3, -0.3, 0.45)
-	J.body, J.head = A(-0.12, sin(q * 0.5) * 0.35, cos(q) * 0.1), A(-0.3, sin(q) * 0.3, 0)
-	legs(J, sin(q) * 0.5, -sin(q) * 0.5, max(0, cos(q)) * 0.8, max(0, -cos(q)) * 0.8, 0.25)
-	return V(0, abs(sin(q)) * 0.5 * s, 0)
-end
-function ACTS.spit(J, t, len, s, p) -- the slime leaves at 0, so this is the lunge and the recovery
-	local k = 1 - ease(t / len)
-	arms(J, 0.9 * k - 0.3, 0.9 * k - 0.3, -0.9, -0.9, 0.5 * k + 0.2)
-	J.body, J.head, J.jaw = A(0.55 * k, 0, 0), A(-0.55 * k, 0, 0), A(0.45 * k, 0, 0)
-	legs(J, -0.45 * k, 0.35 * k, 0.4 * k, 0, p.wide)
-	return V(0, -0.1 * s * k, 0.6 * s * k)
-end
-function ACTS.snowballs(J, t, len, s, p, w) -- scoops up the snow and flings it, low to high
-	return ACTS.girders(J, len * 1.4 - t * 0.9, len, s, p)
-end
-function ACTS.spikes(J, t, len, s, p)
-	return ACTS.girders(J, t, len, s, p)
-end
-function ACTS.juggle(J, t, len, s, p) -- arms circle, faster and faster
-	local u, q = ease(t / 0.25) * (1 - ease((t - len - 0.8) / 0.3)), t * (9 + t * 5)
-	arms(J, (-1.9 + sin(q) * 0.6) * u, (-1.9 + sin(q + pi) * 0.6) * u, (-0.9 + cos(q) * 0.5) * u, (-0.9 - cos(q) * 0.5) * u, 0.35 * u)
-	J.body, J.head = A(-0.15 * u, sin(q * 0.5) * 0.25 * u, 0), A(-0.3 * u, 0, sin(q) * 0.15 * u)
-	legs(J, max(0, sin(q)) * -0.5 * u, max(0, -sin(q)) * -0.5 * u, max(0, sin(q)) * 0.9 * u, max(0, -sin(q)) * 0.9 * u, p.wide)
-	return V(0, abs(sin(q)) * 0.3 * s * u, 0)
-end
-function ACTS.vanish(J, t, len, s, p) -- a deep bow and a twirl
-	local u = ease(t / len)
-	arms(J, 0.5 * u, -1.7 * u, 0, -1.2 * u, 0.7 * u)
-	J.body, J.head = A(0.9 * u, 0, 0), A(-0.4 * u, 0, 0)
-	legs(J, -0.35 * u, 0.45 * u, 0.1, 0.3 * u, 0)
-	return A(0, u * u * 9, 0)
-end
-function ACTS.hat(J, t, len, s, p) -- taps the hat with the cane, then throws both arms open
-	local tap, open = ease(t / (len * 0.5)), ease((t - len * 0.85) / 0.14)
+function ACTS.burst(t: number, len: number, w: number) -- curls up tight, shakes, then throws everything outwards
+	local curl, open = ease(t / (len * 0.6)), snap((t - len + 0.08) / 0.16)
 	local back = 1 - ease((t - len - 0.2) / 0.3)
-	arms(J, mix(-0.5, -1.6, open) * back, mix(-2.6 * tap + abs(sin(t * 14)) * 0.3 * tap, -1.6, open) * back, mix(-0.9, 0, open), mix(-1.1 * tap, 0, open), (0.1 + 1.1 * open) * back)
-	J.body, J.head, J.jaw = A((0.15 * tap - 0.45 * open) * back, 0, 0), A(-0.4 * open * back, 0, sin(t * 14) * 0.08 * tap), A(0.6 * open * back, 0, 0)
-	legs(J, 0, 0, 0.05, 0.05, p.wide + 0.1)
-	return V(0, sin(open * pi) * 0.9 * s, 0)
+	local k, o = curl * (1 - clamp(open, 0, 1)), open * back
+	arms(-1.0 * k - 1.35 * o, -1.0 * k - 1.35 * o, -2.0 * k - 0.1 * o, -2.0 * k - 0.1 * o, -0.25 * k + 1.25 * o)
+	body(0.65 * k - 0.38 * o, sin(t * 47) * 0.09 * k * curl, 0)
+	head(0.45 * k - 0.55 * o, 0, sin(t * 51) * 0.05 * k, 0.8 * o)
+	hip(0, -0.45 * k - 0.04 + bump(t - len + 0.08, 0.3) * 0.45, 0)
+	feet(0.1 * o, -0.1 * o)
+	P[AIR] = t > len - 0.08 and t < len + 0.22 and 1 or 0
+	P[LX], P[RX] = w + 0.2 * o, w + 0.2 * o
+	P[SQ] = 0.24 * k
 end
-function ACTS.shout(J, t, len, s, p) -- megaphone up
-	local u = ease(t / 0.14) * (1 - ease((t - len + 0.12) / 0.15))
-	arms(J, (-2.4 + sin(t * 30) * 0.25) * u, -1.75 * u - 0.5 * (1 - u), -0.3, -0.25 * u - 0.9 * (1 - u), 0.12)
-	J.body, J.head = A(-0.25 * u, 0, sin(t * 34) * 0.05), A(-0.12 * u, 0, sin(t * 38) * 0.09 * u)
-	legs(J, -0.15, 0.25 * u, 0.1, 0.1, 0.12)
-	return V(0, abs(sin(t * 15)) * 0.4 * s * u, 0)
+function ACTS.fuse(t: number, len: number, w: number, f: any) -- a bomber that knows what comes next: swells, hops, higher and higher
+	local q = t * (14 + t * 22)
+	local up = abs(sin(q)) * (0.25 + t * 0.6)
+	arms(-2.8 + sin(q * 2) * 0.4, -2.8 - sin(q * 2) * 0.4, -0.3 - cos(q * 2) * 0.3, -0.3 + cos(q * 2) * 0.3, 0.45 + t * 0.4)
+	body(-0.18, sin(q) * 0.3, cos(q) * 0.14)
+	head(-0.35, sin(q * 1.3) * 0.45, 0, 0.8)
+	hip(0, up - 0.16, 0)
+	feet(sin(q) * 0.3, -sin(q) * 0.3)
+	P[AIR] = up > 0.12 and 0.8 or 0
+	P[LX], P[RX] = w + 0.15, w + 0.15
+	P[SQ] = max(0, -cos(q * 2)) * 0.12
 end
-function ACTS.heal(J, t, len, s) -- both arms up, a quick hop
-	local u = ease(t / 0.16) * (1 - ease((t - len + 0.15) / 0.15))
-	arms(J, (-2.7 + sin(t * 22) * 0.2) * u, (-2.7 - sin(t * 22) * 0.2) * u, -0.3, -0.3, 0.35 * u)
-	J.body, J.head = A(-0.18 * u, 0, sin(t * 22) * 0.06), A(-0.2 * u, 0, 0)
-	legs(J, -0.15 * u, 0.2 * u, 0.15, 0.15, 0.12)
-	return V(0, abs(sin(t * 11)) * 0.7 * s * u, 0)
+function ACTS.spit(t: number, len: number) -- the slime leaves at 0, so this is the lunge and the recovery
+	local k = 1 - ease((t - 0.06) / (len - 0.06))
+	local q = shock(t)
+	to(ALX, 0.7, k) to(ARX, 0.7, k) to(FL, -0.8, k) to(FR, -0.8, k) to(ALZ, 0.6, k) to(ARZ, 0.6, k)
+	P[BX] += 0.55 * k + q * 0.1
+	P[HX] -= 0.45 * k + q * 0.15
+	P[JAW] = max(P[JAW], 0.8 * k)
+	P[Z] += 0.32 * k
+	P[Y] -= 0.12 * k
 end
-function ACTS.scratch(J, t, len, s, p) -- one hand on the headphones, the other scratches the record
-	local u = ease(t / 0.2) * (1 - ease((t - len - 1.5) / 0.3))
-	local q = t * 17
-	arms(J, -2.5 * u, (-0.95 + sin(q) * 0.3) * u, -1.5 * u, (-0.75 - sin(q) * 0.35) * u, 0.35 * u)
-	J.body, J.head = A(0.16 * u, sin(q) * 0.14 * u, 0), A(0.1 + abs(sin(q * 0.5)) * 0.3 * u, 0, 0.3 * u)
-	legs(J, -abs(sin(q * 0.5)) * 0.3 * u, 0, abs(sin(q * 0.5)) * 0.6 * u, 0.1, p.wide)
-	return V(0, abs(sin(q * 0.5)) * 0.25 * s * u, 0)
+function ACTS.toss(t: number, len: number) -- the pie goes back, up and over
+	local wind, go = ease(t / (len * 0.42)), snap((t - len * 0.48) / 0.14)
+	local k = 1 - ease((t - len) / 0.3)
+	to(ARX, mix(mix(-1.4, 0.55, wind), -2.35, go), k) to(FR, mix(mix(-1.1, -1.7, wind), -0.1, go), k)
+	to(ALX, mix(-1.3 * wind, 0.4, go), k)
+	P[BX] += mix(-0.26 * wind, 0.4, go) * k
+	P[BY] += mix(-0.5 * wind, 0.5, go) * k
+	P[HX] -= 0.22 * go * k
+	P[HY] += mix(0.4 * wind, -0.35, go) * k
+	P[Z] += mix(-0.16 * wind, 0.22, go) * k
 end
-function ACTS.floor(J, t, len, s, p) -- points at the sky and at the ground, once for each beat
-	local u = ease(t / 0.2) * (1 - ease((t - len - 3.2) / 0.3))
-	local beat = t / 1.1
-	local g, k = floor(beat) % 2 == 0 and 1 or -1, ease((beat % 1) / 0.25)
-	local a = mix(-g, g, k)
-	arms(J, mix(-0.6, -2.8, (a + 1) / 2) * u, mix(-0.6, -2.8, (1 - a) / 2) * u, -0.1, -0.1, 0.7 * u)
-	J.body, J.head = A(-0.05, a * 0.5 * u, a * 0.16 * u), A(-0.1, -a * 0.3 * u, 0)
-	legs(J, a * 0.25 * u, -a * 0.25 * u, 0.25, 0.25, p.wide)
-	return V(0, sin(min(1, k) * pi) * 0.8 * s * u, 0)
+function ACTS.shout(t: number, len: number, w: number, f: any, e: any) -- draws breath, and everything goes into the megaphone
+	local u = ease(t / 0.14) * (1 - ease((t - len + 0.12) / 0.12))
+	local breath = bump(t, 0.2)
+	local loud = sin(t * 34)
+	to(ALX, -2.3 + sin(t * 17) * 0.35, u) to(FL, -0.4 - cos(t * 17) * 0.3, u) to(ARX, -1.8, u) to(FR, -0.5, u) to(ALZ, 0.25, u) to(ARZ, 0.05, u)
+	P[BX] += (-0.24 + breath * 0.1) * u + loud * 0.012
+	P[HX] += -0.1 * u - breath * 0.25
+	P[HZ] += loud * 0.05 * u
+	P[JAW] = max(P[JAW], u * (0.6 + loud * 0.2))
+	P[Y] += breath * -0.12 + abs(sin(t * 15)) * 0.13 * u
 end
-function ACTS.crowd(J, t, len, s, p)
-	return ACTS.burst(J, t, len, s, p)
+function ACTS.heal(t: number, len: number) -- both arms up, a quick hop
+	local u = ease(t / 0.14) * (1 - ease((t - len + 0.15) / 0.15))
+	local q = sin(t * 20)
+	to(ALX, -2.7 + q * 0.2, u) to(ARX, -2.7 - q * 0.2, u) to(FL, -0.3 - q * 0.25, u) to(FR, -0.3 + q * 0.25, u) to(ALZ, 0.4, u) to(ARZ, 0.4, u)
+	P[BX] -= 0.16 * u
+	P[HX] -= 0.2 * u
+	P[HZ] += q * 0.1 * u
+	P[Y] += abs(sin(t * 10)) * 0.25 * u
+	P[AIR] = 0.6 * u
 end
-function ACTS.toss(J, t, len, s, p) -- the pie goes up and over
-	local wind, go = ease(t / (len * 0.55)), ease((t - len * 0.55) / 0.12)
-	local back = 1 - ease((t - len) / 0.3)
-	arms(J, -0.4, mix(-1.4 + wind * 1.9, -2.5, go) * back - 1.4 * (1 - back), -1.1, mix(-1.6, -0.2, go), 0.2)
-	J.body, J.head = A(mix(-0.3 * wind, 0.35, go) * back, 0, 0), A(-0.2, 0, 0)
-	legs(J, -0.3 * wind * back, 0.3 * wind * back, 0.3, 0.1, p.wide)
-	return V(0, go * back * 0.3 * s, 0)
+function ACTS.snowballs(t: number, len: number, w: number) -- digs both hands into the snow and flings it, low to high
+	local dig, go = ease(t / (len * 0.5)), snap((t - len + 0.12) / 0.2)
+	local k = 1 - ease((t - len - 0.15) / 0.25)
+	local stir = sin(t * 26) * 0.2 * dig * (1 - clamp(go, 0, 1))
+	arms(mix(-0.55 * dig + stir, -2.7, go) * k, mix(-0.55 * dig - stir, -2.7, go) * k, -0.2, -0.2, mix(0.1, 0.6, go) * k)
+	body(mix(0.95 * dig, -0.32, go) * k, stir * 0.3, 0)
+	head(mix(-0.5 * dig, -0.15, go) * k, 0, 0, 0.6 * go * k)
+	hip(0, mix(-0.55 * dig, 0, go) * k - 0.05, mix(0.1 * dig, 0.25, go) * k)
+	feet(0.35 * dig * k, -0.3 * dig * k)
+	P[LX], P[RX] = w + 0.12, w + 0.12
 end
-function ACTS.leap(J, t, len, s) -- up like a real one, legs behind, and down flat
-	local u = clamp(t / len, 0, 1)
-	local up = sin(u * pi)
-	arms(J, mix(0.6, -2.4, u), mix(0.6, -2.4, u), -0.3, -0.3, 0.5)
-	J.body, J.head = A(mix(-0.35, 0.75, u), 0, 0), A(mix(0.2, -0.6, u), 0, 0)
-	legs(J, 0.9 * up, 0.9 * up, 0.3 + 0.9 * (1 - up), 0.3 + 0.9 * (1 - up), 0.4)
-	return V(0, up * 4.4 * s, 0)
-end
-function ACTS.arms(J, t, len, s, p) -- both arms out, and round and round
-	local u = ease(t / 0.3) * (1 - ease((t - len - 2.3) / 0.3))
-	arms(J, -1.55 * u, -1.55 * u, -0.1, -0.1, 1.2 * u)
-	J.body, J.head, J.jaw = A(-0.15 * u, 0, sin(t * 40) * 0.05 * u), A(-0.35 * u, 0, sin(t * 34) * 0.08), A(0.6 * u, 0, 0)
-	legs(J, 0.15 * u, -0.15 * u, 0.1, 0.1, p.wide)
-	return A(0, max(0, t - 0.3) * 6 * u, 0)
-end
-Animate.LINGER = { toss = 0.3, leap = 0, arms = 2.6, heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.35, spikes = 0.45, juggle = 1.1, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
-
-for new, old in { anchor = "tyres", cannons = "girders", tide = "girders", swarm = "burst", comb = "hat", zap = "spikes", decree = "hat", stamps = "girders", medals = "tyres" } do -- same movement, other trouble
-	ACTS[new], Animate.LINGER[new] = ACTS[old], Animate.LINGER[old]
-end
-local function dance(J, e, now, s)
-	local style, b = e.id % 3, now * 7.4 + e.phase * 0.05
-	local f, g = sin(b), abs(sin(b))
-	if style == 0 then -- both hands in the air
-		arms(J, -2.8 + f * 0.25, -2.8 - f * 0.25, -0.35 + f * 0.3, -0.35 - f * 0.3, 0.3)
-		J.body, J.head = A(0, f * 0.25, f * 0.16), A(0.12 + g * 0.2, 0, -f * 0.25)
-		legs(J, -g * 0.3, -g * 0.3, g * 0.6, g * 0.6, 0.18)
-	elseif style == 1 then -- the point
-		arms(J, f > 0 and -2.6 or -0.5, f > 0 and -0.5 or -2.6, -0.2, -0.2, 0.55)
-		J.body, J.head = A(0.05, f * 0.55, f * 0.1), A(0, -f * 0.4, 0)
-		legs(J, f * 0.35, -f * 0.35, max(0, f) * 0.6, max(0, -f) * 0.6, 0.15)
-	else -- the running man, on the spot
-		arms(J, f * 1.1, -f * 1.1, -1.5, -1.5, 0.15)
-		J.body, J.head = A(0.2, -f * 0.3, 0), A(-0.1 + g * 0.25, f * 0.2, 0)
-		legs(J, -f * 0.75, f * 0.75, max(0, f) * 1.4, max(0, -f) * 1.4, 0)
+function ACTS.spikes(t: number, len: number, w: number) -- both hands into the ground, and they push until the last spike is up
+	local hit = speedup((t - len + 0.12) / 0.12)
+	smash(ease(t / (len * 0.5)), hit, t - len, 1 - ease((t - len - 0.42) / 0.18), w)
+	if t > len then
+		P[BZ] += sin(t * 41) * 0.03
+		P[Y] -= 0.08
 	end
-	return V(0, g * 0.65 * s, 0)
+end
+function ACTS.zap(t: number, len: number, w: number) -- gathers the lightning over his head and lets it go: at len, and twice more
+	local n = t < len + 0.06 and 0 or t < len + 0.91 and 1 or 2
+	local u = t - (len + n * 0.85)
+	local start = n == 0 and len or 0.79
+	local up, hit = ease((u + start) / (start * 0.5)), speedup((u + 0.1) / 0.1)
+	local k = n == 2 and 1 - ease((u - 0.08) / 0.1) or 1
+	arms(mix(mix(-0.7, -2.9, up), -1.5, hit) * k, mix(mix(-0.7, -2.9, up), -1.5, hit) * k, mix(-0.5, 0, hit), mix(-0.5, 0, hit), mix(0.2 + sin(t * 37) * 0.08, 0.9, hit) * k)
+	body(mix(-0.25 * up, 0.35, hit) * k, 0, sin(t * 43) * 0.03 * up)
+	head(mix(-0.45 * up, 0, hit) * k, 0, sin(t * 39) * 0.08 * up, 0.6 * up * k)
+	hip(0, mix(0, -0.26, hit) * k - 0.06, 0)
+	feet(0.2, -0.2)
+	P[LX], P[RX] = w + 0.15, w + 0.15
+end
+function ACTS.tide(t: number, len: number, w: number) -- lifts the sea from below, holds it, and pushes. Twice
+	local n = t > len + 0.4 and 1 or 0
+	local u = t - (len + 0.05 + n * 1.7)
+	local up, push = ease((u + 1.2) / 0.85), snap((u + 0.16) / 0.26)
+	local k = n == 1 and 1 - ease((u - 0.02) / 0.1) or 1
+	local float = sin(t * 9) * 0.08 * up
+	arms(mix(mix(-0.3, -2.8, up) + float, -1.45, push) * k, mix(mix(-0.3, -2.8, up) - float, -1.45, push) * k, mix(-0.5, 0, push), mix(-0.5, 0, push), mix(0.5, 0.15, push) * k)
+	body(mix(mix(0.4, -0.3, up), 0.5, push) * k, (n == 0 and 0.3 or -0.3) * (1 - clamp(push, 0, 1)) * up, 0)
+	head(-0.3 * k, 0, 0, 0.5 * push * k)
+	hip(0, (mix(mix(-0.4, 0, up), -0.3, push)) * k, mix(-0.2 * up, 0.4, push) * k)
+	feet(mix(0.1, 0.65, push) * k, -0.4 * k)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+end
+function ACTS.cannons(t: number, len: number, w: number) -- an arm up for "ready", and down for "fire"
+	local up, hit = ease(t / (len * 0.35)), snap((t - len + 0.09) / 0.16)
+	local k = 1 - ease((t - len - 0.2) / 0.2)
+	arms(-0.35 * k, mix(-3.0 * up, -1.5, hit) * k, -1.6 * k, mix(-0.15, 0, hit), 0.2)
+	body(mix(-0.2 * up, 0.25, hit) * k, mix(-0.25 * up, 0.35, hit) * k, 0)
+	head(-0.15 * k, mix(0.1, -0.2, hit), 0, (0.3 + 0.5 * clamp(hit, 0, 1)) * k)
+	hip(0, (0.03 * up - 0.22 * clamp(hit, 0, 1)) * k - 0.03, 0.2 * hit * k)
+	feet(0.45 * hit * k, -0.15)
+	P[LX], P[RX] = w + 0.08, w + 0.08
+end
+function ACTS.anchor(t: number, len: number, w: number) -- winds up, and the anchor comes all the way round while the strips go off
+	local wind, go = ease(t / (len * 0.8)), ease((t - len + 0.08) / 0.86)
+	local k = 1 - ease((t - len - 0.85) / 0.25)
+	local turn = mix(-1.0 * wind, 1.0, go) * k
+	arms(mix(0, -1.5, wind) * k, mix(0, -1.5, wind) * k, -0.15, -0.15, 0.05)
+	body(0.12 * k, turn, sin(go * pi) * -0.16)
+	head(-0.1, turn * 0.25, 0, 0.4 * go * k)
+	hip(turn * 0.25, -0.24 * wind * k, sin(go * pi) * -0.15)
+	feet(-0.3 * turn, 0.3 * turn, t < len and wind * 0.2 or 0, 0)
+	P[LX], P[RX] = w + 0.2, w + 0.2
+	P[ALY], P[ARY] = 0.2 * k, 0.2 * k
+end
+function ACTS.swarm(t: number, len: number, w: number) -- shakes the hive, and opens both arms
+	local go = snap((t - len + 0.08) / 0.18)
+	local u, k = ease(t / 0.2), 1 - ease((t - len - 0.2) / 0.2)
+	local q = sin(t * 24) * (1 - clamp(go, 0, 1)) * u
+	arms(mix(-0.5 * u, -1.5, go) * k, mix(-0.5 * u, -1.5, go) * k, mix(-1.6 * u, 0, go) * k, mix(-1.6 * u, 0, go) * k, mix(0.5 * u, 1.2, go) * k)
+	body(mix(0.22 * u, -0.25, go) * k, q * 0.3, q * 0.13)
+	head(mix(0.1, -0.35, go) * k, -q * 0.2, 0, 0.7 * clamp(go, 0, 1) * k)
+	hip(q * 0.26, -0.18 * u * k, 0)
+	feet(0, 0)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+end
+function ACTS.comb(t: number, len: number, w: number) -- arms wide, and they close around you
+	local wide, shut = ease(t / (len * 0.55)), ease((t - len + 0.18) / 0.9)
+	local k = 1 - ease((t - len - 0.5) / 0.2)
+	arms(-1.45 * wide * k, -1.45 * wide * k, mix(-0.1, -0.9, shut) * k, mix(-0.1, -0.9, shut) * k, mix(1.25 * wide, -0.15, shut) * k)
+	body(mix(-0.22 * wide, 0.28, shut) * k, sin(t * 5) * 0.06, 0)
+	head(-0.12 * k, 0, sin(t * 5) * 0.12, 0.3)
+	hip(sin(t * 5) * 0.08, mix(0.02, -0.2, shut) * k - 0.03, 0.15 * shut * k)
+	feet(0.25 * shut, -0.2 * shut)
+	P[LX], P[RX] = w, w
+end
+function ACTS.decree(t: number, len: number, w: number) -- unrolls the paper, reads it out, one finger up, and the stamp comes down
+	local read = ease(t / 0.35) * (1 - ease((t - len + 0.75) / 0.25))
+	local up, hit = ease((t - len + 0.75) / 0.35), speedup((t - len + 0.11) / 0.11)
+	local k = 1 - ease((t - len - 0.2) / 0.25)
+	smash(up, hit, t - len, k, w)
+	to(ALX, -1.15, read) to(ARX, -1.15 + max(0, sin(t * 7)) * -0.5, read) to(FL, -0.9, read) to(FR, -0.9, read)
+	to(BX, -0.14, read) to(HX, 0.22 + sin(t * 6) * 0.05, read) to(HY, sin(t * 5.2) * 0.3, read) to(JAW, 0.2 + abs(sin(t * 15)) * 0.35, read)
+end
+function ACTS.stamps(t: number, len: number, w: number) -- left fist, right fist, left fist, for every stamp on the street
+	local u = (t - len) / 0.36
+	local n = clamp(floor(u + 1), 0, 5) -- the next blow
+	local q = u - n -- -1 to 0: on its way
+	local hit = q > 0 and 1 or speedup((q + 0.3) / 0.3)
+	local up = n == 0 and ease(t / (len * 0.5)) or ease((q + 1) / 0.6)
+	local k = 1 - ease((u - 5.1) / 0.6)
+	local g = n % 2 == 0 and 1 or -1
+	local arm = mix(-2.7 * up, -0.75, hit) * k
+	arms(g == 1 and arm or -0.75 * k, g == 1 and -0.75 * k or arm, -0.3 * (1 - hit), -0.3 * (1 - hit), 0.12)
+	body(mix(0.1, 0.65, hit) * k, g * mix(-0.35, 0.25, hit) * k, g * -0.1 * hit * k)
+	head(-0.35 * k, 0, 0, 0.3)
+	hip(g * 0.14 * hit * k, (-0.15 - 0.2 * hit) * k, 0.15 * k)
+	feet(0.3 * k, -0.25 * k)
+	P[LX], P[RX] = w + 0.15, w + 0.15
+	P[SQ] = 0.1 * hit * k
+end
+function ACTS.medals(t: number, len: number, w: number) -- throws with one hand, then a whole ring with both
+	if t < len + 0.12 then
+		ACTS.tyres(t, len, w)
+		return
+	end
+	local u = t - len - 0.12
+	local wind, go = ease(u / 0.4), snap((u - 0.5) / 0.16)
+	local k = 1 - ease((u - 0.75) / 0.2)
+	arms(mix(-0.8 * wind, -1.5, go) * k, mix(-1.8 + 1.0 * wind, -1.5, go) * k, -1.7 * wind * (1 - clamp(go, 0, 1)), -1.7 * wind * (1 - clamp(go, 0, 1)), mix(-0.2, 1.25, go) * k)
+	body(mix(0.35 * wind, -0.25, go) * k, mix(0.6, 0, wind), 0)
+	head(mix(0.2 * wind, -0.3, go) * k, 0, 0, 0.6 * clamp(go, 0, 1) * k)
+	hip(0, mix(-0.3 * wind, 0, go) * k, 0)
+	feet(0.4 * (1 - wind), -0.3 * (1 - wind))
+	P[LX], P[RX] = w + 0.1, w + 0.1
+end
+function ACTS.juggle(t: number, len: number, w: number) -- arms circle, faster and faster, and throw at len and twice more
+	local u, q = ease(t / 0.2) * (1 - ease((t - len - 1.0) / 0.2)), t * (9 + t * 4)
+	local since = t < len and 9 or min(t - len, 1.05) % 0.45
+	local go = since < 0.2 and (1 - since / 0.2) or 0
+	arms((-1.75 + sin(q) * 0.6 - go) * u, (-1.75 + sin(q + pi) * 0.6 - go) * u, (-0.9 + cos(q) * 0.5) * u, (-0.9 - cos(q) * 0.5) * u, (0.3 + go * 0.7) * u)
+	body((-0.12 - go * 0.2) * u, sin(q * 0.5) * 0.22 * u, 0)
+	head(-0.35 * u, sin(q) * 0.25 * u, sin(q) * 0.12 * u, 0.4 * u)
+	hip(sin(q * 0.5) * 0.12 * u, -0.1 * u, 0)
+	feet(0, 0, max(0, sin(q)) * 0.4 * u, max(0, -sin(q)) * 0.4 * u)
+	P[LX], P[RX] = w + 0.05, w + 0.05
+end
+function ACTS.vanish(t: number, len: number, w: number) -- a deep bow and a twirl
+	local bow, spin = ease(t / (len * 0.6)), speedup((t - len * 0.4) / (len * 0.6))
+	arms(0.5 * bow - spin * 2, mix(-1.7 * bow, -2.6, spin), 0, -1.2 * bow * (1 - spin), 0.7 * bow)
+	body(0.95 * bow * (1 - spin), 0, 0)
+	head(-0.35 * bow, 0, 0, 0.3)
+	hip(0, -0.2 * bow, -0.2 * bow * (1 - spin))
+	feet(0.45 * bow, -0.3 * bow)
+	P[LX], P[RX] = w, w
+	P[YAW] = spin * 9
+end
+function ACTS.hat(t: number, len: number, w: number) -- taps the hat three times with the cane, then throws both arms open
+	local up, open = ease(t / (len * 0.35)), snap((t - len + 0.1) / 0.18)
+	local k = 1 - ease((t - len - 0.25) / 0.25)
+	local tap = abs(sin((t - len * 0.3) / (len * 0.6) * pi * 3)) * (t > len * 0.3 and t < len * 0.9 and 1 or 0)
+	arms(mix(-0.4 * up, -1.7, open) * k, mix(-2.75 * up + tap * 0.35, -1.7, open) * k, mix(-1.2 * up, 0, open), mix(-1.0 * up - tap * 0.3, 0, open), (0.1 + 1.1 * clamp(open, 0, 1.1)) * k)
+	body(mix(0.12 * up, -0.35, open) * k, 0, 0)
+	head(mix(0.05 + (1 - tap) * 0.12, -0.35, open) * k, 0, tap * 0.08, 0.7 * clamp(open, 0, 1) * k)
+	hip(0, -0.18 * up * (1 - clamp(open, 0, 1)) - (1 - tap) * 0.05 * up + bump(t - len + 0.08, 0.34) * 0.5, 0)
+	P[AIR] = t > len - 0.08 and t < len + 0.26 and 0.9 or 0
+	feet(0.2 * open * k, -0.2 * open * k)
+	P[LX], P[RX] = w + 0.15 * up, w + 0.15 * up
+end
+function ACTS.crowd(t: number, len: number, w: number) -- a hand behind the ear ("I can't hear you"), and then both arms to the sky
+	local ear, up = ease(t / (len * 0.35)), snap((t - len + 0.09) / 0.2)
+	local k = 1 - ease((t - len - 0.22) / 0.22)
+	local g = clamp(up, 0, 1)
+	arms(mix(-0.4 * ear, -2.85, up) * k, mix(-2.2 * ear, -2.85, up) * k, mix(-1.2, -0.1, up), mix(-2.1 * ear, -0.1, up), mix(0.45 * ear, 0.45, up) * k)
+	body(mix(0.12 * ear, -0.25, up) * k, 0.45 * ear * (1 - g), 0.2 * ear * (1 - g))
+	head(-0.35 * g * k, 0.35 * ear * (1 - g), 0.25 * ear * (1 - g), 0.8 * g * k)
+	hip(0.2 * ear * (1 - g), -0.15 * ear * (1 - g) + bump(t - len + 0.05, 0.36) * 0.5, 0)
+	P[AIR] = t > len - 0.05 and t < len + 0.31 and 0.9 or 0
+	feet(0, 0)
+	P[LX], P[RX] = w + 0.15, w + 0.15
+end
+function ACTS.leap(t: number, len: number, w: number) -- up like a real one, legs behind, and down flat
+	local u = clamp(t / len, 0, 1)
+	local up, land = sin(u * pi), t - len
+	local fold = land > 0 and 1 - ease(land / 0.14) or 0
+	arms(mix(0.8, -2.5, ease(u * 1.2)), mix(0.8, -2.5, ease(u * 1.2)), -0.3, -0.3, 0.5 + up * 0.3)
+	body(mix(-0.4, 0.8, ease(u)), 0, 0)
+	head(mix(0.3, -0.75, ease(u)), 0, 0, 0.5)
+	hip(0, up * 4.4 - 0.55 * fold - 0.3 * bump(t, 0.1), 0)
+	P[AIR] = land > 0 and 0 or clamp(up * 8, 0, 1)
+	local tuck = bump(u - 0.45, 0.55)
+	feet(mix(-0.75, 0.35, ease((u - 0.4) / 0.6)), mix(-0.75, 0.35, ease((u - 0.4) / 0.6)), 0.1 + tuck * 0.6, 0.1 + tuck * 0.6)
+	if land > 0 then
+		P[LY], P[RY] = 0, 0
+	end
+	P[LX], P[RX] = w + 0.15, w + 0.15
+	P[SQ] = 0.2 * fold
+end
+function ACTS.arms(t: number, len: number, w: number) -- both arms out, and round and round
+	local u, spin = ease(t / 0.3), max(0, t - len * 0.7)
+	local k = 1 - ease((t - len - 2.3) / 0.3)
+	local fast = min(1, spin * 2) * k
+	arms(-1.55 * u * k, -1.55 * u * k, -0.1, -0.1, 1.2 * u * k)
+	body(-0.12 * u * k, mix(-0.5 * u, 0, ease(spin * 4)), sin(t * 9) * 0.05 * fast)
+	head(-0.3 * u, 0, sin(t * 34) * 0.08 * u, 0.7 * u)
+	hip(sin(t * 9) * 0.08 * fast, -0.12 * u, 0)
+	feet(0.1, -0.1, max(0, sin(t * 12)) * 0.25 * fast, max(0, -sin(t * 12)) * 0.25 * fast)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+	P[YAW] = min(spin, len * 0.3 + 2.45) * 6 * min(1, spin * 1.5)
+end
+function ACTS.scratch(t: number, len: number, w: number) -- one hand on the headphones, the other on the record. The body drops with every ring
+	local u = ease(t / 0.2) * (1 - ease((t - len - 1.55) / 0.25))
+	local q = sin(t * 17)
+	local since = t < len and 0.75 + (t - len) or min(t - len, 1.65) % 0.75 -- since the last ring
+	local drop = t > len - 0.12 and (since < 0.63 and exp(-6 * since) or speedup((since - 0.63) / 0.12)) or 0
+	arms(-2.45 * u, (-1.0 + q * 0.3) * u, -1.9 * u, (-0.75 - q * 0.35) * u, 0.4 * u)
+	P[ARZ] = 0.1 * u + drop * 0.5
+	body((0.12 + drop * 0.3) * u, q * 0.12 * u, 0.06 * u)
+	head((0.05 + abs(sin(t * 8.4)) * 0.22 + drop * 0.15) * u, 0, 0.28 * u, 0.2)
+	hip(sin(t * 4.2) * 0.12 * u, (-0.1 - drop * 0.34) * u, 0)
+	feet(0.15 * u, -0.1 * u, abs(sin(t * 8.4)) * 0.12 * u * (1 - drop), 0)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+	P[SQ] = drop * 0.12 * u
+end
+function ACTS.floor(t: number, len: number, w: number) -- points at the sky and at the ground: there on the beat, when the tiles light up
+	local u = ease(t / 0.2) * (1 - ease((t - len - 3.25) / 0.25))
+	local beat = (t - 1.05) / 1.1 + 1
+	local n = floor(beat + 0.12)
+	local g, k = n % 2 == 0 and 1 or -1, snap((beat + 0.12 - n) / 0.24)
+	local a = n < 1 and mix(0, -1, ease(t / 0.4)) or mix(-g, g, k)
+	local up, down = (a + 1) / 2, (1 - a) / 2
+	arms(mix(-0.55, -2.75, up) * u, mix(-0.55, -2.75, down) * u, -0.1, -0.1, 0.65 * u)
+	local groove = sin(t * 2 * pi / 0.55) * 0.05
+	body(-0.05, a * 0.5 * u, a * -0.18 * u)
+	head(-0.1 + groove, a * -0.35 * u, a * 0.1 * u, 0.3)
+	hip(a * -0.3 * u, (-0.14 + groove - bump(k, 1) * 0.1) * u, 0)
+	feet(0, 0, max(0, a) * 0.22 * u, max(0, -a) * 0.22 * u)
+	P[LX], P[RX] = w + 0.25 * u, w + 0.25 * u
+end
+function ACTS.deliver(t: number, len: number, w: number) -- bends its knees, puts the box down, pats it, and gets away
+	local down, back = ease(t / (len * 0.35)), ease((t - len * 0.7) / (len * 0.3))
+	local k = down * (1 - back)
+	arms(-1.2 * k, -1.2 * k + abs(sin(t * 18)) * 0.3 * k, -0.25, -0.35, 0.02)
+	body(0.85 * k, 0, 0)
+	head(-0.5 * k, bump(t - len * 0.5, len * 0.5) * 0.6, 0)
+	hip(0, -0.55 * k - 0.05, -0.2 * k)
+	feet(0.45 * k, -0.3 * k)
+	P[LX], P[RX] = w, w
+end
+function ACTS.trolley(t: number, len: number, w: number) -- rocks the trolley back and forth, then jumps on
+	if t < len then
+		local u = ease(t / 0.2)
+		local rock = sin(t * 13) * (0.5 + t * 0.6)
+		arms((-1.25 - rock * 0.12) * u, (-1.25 - rock * 0.12) * u, -0.25 + rock * 0.12, -0.25 + rock * 0.12, 0.05)
+		body(0.32 + rock * 0.1, 0, 0)
+		head(-0.35, 0, sin(t * 30) * 0.05)
+		hip(0, -0.22 * u, rock * 0.3 - 0.3 * u)
+		feet(0.4 * u, -0.7 * u)
+		P[LX], P[RX] = w, w
+		return
+	end
+	local on, f = snap((t - len) / 0.25), sin(t * 9)
+	arms(-1.35, -1.35, -0.2, -0.2, 0.08)
+	body(mix(0.3, 0.45, on), 0, f * 0.07)
+	head(-0.6, 0, f * 0.12, 0.5)
+	hip(f * 0.05, 0.62 * on + bump(t - len, 0.25) * 0.3, 0.2 * on)
+	P[AIR] = 1
+	feet(-0.95 + sin(t * 13) * 0.12, -1.1 - sin(t * 13 + 1) * 0.12, 0.35, 0.45)
+	P[LX], P[RX] = w + 0.05, w + 0.05
+end
+function ACTS.dizzy(t: number, len: number, w: number) -- one hand on the head, knees like jelly, always just not falling
+	local u = ease(t / 0.12) * (1 - ease((t - len + 0.25) / 0.25))
+	local q = t * 5
+	local s, c = sin(q), cos(q)
+	arms(-2.3 * u, (0.2 + sin(q - 0.8) * 0.5) * u, -2.0 * u, -0.4 * u, 0.5 * u)
+	body((0.1 + c * 0.2) * u, sin(q * 0.5) * 0.15 * u, s * 0.26 * u)
+	head((0.15 + cos(q - 0.7) * 0.3) * u, 0, sin(q - 0.7) * 0.4 * u, 0.4)
+	hip(s * -0.28 * u, (-0.2 + sin(q * 2) * 0.06) * u, c * 0.16 * u)
+	feet(0.12 * u, -0.12 * u, max(0, s - 0.55) * 0.5 * u, max(0, -s - 0.55) * 0.5 * u)
+	P[LX], P[RX] = w + 0.18 * u, w + 0.18 * u
+end
+function ACTS.hush(t: number, len: number, w: number) -- draws herself up, a finger to the lips, and then she looks round. Nothing else moves
+	local u = snap(t / 0.24) * (1 - ease((t - len + 0.15) / 0.15))
+	local dip = bump(t, 0.16)
+	arms(-0.35 * u, -1.25 * u, -1.2 * u, -2.25 * u, 0.1)
+	P[ARY], P[ARZ] = -0.55 * u, -0.12 * u
+	body(-0.12 * u + dip * 0.25, 0, 0)
+	head(0.12 * u + bump(t - 0.2, 0.2) * -0.15, sin(max(0, t - 0.45) * 2.6) * 0.75 * u, 0)
+	hip(0, 0.03 * u - dip * 0.2, 0.08 * u)
+	feet(0, 0)
+	P[LX], P[RX] = w, w
+end
+function ACTS.hands(t: number, len: number, w: number) -- points like the two hands of a clock: tick, tick, tick, each on the beat
+	local u = ease(t / 0.25) * (1 - ease((t - len - 4.0) / 0.2))
+	local b = (t - len) / 0.5 + 1
+	local n = floor(b)
+	local tick = snap((b - n) / 0.3)
+	local k = (n + tick) * pi / 6
+	arms(0, 0, -0.05, -0.05, 0)
+	P[ALZ], P[ARZ] = (pi * 0.5 + sin(k) * 1.2) * u, (pi * 0.5 + cos(k * 0.5) * 1.2) * u
+	local g = n % 2 == 0 and 1 or -1
+	local tilt = mix(-g, g, tick)
+	body(0, 0, tilt * 0.1 * u)
+	head(-0.1, tilt * 0.25 * u, tilt * -0.12 * u, 0.2)
+	hip(tilt * -0.12 * u, (-0.08 - bump(b - n, 0.5) * 0.1) * u, 0)
+	feet(0, 0)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+end
+function ACTS.chime(t: number, len: number, w: number) -- hits the bells on his own shoulders, one stroke for every two on the street, and one big one at the end
+	local u = ease(t / 0.2) * (1 - ease((t - len - 1.6) / 0.2))
+	local q = cos((t - len) / 0.26 * pi)
+	arms((-1.75 + q * 0.4) * u, (-1.75 - q * 0.4) * u, (-1.3 + q * 0.55) * u, (-1.3 - q * 0.55) * u, 0.05 * u)
+	body(-0.08 * u, 0, q * 0.15 * u)
+	head(0, 0, cos((t - len) / 0.26 * pi - 0.6) * -0.28 * u, 0.55 * u)
+	hip(q * -0.18 * u, (-0.12 + abs(q) * 0.07) * u, 0)
+	feet(0, 0, max(0, q) * 0.18 * u, max(0, -q) * 0.18 * u)
+	P[LX], P[RX] = w + 0.12, w + 0.12
+end
+function ACTS.gong(t: number, len: number, w: number) -- swings, and strikes his own belly: at len, and again when the sound is further out
+	local n = t < len + 0.08 and 0 or t < len + 0.88 and 1 or 2
+	local u = t - (len + n * 0.8)
+	local start = n == 0 and len or 0.72
+	local wind, hit = ease((u + start) / (start * 0.6)), speedup((u + 0.12) / 0.12)
+	local k = n == 2 and 1 - ease((u - 0.15) / 0.2) or 1
+	local q = shock(u)
+	arms(mix(-0.4, -1.6, wind) * (1 - hit * 0.5) * k, mix(-1.0, mix(-1.0, -1.5, wind), 1 - hit) * k, mix(-1.0, -0.9, hit) * k, mix(-0.4, -1.9, hit) * k, mix(1.0 * wind, 0, hit) * k)
+	body(mix(-0.12, 0.22, hit) * k + q * 0.12, mix(-0.55 * wind, 0.25, hit) * k, q * 0.06)
+	head(-0.1 - q * 0.2, mix(0.4 * wind, 0, hit) * k, q * 0.15, (0.2 + 0.6 * hit) * k)
+	hip(0, mix(-0.05, -0.28, hit) * k - q * 0.1, mix(-0.12 * wind, 0.05, hit) * k)
+	feet(0.2 * k, -0.2 * k)
+	P[LX], P[RX] = w + 0.15, w + 0.15
+	P[SQ] = hit * exp(-7 * max(0, u)) * 0.16 * k
+end
+function ACTS.yarn(t: number, len: number, w: number) -- a big throw from below, and then the wool is pulled in again, hand over hand
+	local wind, go = ease(t / (len * 0.6)), snap((t - len + 0.12) / 0.22)
+	local pull = ease((t - len - 0.75) / 0.3) * (1 - ease((t - len - 1.85) / 0.25))
+	local k = 1 - ease((t - len - 0.35) / 0.4)
+	arms(mix(1.1 * wind, -1.9, go) * k, mix(1.1 * wind, -1.9, go) * k, -0.2, -0.2, 0.25 * k)
+	body(mix(0.45 * wind, -0.05, go) * k, 0, 0)
+	head(mix(-0.35 * wind, -0.1, go) * k, 0, 0, 0.5 * clamp(go, 0, 1) * k)
+	hip(0, mix(-0.4 * wind, -0.06, go) * k, mix(-0.25 * wind, 0.35, go) * k)
+	feet(0.45 * wind * k + 0.45 * pull, -0.35 * wind * k - 0.3 * pull)
+	if pull > 0 then
+		local q, c = sin(t * 14), cos(t * 14)
+		to(ALX, -1.15 + q * 0.45, pull) to(ARX, -1.15 - q * 0.45, pull) to(FL, -0.6 + c * 0.55, pull) to(FR, -0.6 - c * 0.55, pull)
+		to(BX, -0.25, pull) to(BY, q * 0.22, pull) to(Z, -0.25, pull) to(Y, -0.25, pull)
+	end
+	P[LX], P[RX] = w + 0.1, w + 0.1
+end
+function ACTS.stitch(t: number, len: number, w: number) -- one needle in, the other out, faster than you can see. Leans in with every stitch
+	local u = ease(t / 0.2) * (1 - ease((t - len - 0.95) / 0.25))
+	local q, c = sin(t * 23), cos(t * 23)
+	local jab = t > len and exp(-((t - len) % 0.16) * 18) or 0
+	arms((-1.2 + q * 0.28) * u, (-1.2 - q * 0.28) * u, (-0.6 - c * 0.35) * u, (-0.6 + c * 0.35) * u, -0.25 * u)
+	body((0.24 + jab * 0.14) * u, q * 0.08 * u, 0)
+	head((0.12 - jab * 0.1) * u, 0, sin(t * 11) * 0.08 * u, 0.2)
+	hip(0, (-0.2 - jab * 0.08) * u, 0.1 * u)
+	feet(0.25 * u, -0.25 * u)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+end
+function ACTS.cage(t: number, len: number, w: number) -- pulls three sides shut, and then the middle
+	local wide, shut = ease(t / (len * 0.6)), snap((t - len + 0.16) / 0.24)
+	local again, last = ease((t - len - 0.15) / 0.35), snap((t - len - 0.62) / 0.22)
+	local out = mix(mix(mix(0, 1.25, wide), -0.2, shut), mix(1.1, -0.25, last), again)
+	local k = 1 - ease((t - len - 0.85) / 0.2)
+	arms(-1.45 * wide * k, -1.45 * wide * k, -0.3 * k, -0.3 * k, out * k)
+	local tight = clamp(1 - out / 1.1, 0, 1) * wide
+	body((tight * 0.4 - 0.15 * wide) * k, 0, sin(t * 6) * 0.05)
+	head(-0.15 * k, 0, sin(t * 6) * -0.08, 0.3)
+	hip(0, -0.28 * tight * k - 0.03, 0.12 * tight * k)
+	feet(0.25 * wide * k, -0.25 * wide * k)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+	P[SQ] = 0.08 * tight * k
+end
+function ACTS.bubbles(t: number, len: number, w: number) -- a very deep breath, held, and out
+	local breath, blow = ease(t / (len * 0.75)), snap((t - len + 0.08) / 0.16)
+	local k = 1 - ease((t - len - 0.32) / 0.28)
+	local g = clamp(blow, 0, 1)
+	arms(mix(-0.5 * breath, -1.7, blow) * k, mix(-0.5 * breath, -1.7, blow) * k, mix(-2.0 * breath, -0.4, blow) * k, mix(-2.0 * breath, -0.4, blow) * k, mix(0.75 * breath, 0.5, blow) * k)
+	body(mix(-0.4 * breath, 0.42, blow) * k, 0, sin(t * 43) * 0.03 * breath * (1 - g))
+	head(mix(-0.3 * breath, -0.25, blow) * k, sin(t * 11) * 0.25 * g * k, 0, 0.9 * g * k)
+	hip(0, mix(0.02, -0.3, blow) * k - 0.03, mix(-0.2 * breath, 0.3, blow) * k)
+	feet(0.4 * g * k, -0.25 * k)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+	P[SQ] = (-0.12 * breath * (1 - g) + 0.1 * g) * k
+end
+function ACTS.spin(t: number, len: number, w: number) -- the last minute of the washing: shakes, walks off its feet, and rattles until it stops
+	local u = min(1, t / len) ^ 2 * (1 - ease((t - len - 1.5) / 0.35))
+	arms(-0.5 * u, -0.5 * u, -1.6 * u, -1.6 * u, (0.85 + sin(t * 41) * 0.12) * u)
+	body(sin(t * 47) * 0.06 * u, sin(t * 11) * 0.35 * u, sin(t * 39) * 0.08 * u)
+	head(sin(t * 43) * 0.1 * u, 0, sin(t * 37) * 0.14 * u, 0.5 * u)
+	hip(sin(t * 33) * 0.12 * u, (-0.12 + abs(sin(t * 22)) * 0.08) * u, 0)
+	feet(sin(t * 11) * 0.15 * u, -sin(t * 11) * 0.15 * u, max(0, sin(t * 22)) * 0.3 * u, max(0, -sin(t * 22)) * 0.3 * u)
+	P[LX], P[RX] = w + 0.15 * u, w + 0.15 * u
+	P[SQ] = max(0, sin(t * 44)) * 0.06 * u
+end
+function ACTS.socks(t: number, len: number, w: number) -- marches on the spot: a foot comes down for every sock on the street
+	local u = ease(t / 0.15) * (1 - ease((t - len - 1.0) / 0.2))
+	local q = (t - len) / 0.3 * pi -- left, right: one step is 0.15
+	local l, r = max(0, sin(q)), max(0, -sin(q))
+	arms(cos(q - 0.9) * 0.9 * u, -cos(q - 0.9) * 0.9 * u, -1.0 * u, -1.0 * u, 0.2)
+	body((-0.12 + abs(cos(q)) * 0.08) * u, cos(q - 0.9) * -0.15 * u, (r - l) * -0.09 * u)
+	head(-0.1 * u, 0, (r - l) * 0.1 * u, 0.4)
+	hip((r - l) * 0.16 * u, (-0.06 - abs(cos(q)) ^ 6 * 0.14) * u, 0)
+	feet(l * 0.35 * u, r * 0.35 * u, l * 0.85 * u, r * 0.85 * u)
+	P[LX], P[RX] = w, w
 end
 
--- Out of the ground: one hand, the other hand, then the rest
-local function rise(J, e, u, s)
-	local a, q = ease(u / 0.8), u * 11 + e.phase
-	arms(J, mix(-3.0, -1.1, a) + sin(q) * 0.35 * (1 - a), mix(-3.0, -0.8, a) - sin(q) * 0.35 * (1 - a), -0.45 - sin(q) * 0.3, -0.45 + sin(q) * 0.3, 0.2)
-	J.body, J.head, J.jaw = A(0.35 * (1 - a), 0, sin(q) * 0.14), A(-0.5 * (1 - a), 0, sin(q * 0.7) * 0.25), A(0.4, 0, 0)
-	return V(0, -6 * s * (1 - ease(u)), 0) * A(0, (1 - a) * 0.5, 0)
+-- ---------- Dances ----------
+-- b goes up by pi with every beat. Each kind has a few that suit it
+local DANCES = {}
+function DANCES.hands(b: number) -- both hands in the air, bouncing
+	local f, g = sin(b), abs(sin(b))
+	arms(-2.75 + sin(b - 0.5) * 0.35, -2.75 - sin(b - 0.5) * 0.35, -0.35 + cos(b) * 0.35, -0.35 - cos(b) * 0.35, 0.35)
+	body(0, f * 0.2, f * -0.16)
+	head(0.2 - g * 0.3, 0, f * 0.28, 0.4)
+	hip(f * 0.2, g * 0.42 - 0.3, 0)
+	P[AIR] = g > 0.7 and 0.6 or 0
+	feet(0, 0)
+	P[LX], P[RX], P[SQ] = 0.15, 0.15, (1 - g) * 0.12
+end
+function DANCES.point(b: number) -- the point: up, hold, across, hold
+	local n = floor(b / pi)
+	local a = mix(n % 2 == 0 and -1 or 1, n % 2 == 0 and 1 or -1, snap((b / pi - n) / 0.45))
+	local up, down = (a + 1) / 2, (1 - a) / 2
+	arms(-0.9, mix(-0.5, -2.75, up), -1.9, -0.05, 0.55)
+	P[ARY], P[ARZ], P[ALZ] = down * -0.7, mix(-0.35, 0.55, up), 0.35
+	body(0.05 + down * 0.15, a * -0.35, a * 0.14)
+	head(-0.1, a * -0.4, a * -0.1, 0.2)
+	hip(a * -0.3, -0.16, 0)
+	feet(0, 0.1, 0, up * 0.1)
+	P[LX], P[RX] = 0.25, 0.25
+end
+function DANCES.running(b: number) -- the running man, on the spot: one foot slides back while the other one comes up
+	local f, c = sin(b), cos(b)
+	arms(f * 0.95, -f * 0.95, -1.6 - c * 0.2, -1.6 + c * 0.2, 0.15)
+	body(0.22, f * -0.25, 0)
+	head(-0.1 + abs(c) * 0.2, f * 0.15, 0, 0.2)
+	hip(0, -0.24 + abs(f) * 0.2, 0.05)
+	feet(f * 0.55, -f * 0.55, max(0, c) * 0.75, max(0, -c) * 0.75)
+end
+function DANCES.twist(b: number) -- lower and lower, and up again
+	local f, low = sin(b), 0.5 - 0.5 * cos(b * 0.25)
+	arms(-0.75, -0.75, -1.2, -1.2, 0.6)
+	P[ALX] += f * 0.6
+	P[ARX] -= f * 0.6
+	body(0.15 + low * 0.2, f * 0.7, sin(b * 0.5) * 0.16)
+	head(-0.15 - low * 0.15, f * -0.55, 0, 0.3)
+	hip(f * -0.14, -0.15 - low * 0.5, -low * 0.1)
+	feet(0.12, 0.12)
+	P[LX], P[RX] = 0.3, 0.3
+	P[YAW] = f * -0.45
+end
+function DANCES.robot(b: number) -- every part stops with a click
+	local n = floor(b / pi)
+	local k = snap((b / pi - n) / 0.22)
+	local function pick(i, m)
+		return ((sin((i + m) * 91.7) * 4375.8) % 1 - 0.5) * 2
+	end
+	local function at(m)
+		return mix(pick(n - 1, m), pick(n, m), k)
+	end
+	arms(-0.8 + at(1) * 0.9, -0.8 + at(2) * 0.9, -1.55, -1.55, 0.12)
+	body(0, at(3) * 0.5, 0)
+	head(0, at(4) * 0.8, 0)
+	hip(0, -0.12 - k * (1 - k) * 0.4, 0)
+	feet(0, 0, n % 4 == 0 and bump(k, 1) * 0.4 or 0, n % 4 == 2 and bump(k, 1) * 0.4 or 0)
+	P[LX], P[RX] = 0.08, 0.08
+end
+function DANCES.claws(b: number) -- like in the old music video: claws left, claws right, shoulders up
+	local h = b * 0.5
+	local n = floor(h / pi)
+	local a = mix(n % 2 == 0 and -1 or 1, n % 2 == 0 and 1 or -1, snap((h / pi - n) / 0.4))
+	arms(-1.75 + sin(b) * 0.2, -1.75 + sin(b) * 0.2, -1.1, -1.1, 0.25)
+	body(0.2, a * 0.65, a * -0.08)
+	head(0.05 + abs(sin(b)) * -0.2, a * 0.25, a * -0.3, 0.5)
+	hip(a * 0.32, -0.22 - abs(sin(b)) * 0.12, 0)
+	feet(a * 0.2, a * -0.2, max(0, -a * cos(h)) * 0.3, max(0, a * cos(h)) * 0.3)
+	P[LX], P[RX] = 0.3, 0.3
+	P[SQ] = 0.1
+end
+function DANCES.sway(b: number) -- slow, with somebody who is not there
+	local f = sin(b * 0.5)
+	arms(-1.5, -1.0, -0.4, -1.5, 0.45)
+	P[ARY] = 0.5
+	body(-0.06, f * 0.15, f * -0.14)
+	head(0.1, f * 0.25, f * -0.25)
+	hip(f * 0.34, -0.1 - abs(cos(b * 0.5)) * 0.08, 0)
+	feet(0, 0, max(0, -f) * 0.18, max(0, f) * 0.18)
+	P[LX], P[RX] = 0.2, 0.2
+	P[YAW] = sin(b * 0.125) * 0.5
+end
+function DANCES.belly(b: number) -- for those who have something to move
+	local f, g = sin(b), sin(b - 0.9)
+	arms(-2.2 + g * 0.25, -2.2 - g * 0.25, -0.9, -0.9, 0.7)
+	body(-0.12 + cos(b) * 0.08, 0, f * 0.2)
+	head(0, g * 0.25, f * -0.25, 0.4)
+	hip(f * -0.36, -0.2 + abs(f) * 0.08, cos(b) * 0.16)
+	feet(0, 0)
+	P[LX], P[RX], P[SQ] = 0.25, 0.25, max(0, cos(2 * b)) * 0.1
+end
+local SUITS = {
+	walker = { "hands", "claws", "running", "twist", "point" }, runner = { "running", "twist", "hands" }, bomber = { "hands", "running" }, coach = { "running", "hands" }, courier = { "running", "point" },
+	brute = { "belly", "claws" }, spitter = { "belly", "sway" }, cook = { "belly", "twist" }, gran = { "sway", "twist" }, hush = { "sway" }, nurse = { "twist", "sway" }, washer = { "twist", "hands" },
+	lid = { "robot", "point" }, mole = { "twist", "claws" }, frog = { "hands", "twist" }, sheet = { "sway", "claws" }, trench = { "robot", "sway" }, trolley = { "twist", "hands" }, paster = { "point", "sway" }, ladder = { "point", "claws" },
+	foreman = { "running" }, tyreking = { "belly" }, frost = { "belly" }, ringmaster = { "point" }, dj = { "point" }, captain = { "sway" }, queen = { "belly" }, professor = { "robot" }, mayor = { "sway" }, gong = { "robot" }, purl = { "twist" }, suds = { "belly" },
+}
+Animate.DANCES, Animate.SUITS = DANCES, SUITS
+
+-- ---------- Things that only one of them has, moving whatever the rest does ----------
+local ALSO = {}
+function ALSO.trolley(J: Many, e: any, f: any, now: number, s: number)
+	local fast = clamp(e.v / 30, 0, 1)
+	local rock = f.state == "trolley" and now - e.actAt < e.actLen and sin((now - e.actAt) * 13) * 0.3 or 0
+	local y = f.state == "rise" and 0 or -P[Y] -- the wheels stay on the street
+	J.cart = V(0, (y + abs(sin(now * 31)) * 0.09 * fast) * s, rock * 0.7 * s) * A(sin(now * 27) * 0.02 * fast - abs(rock) * 0.35, sin(now * 9) * 0.03 * fast + f.S[3] * -0.4, 0)
+	J.tail = A(-0.9 + fast * 0.9 + loose(f) * -1.4 + sin(now * 13) * 0.14 * (0.3 + fast), f.S[3] * 2 + sin(now * 8 + e.phase) * 0.12, 0)
+end
+function ALSO.ladder(J: Many, e: any, f: any, now: number)
+	J.steps = A(-0.06 + loose(f) * 0.35, 0, 0.1 - f.S[3] * 0.5 + sin(f.w * TAU - 0.9) * 0.05)
+end
+function ALSO.gong(J: Many, e: any, f: any, now: number)
+	J.pend = A(loose(f) * -0.5, 0, sin(now * pi * 2) * 0.42) -- once a second, there and back
+	local n = now * 2
+	J.bigHand = A(0, 0, -(floor(n) + snap(n % 1 / 0.3)) * pi / 6 % TAU - (e.act == "hands" and now * 5 or 0))
+end
+function ALSO.purl(J: Many, e: any, f: any, now: number, s: number)
+	J.scarf = A(-0.12 - clamp(e.v / 40, 0, 0.8) - loose(f) * 1.2 + sin(now * 4) * 0.08, f.S[3] * 1.5 + sin(now * 2.6) * 0.2, 0)
+	J.wool = V(0, max(0, cos(f.w * 2 * TAU - 1.6)) * 0.1 * s, 0) * A(loose(f) * -0.4, 0, f.S[3] * 0.5 + sin(now * 2.5) * 0.05)
+end
+function ALSO.suds(J: Many, e: any, f: any, now: number, s: number, dt: number)
+	f.drum = (f.drum + (e.act == "spin" and 26 or 3.2) * dt) % TAU
+	J.drum = A(0, 0, f.drum)
+	J.foam = V(0, sin(now * 6.1) * 0.05 * s, 0) * A(sin(now * 3.3) * 0.05 - loose(f) * 0.8, 0, sin(now * 4.7) * 0.06 + f.S[3] * 0.8)
 end
 
--- One zombie, one frame. e.v is its speed in studs a second; near is the gap to the nearest player
-function Animate.foe(J, e, now, dt, near)
+-- ---------- One zombie, one frame ----------
+local was, kv, ks, kr = -1, 0, 0, 0 -- how much of a change comes through in one frame
+-- e.v is its speed in studs a second; near is the gap to the nearest player. e.x, e.z and e.rot: where it is
+-- busy: there are very many. Those further away then get a new pose every second frame (they still move in every frame)
+function Animate.foe(J: Many, e: any, now: number, dt: number, near: number, busy: boolean?)
 	local p, s, age = GAIT[e.kind], e.m.scale, now - e.born
+	local f = e.f
+	if not f then
+		f = fresh(e)
+		e.f = f
+	end
+	if busy and near > 26 and f.kept and f.state == "walk" and f.len == 0 and f.m == e.m and not e.under then
+		f.kept, f.owed = false, dt
+		for k, turn in f.J do
+			J[k] = turn
+		end
+		return f.move
+	end
+	dt += f.owed
+	f.owed = 0
+	if dt ~= was then -- the same for almost all of them
+		was, kv, ks, kr = dt, 1 - exp(-12 * dt), 1 - exp(-4.5 * min(dt, 0.1)), 1 - exp(-9 * dt)
+	end
+	P = f.P
+	if f.m ~= e.m then
+		measure(f, e.m)
+	end
 	if e.kind == "mole" then
 		J.mound = V(0, -4 * s, 0)
-	end
-	if e.under and e.kind ~= "sheet" then -- only the soil shows, and only for the mole
-		J.mound = V(sin(now * 31) * 0.12, 5.9 * s + abs(sin(now * 17)) * 0.25, 0) * A(sin(now * 23) * 0.1, now * 2, 0)
-		return V(0, -6 * s, 0)
-	end
-	if age < 0.65 then
-		return rise(J, e, age / 0.65, s)
-	end
-	if e.dance then
-		return dance(J, e, now, s)
-	end
-	-- The feet go exactly as fast as the ground, so nobody skates
-	local go = clamp(e.v / 3, 0, 1)
-	local amp = p.amp * go
-	local running = e.act == "charge"
-	e.w = (e.w or e.phase) + clamp(e.v / (p.leg * s * 2 * sin(running and 0.95 or p.amp)) * pi, 0, 19) * dt
-	local w = e.w
-	if e.act then
-		local t = now - e.actAt
-		if t < e.actLen + Animate.LINGER[e.act] then
-			return ACTS[e.act](J, t, e.actLen, s, p, w)
+		if e.under then -- only the soil shows
+			J.mound = V(sin(now * 31) * 0.12, 5.9 * s + abs(sin(now * 17)) * 0.3, 0) * A(sin(now * 23) * 0.1, now * 2, 0)
+			f.state = ""
+			f.x, f.z, f.rot = e.x or 0, e.z or 0, e.rot or 0
+			return V(0, -6 * s, 0)
 		end
-		e.act = nil
 	end
-	local f, c = sin(w), cos(w)
-	local l, r = -f * amp, f * amp * (1 - p.limp)
-	legs(J, l, r, max(0, c) * p.knee * go + 0.08, max(0, -c) * p.knee * go * (1 - p.limp) + 0.08, p.wide and p.wide * 0.35)
-	local idle = now * 1.7 + e.phase
-	local up, up2 = p.arm + f * p.wild + sin(idle) * 0.05, p.arm2 - f * p.wild + sin(idle + 1) * 0.05
-	local fore, fore2, body, twist = p.fore, p.fore - (p.wild > 0.6 and 0 or sin(idle) * 0.08), p.lean, f * 0.16 * go
-	local headUp, jaw = -p.lean * 0.7, 0.12 + abs(sin(idle * 1.3)) * 0.14
-	-- Close to somebody: claw at them, one arm after the other. Brutes and bosses use both
-	e.reach = mix(e.reach or 0, near < 3.2 + s and e.kind ~= "bomber" and 1 or 0, 1 - math.exp(-9 * dt))
-	if e.reach > 0.02 then
-		local both = s > 1.2
-		local function claw(u)
-			u %= 1
-			return u < 0.5 and mix(-0.9, -2.5, ease(u * 2)) or u < 0.64 and mix(-2.5, -0.55, ease((u - 0.5) / 0.14)) or mix(-0.55, -0.9, ease((u - 0.64) / 0.36))
+	-- How it moved since the last frame
+	local x, z, rot = e.x or 0, e.z or 0, e.rot or 0
+	local dx, dz, S = x - f.x, z - f.z, f.S
+	local far = sqrt(dx * dx + dz * dz)
+	f.x, f.z, f.turn, f.rot = x, z, (rot - f.rot + pi) % TAU - pi, rot
+	if far > 9 then -- it is suddenly somewhere else
+		far, f.walks = 0, false
+		S[2] = -7 -- a ringmaster who pops up again: chest out
+	elseif dt > 0 then
+		f.v += ((dx * sin(rot) + dz * cos(rot)) / dt - f.v) * kv
+	end
+	f.far = far
+	if dt > 0 then -- springs: 1 leans with every change of speed, 3 leans into corners, 5 is what hangs behind
+		local d, big = min(dt, 0.1), s > 1.4 and 0.6 or 1
+		f.slow += (f.v - f.slow) * ks
+		if e.hitAt and e.hitAt - (f.hitAt or -9) > (s > 1.2 and 0.3 or 0.12) then -- hit: a push for all of them, but no trembling under a hail of nails
+			f.hitAt = e.hitAt
+			local k = s > 1.2 and 4 / s or 12
+			S[2] = max(S[2] - k, -14)
+			S[4] += (f.r1 < 0.5 and k or -k) * 0.45
+			S[6] -= k * 1.6
 		end
-		local u = now * 1.25 + e.phase
-		local a, b = claw(u), claw(both and u or u + 0.5)
-		local hit = max(0, 1 - abs(u % (both and 1 or 0.5) - (both and 0.64 or 0.14)) * 7)
-		up, up2, fore, fore2 = mix(up, a, e.reach), mix(up2, b, e.reach), mix(fore, -0.35, e.reach), mix(fore2, -0.35, e.reach)
-		body += hit * 0.3 * e.reach
-		headUp -= hit * 0.25 * e.reach
-		jaw += hit * 0.45 * e.reach
+		spring(S, 1, clamp((f.v - f.slow) * 0.05, -0.4, 0.3), 130 * big, 9 * big, d)
+		spring(S, 3, -clamp(e.bank or 0, -1, 1) * 0.3 * clamp(abs(f.v) / 5, 0, 1), 110 * big, 9 * big, d)
+		spring(S, 5, S[1], 60 * big, 5.5 * big, d)
 	end
-	arms(J, up, up2, fore, fore2, p.wide or 0.06)
-	-- Hit: snaps back, arms fly up
-	local h = e.hitAt and max(0, 1 - (now - e.hitAt) / 0.26) or 0
-	if h > 0 then
-		h *= h / (s > 1.2 and s * 1.4 or 1)
-		body -= h * 0.6
-		headUp -= h * 0.5
-		J.armL, J.armR = J.armL * A(-h * 0.7, 0, h * 0.6), J.armR * A(-h * 0.7, 0, -h * 0.6)
+	-- What is it doing?
+	local act, t = e.act, 0
+	if act then
+		t = now - e.actAt
+		if t >= e.actLen + Animate.LINGER[act] or act == "charge" and t > e.actLen + 0.3 and abs(f.v) < 16 then
+			e.act, act = nil, nil
+		end
 	end
-	J.body = A(body, twist, -f * p.sway * go + sin(idle) * 0.02)
-	J.head = A(headUp + sin(idle * 0.8) * 0.05, -twist * 0.8 + sin(idle * 0.45) * p.head, f * p.sway * go * 0.7 + sin(idle * 0.6) * p.head * 0.7)
-	J.jaw = A(jaw, 0, 0)
-	if e.kind == "lid" then -- the lid stays up in front, whatever the rest is doing
-		J.armL, J.foreL = A(-0.6 - body + h * 0.8, 0, -0.18), A(-1.0 + sin(idle * 2) * 0.05, 0, -0.35)
+	local dash = act == "charge" and t >= e.actLen
+	local state = age < RISE and "rise" or e.dance and "dance" or act and not OVER[act] and not dash and act or dash and "dash" or "walk"
+	local new = state ~= f.state
+	if new then
+		local soft = f.state ~= "" and dt > 0
+		if soft then
+			for i = 1, N do
+				f.D[i] = P[i]
+			end
+		end
+		f.state, f.at, f.len = state, now, soft and (state == "walk" and 0.24 or 0.14) or 0
 	end
-	local drop = p.leg * s * (1 - cos(amp * f)) -- the hips sink when the legs are apart
-	return V(f * p.sway * 0.8 * s * go, -drop + (p.hop or 0) * abs(c) * s * go, -h * 0.5 * s)
+	-- The pose
+	local wide = (p.wide or 0) * 0.4
+	if state == "rise" then
+		rise(e, f, age / RISE)
+		f.walks = false
+	elseif state == "dance" then
+		rest(wide)
+		local list = SUITS[e.kind]
+		DANCES[list[(e.id or 0) % #list + 1]](now * 7.4 + e.phase * 0.05)
+		f.walks = false
+	elseif state == "walk" or dash then
+		local a = walk(e, f, p, s, now, dt, dash)
+		if dash then -- flat out, head first
+			P[BX], P[HX] = 0.85 + sin(2 * a) * 0.05, -0.75
+			P[ALX], P[ARX], P[FL], P[FR], P[ALZ], P[ARZ], P[JAW] = 0.9 + cos(a) * 0.35, 0.9 - cos(a) * 0.35, -0.5, -0.5, 0.5, 0.5, 0.6
+		else
+			f.reach += ((near < 3.2 + s and e.kind ~= "bomber" and 1 or 0) - f.reach) * kr
+			if act then
+				ACTS[act](t, e.actLen, wide, f, e)
+			elseif f.reach > 0.02 then
+				claw(e, f, s, now)
+			end
+		end
+	else
+		rest(wide)
+		ACTS[act](t, e.actLen, wide, f, e)
+		P[BX] += S[1] * 0.4 -- hits still show
+		f.walks = false
+	end
+	-- The old pose fades out
+	if f.len > 0 then
+		local D = f.D
+		if new then
+			for i = 1, N do
+				D[i] -= P[i]
+			end
+			D[YAW] = (D[YAW] + pi) % TAU - pi
+		end
+		local u = (now - f.at) / f.len
+		if u < 1 and u >= 0 then
+			local k = (1 - u) * (1 - u) * (1 + 2 * u)
+			for i = 1, N do
+				P[i] += D[i] * k
+			end
+		else
+			f.len = 0
+		end
+	end
+	local more = ALSO[e.kind]
+	if more then
+		more(J, e, f, now, s, dt)
+	end
+	local move = apply(J, f, s)
+	f.kept = busy and near > 26
+	if f.kept then
+		table.clear(f.J)
+		for k, turn in J do
+			f.J[k] = turn
+		end
+		f.move = move
+	end
+	return move
 end
 
--- Falling over. Returns the move and true while there is something to see. d: style 0-2, big for bosses
-function Animate.fall(J, d, t)
-	local s, len = d.m.scale, d.big and 1.7 or 0.72
+-- ---------- Falling over ----------
+-- Returns how the model is moved, and nil when there is nothing left to see. d: style 0 to 3, big for bosses, f: what the zombie remembered
+-- 0: flat on the back like a plank. 1: the knees give way, then the face. 2: round and round, then sideways. 3: feet in the air
+local BIG, SMALL = 1.75, 0.8
+Animate.FALLS = 4
+local LAID = { [0] = -1.5, 1.5, -1.45, -1.6 }
+function Animate.fall(J: Many, d: any, t: number)
+	local s, big = d.m.scale, d.big
+	local len = big and BIG or SMALL
 	if t >= len then
 		return nil
 	end
-	local hang = d.big and 0.55 or 0
-	local u = ease((t - hang) / (d.big and 0.4 or 0.27))
-	local over = u + (u >= 1 and sin(min(1, (t - hang) * 3 - 0.9) * pi) * -0.05 or 0) -- a small bounce
-	local wob = hang > 0 and t < hang and sin(t * 30) * 0.12 or 0
-	arms(J, -2.6 * u + wob * 3, -2.2 * u - wob * 3, -0.5 * (1 - u), -0.3, 0.25 + 0.9 * u)
-	legs(J, d.style == 1 and 0.9 * u or -0.45 * u, d.style == 1 and 0.7 * u or -0.12 * u, d.style == 1 and 1.2 * u or 0.7 * u, 0.25 * u, 0.2 * u)
-	J.body, J.head, J.jaw = A(wob, wob, d.style == 1 and 0.12 or 0), A(-0.35 * u, d.style * 0.3 - 0.3, 0), A(0.6, 0, 0)
-	local sink = ease((t - len + 0.24) / 0.24) * 2.6 * s
-	local tip = d.style == 1 and A(over * 1.45, 0, 0) or A(over * -1.5, 0, over * (d.style - 1) * 0.25)
-	return V(0, 0.45 * s * u + sin(min(1, t * 4) * pi) * (d.big and 0 or 1.1) * s - sink, 0) * tip
+	local f, style = d.f, big and 0 or d.style
+	if not f then
+		f = fresh(d)
+		d.f = f
+	end
+	P = f.P
+	if f.m ~= d.m then
+		measure(f, d.m)
+	end
+	if not d.last then -- the pose it was in
+		d.last = true
+		for i = 1, N do
+			f.D[i] = P[i]
+		end
+	end
+	local hang, drop = big and 0.52 or 0, big and 0.4 or style == 3 and 0.42 or 0.32
+	local u = clamp((t - hang) / drop, 0, 1)
+	local down = u ^ 2.2 -- slow at first, like everything that falls
+	local past = t - hang - drop -- since it hit the ground
+	local bounce = past > 0 and past < 0.2 and sin(past / 0.2 * pi) * (big and 0.05 or 0.12) or 0
+	local flop = past > 0 and exp(-7 * past) * sin(past * 30) or 0
+	local reel = big and t < hang and sin(t / hang * pi * 3) or 0 -- a boss first staggers
+	local fly = 1 - clamp(past / 0.12, 0, 1)
+	local hop = style == 3 and 2.2 or style == 1 and 0.25 or 0.9
+	local ll, lr, kl, kr
+	if style == 1 then
+		local knee = ease(t / 0.16)
+		arms(-0.4 - 1.9 * u, -0.2 - 2.0 * u, -0.5 * (1 - u), -0.7 * (1 - u), 0.3 + 0.5 * u)
+		body(0.3 * knee * (1 - u), 0, 0.1)
+		head(-0.4 * u + 0.35 * (1 - u), 0.5 * u, 0, 0.6)
+		ll, lr, kl, kr = mix(-0.55 * knee, 0.1, u), mix(-0.45 * knee, 0.05, u), mix(1.5 * knee, 0.35, u) + flop * 0.5, mix(1.3 * knee, 0.15, u) - flop * 0.4
+	else
+		arms(-1.0 - 1.9 * u + reel * 0.6 + flop * 0.35, -0.8 - 1.8 * u - reel * 0.6 - flop * 0.3, -0.5 * (1 - u), -0.35, 0.35 + 0.8 * u)
+		body(-0.35 * (1 - u) + reel * 0.18, reel * 0.2, reel * 0.12)
+		head(-0.45 * u * fly + 0.3 * bounce * 8 * 0.4 + reel * 0.2, (d.style - 1) * 0.3, reel * 0.2, 0.6)
+		ll, lr, kl, kr = (-0.55 - 0.35 * fly) * u - bounce * 3, (-0.2 - 0.3 * fly) * u - bounce * 1.6, 0.75 * u + abs(flop) * 0.4, 0.35 * u + abs(flop) * 0.3
+		if style == 3 then
+			ll, lr = ll - 0.7 * fly * u, lr - 0.9 * fly * u
+		end
+		if big and t < hang then
+			ll, lr, kl, kr = -0.15 - max(0, reel) * 0.5, -0.15 - max(0, -reel) * 0.5, 0.35 + max(0, reel) * 0.5, 0.35 + max(0, -reel) * 0.5
+		end
+	end
+	P[SQ] = bounce * 0.6
+	local k = 1 - ease(t / 0.12)
+	if k > 0 then
+		for i = 1, JAW do
+			to(i, f.D[i], k)
+		end
+	end
+	J.armL, J.armR, J.foreL, J.foreR = A(P[ALX], P[ALY], P[ALZ]), A(P[ARX], -P[ARY], -P[ARZ]), A(P[FL], 0, 0), A(P[FR], 0, 0)
+	J.body, J.head = A(P[BX], P[BY], P[BZ]), V(0, -P[SQ] * s, 0) * A(P[HX], P[HY], P[HZ])
+	J.legL, J.legR, J.shinL, J.shinR = A(ll, 0, 0.18 * u), A(lr, 0, -0.18 * u), A(kl, 0, 0), A(kr, 0, 0)
+	if f.jaw then
+		J.jaw = A(P[JAW], 0, 0)
+	end
+	local tip = LAID[style] * (down - bounce)
+	local up = (big and 0.75 or 0.5) * down + bump(t, drop) * (big and 0 or hop) + bounce * 1.5 - ease((t - len + 0.26) / 0.26) * (big and 3.4 or 2.6)
+	local dip = big and t < hang and -0.12 or style == 1 and -0.42 * ease(t / 0.16) * (1 - u) * f.leg or 0
+	local at = V(reel * 0.15 * s, (up + dip) * s, 0)
+	if style == 2 then
+		return at * A(0, down * 4 + t * 3, 0) * A(tip, 0, 0.25 * down)
+	end
+	return at * A(tip, 0, (d.style - 1) * 0.15 * down)
 end
 
--- Weapons, birds and pickups
+-- ---------- Weapons, buddies and pickups ----------
 local THING = {}
-function THING.mower(J, e, now)
-	J.front, J.back = A((e.gone / 0.61) % (2 * pi), 0, 0), A((e.gone / 0.83) % (2 * pi), 0, 0)
-	J.fan, J.blade = A(0, now * 31 % (2 * pi), 0), A(0, -now * 43 % (2 * pi), 0)
-	J.body = V(0, abs(sin(now * 47)) * 0.07, 0) * A(sin(now * 39) * 0.018 - 0.02, 0, sin(now * 53) * 0.018 - clamp(e.bank, -1, 1) * 0.08)
+-- What swings on a thing. S: 1 jump, 3 behind (ears, tail, bag), 5 to the side. Returns the time since the last frame
+local function swing(e: any, now: number, up: number?)
+	local dt = clamp(now - (e.tick or now), 0, 0.1)
+	e.tick = now
+	local S = e.S
+	if not S then
+		S = { 0, 0, 0, 0, 0, 0 }
+		e.S, e.slow, e.w, e.was = S, e.v or 0, (e.phase or 0) * 0.37 % 1, e.gone or 0
+	end
+	if dt > 0 then
+		e.slow += (e.v - e.slow) * (1 - exp(-5 * dt))
+		spring(S, 1, up or 0, 170, 15, dt)
+		spring(S, 3, clamp((e.v - e.slow) * 0.07 + S[2] * 0.06, -0.8, 0.8), 90, 7, dt)
+		spring(S, 5, clamp(e.bank or 0, -1, 1), 80, 7, dt)
+	end
+	return dt, S
+end
+local function engine(now: number, q: any) -- a motor that is never quite even
+	return sin(now * 47 * q) * 0.6 + sin(now * 71 * q) * 0.4
+end
+function THING.mower(J: Many, e: any, now: number)
+	local _, S = swing(e, now)
+	local start = clamp((now - (e.born or -9)) / 0.7, 0, 1) -- coughs, and then it runs
+	J.front, J.back = A((e.gone / 0.61) % TAU, clamp(e.bank, -1, 1) * 0.35, 0), A((e.gone / 0.83) % TAU, 0, 0)
+	J.fan, J.blade = A(0, now * 31 * start % TAU, 0), A(0, -now * 43 * start % TAU, 0)
+	local m = engine(now, 1) * (1 + (1 - start) * 2.5)
+	J.body = V(0, abs(m) * 0.07, 0) * A(S[3] * -0.16 + sin(now * 39) * 0.014, 0, m * 0.014 - S[5] * 0.13)
 	return CFrame.identity
 end
-function THING.robot(J, e, now)
-	J.brushL, J.brushR = A(0, -now * 17 % (2 * pi), 0), A(0, now * 17 % (2 * pi), 0)
+function THING.robot(J: Many, e: any, now: number)
+	local _, S = swing(e, now)
+	J.brushL, J.brushR = A(0, -now * 17 % TAU, 0), A(0, now * 17 % TAU, 0)
 	local blink = (now * 0.55 + e.phase) % 1 < 0.045 and -0.45 or 0
-	J.eyes = V(sin(now * 1.3 + e.phase) * 0.12, blink, 0) * A(0, sin(now * 1.3 + e.phase) * 0.2, 0)
-	J.ant = A(sin(now * 9) * 0.22, 0, cos(now * 7.3) * 0.22 - clamp(e.bank, -1, 1) * 0.4)
-	J.body = V(0, abs(sin(now * 12)) * 0.1, 0) * A(clamp(e.v / 30, 0, 1) * 0.07, 0, sin(now * 6) * 0.03)
+	local look = clamp(sin(now * 1.3 + e.phase) * 2.2, -1, 1) -- looks, stops, looks the other way
+	J.eyes = V(look * 0.13 + S[5] * 0.1, blink, 0) * A(0, look * 0.22 + S[5] * 0.25, 0)
+	J.ant = A(-S[3] * 1.5 + sin(now * 9) * 0.1, 0, cos(now * 7.3) * 0.1 - S[5] * 0.7)
+	J.body = V(0, abs(sin(now * 12)) * 0.08, 0) * A(S[3] * -0.3 + clamp(e.v / 30, 0, 1) * 0.06, 0, S[5] * -0.14 + sin(now * 6) * 0.025)
 	return CFrame.identity
 end
-function THING.dog(J, e, now)
-	local go = clamp(e.v / 12, 0, 1)
-	local q = e.gone / (0.95 * e.m.scale) -- a gallop: front pair, back pair
-	local f, b = sin(q), sin(q - 2.2)
-	local idle = 1 - go
-	J.fl, J.fr = A(-f * 0.95 * go, 0, 0), A(-sin(q - 0.45) * 0.95 * go, 0, 0)
-	J.bl, J.br = A(-b * 0.95 * go, 0, 0), A(-sin(q - 2.65) * 0.95 * go, 0, 0)
-	local jump = e.a == 1 and 1 or 0
-	e.jump = mix(e.jump or 0, jump, 0.2)
-	J.body = V(0, abs(sin(q * 0.5 + 0.6)) * 0.5 * go * e.m.scale, 0) * A(sin(q - 0.8) * 0.17 * go - e.jump * 0.28, 0, -clamp(e.bank, -1, 1) * 0.25)
-	J.head = A(-sin(q - 0.8) * 0.14 * go + (e.a == 2 and -0.25 or 0) + e.jump * 0.2, sin(now * 1.7 + e.phase) * 0.35 * idle, sin(now * 1.1 + e.phase) * 0.2 * idle)
-	J.earL, J.earR = A(0, 0, 0.35 * go + sin(q * 1.0) * 0.4 * go), A(0, 0, -0.35 * go - sin(q * 1.0) * 0.4 * go)
-	J.tail = A(-0.2 * go, sin(now * (e.a == 2 and 26 or 17)) * 0.75, 0)
-	return V(0, e.jump * 0.5 * e.m.scale, 0)
+
+-- A stiff leg: on the ground it goes back exactly as fast as the street does. half: half a step, down: part of the time on the ground
+local function paw(u: number, down: number, half: number, long: number, lift: number, s: number)
+	u %= 1
+	local z, y = 0, 0
+	if u < down then
+		z = half * (1 - 2 * u / down)
+	else
+		local t = (u - down) / (1 - down)
+		z, y = half * (2 * t * t * (3 - 2 * t) - 1), lift * sin(pi * t)
+	end
+	local a = z / long
+	local c = sqrt(max(0.1, 1 - a * a))
+	return V(0, (y - long * (1 - c)) * s, 0) * A(-atan2(a, c), 0, 0)
 end
--- Buddies: the cat, hedgehog, raccoon and tortoise trot on four legs, each at its own pace
-local function trot(step, high, roll)
-	return function(J, e, now)
-		local go = clamp(e.v / 10, 0, 1)
-		local q = e.gone / (step * e.m.scale)
-		local a, b = sin(q) * 0.8 * go, sin(q + pi) * 0.8 * go
-		J.fl, J.br, J.fr, J.bl = A(-a, 0, 0), A(-a, 0, 0), A(-b, 0, 0), A(-b, 0, 0)
-		e.jump = mix(e.jump or 0, e.a == 1 and 1 or 0, 0.25)
-		local idle = 1 - go
-		J.body = V(0, abs(sin(q)) * high * go, 0) * A(-e.jump * 0.25, 0, sin(q) * 0.05 * go + sin(now * 2 + e.phase) * 0.015)
-		J.head = A(sin(q * 2) * 0.06 * go + (e.a == 2 and 0.15 or 0), sin(now * 1.3 + e.phase) * 0.45 * idle, sin(now * 0.9 + e.phase) * 0.12 * idle)
-		J.tail = A(sin(now * 3 + e.phase) * 0.12, sin(now * 4.5 + e.phase) * 0.45, 0)
-		J.earL, J.earR = A(0, 0, sin(now * 5) > 0.93 and -0.3 or 0), A(0, 0, sin(now * 4.1 + 1) > 0.93 and 0.3 or 0)
-		return V(0, e.jump * high * 5, 0) * (roll and V(0, 1.2, 0) * A(e.jump * now * 22 % (2 * pi), 0, 0) * V(0, -1.2, 0) or CFrame.identity)
+-- Buddies on four legs: they trot, and gallop when it is far. long: their legs, bouncy: how much the back bends
+local function four(long: number, amp: number, bouncy: number, roll: boolean, tail: number)
+	return function(J: Many, e: any, now: number)
+		local dt, S = swing(e, now, e.a == 1 and 1 or 0)
+		local s = e.m.scale
+		local go, quick = clamp(e.v / 3, 0, 1), clamp(e.v / (long * s * 22), 0, 1)
+		local half, down = long * amp * (0.45 + 0.55 * quick) * go, mix(0.55, 0.26, quick)
+		e.w = (e.w + min((e.gone - e.was) / (2 * max(half, 0.1) / down * s), dt * 6)) % 1
+		e.was = e.gone
+		local w, idle, jump = e.w, 1 - go, S[1]
+		local lift = long * 0.38 * go
+		local late = mix(0.5, 0.14, quick)
+		J.fl, J.fr = paw(w, down, half, long, lift, s), paw(w + late, down, half, long, lift, s)
+		J.bl, J.br = paw(w + 0.5, down, half, long, lift, s), paw(w + mix(1, 0.64, quick), down, half, long, lift, s)
+		local a = w * TAU
+		local rock = cos(a - 0.7) * quick * bouncy -- the back goes up and down in a gallop
+		local bob = mix(cos(2 * a + 0.6) * 0.5, sin(a - 1.2), quick) * bouncy * go
+		local breath = sin(now * 2.3 + e.phase) * 0.02 * idle
+		local crouch = S[2] < 0 and max(0, 0.25 - jump) * -S[2] * 0.12 or 0 -- lands soft
+		J.body = V(0, (bob * long * 0.3 + breath - crouch) * s, 0) * A(rock * -0.24 - S[2] * 0.045 + S[3] * -0.12, S[5] * 0.12, S[5] * -0.22 + sin(a) * 0.05 * go * (1 - quick))
+		local look = clamp(sin(now * 0.8 + e.phase) * 2, -1, 1) * idle
+		J.head = A(rock * 0.2 + cos(2 * a - 0.5) * 0.06 * go + S[3] * 0.2 + (e.a == 2 and 0.18 or 0), look * 0.5 + S[5] * 0.35, sin(now * 0.8 + e.phase - 0.4) * 0.16 * idle)
+		local wag = e.a == 2 and 24 or 6 + 5 * go
+		J.tail = A(S[3] * -0.9 + sin(now * 2.1 + e.phase) * 0.12 * idle - rock * 0.4, sin(now * wag + e.phase) * tail - S[5] * 0.6, 0)
+		local flick = sin(now * 1.9 + e.phase) > 0.96 and sin(now * 40) * 0.25 or 0
+		local flop = S[3] * 0.7 + S[2] * -0.05 + sin(a - 1.6) * 0.22 * quick * bouncy
+		J.earL, J.earR = A(-S[3] * 0.4, 0, flop - flick), A(-S[3] * 0.4, 0, -flop)
+		if roll and jump > 0.05 then -- a ball of spikes
+			return V(0, (jump * 0.9 + 1.2) * s, 0) * A(now * 22 % TAU, 0, 0) * V(0, -1.2 * s, 0)
+		end
+		return V(0, max(0, jump) * long * 1.7 * s, 0)
 	end
 end
-THING.cat, THING.raccoon, THING.hedgehog, THING.tortoise = trot(0.62, 0.3), trot(0.5, 0.2), trot(0.3, 0.12, true), trot(0.4, 0.08)
-function THING.duck(J, e, now)
-	local go = clamp(e.v / 10, 0, 1)
-	local q = e.gone / (0.32 * e.m.scale)
-	J.fl, J.fr = A(-sin(q) * 0.8 * go, 0, 0), A(sin(q) * 0.8 * go, 0, 0)
-	e.jump = mix(e.jump or 0, e.a == 1 and 1 or 0, 0.25)
-	local flap = e.jump * abs(sin(now * 28)) * 1.4 + abs(sin(q)) * 0.25 * go
+THING.cat, THING.raccoon, THING.tortoise = four(0.93, 0.8, 1, false, 0.35), four(0.83, 0.78, 0.8, false, 0.4), four(0.52, 0.6, 0.35, false, 0.3)
+THING.hedgehog, THING.dog = four(0.57, 0.75, 0.5, true, 0.2), four(1.13, 0.82, 1.25, false, 0.75)
+function THING.duck(J: Many, e: any, now: number) -- waddles; the head stays still for a moment and then catches up
+	local dt, S = swing(e, now, e.a == 1 and 1 or 0)
+	local s = e.m.scale
+	local go, quick = clamp(e.v / 3, 0, 1), clamp(e.v / (18 * s), 0, 1)
+	local half, down = 0.55 * (0.5 + 0.5 * quick) * go, mix(0.6, 0.3, quick)
+	e.w = (e.w + min((e.gone - e.was) / (2 * max(half, 0.1) / down * s), dt * 6)) % 1
+	e.was = e.gone
+	local a, jump = e.w * TAU, max(0, S[1])
+	J.fl, J.fr = paw(e.w, down, half, 0.78, 0.3 * go, s), paw(e.w + 0.5, down, half, 0.78, 0.3 * go, s)
+	local q = now * 26
+	local flap = min(1, jump * 1.4) * (0.75 + sin(q + 0.4 * sin(q)) * 0.75) + quick * (0.35 + sin(a * 2) * 0.2) + abs(S[3]) * 0.5
 	J.wingL, J.wingR = A(0, 0, flap), A(0, 0, -flap)
-	J.body = A(0, 0, sin(q) * 0.2 * go)
-	J.head = A(0, sin(now * 1.6 + e.phase) * 0.5 * (1 - go), -sin(q) * 0.12 * go)
-	J.tail = A(0, sin(now * 11) * 0.35, 0)
-	return V(0, e.jump * 1.6, 0)
+	local side = sin(a + 0.2) * go
+	J.body = V(side * 0.09 * s, cos(2 * a + 0.4) * 0.05 * go * s, 0) * A(quick * 0.12 - S[3] * 0.2 - S[2] * 0.05, cos(a) * 0.14 * go, side * -0.2 - S[5] * 0.15)
+	local n = (2 * e.w) % 1
+	local look = clamp(sin(now * 1.1 + e.phase) * 2.5, -1, 1) * (1 - go)
+	J.head = V(0, 0, ((n < 0.3 and n / 0.3 or 1 - (n - 0.3) / 0.7) - 0.5) * 0.26 * go * s) * A(S[3] * 0.3, look * 0.7 + S[5] * 0.4, side * 0.16)
+	J.tail = A(jump * -0.3, (sin(now * 3 + e.phase) > 0.6 or e.a == 2) and sin(now * 24) * 0.45 or side * 0.25, 0)
+	return V(0, jump * 1.7 * s, 0)
 end
-function THING.rocket(_, e, now) -- up, over and down, nose first
+function THING.rocket(_, e: any, now: number) -- up, over and down, nose first. Wobbles on its way up
 	local u = clamp(((e.a or 0) + (now - (e.aAt or now)) * 133) / 100, 0, 1)
-	return V(0, sin(u * pi) * 15, 0) * A(0.25 + u * 2.6, 0, 0) * A(0, now * 14, 0) * V(0, -2.2, 0)
+	local w = (1 - u) * 0.1
+	return V(0, sin(u * pi) * 15, 0) * A(0.25 + 2.6 * ease(u * 0.6 + u * u * 0.4) + sin(now * 37) * w, 0, cos(now * 31) * w) * A(0, now * 14, 0) * V(0, -2.2, 0)
 end
-function THING.gnome(_, e, now) -- sings with its whole body
+function THING.gnome(_, e: any, now: number) -- sings with its whole body: crouches, jumps, leans into the long notes
 	local q = now * 12.5
-	return V(0, abs(sin(q)) * 0.9, 0) * A(sin(q) * 0.12, 0, sin(q * 0.5) * 0.25)
+	local h, n = abs(sin(q)), floor(q / pi)
+	local g = n % 2 == 0 and 1 or -1
+	return V(0, h * 0.95, 0) * A(-0.14 + (1 - h) * 0.2, g * 0.16 * h, g * 0.17 * ease(q / pi - n) + g * -0.085)
 end
-function THING.star(_, e, now)
+function THING.star(_, e: any, now: number)
 	return V(0, sin(now * 6 + e.phase) * 0.3, 0) * A(0, now * 7, 0) * V(0, 2.2, 0) * A(0, 0, now * 9) * V(0, -2.2, 0)
 end
-function THING.bee(_, e, now)
-	return V(0, 2.2 + sin(now * 9 + e.phase) * 0.4, 0) * A(0, 0, sin(now * 31 + e.phase) * 0.22) * V(0, -2.2, 0)
+function THING.bee(_, e: any, now: number) -- a wobbly eight
+	local q = now * 5 + e.phase
+	return V(sin(q) * 0.45, 2.2 + sin(2 * q) * 0.45, 0) * A(cos(2 * q) * 0.2, cos(q) * 0.3, sin(now * 31 + e.phase) * 0.12 - cos(q) * 0.3) * V(0, -2.2, 0)
 end
-function THING.spark(_, e, now)
+function THING.spark(_, e: any, now: number)
 	local k = floor(now * 18 + e.phase)
 	return V(sin(k * 7.1) * 0.15, 2.2 + sin(k * 3.7) * 0.15, 0) * A(k * 1.3, now * 9, k * 0.7) * V(0, -2.2, 0)
 end
-function THING.medal(_, e, now)
+function THING.medal(_, e: any, now: number)
 	return V(0, 2.2, 0) * A(0, now * 5, 0) * A(now * 13 + e.phase, 0, 0) * V(0, -2.2, 0)
 end
-function THING.record(_, e, now)
+function THING.record(_, e: any, now: number)
 	return V(0, 2.2, 0) * A(sin(now * 8 + e.phase) * 0.14, now * 15, 0) * V(0, -2.2, 0)
 end
-function THING.lantern(_, e, now)
-	local lit = (e.a or 0) >= 100
-	return V(0, 0, 0) * A(0, 0, lit and 0 or sin(now * 30) * 0.012 * ((e.a or 0) > 0 and 1 or 0))
+function THING.lantern(_, e: any, now: number)
+	local a = e.a or 0
+	local lit = a >= 100 and now - (e.aAt or -9) -- jumps to its feet when the light comes on
+	return A(0, 0, lit and (lit < 1 and sin(lit * 16) * exp(-5 * lit) * 0.07 or 0) or a > 0 and sin(now * 30) * 0.012 or 0)
 end
-function THING.stand(_, e, now)
+function THING.stand(_, e: any, now: number) -- hit: a short, springy shake
 	local t = now - (e.aAt or -9)
-	return A(0, 0, (e.a or 100) < 100 and t < 0.25 and sin(now * 45) * 0.04 or 0)
+	return A(0, 0, (e.a or 100) < 100 and t < 0.6 and sin(t * 38) * exp(-7 * t) * 0.07 or 0)
 end
-function THING.van(_, e, now)
+function THING.van(_, e: any, now: number)
 	if e.v < 20 then -- broken down: it rolls, or it coughs
 		return A(0, -pi / 2, 0) * A(0, 0, e.a == 1 and sin(now * 14) * 0.025 or max(0, sin(now * 2.2) - 0.9) * sin(now * 50) * 0.15)
 	end
 	return V(0, abs(sin(now * 21)) * 0.3, 0) * A(0, -pi / 2, 0) * A(sin(now * 13) * 0.03, 0, sin(now * 9) * 0.02 + 0.02)
 end
-function THING.boombox(J, e, now)
-	local b = now * 2.1 % 1
-	local hit = max(0, 1 - b * 3.4)
-	J.cones = V(0, 0, hit * 0.3)
-	J.body = V(0, sin(min(1, b * 1.7) * pi) * 0.75, 0) * A(-hit * 0.1, 0, (now * 2.1 // 1 % 2 == 0 and 1 or -1) * sin(min(1, b * 1.7) * pi) * 0.13)
+function THING.boombox(J: Many, e: any, now: number) -- crouches on the beat, jumps, tilts, lands
+	local n = now * 2.1
+	local b = n % 1
+	local hit, up = exp(-9 * b), b > 0.12 and b < 0.72 and sin((b - 0.12) / 0.6 * pi) or 0
+	local g = floor(n) % 2 == 0 and 1 or -1
+	local land = b > 0.72 and exp(-12 * (b - 0.72)) or 0
+	J.cones = V(0, 0, hit * 0.32 + land * 0.1)
+	J.body = V(0, up * 0.95 - hit * 0.06, 0) * A(hit * 0.09 - up * 0.08, g * up * 0.1, g * (up * 0.16 - land * 0.05))
 	return CFrame.identity
 end
-function THING.tramp(J, e, now)
+function THING.tramp(J: Many, e: any, now: number)
 	if e.a ~= e.hopped then -- somebody just bounced
 		e.hopped, e.hopAt = e.a, now
 	end
 	local t = now - (e.hopAt or -9)
-	J.mat = V(0, t < 0.7 and -cos(t * 26) * (0.7 - t) * 0.9 or 0, 0)
+	local give = t < 1.2 and -cos(t * 24) * exp(-3.4 * t) or 0
+	J.mat = V(0, give * 0.62, 0)
+	J.body = A(0, 0, t < 1.2 and sin(t * 24) * exp(-5 * t) * 0.05 or 0)
 	local u = clamp((now - e.born) / 0.35, 0, 1)
 	return V(0, sin(u * pi) * 3.5, 0) * A((1 - u) * -3, 0, 0)
 end
-function THING.kite(J, e, now)
-	J.tail, J.tip = A(sin(now * 3.1 + e.phase) * 0.22, sin(now * 2.3 + e.phase) * 0.4, 0), A(sin(now * 3.1 + e.phase - 1) * 0.3, sin(now * 2.3 + e.phase - 1) * 0.6, 0)
-	return V(0, 10 + sin(now * 1.7 + e.phase) * 0.8, 0) * A(-0.12 + sin(now * 2.2 + e.phase) * 0.1, 0, sin(now * 1.4 + e.phase) * 0.22 - clamp(e.bank, -1, 1) * 0.3)
+function THING.kite(J: Many, e: any, now: number)
+	local _, S = swing(e, now)
+	local q = now * 3.1 + e.phase
+	local pull = clamp(e.v / 25, 0, 1)
+	J.tail = A(sin(q) * 0.2 - pull * 0.12, sin(now * 2.3 + e.phase) * 0.35 - S[5] * 0.6, 0)
+	J.tip = A(sin(q - 1) * 0.3, sin(now * 2.3 + e.phase - 1.1) * 0.55 - S[5] * 0.8, 0)
+	local dive = max(0, sin(now * 0.7 + e.phase)) ^ 8
+	return V(sin(now * 1.1 + e.phase) * 0.6, 10 + sin(now * 1.7 + e.phase) * 0.8 - dive * 1.2, 0) * A(-0.14 + sin(now * 2.2 + e.phase) * 0.08 + dive * 0.4 - S[3] * 0.25, 0, sin(now * 1.4 + e.phase) * 0.2 - S[5] * 0.45)
 end
-function THING.vacuum(J, e, now)
+function THING.vacuum(J: Many, e: any, now: number)
+	local _, S = swing(e, now)
 	local full = (e.a or 0) / 100
-	J.mouth = V(0, 0, sin(now * 37) * 0.1) * A(0, sin(now * 7) * 0.25, 0)
-	J.bag = V(0, full * 0.6 + abs(sin(now * (14 + full * 22))) * (0.1 + full * 0.35), 0) * A(0, 0, sin(now * 23) * full * 0.16)
-	J.body = A(sin(now * 41) * 0.02, 0, sin(now * 33) * (0.02 + full * 0.05))
+	local q = now * (14 + full * 22)
+	J.mouth = V(0, 0, sin(now * 37) * 0.08) * A(S[3] * 0.3 + sin(now * 5) * 0.06, sin(now * 7) * 0.22 + S[5] * 0.4, 0)
+	J.bag = V(0, full * 0.6 + (0.5 + 0.5 * sin(q)) * (0.1 + full * 0.35), 0) * A(-S[3] * 0.5, 0, sin(q * 0.5) * full * 0.16 - S[5] * 0.35)
+	J.body = V(0, abs(engine(now, 0.8)) * 0.05 * (1 + full), 0) * A(sin(now * 41) * 0.015 - S[3] * 0.12, 0, sin(now * 33) * (0.012 + full * 0.05) - S[5] * 0.1)
 	return CFrame.identity
 end
-function THING.pigeon(J, e, now)
-	local big = e.kind == "gull"
-	local q = now * (big and 13 or 23) + e.phase
+function THING.pigeon(J: Many, e: any, now: number)
+	local dt, S = swing(e, now)
+	local gull = e.kind == "gull"
+	local q = now * (gull and 13 or 23) + e.phase
 	if e.a == 1 then -- on top of a zombie: pecks, wings out for balance
-		local peck = max(0, sin(now * 15 + e.phase))
-		J.head, J.tail = V(0, -peck * 0.25, peck * 0.2) * A(peck * 0.95, 0, 0), A(-peck * 0.35, 0, 0)
+		local n = now * 2.4 + e.phase
+		local u = n % 1
+		local peck = u < 0.35 and -0.25 * sin(u / 0.35 * pi) or u < 0.5 and speedup((u - 0.35) / 0.15) or 1 - ease((u - 0.5) / 0.3)
+		J.head, J.tail = V(0, max(0, peck) * -0.25, peck * 0.25) * A(peck * 0.95, 0, 0), A(-peck * 0.4, 0, 0)
 		local up = 0.75 + sin(q * 1.4) * 0.35
-		J.wingL, J.wingR, J.tipL, J.tipR = A(0, 0, up), A(0, 0, -up), A(0, 0, -0.7), A(0, 0, 0.7)
-		J.body = A(0.3 + peck * 0.15, 0, sin(q) * 0.06)
-		return V(0, 1.5 + peck * 0.2, 0)
+		J.wingL, J.wingR, J.tipL, J.tipR = A(0, 0, up), A(0, 0, -up), A(0, 0, -0.55 + sin(q * 1.4 - 0.9) * 0.3), A(0, 0, 0.55 - sin(q * 1.4 - 0.9) * 0.3)
+		J.body = A(0.3 + peck * 0.18, 0, sin(q) * 0.06)
+		return V(0, 1.5 + peck * 0.15, 0)
 	end
-	local flap = (sin(now * 0.9 + e.phase) > (big and 0.1 or 0.75)) and 0.18 or 1 -- glides now and then
-	e.flap = mix(e.flap or 1, flap, 0.15)
-	local a, b = sin(q) * 0.72 * e.flap + 0.1, sin(q - 1.1) * 0.62 * e.flap
-	J.wingL, J.wingR, J.tipL, J.tipR = A(0, 0, a), A(0, 0, -a), A(0, 0, b), A(0, 0, -b)
-	J.body = V(0, -cos(q) * 0.16 * e.flap, 0) * A(-0.1, 0, -clamp(e.bank, -1.2, 1.2) * 0.55)
-	J.head, J.tail = A(0.1, clamp(e.bank, -1, 1) * 0.35, clamp(e.bank, -1, 1) * 0.4), A(sin(q) * 0.12, 0, clamp(e.bank, -1, 1) * 0.3)
+	local want = sin(now * 0.9 + e.phase) > (gull and 0.1 or 0.75) and S[3] < 0.15 and 0.1 or 1 -- glides now and then
+	e.flap = mix(e.flap or 1, want, 1 - exp(-7 * dt))
+	local k = e.flap
+	-- The wing goes down hard and comes up folded. The body is pushed up a moment later
+	local beat = q + 0.45 * sin(q)
+	local a, b = sin(beat) * 0.78 * k + 0.12, (sin(beat - 1.0) * 0.6 - max(0, cos(beat)) * 0.35) * k - 0.08 * (1 - k)
+	local sweep = max(0, cos(beat)) * -0.25 * k
+	J.wingL, J.wingR, J.tipL, J.tipR = A(0, -sweep, a), A(0, sweep, -a), A(0, 0, b), A(0, 0, -b)
+	J.body = V(0, sin(beat + 2.3) * 0.2 * k, 0) * A(-0.1 - S[3] * 0.4 + (1 - k) * 0.12, 0, S[5] * -0.6)
+	J.head = A(0.1 + S[3] * 0.4 - (1 - k) * 0.12, S[5] * 0.35, S[5] * 0.45)
+	J.tail = A(sin(beat + 0.8) * 0.12 * k - S[3] * 0.5, 0, S[5] * 0.35)
 	return V(0, 2.5 + sin(now * 2 + e.phase) * 0.35, 0)
 end
 THING.gull = THING.pigeon
-local function hop(e, now, high, len) -- pops out and lands
-	local u = clamp((now - e.born) / len, 0, 1)
-	return sin(u * pi) * high, u
+
+-- Pops out, lands, and bounces once more. Returns the height and how far along it is
+local function hop(e: any, now: number, high: number, len: number)
+	local t = (now - e.born) / len
+	if t < 1 then
+		return sin(max(0, t) * pi) * high, max(0, t)
+	end
+	return t < 1.5 and sin((t - 1) * TAU) * high * 0.22 or 0, 1
 end
-function THING.coin(_, e, now)
+function THING.coin(_, e: any, now: number)
 	local y, u = hop(e, now, 3.2, 0.4)
 	return V(0, y + 0.4 + sin(now * 3 + e.phase) * 0.3 * u, 0) * A(0, now * 3 + e.phase + (1 - u) * 9, 0)
 end
-function THING.meal(_, e, now)
+function THING.meal(_, e: any, now: number)
 	local y, u = hop(e, now, 3, 0.45)
-	return V(0, y + 0.7 + sin(now * 2.6 + e.phase) * 0.3 * u, 0) * A(0.16, now * 1.3 + e.phase, 0)
+	return V(0, y + 0.7 + sin(now * 2.6 + e.phase) * 0.3 * u, 0) * A(0.16, now * 1.3 + e.phase, sin(now * 2.6 + e.phase - 0.8) * 0.08)
 end
-function THING.toolbox(_, e, now)
+function THING.toolbox(_, e: any, now: number)
 	local y = hop(e, now, 5, 0.6)
-	local q = now % 1.6
-	local up = q < 0.45 and sin(q / 0.45 * pi) or 0 -- hops: pick me up
-	return V(0, y + up * 1.3, 0) * A(0, now * 0.8, up * sin(now * 34) * 0.12)
+	local q = now % 1.6 -- hops: pick me up
+	local ready = q < 0.2 and sin(q / 0.2 * pi) or 0 -- first it shakes with excitement
+	local up = q > 0.2 and q < 0.62 and sin((q - 0.2) / 0.42 * pi) or 0
+	local land = q > 0.62 and exp(-9 * (q - 0.62)) * sin((q - 0.62) * 30) or 0
+	return V(0, y + up * 1.4, 0) * A(up * -0.1, now * 0.8, ready * sin(now * 60) * 0.05 + up * sin(q * 9) * 0.16 + land * 0.09)
 end
 THING.parcel = THING.toolbox
-function THING.crate(_, e, now)
-	local u = clamp((now - e.born) / 0.5, 0, 1)
-	return V(0, (1 - u * u) * 14, 0) * A(0, 0, sin(u * pi * 5) * (1 - u) * 0.12)
+function THING.crate(_, e: any, now: number)
+	local t = (now - e.born) / 0.5
+	if t < 1 then
+		return V(0, (1 - t * t) * 14, 0) * A(0, 0, sin(t * pi * 5) * (1 - t) * 0.12)
+	end
+	local u = t - 1 -- a heavy thump and a rattle
+	return V(0, u < 0.4 and sin(u / 0.4 * pi) * 0.5 or 0, 0) * A(0, 0, u < 1.2 and sin(u * 24) * exp(-5 * u) * 0.06 or 0)
 end
-function THING.banana(_, e, now)
+function THING.banana(_, e: any, now: number)
 	local y, u = hop(e, now, 4.5, 0.42)
-	return V(0, y, 0) * A((1 - u) * 6.28, u * 2, 0)
+	local t = now - e.born - 0.42
+	return V(0, y, 0) * A((1 - u) * TAU, u * 2, t > 0 and t < 1 and sin(t * 18) * exp(-5 * t) * 0.25 or 0)
 end
-function THING.glob(_, e, now)
+function THING.glob(_, e: any, now: number)
 	local q = now * 13 + e.phase
 	return V(0, 2.2 + sin(q) * 0.25, 0) * A(q * 0.6, 0, sin(q * 0.8) * 0.5) * V(0, -2.2, 0)
 end
-function Animate.thing(J, e, now)
+function THING.ticker(J: Many, e: any, now: number) -- jumps up with every tick, and the ticks come faster and faster
+	local left = (e.a or 100) / 100
+	local fast = 1 - left
+	local wild = 0.03 + fast ^ 2 * 0.16
+	local q = now * (9 + floor(fast * 5) * 7)
+	local y, u = hop(e, now, 1.6, 0.35)
+	J.hand = A(0, -fast * TAU, 0)
+	return V(0, y + abs(sin(q)) * wild * 3, 0) * A(0, (1 - u) * 3, sin(q) * wild + (fast > 0.8 and sin(now * 53) * 0.03 or 0))
+end
+function THING.puddle(_, e: any, now: number) -- spreads out, and dries up at the end
+	local u = clamp((now - e.born) / 0.3, 0, 1)
+	return V(0, (u - 1) * 0.25, 0)
+end
+function THING.bubble(_, e: any, now: number)
+	return V(sin(now * 2.1 + e.phase) * 0.2, sin(now * 3 + e.phase) * 0.35, 0) * A(0, now * 1.4 + e.phase, sin(now * 5 + e.phase) * 0.2)
+end
+function Animate.thing(J: Many, e: any, now: number)
 	local fn = THING[e.kind]
 	return fn and fn(J, e, now) or CFrame.identity
 end

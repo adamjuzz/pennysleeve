@@ -218,6 +218,23 @@ S.boat = { { "ball", "e8432f", 0, 2.4, 0, 7.4, 5, 16 }, { "ball", "c98a4b", 0, 3
 S.carousel = { { "cyl", "8a4fd0", 0, 0.6, 0, 18, 1.2, 18 }, { "cyl", "ffd23e", 0, 5.6, 0, 4, 9, 4 }, { "cyl", "ff5d7e", 0, 11, 0, 18.6, 1.4, 18.6 }, { "cyl", "fff6e6", 0, 12.6, 0, 12, 2, 12 }, { "cyl", "ff5d7e", 0, 14.4, 0, 6, 1.8, 6 } }
 S.container = { { "box", "ffffff", 0, 2.85, 0, 5.2, 5.6, 12.4 } }
 S.gazebo = { { "cyl", "e9dcc8", 0, 0.5, 0, 16, 1, 16 }, { "box", "fff6e6", 5, 5, 5, 0.6, 8, 0.6 }, { "box", "fff6e6", -5, 5, 5, 0.6, 8, 0.6 }, { "box", "fff6e6", 5, 5, -5, 0.6, 8, 0.6 }, { "box", "fff6e6", -5, 5, -5, 0.6, 8, 0.6 }, { "cyl", "ff9fc8", 0, 9.6, 0, 17, 1.4, 17 }, { "cyl", "ff9fc8", 0, 11.2, 0, 9, 2, 9 } }
+-- Late arrivals, levels 27 to 57
+S.courier = zombie({ skin = "a4d67a", hair = "ff7a3c", shirt = "2f6fd0", shirtDark = "ffd23e", pants = "33406a" }, 0.95, { { "ball", "ff7a3c", 0, 5.4, -0.1, 2.5, 1.4, 2.6 }, { "box", "ffd23e", 0, 3, -1.3, 1.7, 2, 1.1 }, { "box", "e8432f", 1.2, 2.2, 1.6, 1.1, 1, 1 } })
+S.trolley = zombie({ skin = "8fd0a8", hair = "c3cbd8", shirt = "7a4ad0", shirtDark = "ffb52e", pants = "4a4460" }, 1, { { "ball", "c3cbd8", 0, 5.4, -0.1, 2.6, 1.3, 2.6 }, { "box", "aeb8c8", 0, 2.2, 3, 2.1, 1.5, 2.6 }, { "box", "e8432f", 0, 3, 1.6, 2, 0.25, 0.25 }, { "box", "4bd5f0", 0, 3, 3, 1, 1, 1 } })
+S.paster = zombie({ skin = "d9c27a", hair = "fff6e6", shirt = "f6f1e4", shirtDark = "5a9ad0", pants = "f6f1e4" }, 1.05, { { "box", "fff6e6", 0, 5.7, 0, 2, 0.9, 1.2 }, { "cyl", "8390a5", 1.3, 1, 0.3, 1, 1, 1 }, { "cyl", "ff8fc0", 0, 3.2, -1.1, 0.5, 2.6, 0.5, { rz = 0.3 } } })
+S.washer = zombie({ skin = "b4dc88", hair = "7fdcf5", shirt = "ff9ac0", shirtDark = "e8689c", pants = "8fc4ea" }, 1.05, { { "ball", "7fdcf5", 0, 5.6, -0.2, 2.5, 1.6, 2.4 }, { "box", "e0a35c", 0, 4.4, 1.6, 0.3, 0.7, 0.3 } })
+S.ladder = zombie({ skin = "8fc87a", hair = "7a6a5a", shirt = "f2efe2", shirtDark = "8a5a3a", pants = "3f6f9a" }, 1, { { "box", "e0a24a", 0.7, 4, -1.2, 0.25, 7.6, 0.3 }, { "box", "e0a24a", -0.7, 4, -1.2, 0.25, 7.6, 0.3 }, { "box", "c98a3a", 0, 2, -1.2, 1.4, 0.2, 0.2 }, { "box", "c98a3a", 0, 4.2, -1.2, 1.4, 0.2, 0.2 }, { "box", "c98a3a", 0, 6.4, -1.2, 1.4, 0.2, 0.2 } })
+S.hush = zombie({ skin = "c2d8a0", hair = "2f2440", shirt = "8a3f7a", shirtDark = "ffb52e", pants = "3a3560" }, 0.85, { { "box", "e8432f", 0, 5.8, 0, 1.7, 0.35, 1.3 }, { "box", "ffb52e", 0, 6.1, 0, 1.5, 0.3, 1.1 }, { "box", "2fa58c", 1.1, 2.9, 0.8, 1, 0.9, 1.2 } })
+S.gong = zombie({ skin = "9ccf8a", hair = "f4f2ff", shirt = "8a4f2c", shirtDark = "6b3a20", pants = "5a4a8a" }, 1.4, { { "box", "8a4f2c", 0, 2.6, 0, 3, 3, 2 }, { "cyl", "fffaf0", 0, 3.4, 1.1, 1.8, 0.2, 1.8, { rx = 1.571 } }, { "ball", "ffc62e", 0, 1.9, 1.1, 0.7, 0.7, 0.3 }, { "cyl", "4f8fc4", 0, 6, 0, 2, 1.6, 2 } })
+S.purl = zombie({ skin = "a8d488", hair = "e87a4a", shirt = "c93f8a", shirtDark = "ffd23e", pants = "4a5a9a" }, 1.8, { { "ball", "7a5ad0", 0, 6.7, 0, 2.3, 2.3, 2.3 }, { "cyl", "4bc0c8", 0, 3.5, 0, 2.6, 0.7, 2.4 }, { "cyl", "4bd5f0", 2, 2.6, 1.4, 0.25, 3.6, 0.25, { rx = 1.571 } }, { "cyl", "ffd23e", -2, 2.6, 1.4, 0.25, 3.6, 0.25, { rx = 1.571 } } })
+S.suds = zombie({ skin = "9fd8c0", hair = "e4f4ff", shirt = "f4f7ff", shirtDark = "7fc4f0", pants = "7a5ad0" }, 1.5, { { "box", "f4f7ff", 0, 2.6, 0, 3.3, 3, 2.3 }, { "cyl", "2f4a7a", 0, 2.5, 1.2, 1.9, 0.2, 1.9, { rx = 1.571 } }, { "ball", "ffffff", 0, 6.3, 0, 2.8, 2, 2.4 }, { "ball", "eaf6ff", 0, 7.4, 0, 1.6, 1.6, 1.6 } })
+S.ticker = { { "box", "e8432f", 0, 1.1, 0, 3, 2.2, 3 }, { "box", "ffe27a", 0, 1.1, 0, 0.6, 2.25, 3.05 }, { "cyl", "fffaf0", 0, 2.3, 0, 2, 0.2, 2 }, { "box", "e8432f", 0, 2.45, -0.3, 0.15, 0.1, 0.8 } }
+S.puddle = { { "cyl", "f7e9a8", 0, 0.1, 0, 9, 0.15, 9 }, { "cyl", "fff6cf", 0.5, 0.15, 0, 6.4, 0.15, 6.4 }, { "box", "ff8fc0", 0.7, 0.24, -0.4, 1.9, 0.05, 2.5, { ry = 0.5 } } }
+S.yarn = { { "ball", "7a5ad0", 0, 2.2, 0, 4.4, 4.4, 4.4, { g = "roll" } }, { "cyl", "ff8fc0", 0, 2.2, 0, 4.45, 0.5, 4.45, { g = "roll", rz = 1.571 } }, { "cyl", "9a7af0", 0, 2.2, 0, 4.45, 0.5, 4.45, { g = "roll", rx = 0.6 } } }
+S.bubble = { { "ball", "bfeaff", 0, 2.2, 0, 2, 2, 2 }, { "ball", "ffffff", -0.35, 2.9, 0.5, 0.4, 0.4, 0.4 } }
+S.cheese = { { "cyl", "e8432f", 0, 4, 0, 8, 2.4, 8, { g = "roll", rz = 1.571 } }, { "cyl", "ffd23e", 0, 4, 0, 7.4, 2.6, 7.4, { g = "roll", rz = 1.571 } }, { "cyl", "f0a81f", 0, 5.6, 1, 1.3, 2.7, 1.3, { g = "roll", rz = 1.571 } } }
+S.brolly = { { "cyl", "8a5a3a", 0, 2.4, 0, 0.25, 4.8, 0.25 }, { "cyl", "ff5d7e", 0, 4.2, 0, 9, 0.4, 9 }, { "cyl", "fff6e6", 0, 4.7, 0, 6.4, 0.6, 6.4 }, { "cyl", "4bd5f0", 0, 5.2, 0, 3.2, 0.5, 3.2 } }
+S.steps = { { "box", "e0a24a", 1.5, 9, 0, 0.45, 18, 0.5 }, { "box", "e0a24a", -1.5, 9, 0, 0.45, 18, 0.5 }, { "box", "c98a3a", 0, 3, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 7, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 11, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 15, 0, 2.8, 0.35, 0.35 } }
 -- Weapon pictures reuse the models
 for k, v in require(script.Parent.CornerParts) do
 	S[k] = v
@@ -274,7 +291,7 @@ function Models.build(name, scale, parent, tint)
 		return smooth
 	end
 	local out = { parts = {}, offs = {}, groups = {}, name = name, scale = scale }
-	for i, q in S[name] do
+	for i, q in S[name] or {} do
 		local p = Models.part(q, scale, tint)
 		p.Name = name
 		out.parts[i], out.offs[i], out.groups[i] = p, Models.offset(q, scale), (q[9] or {}).g or ""

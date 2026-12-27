@@ -209,4 +209,4 @@ def bolt():
 
 SHAPES = dict(mower=mower, boombox=boombox, vacuum=vacuum, gnome=gnome, boxgloves=boxgloves, wellies=wellies, raincoat=raincoat, clover=clover, hatcrown=crown, woolhat=woolhat, pinwheel=pinwheel, bolt=bolt)
 SCALE = dict(mower=3.6, boombox=3.6, vacuum=3, gnome=4.4, boxgloves=2.7, wellies=2.8, raincoat=2.8, clover=3, hatcrown=1, woolhat=2.8, pinwheel=2.9, bolt=2.7)
-BUDGET = dict(mower=4300, boombox=3800, vacuum=4200, gnome=2000, boxgloves=1100, wellies=1100, raincoat=1100, clover=900, hatcrown=1400, woolhat=1200, pinwheel=1700, bolt=1100)
+BUDGET = dict(mower=3900, boombox=3800, vacuum=4200, gnome=2000, boxgloves=1100, wellies=1100, raincoat=1100, clover=900, hatcrown=1400, woolhat=1200, pinwheel=1700, bolt=1100)
