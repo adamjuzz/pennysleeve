@@ -47,7 +47,7 @@ The code writes English. `src/shared/Words/init.luau` turns it into Spanish, Bra
 
 ## Models and animation
 
-- `tools/rigs.js` makes the jointed models: the zombies, bosses, birds, mower, robot, boombox and nail gun. After a change run `node tools/export-models.js` and `./build.sh`.
+- `tools/rigs.js` makes the jointed models: the zombies, bosses, birds, mower, robot, boombox and nail gun. After a change run `node tools/export-models.js`, `python3 tools/blender-models.py` and `./build.sh`. The zombies' bodies are in `tools/blender_crowd.py`; what each one wears is in `tools/crowd_a.py`, `crowd_b.py` and `crowd_c.py`, the bosses in `tools/blender_bosses.py`.
 - `src/client/Animate.luau` holds every movement. `GAIT` at the top sets how each zombie walks.
 - `lune run test/moves OUT.json walker:walk,foreman:charge 10 side` draws moves as strips of frames (10 columns; side, front or game).
 - `lune run test/anim` watches every zombie, boss, weapon and buddy move: no broken numbers, sane joints, and feet that do not slide. With `speed` it also prints what 120 zombies cost.

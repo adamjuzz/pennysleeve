@@ -563,7 +563,7 @@ TUNE = {
     'walker2': dict(rips=[[0.95, 0.35, 0.4, 0.1], [-2.5, 0.6, 0.36, 0.1]], gaunt=0.5, nose='hook', noScar=True, lean=0.07),
     'walker3': dict(brow=None, rips=[[2.4, 0.75, 0.3, 0.07]], nose='hook', noScar=True, lean=0.17, leg=1.24),
     'walker4': dict(rips=[[-0.8, 0.5, 0.42, 0.11], [2.6, 0.6, 0.4, 0.1]], gaunt=0.8, noScar=True, nose='stub'),
-    'runner': dict(rips=[[-1.35, 0.35, 0.45, 0.09], [2.3, 0.62, 0.4, 0.1]], leg=1.42, lean=0.17, gaunt=0.5, noScar=True, headSize=0.7),
+    'runner': dict(rips=[[-1.35, 0.35, 0.45, 0.09], [2.3, 0.62, 0.4, 0.1]], leg=1.2, lean=0.17, gaunt=0.5, noScar=True, headSize=0.7),
     'runner2': dict(rips=[[1.0, 0.3, 0.45, 0.08]], leg=1.34, lean=0.13, gaunt=0.5, noScar=True),
     'runner3': dict(hair=dict(c='#3b3150', under=0.35, f=0.2, s=-0.12, b=-0.5, r=1.05, tris=150, wave=[0.06, 12]), rips=[[-0.95, 0.3, 0.42, 0.08]], leg=1.36, lean=0.09, gaunt=0.6, noScar=True),
     'brute': dict(rips=[[-1.15, 0.72, 0.3, 0.12]], leg=1.12, headSize=0.86, lean=0.16, gaunt=0.5, scar=[0.35, 0.45, 0.85, 0.7, 0.72, 0.5]),

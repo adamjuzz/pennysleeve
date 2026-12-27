@@ -16,9 +16,6 @@ import blender_people as B
 from blender_people import A, BONE, INK, MOUTH, Hard, Soft, cone, cut, dim, disc, ell, hair, join, mix, move, path, rgb, smax, smin, sole, step, surface, tooth, tube, turned, unit, yawed
 
 TUNE, DROP, MORE = {}, {}, {}
-for _f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'crowd_*.py'))):
-    _m = importlib.import_module(os.path.basename(_f)[:-3])
-    TUNE.update(getattr(_m, 'TUNE', {})), DROP.update(getattr(_m, 'DROP', {})), MORE.update(getattr(_m, 'MORE', {}))
 NAIL = '#2f2733'
 
 
@@ -451,3 +448,9 @@ def body(o, joints, held):
             S.append(Hard('shin' + k, lambda D, kx=kx, yy=yy, zz=zz_, s=s: tube([[kx - 0.052 * s, yy - 0.016 * s, zz, 0.011 * s], [kx, yy, zz + 0.012 * s, 0.012 * s], [kx + 0.052 * s, yy - 0.016 * s, zz, 0.011 * s]], min(D, 0.69), 1, 4), g_('lace') or '#cfc8b4'))
             S[-1].turn = spin
     return S, F
+
+
+# Last, because these files use what is above
+for _f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'crowd_*.py'))):
+    _m = importlib.import_module(os.path.basename(_f)[:-3])
+    TUNE.update(getattr(_m, 'TUNE', {})), DROP.update(getattr(_m, 'DROP', {})), MORE.update(getattr(_m, 'MORE', {}))

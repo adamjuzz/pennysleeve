@@ -36,6 +36,7 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 |---|---|---|
 | Better models | All 201 remade in Blender, nine new streets, new animation | `tools/blender-*.py`, `src/shared/Mesh/`, `Animate.luau` |
 | "The zombies look stupid" | 25 ordinary zombies: smaller heads, glowing eyes, angry brows, teeth, claws | `tools/blender_people.py` |
+| "Too round and blocky" | All 25 ordinary zombies and 12 bosses again: angular skulls, torn clothes over ribs, long clawed arms, worn props. The plain backup shapes too | `tools/blender_crowd.py`, `tools/crowd_a/b/c.py`, `tools/blender_bosses.py`, `Models.luau` |
 | "Maxed out at the start" | The opening with borrowed strong weapons is gone | `src/server/Fun.luau` |
 | "I can stand still and win" | Tyres are thrown at campers, the crowd grows faster, bosses are tougher | `src/server/Camp.luau`, `Data.HARD` |
 | Found while checking | The menu script did not start: more than 200 locals in `Hud.new`. Pages now sit in `do ... end`; the build checks it | `src/client/Hud.luau`, `tools/room.luau` |
@@ -56,6 +57,9 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 - **`export-models.js` rewrites every model without the Blender finish.** Run `tools/blender-models.py` afterwards. To redo a few:
   copy the finished ones aside, `git checkout HEAD -- src/shared/Mesh`, copy them back. Check:
   `grep -L "Finished in" src/shared/Mesh/*.luau` must print nothing.
+- **The jogger's feet slid with longer legs.** `leg` in `TUNE` (`crowd_a.py`) must stay at 1.2 or less for him. Run `test/anim` after changing any body.
+- **Rebuilding a zombie can differ slightly from the finished file**, because the three `crowd_*.py` files were made apart and are now loaded together.
+  Look at a new picture (`tools/blender-look.py`) before saving one.
 - **Smooth models can fall back to blocks.** They need the owner's ID check and "Allow Mesh / Image APIs". The owner says both are on;
   nobody has confirmed it in the published game.
 - **The menu script stopped loading after merges.** Luau allows 200 locals in one function. Each branch fitted, together they did not.
@@ -66,6 +70,7 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 ## 5. Not checked yet
 
 - Nothing from the latest file has been run in Studio, on a phone, or with real players. The tests use a pretend Roblox (`test/fake.luau`).
+- The new zombies were seen in Blender pictures and pretend game scenes only. How fast a phone draws them is not known.
 - How the tyres look and sound, and how the menu sounds feel, has not been seen or heard in the game.
 - Levels 1 to 3 may be too easy: the bot finished them with 86 to 88% health. Level 1 still sometimes needs a second try.
 
