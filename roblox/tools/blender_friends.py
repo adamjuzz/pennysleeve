@@ -866,3 +866,381 @@ SHAPES = dict(hatcone=cone, hatpan=pan, hatparty=party, hatlamp=lamp, hatbananas
 SCALE = {**{k: 1 for k in SHAPES if k.startswith('hat')}, **{k: 2.9 for k in ('sofa', 'petbed', 'telescope', 'pond', 'bubbler', 'musicbox', 'teatable', 'hammock', 'campfire')}, **{k: 2.3 for k in ('growa', 'growb', 'growc', 'growd')}, **dict(hardhat=2.8, bee=3.2, robot=1.9, plinth=2.6, postbox=2.5)}
 LIFT = dict(bee=2.2)
 BUDGET = {**{k: 1500 for k in SHAPES if k.startswith('hat')}, **{k: 2000 for k in SCALE if SCALE[k] > 1}, **dict(hatfish=1900, hardhat=1500, bee=1500, robot=3300, campfire=2700, musicbox=1900, hatcone=900, sofa=2600, petbed=2300)}
+
+
+# ---------- The island, its garden and the house ----------
+def cbox(c, half, col, r=0.05, rx=0, ry=0, rz=0):
+    """A board with soft edges for 44 triangles: every side keeps its own flat light and the narrow edges blend between them."""
+    h, m = np.array(half, float), turn(rx, ry, rz)
+    r = min(r, h.min() * 0.6)
+    V, N, T, at = [], [], [], {}
+    for a in range(3):
+        for s in (-1, 1):
+            for u in (-1, 1):
+                for w in (-1, 1):
+                    p, n = np.zeros(3), np.zeros(3)
+                    p[a], p[(a + 1) % 3], p[(a + 2) % 3], n[a] = s * h[a], u * (h[(a + 1) % 3] - r), w * (h[(a + 2) % 3] - r), s
+                    k = np.zeros(3, int)
+                    k[a], k[(a + 1) % 3], k[(a + 2) % 3] = s, u, w
+                    at[a, tuple(k)] = len(V)
+                    V.append(p), N.append(n)
+    def add(*q):
+        q = list(q)
+        f = np.cross(V[q[1]] - V[q[0]], V[q[2]] - V[q[0]])
+        if f @ sum(N[i] for i in q) < 0:
+            q.reverse()
+        T.extend([(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)])
+    for a in range(3):
+        b, d = (a + 1) % 3, (a + 2) % 3
+        def key(x, y, z):
+            k = [0, 0, 0]
+            k[a], k[b], k[d] = x, y, z
+            return tuple(k)
+        for s in (-1, 1):
+            add(*[at[a, key(s, u, w)] for u, w in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+            for u in (-1, 1):  # the edge between side b and side d, along a
+                add(at[b, key(-1, s, u)], at[b, key(1, s, u)], at[d, key(1, s, u)], at[d, key(-1, s, u)])
+                for w in (-1, 1):
+                    if a == 0:
+                        add(*[at[q, key(s, u, w)] for q in range(3)])
+    return np.array(V) @ m.T + np.array(c, float), np.array(N) @ m.T, np.array(T), np.tile(hue(col), (24, 1))
+
+
+def plate(line, half, col, at=(0, 0, 0), r=0.05, rx=0, ry=0, rz=0):
+    """A board sawn after an outline (x, y) that goes around without dents; half: half its thickness."""
+    P = np.array(line, float)
+    n, mid, V, N, T = len(P), P.mean(0), [], [], []
+    if sum(P[i][0] * P[(i + 1) % n][1] - P[(i + 1) % n][0] * P[i][1] for i in range(n)) < 0:
+        P = P[::-1]
+    out = []
+    for i in range(n):
+        a, b = P[i] - P[i - 1], P[(i + 1) % n] - P[i]
+        q = np.array([a[1], -a[0]]) / np.linalg.norm(a) + np.array([b[1], -b[0]]) / np.linalg.norm(b)
+        out.append(q / np.linalg.norm(q))
+    for z, inn, nz in ((half, 1, 1), (half - r, 0, 0), (r - half, 0, 0), (-half, 1, -1)):
+        for p, o in zip(P, out):
+            q = p - o * r * inn
+            V.append((q[0], q[1], z)), N.append((0, 0, nz) if nz else (o[0], o[1], 0))
+    for k in range(3):
+        for i in range(n):
+            a, b = k * n + i, k * n + (i + 1) % n
+            T += [(a, a + n, b), (b, a + n, b + n)]
+    T += [(0, i, i + 1) for i in range(1, n - 1)] + [(3 * n, 3 * n + i + 1, 3 * n + i) for i in range(1, n - 1)]
+    m = turn(rx, ry, rz)
+    return np.array(V) @ m.T + np.array(at, float), np.array(N, float) @ m.T, np.array(T), np.tile(hue(col), (len(V), 1))
+
+
+def oval(w, d, r, y, n=7):
+    """The outline of a slab with round corners, seen from above."""
+    a, b, out = w / 2 - r, d / 2 - r, []
+    for cx, cz, s in ((a, b, 0), (-a, b, 1), (-a, -b, 2), (a, -b, 3)):
+        out += [(cx + r * math.cos((s + i / (n - 1)) * H), y, cz + r * math.sin((s + i / (n - 1)) * H)) for i in range(n)]
+        x1, z1 = out[-1][0], out[-1][2]
+        x2, z2 = {0: (-a, b + r), 1: (-a - r, -b), 2: (a, -b - r), 3: (a + r, b)}[s]
+        m = 5 if s % 2 == 0 else 3
+        out += [(x1 + (x2 - x1) * i / m, y, z1 + (z2 - z1) * i / m) for i in range(1, m)]
+    return np.array(out)
+
+
+def layers(rings, col, at=(0, 0, 0), close=True, limit=1.0):
+    """Outlines on top of each other become a skin; from the bottom to the top. close: a flat lid on the last one."""
+    n = len(rings[0])
+    V, T = np.concatenate(rings), []
+    for k in range(len(rings) - 1):
+        for i in range(n):
+            a, b = k * n + i, k * n + (i + 1) % n
+            T += [(a, a + n, b), (b, a + n, b + n)]
+    if close:
+        L = (len(rings) - 1) * n
+        V = np.vstack([V, rings[-1].mean(0)])
+        T += [(len(V) - 1, L + (i + 1) % n, L + i) for i in range(n)]
+    v, nn, t = facets(V, np.array(T), limit)
+    return v + np.array(at, float), nn, t, np.tile(hue(col), (len(v), 1))
+
+
+def mat(x, z, r, y, col, seed, sq=1.0, n=16):
+    """A soft-edged spot of other grass, flat on the ground."""
+    k = lambda a: 1 + 0.07 * math.sin(a * 3 + seed) + 0.05 * math.sin(a * 5 + seed * 2)
+    ring_ = lambda q, h: np.array([(math.cos(a) * r * q * k(a), h, math.sin(a) * r * q * k(a) * sq) for a in np.arange(n) / n * TAU])
+    return layers([ring_(1, 0.0), ring_(0.95, y)], col, (x, 0, z), True, 1.3)
+
+
+def tuft(x, z, h, turn_, col, y=0.0):
+    """Three bent blades of grass."""
+    out = []
+    for i in range(3):
+        a = turn_ + i * 2.1
+        d, s, p = V3(math.sin(a), 0, math.cos(a)), V3(math.cos(a), 0, -math.sin(a)), V3(x, y, z) + V3(math.sin(a), 0, math.cos(a)) * 0.12
+        q = h * (1, 0.75, 0.88)[i]
+        V = np.array([p - s * 0.12, p + s * 0.12, p + V3(0, q * 0.6, 0) + d * 0.1 * q + s * 0.08, p + V3(0, q * 0.6, 0) + d * 0.1 * q - s * 0.08, p + V3(0, q, 0) + d * 0.38 * q])
+        T = np.array([(0, 1, 2), (0, 2, 3), (3, 2, 4)])
+        C = np.array([hue(col) * 0.8] * 2 + [hue(col)] * 2 + [np.minimum(255, hue(col) * 1.15)])
+        N = np.tile(V3(0, 0.9, 0) + d * 0.4, (5, 1))
+        out.append((np.vstack([V, V]), np.vstack([N, N]), np.vstack([T, T[:, ::-1] + 5]), np.vstack([C, C])))
+    return out
+
+
+def leaflet(p, n, a, s, col):
+    """One leaf that lies on a hedge, bent along the middle."""
+    n = n / max(1e-9, np.linalg.norm(n))
+    x = np.cross(n, V3(0.21, 0.3, 0.93))
+    x /= np.linalg.norm(x)
+    y = np.cross(n, x)
+    d, w = x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
+    V = np.array([p - d * s * 0.5, p + w * s * 0.42 - n * s * 0.12, p + d * s * 0.75 - n * s * 0.12, p - w * s * 0.42 - n * s * 0.12, p + n * s * 0.16])
+    T = np.array([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)])
+    if np.cross(V[1] - V[0], V[4] - V[0]) @ n < 0:
+        T = T[:, ::-1]
+    c = hue(col)
+    return V, np.array([n - d * 0.35, n + w * 0.45, n + d * 0.45, n - w * 0.45, n]) / 1.1, T, np.array([c * 0.86, c, np.minimum(255, c * 1.1), c, c * 1.03]).clip(0, 255)
+
+
+def leafy(f, count, size, cols, up=-0.25, seed=3, box=None):
+    """Leaves strewn evenly over a skin."""
+    rng, out, got = np.random.default_rng(seed), [], []
+    lo, hi = box or (f.lo, f.hi)
+    P = rng.uniform(lo, hi, (count * 60, 3))
+    d = f(P)
+    P = P[np.abs(d) < 0.45 * size + 0.1]
+    for _ in range(3):
+        P = P - f(P)[:, None] * out_of(f, P)
+    N = out_of(f, P)
+    for p, n in zip(P, N):
+        if n[1] < up or p[1] < size * 0.3 or any(((p - q) ** 2).sum() < (size * 0.62) ** 2 for q in got):
+            continue
+        got.append(p)
+        out.append(leaflet(p + n * size * 0.05, n, rng.uniform(0, TAU), size * rng.uniform(0.85, 1.15), cols[len(got) % len(cols)]))
+        if len(got) >= count:
+            break
+    return out
+
+
+def bloom(x, z, y, r, col, a0=0.0, stem=True):
+    """A small garden flower: ten corners make five petals, a button in the middle."""
+    V, T = [(0, 0.1 * r, 0)], []
+    for i in range(10):
+        a, q = a0 + i / 10 * TAU, r if i % 2 else r * 0.62
+        V.append((math.sin(a) * q, (0.3 if i % 2 else 0.05) * r, math.cos(a) * q))
+        T.append((0, i + 1, (i + 1) % 10 + 1))
+    V, T = np.array(V), np.array(T)
+    N, c = np.array([(v[0] * 0.5, r, v[2] * 0.5) for v in V]) / r, hue(col)
+    C = np.array([c * 0.85] + [c] * 10)
+    tilt = turn(0.35)
+    out = [(np.vstack([V, V]) @ tilt.T + V3(x, y, z), np.vstack([N, -N]) @ tilt.T, np.vstack([T, T[:, ::-1] + 11]), np.vstack([C, C * 0.8])), bead((x, y + 0.16 * r, z + 0.03 * r), (0.3 * r, 0.2 * r, 0.3 * r), '#ffe27a', 5)]
+    if stem:
+        out.append(rod([(x, 0, z), (x, y, z)], 0.045, '#4f9440', 3))
+    return out
+
+
+def isle():
+    G, extra = '#86c25c', []
+    wob = lambda w, d, r, y, s, k, amp: oval(w, d, r, y) * 1.0 + np.array([(math.sin(i * 1.7 + k) * s, math.sin(i * 2.3 + k) * amp, math.cos(i * 1.3 + k) * s) for i in range(len(oval(w, d, r, y)))])
+    lip = oval(69.8, 46.8, 10.9, -1.35)
+    lip[:, 1] += np.array([-0.55 if i % 2 else 0.15 for i in range(len(lip))])  # the grass hangs over the edge in tongues
+    extra.append(layers([oval(66.5, 43.5, 10, -1.2), lip, oval(70, 47, 11, -0.55), oval(69.7, 46.7, 10.8, -0.14), oval(69, 46, 10.5, 0)], G, (0, 0, 1)))
+    for a, b, col, k in ((((66, 43, 10, -4.7), 0.5), ((66.6, 43.6, 10.2, -1.0), 0.15), '#b67c50', 0), (((57, 35, 9, -7.6), 0.8), ((64.5, 41.5, 9.7, -4.4), 0.5), '#9a6442', 2), (((24, 11, 5, -11.2), 0.9), ((55, 33, 8.6, -7.2), 0.8), '#7f5038', 4)):
+        lo, hi = wob(*a[0], a[1], k, 0.3), wob(*b[0], b[1], k + 2, 0.12)
+        mid = (lo + hi) / 2 * V3(1.03, 1, 1.03)
+        extra.append(layers([lo, mid, hi], col, (0, 0, 1), False, 1.3))
+    extra.append(moved(layers([wob(24, 11, 5, -11.2, 0.9, 4, 0.3)[::-1]], '#6d4430', (0, 0, 1), True)))
+    rng = np.random.default_rng(5)
+    side = [((g * 33.4, -2.9, z), r) for g in (1, -1) for z, r in ((9, 1.1), (-7, 0.8))] + [((x, -3.0, 22.6), r) for x, r in ((-19, 1.2), (-6, 0.8), (11, 1.3), (23, 0.9))]
+    extra += stones(side, ['#c9a88c', '#b3937c'], 7)
+    for i in range(12):
+        g, back = 1 if i % 2 else -1, i < 4
+        extra.append(mat(g * (rng.uniform(10, 26) if back else rng.uniform(25, 28.6)), -15 if back else rng.uniform(-8, 19), rng.uniform(2.6, 4), 0.07 + 0.012 * i, '#92cc66' if i % 3 else '#7ab553', i, rng.uniform(0.6, 0.9), 14))
+    extra += [layers([oval(43.2, 23.2, 8, 0), oval(43, 23, 8, 0.1), oval(42.6, 22.6, 7.8, 0.13)], '#c99a78', (0, 0, 3)), layers([oval(41.6, 21.6, 7.4, 0.1), oval(41.4, 21.4, 7.4, 0.17)], '#a87858', (0, 0, 3))]
+    cols = ['#f0d3b2', '#e8c6a4', '#f5dcc0', '#e3bd9b']
+    for x in range(-5, 6):
+        for z in range(-3, 4):
+            if abs(x) == 5 and abs(z) == 3 or x * x + z * z == 0:
+                continue
+            v, n, t, c = cbox((x * 3.7, 0.17, 3 + z * 3), (1.76, 0.08, 1.41), cols[int(rng.integers(4))], 0.14)
+            v[:, 1] = np.where(v[:, 1] > 0.17, np.where(n[:, 1] > 0.5, 0.25, 0.2), 0.12)
+            low = v[:, 1] < 0.13
+            keep = ~low[t].all(1) & (n[t][:, :, 1].min(1) > -0.5)
+            extra.append((v, n, t[keep], c))
+    for i in range(4):
+        extra.append(mat(0.5 if i % 2 else -0.4, -9.4 - i * 2.0, 1.55, 0.19, cols[i % 2 * 3], i * 1.7, 0.62, 16))
+    extra += [spin([(3.42, 0.12), (3.38, 0.26), (3.25, 0.285), (2.85, 0.285)], 36, '#f5dcc0', (0, 0, 3), limit=0.8), spin([(2.85, 0.285), (2.8, 0.262), (0, 0.262)], 36, '#e8a070', (0, 0, 3), limit=0.8)]
+    s = star(V3(0, 0, 0), V3(0, 0, 1), 2.5, '#ffe2a8', 0.03)
+    extra.append(moved(s, (0, 0.262, 3), rx=-H))
+    return {'extra': {None: extra}}
+
+
+def green():
+    extra, rng = [], np.random.default_rng(12)
+    def fence(x, z, a, n):
+        s, c = math.sin(a), math.cos(a)
+        for i in range(n):
+            q = (i - (n - 1) / 2) * 1.25
+            extra.append(plate([(-0.31, 0), (0.31, 0), (0.31, 2.48), (0, 2.95), (-0.31, 2.48)], 0.14, CREAM if i % 3 else '#fbeeda', (x + c * q, 0, z - s * q), 0.055, ry=a))
+        for y in (0.9, 1.8):
+            extra.append(cbox((x, y, z), (n * 0.625, 0.13, 0.19), '#f0dcc4', 0.05, ry=a))
+    fence(-33.6, 1.2, H, 21), fence(33.6, 1.2, H, 21), fence(-20.6, -21.3, 0, 11), fence(20.6, -21.3, 0, 11)
+    for g in (-1, 1):
+        fence(g * 30.4, -17.6, -g * 0.8, 6)
+    skins = []
+    for g in (-1, 1):  # one long hedge on each side of the way in
+        balls = []
+        for i in range(9):
+            x, z = g * (7.5 + i * 2.5), 23 - max(0, i - 6) * 0.9
+            balls += [egg((x, 0.5, z), (1.5, 0.95 + 0.07 * (i % 3), 1.3)), egg((x + g * 0.8, 0.98 + 0.12 * (i % 2), z + 0.25 * (-1) ** i), (0.8, 0.5, 0.75))]
+        hedge = cut(0.05, join(0.35, *balls), brick((0, -1, 23), (40, 1.0, 8), 0.01))
+        skins.append((hedge, '#57a453', 1))
+        extra += leafy(hedge, 185, 0.62, ('#6fbf62', '#5fae5a', '#82cd70'), -0.1, 3 + g)
+        for i in range(5):
+            x = g * (8.6 + i * 4.3)
+            y = np.linspace(2.4, 0.3, 500)
+            z = 23.35 - max(0, abs(x) - 22.5) * 0.36
+            q = V3(x, y[int(np.argmax(hedge(np.stack([np.full(500, x), y, np.full(500, z)], -1)) < 0))], z)
+            extra += bloom(q[0], q[2], q[1] + 0.05, 0.27, ('#ffffff', '#ff8fc0')[i % 2], i, False)
+    for i in range(74):
+        x, z = rng.uniform(-31, 31), rng.uniform(-17, 21)
+        if abs(x) < 23 and -10 < z < 16 or abs(x) < 14 and z < -13:
+            continue
+        if i % 2:
+            extra.extend(tuft(x, z, rng.uniform(0.75, 1.25), rng.uniform(0, 6), ('#5fa548', '#74b957')[i % 4 // 2]))
+        else:
+            extra.extend(bloom(x, z, rng.uniform(0.6, 0.85), 0.36, ('#ff8fc0', '#ffd23e', '#ffffff', '#8fd0ff')[i // 2 % 4], i))
+    extra.extend(stones([(((1 if i % 2 else -1) * rng.uniform(24, 30), 0.12, rng.uniform(-14, 19)), rng.uniform(0.5, 1)) for i in range(9)], ['#b9a596', '#cbbbad'], 7))
+    return {None: skins, 'extra': {None: extra}}
+
+
+def house():
+    W, E, T_, skins = '#f6c99a', [], '#5fa08c', []
+    # walls with a stone foot and corner boards
+    E += [cbox((0, 1.62, 0), (4.2, 1.5, 1.2), W, 0.05), plate([(1.2, 3.02), (-1.2, 3.02), (-0.3, 4.36)], 4.2, W, r=0.03, ry=-H)]
+    E[-1] = (E[-1][0], E[-1][1], E[-1][2], E[-1][3])
+    for i in range(13):
+        E.append(cbox((-3.96 + i * 0.66, 0.21, 1.14), (0.318, 0.205 - 0.012 * (i % 3), 0.13), ('#c98f74', '#d8a288', '#bd8268')[i * 5 % 3], 0.05))
+    E += [cbox((0, 0.2, -0.06), (4.27, 0.2, 1.17), '#b98068', 0.05), cbox((0, 3.02, 0), (4.275, 0.08, 1.26), CREAM, 0.04)]
+    E += [cbox((g * 4.14, 1.7, 1.17), (0.11, 1.3, 0.09), CREAM, 0.035) for g in (1, -1)]
+    # the roof: rounded tiles, each row lies on the one below
+    Q, reds = V3(0, 4.5, -0.3), ['#e0634e', '#d1523f', '#e8705a', '#d95a46']
+    dn, up = V3(0, -0.6128, 0.79), V3(0, 0.79, 0.6128)
+    E += [cbox((0, 3.7, 0.56), (4.42, 0.05, 1.22), '#a83e2e', 0.03, rx=0.66)]
+    for k in range(6):
+        for i in range(13 + k % 2):
+            x = (i - (12 + k % 2) / 2) * 0.692
+            w, tip = 0.34, 0.48 + 0.4 * k
+            if abs(x) + w > 4.5:
+                x = math.copysign(4.5 - w * 0.55, x)
+                w *= 0.55
+            line = [(-w, -0.62), (-w, -0.24), (-w * 0.62, -0.06), (0, 0), (w * 0.62, -0.06), (w, -0.24), (w, -0.62)]
+            hgt = lambda s: 0.03 + 0.075 * (s + 0.62) / 0.62
+            top = [Q + V3(x + a, 0, 0) + dn * max(0, tip + s) + up * hgt(s) for a, s in line]
+            low = [p - up * 0.09 for p in top]
+            mid_ = Q + V3(x, 0, 0) + dn * (tip - 0.3) + up * (hgt(-0.3) + 0.035)
+            c, V, N, F_ = hue(reds[(i * 7 + k * 3) % 4]), top + [mid_], [], []
+            for a, s in line:
+                N.append(up + V3(a / w * 0.45, 0, 0) + dn * (0.5 if s > -0.1 else 0.1))
+            N.append(up)
+            F_ += [(7, q, q + 1) for q in range(6)]
+            for q in range(1, 5):  # the thick lower rim
+                n = np.cross(top[q + 1] - top[q], up)
+                n = n if n @ dn > 0 else -n
+                b = len(V)
+                V += [top[q], top[q + 1], low[q], low[q + 1]]
+                N += [n / np.linalg.norm(n)] * 4
+                F_ += [(b, b + 2, b + 1), (b + 1, b + 2, b + 3)]
+            V, N, F_ = np.array(V), np.array(N), np.array(F_)
+            f = np.cross(V[F_[:, 1]] - V[F_[:, 0]], V[F_[:, 2]] - V[F_[:, 0]])
+            bad = (f * N[F_].sum(1)).sum(1) < 0
+            F_[bad] = F_[bad][:, ::-1]
+            C = np.tile(c, (len(V), 1))
+            C[8:] *= 0.82
+            E.append((V, N / np.linalg.norm(N, axis=1, keepdims=True), F_, C))
+    for k in range(4):  # the back is simpler: four broad steps
+        s = 0.22 + k * 0.46
+        E.append(cbox(V3(0, 4.5, -0.3) + V3(0, -0.6128, -0.79) * s + V3(0, 0.79, -0.6128) * 0.02, (4.5, 0.05, 0.26), reds[k], 0.03, rx=-0.66 - 0.1))
+    for i in range(12):  # ridge caps
+        E.append(rod([(-4.52 + i * 0.753, 4.56, -0.3), (-4.52 + (i + 1) * 0.753 + 0.04, 4.55, -0.3)], [0.15, 0.125], reds[i % 2 + 1], 7))
+    # the little window in the roof
+    E += [cbox((0, 3.8, 0.45), (0.92, 0.72, 0.64), W, 0.04), cbox((0, 4.46, 0.45), (1.0, 0.05, 0.74), CREAM, 0.03)]
+    bell = spin([(1.5, 4.47), (1.56, 4.53), (1.18, 4.68), (0.72, 4.95), (0.32, 5.24), (0, 5.42)], 4, '#d1523f', limit=0.35, ry=0.7854)
+    E += [(bell[0] * V3(1, 1, 0.85) + V3(0, 0, 0.45), *bell[1:]), bead((0, 5.43, 0.45), 0.075, GOLD, 7)]
+    E += [hoop(0.4, 0.065, CREAM, (0, 3.95, 1.1), 20, 5, rx=H), spin([(0.4, 0), (0, 0.02)], 20, '#ffe9a3', (0, 3.95, 1.1), rx=H), cbox((0, 3.95, 1.13), (0.028, 0.38, 0.03), CREAM, 0.01), cbox((0, 3.95, 1.13), (0.38, 0.028, 0.03), CREAM, 0.01), cbox((0, 3.46, 1.15), (0.5, 0.045, 0.1), CREAM, 0.03)]
+    # the door
+    B = '#3f8fb0'
+    E += [cbox((g * 0.66, 1.2, 1.2), (0.09, 1.15, 0.09), CREAM, 0.03) for g in (1, -1)] + [cbox((0, 2.29, 1.2), (0.78, 0.09, 0.1), CREAM, 0.03), cbox((0, 1.17, 1.2), (0.57, 1.02, 0.07), B, 0.03)]
+    E += [cbox((0, 1.75, 1.275), (0.42, 0.33, 0.02), '#ffe9a3', 0.01), cbox((0, 1.75, 1.29), (0.022, 0.33, 0.02), CREAM, 0.01)] + [cbox((g * 0.22, 0.72, 1.275), (0.17, 0.36, 0.025), '#4fa5c8', 0.02) for g in (1, -1)]
+    E += [bead((0.44, 1.2, 1.32), 0.065, GOLD, 8), cbox((0, 0.07, 1.5), (0.98, 0.075, 0.36), '#d9b08c', 0.04), cbox((0, 0.17, 1.5), (0.5, 0.02, 0.2), '#e0776a', 0.015)]
+    E.append(hoop(0.19, 0.055, '#4f9a4c', (0, 1.75, 1.35), 12, 5, rx=H))
+    wreath = ring((0, 1.75, 1.35), 0.19, 0.055)
+    E += [leaflet(V3(math.sin(a) * 0.2, 1.75 + math.cos(a) * 0.2, 1.4), V3(math.sin(a) * 0.4, math.cos(a) * 0.4, 1), a * 1.7, 0.12, ('#6fbf62', '#5fae5a')[i % 2]) for i, a in enumerate(np.arange(12) / 12 * TAU)]
+    E += [bead((g * 0.07, 1.555, 1.41), (0.075, 0.05, 0.035), '#e8432f', 6, rz=g * 0.5) for g in (1, -1)] + [bead((0, 1.555, 1.43), 0.03, '#ff8a7a', 5)]
+    # the awning: striped cloth with a scalloped edge
+    cloth = lambda i, j: CREAM if i // 2 % 2 else '#ff8a5c'
+    E.append(sheet(lambda u, v: (-1.12 + u * 2.24, 2.92 - v * 0.52, 1.24 + v * 0.86), 14, 1, 0.05, cloth))
+    E.append(sheet(lambda u, v: (-1.12 + u * 2.24, 2.4 - v * (0.13 + 0.09 * abs(math.sin(u * 7 * math.pi))), 2.1 + 0.02 * v), 14, 1, 0.04, cloth))
+    E += [rod([(g * 1.05, 2.1, 1.22), (g * 1.05, 2.4, 2.06)], 0.02, DARK, 4) for g in (1, -1)]
+    # two windows with curtains, shutters and a flower box
+    for g in (1, -1):
+        x = g * 2.55
+        E += [cbox((x, 1.75, 1.2), (0.72, 0.6, 0.03), '#ffe9a3', 0.01), cbox((x, 2.41, 1.22), (0.88, 0.08, 0.1), CREAM, 0.03), cbox((x, 1.09, 1.24), (0.88, 0.06, 0.13), CREAM, 0.03)]
+        E += [cbox((x + s * 0.76, 1.75, 1.22), (0.07, 0.62, 0.075), CREAM, 0.03) for s in (1, -1)] + [cbox((x, 1.75, 1.24), (0.035, 0.6, 0.035), CREAM, 0.015), cbox((x, 1.8, 1.24), (0.7, 0.035, 0.035), CREAM, 0.015)]
+        for s in (1, -1):
+            E.append(sheet(lambda u, v, s=s: (x + s * (0.7 - u * (0.24 + 0.3 * (1 - v) ** 2)), 2.33 - v * 1.1, 1.235 + 0.012 * math.cos(u * 3 * math.pi)), 3, 3, 0.008, '#ffb39a'))
+            E.append(cbox((x + s * 1.04, 1.75, 1.23), (0.17, 0.7, 0.045), T_, 0.025))
+            E += [cbox((x + s * 1.04, 1.75 + k * 0.22, 1.28), (0.12, 0.07, 0.018), '#78b8a4', 0.012, rx=-0.3) for k in (-2, -1, 0, 1, 2)]
+        E.append(cbox((x, 0.92, 1.42), (0.85, 0.14, 0.18), DARK, 0.04))
+        E += [cbox((x + s * 0.6, 0.76, 1.33), (0.05, 0.12, 0.1), '#6d4430', 0.02) for s in (1, -1)]
+        bush = join(0.05, *[egg((x - 0.7 + i * 0.28, 1.07, 1.42), (0.18, 0.13 + 0.02 * (i % 2), 0.16)) for i in range(6)])
+        skins.append((bush, '#4fa552', 0.7))
+        for i in range(7):
+            p = V3(x - 0.72 + i * 0.24, 1.15 + 0.05 * (i % 2), 1.5 - 0.07 * (i % 2))
+            E += moved_all(bloom(0, 0, 0, 0.12, ('#ff6fae', '#ffd23e', '#ffffff')[i % 3], i, False), p, 0.5)
+        E += [leaflet(V3(x - 0.75 + i * 0.17, 1.1 - 0.06 * (i % 2), 1.58), V3(0, 0.5, 1), i * 1.9, 0.16, ('#6fce62', '#57b85a')[i % 2]) for i in range(10)]
+        # a lantern
+        E += [cbox((g * 1.05, 2.16, 1.27), (0.035, 0.12, 0.07), INK, 0.02), lathe([(0, 1.86), (0.06, 1.88), (0.09, 1.93), (0.085, 2.07), (0, 2.08)], 8, '#ffe27a', (g * 1.05, 0, 1.4)), lathe([(0.13, 2.05), (0.05, 2.16), (0, 2.17)], 8, INK, (g * 1.05, 0, 1.4))]
+    # chimney: brick by brick at the corners, with two pots
+    E += [cbox((2.9, 4.55, -0.6), (0.365, 0.62, 0.365), '#c98f74', 0.03), cbox((2.9, 5.21, -0.6), (0.45, 0.085, 0.45), CREAM, 0.03)]
+    E += [cbox((2.9 + 0.3 * (1 if (r + s) % 2 else -1) * (1 if s < 1 else 0.2), 4.36 + r * 0.17 + 0.1, -0.24), (0.1, 0.055, 0.025), '#b5745b' if r % 2 else '#dba78e', 0.015) for r in range(4) for s in (0, 1)]
+    E += [lathe([(0.12, 5.28), (0.1, 5.4), (0.13, 5.44), (0.09, 5.45), (0.07, 5.36), (0, 5.36)], 10, '#b5745b', (2.9 + s * 0.17, 0, -0.6)) for s in (1, -1)]
+    # ivy climbs the left corner
+    ivy = join(0.12, *[egg((-4.05 + 0.13 * math.sin(i * 1.7) + 0.02 * i, 0.25 + i * 0.29, 1.18), (0.24 - 0.008 * i, 0.26, 0.13)) for i in range(10)])
+    skins.append((ivy, '#4f9a4c', 0.9))
+    E += leafy(ivy, 85, 0.17, ('#6fbf62', '#5fae5a', '#82cd70'), -0.6, 9, (V3(-4.5, 0.1, 1.2), V3(-3.5, 3.2, 1.4)))
+    return {None: skins, 'extra': {None: E}}
+
+
+def moved_all(pieces, at, rx=0):
+    return [moved(p, at, rx=rx) for p in pieces]
+
+
+def tramp():
+    P, body, mat_ = '#ff5d7e', [], []
+    cols = [P, '#ffd23e', P, '#4bd5f0']
+    for i in range(16):  # stuffed pads around the rim
+        V, N, T = [], [], []
+        for w in range(4):
+            a, b = (i + w / 3) / 16 * TAU, math.sin(w / 3 * math.pi)
+            for k in range(7):
+                e = -0.7 + k / 6 * (math.pi + 1.4)
+                d = V3(math.sin(a) * math.cos(e), math.sin(e) * 0.75, math.cos(a) * math.cos(e))
+                q = 0.112 + 0.014 * b
+                V.append(V3(math.sin(a) * 0.93, 0.5, math.cos(a) * 0.93) + d * q), N.append(d + V3(math.cos(a), 0, -math.sin(a)) * (w / 1.5 - 1) * 0.3)
+                if w and k:
+                    c = w * 7 + k
+                    T += [(c - 8, c - 7, c), (c - 8, c, c - 1)]
+        V, N, T = np.array(V), np.array(N), np.array(T)
+        f = np.cross(V[T[0][1]] - V[T[0][0]], V[T[0][2]] - V[T[0][0]])
+        body.append((V, N / np.linalg.norm(N, axis=1, keepdims=True), T if f @ N[T[0][0]] > 0 else T[:, ::-1], np.tile(hue(cols[i % 4]), (28, 1))))
+    body.append(hoop(0.9, 0.05, '#8390a5', (0, 0.43, 0), 24, 4))
+    for i in range(6):
+        a = i / 6 * TAU + 0.2
+        d = V3(math.sin(a), 0, math.cos(a))
+        body += [rod([d * 0.9 + V3(0, 0.43, 0), d * 0.95 + V3(0, 0.25, 0), d * 0.98 + V3(0, 0.05, 0)], [0.05, 0.045, 0.045], '#a4b0c4', 7), lathe([(0.075, 0), (0.09, 0.03), (0.07, 0.1), (0.045, 0.12)], 9, INK, d * 0.98), hoop(0.05, 0.018, GOLD, d * 0.945 + V3(0, 0.27, 0), 8, 4)]
+    for i in range(24):  # springs
+        a = i / 24 * TAU
+        d = V3(math.sin(a), 0, math.cos(a))
+        mat_.append(rod([d * r + V3(0, 0.505, 0) for r in (0.71, 0.75, 0.79, 0.87)], [0.012, 0.024, 0.024, 0.012], '#dfe4ee', 4))
+    mat_ += [lathe([(0, 0.47), (0.71, 0.475), (0.735, 0.5), (0.715, 0.525), (0.66, 0.525), (0.3, 0.522), (0, 0.52)], 32, '#4a3f78'), spin([(0.66, 0.522), (0.645, 0.535), (0.62, 0.522)], 32, CREAM, limit=1.2), spin([(0.5, 0.521), (0.49, 0.528), (0.48, 0.521)], 32, '#7a6bb8', limit=1.2)]
+    mat_.append(moved(star(V3(0, 0, 0), V3(0, 0, 1), 0.36, GOLD, 0.12), (0, 0.52, 0), rx=-H))
+    return {'body': [], 'mat': [], 'extra': {'body': body, 'mat': mat_}}
+
+
+SHAPES.update(cornerisle=isle, cornergreen=green, cornerhouse=house, tramp=tramp)
+SCALE.update(cornerisle=1, cornergreen=1, cornerhouse=3.05, tramp=2.75)
+BUDGET.update(cornerisle=5400, cornergreen=7200, cornerhouse=6200, tramp=2000)
