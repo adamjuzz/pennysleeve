@@ -4,7 +4,7 @@
 #   2. the field becomes a fine skin, what nobody can see is cut away, and Blender's decimate brings it down to the budget
 #   3. hats, tools and patches keep the sizes of rigs.js, but get round edges, thickness, and bend around the body
 # Everything is in metres, y up, looking at +z.
-import json, math, os
+import json, math, os, re, sys
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -1132,7 +1132,12 @@ def build(name, rows):
             wy = o['chest'] - 0.04 - o['al'] - o['fl']
             if q['y'] < wy + 0.02 or q['o'].get('hold'):
                 held.add(q['joint'][-1])
-    S, F = body(o, joints, held)
+    crowd = None
+    if name not in BOSS:
+        import blender_crowd as crowd
+        crowd.tune(o)
+        parts = [q for q in parts if not (name in crowd.DROP and crowd.DROP[name](q))]
+    S, F = (crowd or sys.modules[__name__]).body(o, joints, held)
     if name in BOSS:  # bosses get their clothes, hats and tools from tools/blender_bosses.py; rigs.js only knows roughly where they are
         import blender_bosses
         if name in blender_bosses.BOSSES:
@@ -1143,6 +1148,8 @@ def build(name, rows):
     S += extra
     if name in BOSS:  # tools/blender_bosses.py may change or add shapes: shapes(name, o, joints, S) gives the new list
         S = blender_bosses.shapes(name, o, joints, S)
+    elif name in crowd.MORE:
+        S = crowd.MORE[name](o, joints, S)
     # patches and buttons: each lies on what was there before it
     ground = {}
     for s in S:
@@ -1209,7 +1216,7 @@ def build(name, rows):
                 s.keep = seen(v, t, tree, 0.004)
                 s.part = max(0.25, float(s.keep.mean()))
                 s.near = BVHTree.FromPolygons(v.tolist(), t.tolist())
-    want = o.get('tris') or (8200 if name in BOSS else 4700)
+    want = o.get('tris') or (8200 if name in BOSS else 5000)
     least = (0.72, 1.0) if name in BOSS else (0.84, 1.3)  # how coarse and how fine the exact shapes may be
     def everything(D):
         out, shown = [], set()
@@ -1270,8 +1277,13 @@ def build(name, rows):
         while more:
             more = {j for j, (up, _) in joints.items() if up in kids} - kids
             kids |= more
-        c, k_ = A(joints['head'][1]), o.get('headSize', 0.79)
+        c, k_ = A(joints['head'][1]), o['headSize']
         out = [(j, ((m[0] - c) * k_ + c + [0, -0.012, 0.035], *m[1:]) if j in kids else m) for j, m in out]
+        bend = crowd.warp(o, joints)
+        out = [(j, (bend(j, m[0]), *m[1:])) for j, m in out]
+        for j in rows:  # the joints move along. From the numbers of rigs.js, so doing it twice changes nothing
+            at = bend(j, [joints[j][1]])[0] * SCALE
+            rows[j] = re.sub(r'pivot = \{[^}]*\}', 'pivot = { %.3f, %.3f, %.3f }' % tuple(at), rows[j])
     pieces = []
     for j, row in rows.items():
         V, N, T, C, k = [], [], [], [], 0

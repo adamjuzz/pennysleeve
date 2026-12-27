@@ -62,8 +62,9 @@ cam.location, cam.rotation_euler = (w / 2, -60 * math.cos(tilt), h * 0.48 + 60 *
 sc.collection.objects.link(cam)
 sc.camera = cam
 r = sc.render
-r.engine, sc.cycles.samples, sc.cycles.use_denoising = 'CYCLES', 24, False
-r.resolution_x, r.resolution_y = 1500, max(300, int(1500 * (h * 1.18 + 1.6) / (w * 1.06)))
+r.engine, sc.cycles.samples, sc.cycles.use_denoising = 'CYCLES', int(os.environ.get('FINE', 24)), False
+wide = int(os.environ.get('WIDE', 1500))  # WIDE=900 FINE=8 is a quick look
+r.resolution_x, r.resolution_y = wide, max(300, int(wide * (h * 1.18 + 1.6) / (w * 1.06)))
 sc.view_settings.view_transform = 'Standard'
 r.filepath = os.path.abspath(out)
 bpy.ops.render.render(write_still=True)

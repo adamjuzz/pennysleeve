@@ -18,7 +18,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DIR = os.path.join(HERE, '../src/shared/Mesh')
+DIR = os.environ.get('MESH') or os.path.join(HERE, '../src/shared/Mesh')  # MESH: a folder with a copy, to try things
 import blender_people as people  # zombies and bosses are made there
 GROUND = re.compile(r'^(road|pave|yard|corner)')  # floors and houses: only the shade
 CROWD = set('walker walker2 walker3 walker4 runner runner2 runner3 brute spitter bomber lid mole coach trench nurse gran cook frog sheet'.split())  # there are dozens of these at a time
