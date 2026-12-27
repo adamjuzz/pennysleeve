@@ -5,6 +5,8 @@ from sculpt import *
 from buddies import eyes, smile, INK, CREAM
 from toys import flower, star, TAU
 
+rod = tube
+
 H, GOLD, WOOD, DARK = math.pi / 2, '#ffc31f', '#c98a4b', '#8a5a3a'
 around = lambda n, r, y=0.0, off=0.0: [(math.sin(i / n * TAU + off) * r, y, math.cos(i / n * TAU + off) * r) for i in range(n)]
 
@@ -114,6 +116,46 @@ def helix(a, b, r, turns, wire, col, n=5, per=8):
     return tube([a + (b - a) * i / k + (u * math.cos(i / per * TAU) + w * math.sin(i / per * TAU)) * r for i in range(k + 1)], wire, col, n)
 
 
+def tube(points, radii, col, n=8, smooth=0):
+    """A round rod; smooth: how many extra steps between two points."""
+    P = np.array(points, float)
+    R = np.broadcast_to(np.array(radii, float), len(P))
+    if smooth:
+        pad, q, rr = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]]), [], []
+        for i in range(len(P) - 1):
+            a, b, c, d = pad[i:i + 4]
+            for s in range(smooth + 1):
+                x = s / (smooth + 1)
+                q.append(0.5 * (2 * b + (c - a) * x + (2 * a - 5 * b + 4 * c - d) * x * x + (3 * b - a - 3 * c + d) * x ** 3)), rr.append(R[i] + (R[i + 1] - R[i]) * x)
+        P, R = np.array(q + [P[-1]]), np.array(rr + [R[-1]])
+    v, _, t, c = rod(P, R, col, n)
+    key, inv = np.unique(np.round(v, 6), axis=0, return_inverse=True)
+    v, nn, t = facets(key, inv.reshape(-1)[t], 1.35)
+    return v, nn, t, np.tile(hue(col), (len(v), 1))
+
+
+def candy(prof, n, cols, twist=0.0, bulge=0.0, m=2, at=(0, 0, 0)):
+    """Turned like a lathe, but every one of the n fields around has its own colour. twist: turns from the bottom to the top."""
+    out, L = [], len(prof)
+    ang = lambda k, a: a + twist * TAU * k / (L - 1)
+    for i in range(n):
+        V, N, T = [], [], []
+        for k, (r, h) in enumerate(prof):
+            a_, b_ = prof[max(0, k - 1)], prof[min(L - 1, k + 1)]
+            up = np.array([b_[1] - a_[1], a_[0] - b_[0]]) / max(1e-9, math.hypot(b_[1] - a_[1], a_[0] - b_[0]))
+            for w in range(m + 1):
+                a = ang(k, (i + w / m) / n * TAU)
+                q = r + bulge * math.sin(w / m * math.pi)
+                V.append((math.sin(a) * q, h, math.cos(a) * q))
+                s = (w / m - 0.5) * (0.5 if bulge else 0)
+                N.append((math.sin(a + s) * up[0], up[1], math.cos(a + s) * up[0]))
+                if k and w:
+                    c, d = k * (m + 1) + w, (k - 1) * (m + 1) + w
+                    T += [(d - 1, d, c), (d - 1, c, c - 1)]
+        out.append((np.array(V) + np.array(at, float), np.array(N), np.array(T), np.tile(hue(cols[i % len(cols)]), (len(V), 1))))
+    return out
+
+
 def coin(p, n, r, col, deep=0.35, seg=14):
     """A round button lying on a skin."""
     v, nn, t, c = lathe([(r, -0.02), (r, r * deep, r * 0.25), (0, r * deep)], seg, col)
@@ -135,48 +177,41 @@ def disc(c, R, r):
 
 # ---------- Hats ----------
 def cone():
-    base = join(0.16, brick((0, 0.02, 0), (0.85, 0.075, 0.85), 0.07), limb((0, 0.1, 0), (0, 1.42, 0), 0.585, 0.125))
-    base = cut(0.02, base, egg((0, 1.6, 0), (0.085, 0.14, 0.085)))
-    return {None: [(base, '#ff7f1c', 1.4), (band(base, (0, 0.78, 0), (0, 1, 0), 0.155, 0.016), '#fff6e6', 0.9), (band(base, (0, 1.2, 0), (0, 1, 0), 0.085, 0.014), '#fff6e6', 0.7)]}
+    O, W = '#ff7f1c', '#fff6e6'
+    base = join(0.1, brick((0, 0.02, 0), (0.85, 0.075, 0.85), 0.07), disc((0, 0.1, 0), 0.72, 0.05))
+    at = lambda y: 0.6 - 0.47 * (y - 0.1) / 1.42
+    def part(a, b, c, more=0.0):
+        return spin([(at(a) + more * 0.2, a), (at(a) + more, a + 0.015), (at(b) + more, b - 0.015), (at(b) + more * 0.2, b)], 26, c, limit=0.7)
+    extra = [spin([(0.76, 0.11), (0.66, 0.13), (0.61, 0.17), (at(0.24), 0.24)], 26, O), spin([(at(0.24), 0.24), (at(0.62), 0.62)], 26, O), part(0.62, 0.94, W, 0.014), spin([(at(0.94), 0.94), (at(1.12), 1.12)], 26, O), part(1.12, 1.3, W, 0.012),
+             lathe([(at(1.3), 1.3), (at(1.5), 1.5), (0.12, 1.55), (0.085, 1.55), (0.07, 1.45), (0, 1.44)], 20, O)]
+    for i in range(4):
+        a = (i + 0.5) * H
+        extra.append(lathe([(0.13, 0.07), (0.12, 0.115, 0.02), (0, 0.12)], 12, '#ff9a45', (math.sin(a) * 0.93, 0, math.cos(a) * 0.93)))
+    return {None: [(base, O, 1)], 'extra': {None: extra}}
 
 
 def pan():
     iron, extra = '#3f394c', []
     extra.append(lathe([(0, -0.08), (0.74, -0.08, 0.08), (0.93, 0.27, 0.05), (0.99, 0.31, 0.04), (0.97, 0.36, 0.04), (0.88, 0.33, 0.05), (0.72, 0.06, 0.12), (0, 0.05)], 28, iron))
     extra.append(hoop(0.95, 0.035, '#6b6280', (0, 0.345, 0), 28, 5))
-    white = join(0.12, *[egg((x, 0.09, z), (r, 0.075, r)) for x, z, r in ((0.12, 0.1, 0.3), (-0.12, 0.22, 0.2), (0.34, -0.02, 0.18), (0.2, 0.32, 0.17), (-0.05, -0.08, 0.17))])
-    yolk = egg((0.11, 0.15, 0.13), (0.17, 0.13, 0.17))
+    extra += [spin([(0.36, 0.05), (0.38, 0.075), (0.34, 0.1), (0.2, 0.115), (0, 0.12)], 26, '#fffdf5', (0.14, 0, 0.12), limit=1.2, wave=lambda k, a: (0.05 * math.sin(a * 3 + 1) + 0.045 * math.sin(a * 5) if k < 3 else 0, 0)), bead((0.12, 0.13, 0.13), (0.17, 0.12, 0.17), '#ffb81f', 14)]
     handle = join(0.05, bow([(0, 0.22, -0.88), (0, 0.27, -1.1), (0, 0.33, -1.32)], [0.09, 0.075, 0.085], 5), egg((0, 0.2, -0.93), (0.19, 0.1, 0.1)))
     grip = bow([(0, 0.33, -1.3), (0, 0.38, -1.6), (0, 0.4, -1.95), (0, 0.38, -2.12)], [0.105, 0.125, 0.115, 0.09], 5)
     extra += [hoop(0.075, 0.03, '#d5d3dd', (0, 0.38, -2.24), 12, 5), bead((0.09, 0.27, -0.86), 0.04, '#d5d3dd', 7), bead((-0.09, 0.27, -0.86), 0.04, '#d5d3dd', 7), bead((0.17, 0.25, 0.2), (0.04, 0.025, 0.04), '#fff6d0', 7)]
     for x, d, c in ((0, 0, '#c4483a'), (0.055, 0.012, '#ffc9b0')):  # a slice of bacon
         q = [(-0.52 + x + 0.03 * math.sin(i * 1.7), 0.1 + d + 0.045 * math.sin(i * 1.5), -0.42 + i * 0.12) for i in range(8)]
         extra.append(blade(q, [0.05 if d else 0.12] * 8, c, 0.03, 0.0, 0.8))
-    return {None: [(white, '#fffdf5', 1.2), (yolk, '#ffb81f', 1), (handle, iron, 0.7), (grip, '#e8432f', 0.9)], 'extra': {None: extra}}
+    return {None: [(handle, iron, 0.7), (grip, '#e8432f', 0.9)], 'extra': {None: extra}}
 
 
 def party():
     body = limb((0, 0.12, 0), (0, 1.4, 0), 0.59, 0.07)
     body = cut(0.01, body, brick((0, -0.52, 0), (1, 0.48, 1), 0.005))
-    def twist(p):
-        a = np.arctan2(p[..., 0], p[..., 2]) / TAU
-        t = (p[..., 1] / 0.62 - a) % 1
-        return (np.abs(t - 0.5) - 0.17) * 0.62 * 0.7
-    sash = patch(body, F(twist, body.lo, body.hi), 0.012, 0.012)
-    tuft = join(0.05, *[egg(V3(0, 1.52, 0) + V3(math.sin(a) * math.cos(b), math.sin(b), math.cos(a) * math.cos(b)) * 0.13, 0.115) for a, b in [(i * 2.4, math.asin(1 - (i + 0.5) / 6)) for i in range(12)]])
-    frill = lathe([(0.5, -0.03), (0.6, 0.0), (0.76, 0.02, 0.02), (0.74, 0.07, 0.02), (0.56, 0.1)], 42, '#fff6e6', wave=lambda k, a: (0, 0.05 * math.sin(a * 14) * (1 if 2 <= k <= 6 else 0)))
-    dots = []
-    for i in range(7):
-        a, y = i * 2.4 + 0.5, 0.24 + i * 0.13
-        y = (math.floor(y / 0.62) + (a / TAU if a / TAU < 1 else a / TAU % 1)) * 0.62
-        y = y if y > 0.2 else y + 0.62
-        r = 0.6 - 0.41 * (y - 0.1)
-        d = V3(math.sin(a), 0.38, math.cos(a))
-        q = V3(math.sin(a) * r, y, math.cos(a) * r)
-        for _ in range(4):
-            q = q - out_of(body, q) * body(q[None])[0]
-        dots.append(coin(q, d, 0.065, ('#4bd5f0', '#9be05a', '#fff6e6')[i % 3], 0.22, 10))
-    return {None: [(body, '#ff6fae', 1), (sash, '#ffd23e', 1.4), (tuft, '#4bd5f0', 1.1)], 'extra': {None: [frill, *dots]}}
+    cols = ['#ff6fae', '#ffd23e', '#ff6fae', '#4bd5f0', '#ff6fae', '#9be05a']
+    stripes = candy([(0.59 - 0.52 * k / 7, 0.02 + 1.42 * k / 7) for k in range(8)], 12, cols, 0.42)
+    frill = lathe([(0.5, -0.03), (0.6, 0.0), (0.76, 0.02), (0.74, 0.07), (0.56, 0.1)], 42, '#fff6e6', limit=1.2, wave=lambda k, a: (0, 0.05 * math.sin(a * 14) * (1 if k in (2, 3) else 0)))
+    puffs = [bead(V3(0, 1.5, 0) + V3(math.sin(a) * math.cos(b), math.sin(b), math.cos(a) * math.cos(b)) * 0.12, 0.105, ('#ffe27a', '#ffd23e')[i % 2], 7) for i, (a, b) in enumerate([(i * 2.4, math.asin(1 - (i + 0.5) / 5.5)) for i in range(9)])]
+    return {'extra': {None: [*stripes, frill, *puffs]}}
 
 
 def lamp():
@@ -197,7 +232,7 @@ def bananas():
         a = i / 7 * TAU
         s, c = math.sin(a), math.cos(a)
         out = [(0.68, 0.0), (0.79, 0.2), (0.86, 0.42), (0.85, 0.64), (0.76, 0.83), (0.68, 0.92), (0.65, 0.98)]
-        b = tube([(s * r, y, c * r) for r, y in out], [0.1, 0.145, 0.155, 0.14, 0.1, 0.045, 0.04], '#ffd23e', 6)
+        b = tube([(s * r, y, c * r) for r, y in out], [0.1, 0.145, 0.155, 0.14, 0.1, 0.045, 0.04], '#ffd23e', 7)
         b = tint(b, lambda v: v[:, 1] > 0.895, '#6b4a3a')
         extra.append(tint(b, lambda v: v[:, 1] < 0.1, '#d8d24a'))
         a += TAU / 14
@@ -234,14 +269,17 @@ def fish():
     extra = [lathe([(0, -0.1), (0.5, -0.08, 0.1), (0.8, 0.2, 0.2), (0.87, 0.5, 0.2), (0.76, 0.86, 0.15), (0.64, 0.99)], 28, '#9fe0f6'),
              hoop(0.66, 0.055, '#e8fbff', (0, 1.02, 0), 24, 5), spin([(0.63, 0.97), (0.36, 0.955), (0.2, 0.975), (0, 0.97)], 20, '#4fb9e2')]
     bowl = join(0.1, egg((0, 0.42, 0), (0.86, 0.6, 0.86)))
-    sand = [bead((math.sin(a) * 0.6, 0.02 + 0.03 * (i % 2), math.cos(a) * 0.6), (0.16, 0.12, 0.16), ('#f3d9a0', '#e8c684')[i % 2], 7) for i, a in enumerate(np.arange(12) / 12 * TAU)]
+    sand = [spin([(0.5, -0.11), (0.73, -0.05), (0.79, 0.07), (0.7, 0.16)], 30, '#f3d9a0', limit=1.3, wave=lambda k, a: (0.02 * math.sin(a * 9), 0.03 * math.sin(a * 5) if k == 3 else 0))]
     O, W = '#ff8a1f', '#fff6e6'
     # one fish looks over the edge
     body = join(0.06, egg((0.0, 1.12, 0.04), (0.23, 0.27, 0.3), rx=-0.35), egg((0, 1.0, -0.12), (0.17, 0.2, 0.24)))
     tail = join(0.03, *[bow([(0, 0.98, -0.28), (g * 0.1, 1.14, -0.42), (g * 0.19, 1.3, -0.45)], [0.05, 0.06, 0.035], 4) for g in (1, -1)])
     fin = join(0.03, bow([(0, 1.34, 0.0), (0, 1.46, -0.08), (0, 1.44, -0.18)], [0.05, 0.045, 0.02], 4))
-    skins = [(body, O, 1.4), (tail, '#ffb04a', 0.8), (fin, '#ffb04a', 0.7), (patch(body, egg((0, 1.0, 0.3), (0.16, 0.14, 0.2)), 0.008), W, 0.7), *eyes(body, 0.115, 1.2, 0.055, '#ffffff'),
+    skins = [(body, O, 1.4), (tail, '#ffb04a', 0.8), (fin, '#ffb04a', 0.7), (patch(body, egg((0, 1.0, 0.3), (0.16, 0.14, 0.2)), 0.008), W, 0.7), 
              *[(egg((g * 0.27, 1.05, 0.05), (0.11, 0.03, 0.07), rz=g * -0.5), '#ffb04a', 0.7) for g in (1, -1)], (ring((0, 1.09, 0.35), 0.035, 0.016), '#d95f10', 0.6)]
+    for g in (1, -1):
+        q = front(body, g * 0.115, 1.2, 1.5)
+        extra += [bead(q, (0.08, 0.09, 0.05), '#ffffff', 9), bead(q + V3(0, 0, 0.032), (0.05, 0.06, 0.028), INK, 8), bead(q + V3(0.016, 0.025, 0.054), 0.018, '#ffffff', 5)]
     # the other swims past the window
     def swim(x, y, g, s):
         f = join(0.03, egg((x, y, 0), (0.19 * s, 0.12 * s, 1)), limb((x - g * 0.17 * s, y, 0), (x - g * 0.32 * s, y + 0.08 * s, 0), 0.03, 0.05 * s), limb((x - g * 0.17 * s, y, 0), (x - g * 0.32 * s, y - 0.08 * s, 0), 0.03, 0.05 * s))
@@ -314,9 +352,9 @@ def cake():
     extra = [lathe([(0, -0.1), (0.6, -0.1), (1.02, -0.06, 0.03), (1.04, -0.02, 0.02), (0.8, -0.03), (0, -0.03)], 24, '#e9f4fb'),
              spin([(0.84, -0.04), (0.85, 0.16), (0.84, 0.4)], 26, '#ff8fc0'), spin([(0.55, 0.52), (0.56, 0.68), (0.55, 0.9)], 22, '#ffe07a')]
     def icing(r, y, n, m, d, col):  # runs down the side
-        drip = lambda k, a: (0, (0.5 + 0.5 * math.sin(a * m + math.sin(a * 2) * 0.8)) * d) if k < 3 else (0, 0)
-        return lathe([(r - 0.02, y - d - 0.08), (r + 0.045, y - d - 0.06), (r + 0.05, y - d), (r + 0.035, y - 0.02, 0.05), (r - 0.05, y + 0.02), (0, y + 0.02)], n, col, wave=drip, limit=1.2)
-    extra += [icing(0.85, 0.5, 32, 8, 0.17, '#fff6e6'), icing(0.56, 0.96, 24, 6, 0.14, '#ff9fcb')]
+        drip = lambda k, a: (0, (0.5 + 0.5 * math.sin(a * m + math.sin(a * 2) * 0.8)) * d) if k < 2 else (0, 0)
+        return lathe([(r - 0.02, y - d - 0.08), (r + 0.05, y - d - 0.04), (r + 0.04, y - 0.03, 0.05), (r - 0.05, y + 0.02), (0, y + 0.02)], n, col, wave=drip, limit=1.2)
+    extra += [icing(0.85, 0.5, 48, 8, 0.17, '#fff6e6'), icing(0.56, 0.96, 36, 6, 0.14, '#ff9fcb')]
     for i, p in enumerate(around(12, 0.86, 0.0)):
         extra.append(bead(p, (0.1, 0.09, 0.1), '#fff6e6' if i % 2 else '#ffd0e4', 6))
     for i, (x, y, z) in enumerate(around(6, 0.4, 1.02)):
@@ -337,7 +375,7 @@ def trophy():
     extra[1] = tint(extra[1], lambda v: (np.hypot(v[:, 0], v[:, 2]) < 0.65) & (v[:, 1] > 0.79) & (np.hypot(v[:, 0], v[:, 2]) < 0.4 + (v[:, 1] - 0.95) * 0.7), '#e59a12')
     for g in (1, -1):
         p = np.array([(0.68, 1.42, 0), (0.86, 1.5, 0), (1.03, 1.38, 0), (1.03, 1.14, 0), (0.88, 0.95, 0), (0.7, 0.9, 0), (0.56, 0.96, 0)]) * V3(g, 1, 1)
-        extra.append(tube(p, [0.05, 0.06, 0.07, 0.07, 0.06, 0.05, 0.045], '#ffb01f', 7))
+        extra.append(tube(p, [0.05, 0.06, 0.07, 0.07, 0.06, 0.05, 0.045], '#ffb01f', 6, 1))
         extra += [bead((g * 0.93, 1.52, 0), 0.06, '#ffe07a', 7)]
     cup = limb((0, 0.7, 0), (0, 1.5, 0), 0.38, 0.7)
     p = V3(0, 1.14, 0.655)
@@ -401,21 +439,24 @@ def hardhat():
     Y = '#ffc31f'
     shell = join(0.03, egg((0, 0.06, -0.01), (0.49, 0.55, 0.52)), *[bow([(x, 0.2, 0.46), (x * 0.9, 0.47, 0.32), (x * 0.8, 0.6 - abs(x) * 0.35, 0), (x * 0.9, 0.47, -0.34), (x, 0.2, -0.47)], [0.03, 0.055, 0.06, 0.055, 0.03], 5) for x in (0, 0.17, -0.17)])
     shell = cut(0.02, shell, brick((0, -0.5, 0), (1, 0.53, 1), 0.01))
-    brim = lathe([(0.44, 0.0), (0.58, 0.0, 0.02), (0.62, 0.035, 0.03), (0.58, 0.075, 0.03), (0.47, 0.1)], 28, Y, wave=lambda k, a: (0.16 * max(0, math.cos(a)) ** 3 * (0 if k in (0,) else 1 if k < 9 else 0), -0.03 * max(0, math.cos(a)) ** 2), limit=1.2)
+    brim = lathe([(0.3, 0.02), (0.58, 0.0, 0.02), (0.62, 0.035, 0.03), (0.58, 0.075), (0.47, 0.1)], 28, Y, wave=lambda k, a: (0.16 * max(0, math.cos(a)) ** 3 * (0 if k in (0, 6) else 1), -0.03 * max(0, math.cos(a)) ** 2 * (k < 6)), limit=1.2)
     p, n = on(shell, 0, 0.27)
     lampy = [lathe([(0.17, -0.06), (0.17, 0.06, 0.03), (0.12, 0.07)], 18, '#4a4152', p, rx=math.atan2(n[2], n[1])), lathe([(0.125, 0.05), (0.09, 0.085), (0, 0.095)], 16, '#fff3b0', p, rx=math.atan2(n[2], n[1]))]
-    strap = band(shell, (0, 0.13, 0), (0, 1, 0), 0.035, 0.012)
-    return {None: [(shell, Y, 1.4), (strap, '#e8432f', 0.8)], 'extra': {None: [brim, *lampy]}}
+    strap = spin([(0.485, 0.085), (0.505, 0.1), (0.5, 0.15), (0.475, 0.165)], 28, '#e8432f', limit=1.0)
+    strap = (strap[0] * V3(1, 1, 1.06), *strap[1:])
+    return {None: [(shell, Y, 1.4)], 'extra': {None: [brim, strap, *lampy]}}
 
 
 # ---------- The bee and the robot ----------
 def bee():
     Y, K = '#ffc62e', '#3a2d45'
-    body = join(0.05, egg((0, 0, -0.06), (0.27, 0.26, 0.33)), egg((0, 0.01, 0.1), (0.24, 0.235, 0.22)))
+    half = lambda z: 0.275 * math.sqrt(max(0, 1 - ((z + 0.05) / 0.36) ** 2)) ** 0.85
+    cut_ = [(-0.405, -0.3, K), (-0.3, -0.21, Y), (-0.21, -0.12, K), (-0.12, -0.02, Y), (-0.02, 0.07, K), (0.07, 0.29, Y)]
+    coat = [spin([(half(a + (b - a) * q), a + (b - a) * q) for q in (0, 0.33, 0.67, 1)], 18, c, axis='z', limit=1.4) for a, b, c in cut_]
     head = join(0.05, egg((0, 0.05, 0.33), (0.215, 0.2, 0.18)))
-    skins = [(body, Y, 1.3), (band(body, (0, 0, -0.05), (0, 0.1, 1), 0.05, 0.012), K, 0.8), (band(body, (0, 0, -0.23), (0, 0.1, 1), 0.045, 0.012), K, 0.7), (join(0.03, limb((0, 0, -0.36), (0, -0.01, -0.5), 0.07, 0.012)), K, 0.5), (head, '#ffd95a', 1.2),
+    skins = [(join(0.03, limb((0, 0, -0.36), (0, -0.01, -0.5), 0.07, 0.012)), K, 0.5), (head, '#ffd95a', 1.2),
              *eyes(head, 0.095, 0.075, 0.05), smile(head, -0.02, 0.05, 0.022, 0.009, K), *[(patch(head, egg((g * 0.15, 0.0, 0.45), (0.035, 0.025, 0.09)), 0.005), '#ff9a6a', 0.5) for g in (1, -1)]]
-    extra = [hoop(0.2, 0.055, '#fff3d0', (0, 0.03, 0.2), 14, 5, rx=H)]
+    extra = [*coat, hoop(0.19, 0.055, '#fff3d0', (0, 0.03, 0.2), 14, 5, rx=H)]
     for g in (1, -1):
         extra += [tube([(g * 0.06, 0.22, 0.36), (g * 0.09, 0.33, 0.4), (g * 0.13, 0.38, 0.47)], 0.014, K, 5), bead((g * 0.135, 0.39, 0.485), 0.035, K, 6),
                   bead((g * 0.3, 0.33, 0.02), (0.25, 0.022, 0.13), '#dff5ff', 14, rz=g * 0.62, ry=g * 0.35), bead((g * 0.24, 0.24, -0.14), (0.17, 0.02, 0.095), '#c9ecfb', 12, rz=g * 0.45, ry=g * 0.8)]
@@ -440,7 +481,7 @@ def robot():
     look, lids = [], []
     for g in (1, -1):
         ball = egg((g * 0.25, 0.82, 0.44), (0.215, 0.235, 0.2))
-        look += [(ball, '#fffdf4', 1), (cut(0.01, grow(ball, 0.02), brick((g * 0.25, 0.62, 0.6), (0.4, 0.315, 0.6), 0.01, rz=g * 0.12)), '#2f9fbd', 0.8)]
+        look += [(ball, '#fffdf4', 1), (cut(0.01, grow(ball, 0.02), brick((g * 0.25, 0.62, 0.6), (0.4, 0.345, 0.6), 0.01, rz=g * 0.12)), '#2f9fbd', 0.8)]
         p = front(ball, g * 0.215, 0.82)
         look.append((egg(p, (0.105, 0.125, 0.045)), INK, 0.8))
         look += [(egg(p + V3(0.035, 0.045, 0.042), (0.036, 0.042, 0.014)), '#ffffff', 0.4), (egg(p + V3(-0.035, -0.05, 0.04), (0.018, 0.02, 0.01)), '#ffffff', 0.3)]
@@ -489,9 +530,9 @@ def sofa():
 def petbed():
     extra = [lathe([(0, 0), (0.8, 0, 0.05), (0.78, 0.08)], 26, DARK)]
     for i, (R, y, r) in enumerate(((0.78, 0.09, 0.095), (0.85, 0.22, 0.095), (0.88, 0.35, 0.1))):  # woven rings
-        m = 4
+        m = 5
         V = [(R + r * math.cos(a), y + r * math.sin(a)) for a in np.linspace(-math.pi, math.pi, m + 1)]
-        p = spin(V, 40, '#d39a58' if i % 2 else '#c98a4b', wave=lambda k, a, i=i: (0.028 * math.cos(a * 10 + i * math.pi), 0), limit=1.4)
+        p = spin(V, 40, '#d39a58' if i % 2 else '#c98a4b', wave=lambda k, a, i=i: (0.02 * math.cos(a * 10 + i * math.pi), 0), limit=1.4)
         v, n, t, c = p
         a = np.arctan2(v[:, 0], v[:, 2])
         c = c * (0.9 + 0.13 * np.cos(a * 10 + i * math.pi))[:, None]
@@ -531,7 +572,7 @@ def telescope():
 def plinth():
     M = '#efe4d2'
     extra = [lathe([(0, 0), (1.03, 0, 0.03), (1.03, 0.14, 0.05), (0.93, 0.17, 0.03), (0.93, 0.24, 0.04), (0.8, 0.3)], 26, M), lathe([(0.8, 0.28), (0.77, 0.4, 0.05), (0.76, 0.62, 0.05), (0.8, 0.74)], 26, '#f7efe2'),
-             lathe([(0.79, 0.72), (0.9, 0.79, 0.04), (0.94, 0.82, 0.02), (0.94, 0.92, 0.02), (0.9, 0.94, 0.02), (0.8, 0.94)], 26, M), spin([(0.82, 0.94), (0.78, 0.94), (0, 0.94)], 26, '#e6d4c0'), hoop(0.815, 0.04, GOLD, (0, 0.3, 0), 26, 4), hoop(0.8, 0.035, GOLD, (0, 0.735, 0), 26, 4)]
+             lathe([(0.79, 0.72), (0.9, 0.79, 0.04), (0.94, 0.82, 0.02), (0.94, 0.92, 0.02), (0.9, 0.94, 0.02), (0.8, 0.94)], 26, M), spin([(0.8, 0.94), (0, 0.94)], 26, '#e6d4c0'), hoop(0.815, 0.04, GOLD, (0, 0.3, 0), 26, 4), hoop(0.8, 0.035, GOLD, (0, 0.735, 0), 26, 4)]
     for i in range(6):
         a = i / 6 * TAU
         d = V3(math.sin(a), 0, math.cos(a))
@@ -543,7 +584,6 @@ def postbox():
     B, extra = '#4bb0c9', []
     box = join(0.02, brick((0, 1.22, 0), (0.41, 0.28, 0.52), 0.05), puck((0, 1.44, 0), 0.41, 0.52, 0.05, 2))
     skins = [(box, B, 1.4), (join(0.04, bow([(0, 0.02, 0), (0.02, 0.5, 0), (0, 1.0, 0)], [0.1, 0.085, 0.1], 5), brick((0, 0.95, 0), (0.2, 0.04, 0.3), 0.03)), DARK, 0.7)]
-    skins += [(band(box, (0, 0, z), (0, 0, 1), 0.04, 0.012), '#8fd8ea', 0.6) for z in (0.4, -0.4)]
     door = puck((0, 1.44, 0.53), 0.33, 0.03, 0.02, 2)
     heart = both(0.02, join(0.03, egg((-0.075, 1.5, 0.56), (0.105, 0.105, 0.06), rz=0.5), egg((0.075, 1.5, 0.56), (0.105, 0.105, 0.06), rz=-0.5), egg((0, 1.42, 0.56), (0.09, 0.12, 0.055)), limb((0, 1.4, 0.56), (0, 1.32, 0.56), 0.05, 0.015)), brick((0, 1.45, 0.6), (0.4, 0.4, 0.05), 0.01))
     skins += [(door, '#eafbff', 0.8), (heart, '#ff5d7e', 0.8), (brick((0, 1.1, 0.525), (0.22, 0.03, 0.02), 0.012), INK, 0.4)]
@@ -589,7 +629,7 @@ def pond():
         extra.append(spin([(r * 0.94, 0.185), (r, 0.215), (r * 0.5, 0.205), (0, 0.2)], 20, G if r > 0.2 else '#74cc68', (x, 0, z), wave=w, limit=0.9))
     def lotus(x, y, z, s, col):
         out = []
-        for m, up, l, cc in ((7, 0.35, 1.0, col), (5, 0.9, 0.8, '#ffd9ea')):
+        for m, up, l, cc in ((6, 0.35, 1.0, col), (4, 0.9, 0.8, '#ffd9ea')):
             for i in range(m):
                 a = i / m * TAU + up
                 d = V3(math.sin(a), 0, math.cos(a))
@@ -823,4 +863,4 @@ SHAPES = dict(hatcone=cone, hatpan=pan, hatparty=party, hatlamp=lamp, hatbananas
               growa=lambda: plant(0), growb=lambda: plant(1), growc=lambda: plant(2), growd=lambda: plant(3))
 SCALE = {**{k: 1 for k in SHAPES if k.startswith('hat')}, **{k: 2.9 for k in ('sofa', 'petbed', 'telescope', 'pond', 'bubbler', 'musicbox', 'teatable', 'hammock', 'campfire')}, **{k: 2.3 for k in ('growa', 'growb', 'growc', 'growd')}, **dict(hardhat=2.8, bee=3.2, robot=1.9, plinth=2.6, postbox=2.5)}
 LIFT = dict(bee=2.2)
-BUDGET = {**{k: 1500 for k in SHAPES if k.startswith('hat')}, **{k: 2000 for k in SCALE if SCALE[k] > 1}, **dict(hatfish=2300, hardhat=1300, bee=1600, robot=3600, hatcone=1000)}
+BUDGET = {**{k: 1500 for k in SHAPES if k.startswith('hat')}, **{k: 2000 for k in SCALE if SCALE[k] > 1}, **dict(hatfish=1900, hardhat=1500, bee=1500, robot=3600, hatcone=900, sofa=2600, petbed=2300)}
