@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
 import numpy as np
 import blender_things as things
+import blender_ground as ground
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -256,7 +257,9 @@ def one(path):
         P = P * num('half') / 32000
         before += len(F)
         out = []  # V, N, T, colour of each vertex
-        if flat:
+        if ground.ours(name) or ground.mark(name):  # streets, yards and landmarks
+            out = ground.finish(sys.modules[__name__], name, P, F, np.array([num('x'), num('y'), num('z')]))
+        elif flat:
             out.append((P, N, F, pal[C]))
         elif things.ours(name):  # weapons, buddies, cars, trees...
             joint = re.search(r'joint = "(\w+)"', row)
@@ -342,13 +345,17 @@ def one(path):
             V.append(v), NN.append(nn), T.append(t + n), CC.append(c)
             n += len(v)
         pieces.append(dict(V=np.concatenate(V), N=np.concatenate(NN), T=np.concatenate(T), C=np.concatenate(CC).astype(float), at=np.array([num('x'), num('y'), num('z')]), row=row))
-    shade(pieces, not flat, things.ours(name))
-    after, new = 0, []
+    if ground.ours(name):  # its shade is painted already
+        for q in pieces:
+            q['ao'] = np.ones(len(q['V']))
+    else:
+        shade(pieces, not flat, things.ours(name))
+    after, new, fine = 0, [], 1 if ground.ours(name) else 4  # soft colours on the ground, no steps
     for q in pieces:
         n = q['N'] / np.maximum(np.linalg.norm(q['N'], axis=1, keepdims=True), 1e-6)
         # a little colder in the shade, the way light bounces outdoors
         a = q['ao'][:, None]
-        rgb = np.clip(np.round(q['C'] * (a ** np.array([1.08, 1.04, 0.9])) / 4) * 4, 0, 255).astype(np.uint8)
+        rgb = np.clip(np.round(q['C'] * (a ** np.array([1.08, 1.04, 0.9])) / fine) * fine, 0, 255).astype(np.uint8)
         pal, idx = np.unique(rgb, axis=0, return_inverse=True)
         lo, hi = q['V'].min(0), q['V'].max(0)
         mid = (lo + hi) / 2
