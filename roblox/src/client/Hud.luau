@@ -8,6 +8,7 @@ local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
 local Extra = require(Shared.Extra)
 local Pages = require(script.Parent:WaitForChild("Pages"))
+local Words = require(Shared.Words)
 local Market = game:GetService("MarketplaceService")
 local GuiService = game:GetService("GuiService")
 local Input = game:GetService("UserInputService")
@@ -89,6 +90,11 @@ function Hud.new(send)
 
 	-- Things that belong to a spot in the world use the whole screen, also beside a notch. Bars and buttons keep clear of it
 	local whole = make("ScreenGui", { Name = "HordeStreetWorld", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 4 }, gui.Parent)
+	-- Everything below is written in English. Words puts it in the player's language as soon as it is on the screen
+	Words.set(Words.locale())
+	for _, root in { gui, whole, workspace:FindFirstChild("Street") } do
+		Words.watch(root)
+	end
 	self.labels = make("Frame", { Name = "Labels", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, whole)
 	local hud = make("Frame", { Name = "Run", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, gui)
 	scale.Parent = hud
@@ -397,7 +403,9 @@ function Hud.new(send)
 		for i = 1, Data.TEAM do
 			local q = C.crew[i]
 			local f = box(crewRow, { Position = UDim2.fromOffset((i - 1) * 101.5, 0), Size = UDim2.fromOffset(97, 74), BackgroundColor3 = q and (q.id == id and SUN or SKY) or SAND }, 12)
-			label(f, 5, 8, 87, 24, q and (q.id == id and "You" or q.name) or "Free spot", 16, q and INK or BROWN, { TextTruncate = Enum.TextTruncate.AtEnd })
+			local n = label(f, 5, 8, 87, 24, "", 16, q and INK or BROWN, { TextTruncate = Enum.TextTruncate.AtEnd })
+			n:SetAttribute("Raw", q ~= nil and q.id ~= id) -- a name: never translated
+			n.Text = q and (q.id == id and "You" or q.name) or "Free spot"
 			label(f, 5, 34, 87, 18, q and `Level {q.level}` or "", 13, INK, { Font = BODY })
 			label(f, 5, 52, 87, 16, q and q.id == C.lead and #C.crew > 1 and "Leader" or "", 12, BROWN)
 		end
@@ -410,7 +418,9 @@ function Hud.new(send)
 		end
 		for i, q in C.others do
 			local f = box(hereList, { Position = UDim2.fromOffset(6, 6 + (i - 1) * 42), Size = UDim2.fromOffset(382, 37), BackgroundColor3 = PAPER }, 10)
-			label(f, 12, 0, 150, 37, q.name, 16, INK, { TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd })
+			local n = label(f, 12, 0, 150, 37, "", 16, INK, { TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd })
+			n:SetAttribute("Raw", true)
+			n.Text = q.name
 			label(f, 166, 0, 116, 37, q.friend and `Friend, level {q.level}` or `Level {q.level}`, 13, q.friend and Color3.fromHex("2f8f4a") or BROWN, { Font = BODY, TextXAlignment = LEFT })
 			local free = not q.busy and #C.crew < Data.TEAM and os.clock() - (asked[q.id] or -99) > 10
 			button(f, { Position = UDim2.fromOffset(286, 4), Size = UDim2.fromOffset(90, 29), Text = q.busy and "Playing" or os.clock() - (asked[q.id] or -99) <= 10 and "Asked" or "Invite", TextSize = 14, BackgroundColor3 = free and SUN or DULL }, function()
@@ -558,6 +568,7 @@ function Hud.new(send)
 		for i, r in rows do
 			local e = best[i]
 			local mine = e and e.id == Players.LocalPlayer.UserId
+			r.a:SetAttribute("Raw", e ~= nil) -- a player's name is never translated
 			r.a.Text, r.b.Text = e and `{i}. {e.name}` or i == 1 and "Nobody yet. Be first!" or "", e and Data.clock(e.secs) or ""
 			r.a.TextColor3, r.b.TextColor3 = mine and SUN or PAPER, mine and SUN or PAPER
 		end

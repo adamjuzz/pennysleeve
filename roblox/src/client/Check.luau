@@ -8,6 +8,7 @@ function Check.new(Hud, Meshes, gui)
 	local list, extra, open = {}, {}, false
 	local make = Hud.make
 	local tab = make("TextButton", { Name = "Checklist", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -10), Size = UDim2.fromOffset(190, 34), BackgroundColor3 = INK, TextColor3 = PAPER, Font = Enum.Font.GothamBold, TextSize = 14, Text = "Before you publish", ZIndex = 50 }, gui)
+	tab:SetAttribute("Raw", true) -- for the owner: always in English
 	make("UICorner", { CornerRadius = UDim.new(0, 10) }, tab)
 	local page = make("ScrollingFrame", { Name = "ChecklistPage", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -52), Size = UDim2.new(0, 380, 0.8, 0), BackgroundColor3 = PAPER, BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, ZIndex = 50 }, gui)
 	make("UICorner", { CornerRadius = UDim.new(0, 12) }, page)
@@ -25,11 +26,13 @@ function Check.new(Hud, Meshes, gui)
 				n += 1
 				todo += l.ok == false and 1 or 0
 				local color = l.ok == true and "2f8f4a" or l.ok == false and "d9372c" or "8a5a1c"
-				make("TextLabel", {
+				local t = make("TextLabel", {
 					LayoutOrder = n + (l.ok == false and 0 or l.ok == nil and 100 or 200), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = SAND, BorderSizePixel = 0,
 					TextColor3 = INK, Font = Enum.Font.GothamMedium, TextSize = 13, TextWrapped = true, RichText = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 51,
 					Text = `<font color="#{color}"><b>{l.ok == true and "OK" or l.ok == false and "To do" or "Try"}</b></font>  {l.what}` .. (l.ok ~= true and `\n{(string.gsub(l.how, ">", "&gt;"))}` or ""),
-				}, page)
+				}, nil)
+				t:SetAttribute("Raw", true)
+				t.Parent = page
 			end
 		end
 		tab.Text = todo > 0 and `Before you publish: {todo} to do` or "Before you publish"

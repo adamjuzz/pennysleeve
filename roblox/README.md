@@ -32,6 +32,16 @@ Saving needs a published place. To test it in Studio, turn on "Enable Studio Acc
 - Roblox only plays uploaded files. Upload them and paste their ids in `src/shared/Audio.luau`, which says how. Until then the game plays small tunes on Roblox's own sounds.
 - `src/client/Music.luau` picks the song and fades between them. `lune run test/music` checks it.
 
+## Languages
+
+The code writes English. `src/shared/Words/init.luau` turns it into Spanish, Brazilian Portuguese, French, German or Indonesian on the way to the screen, picked from the language the player uses Roblox in. Each language is one file next to it, such as `Words/de.luau`: English on the left, the translation on the right, `{1}` for a number or a name that is filled in.
+
+- After changing any text: `./build.sh`, then `lune run tools/words`. It lists what is missing in each language. `lune run tools/words de` prints the gaps of one language, ready to paste and fill in, and `lune run tools/words old` lists what is no longer used. A text without a translation is shown in English.
+- `lune run test/words` checks all of it. `LOCALE=fr lune run test/words` looks for French texts that do not fit.
+- `LOCALE=de lune run test/play ...` plays in another language.
+- A label that shows a player's name needs the attribute `Raw` set to true, so the name is not translated.
+- To turn off a language, take it out of `Words.LANGS`. The three words in Roblox's own player list (Level, Rank, Zombies) stay English.
+
 ## Models and animation
 
 - `tools/rigs.js` makes the jointed models: the zombies, bosses, birds, mower, robot, boombox and nail gun. After a change run `node tools/export-models.js` and `./build.sh`.

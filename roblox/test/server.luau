@@ -542,7 +542,7 @@ local one = F.me check("an old save on the server", seen.profile ~= nil and #F.e
 for _, junk in { { "play", 1002 }, { "play", 2001 }, { "play", 1000 }, { "play", 1e9 }, { "play", 1001.5 }, { "play", "1001" }, { "week", 1 }, { "week", {} }, { "week" }, { "week", 0 / 0 }, { "mastery", "kills" }, { "mastery", {} }, { "mastery" }, { "title", "enc1" }, { "title", {} }, { "title" }, { "count", 1 }, { "newWeek" }, { "hat", "stars" }, { "hat", "trophy" } } do F.ask(one, junk[1], junk[2]) run(F, 0.1) end run(F, 1)
 F.ask(two, "play", 1001) run(F, 0.5) check("junk does nothing, and a beginner cannot start an encore", seen.start == nil and #F.errors == 0, F.errors[1])
 local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
-F.ask(one, "play", 1001) run(F, 4) check("the encore starts", cur ~= nil and cur.encore == 1 and cur.level == 1 and cur.L.hp > 5 and seen.start.level == 1)
+F.ask(one, "ask", 2) F.ask(two, "yes", 1) F.ask(one, "play", 1001) run(F, 4) check("the encore starts", cur ~= nil and cur.encore == 1 and cur.level == 1 and cur.L.hp > 5 and seen.start.level == 1)
 for _, p in cur.players do p.hp, p.max, p.safe = 1e6, 1e6, 1e6 end cur.t = cur.L.need - 0.3 run(F, 1) check("won, and told so", seen.over ~= nil and seen.over.won and seen.over.encore == 1)
 check("both are saved", F.saved.p1.enc[1] == 1 and F.saved.p1.event >= 3 and F.saved.p2.enc[1] == 0 and F.saved.p2.event >= 3 and F.saved.p1.level == 60, F.saved.p1.event)
 run(F, 6) seen.over = nil F.ask(one, "play", 1002) run(F, 1) check("the next one is open now", cur.level == 2 and cur.encore == 1)
