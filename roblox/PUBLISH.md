@@ -31,18 +31,24 @@ into `ReplicatedStorage > Shared > Store` in Studio, in place of `id = 0`. Then 
 
 An item without a number is free in Studio, so you can try it, and hidden for players.
 
-## 4. Try it for real
+## 4. The music
+The songs and sounds in the `audio` folder were made for this game, so they are yours to use. Listen to them first.
+1. Creator Dashboard > Creations > Development Items > Audio > Upload Asset. Start with `menu`, `street`, `night` and `boss`.
+2. Wait until Roblox has checked them, copy each number and paste it into `ReplicatedStorage > Shared > Audio`.
+3. The other files can follow later. Until then the game uses sounds that come with Roblox.
+
+## 5. Try it for real
 - **Your phone.** Play levels 1 to 5. Is it smooth? Can you reach every button?
 - **Two players.** In Studio: Test > Clients and Servers > 2 players. Make a team and play. Then leave the team and play at the same time: you must not see each other's zombies.
 - **Leave and come back.** Your coins and level must still be there.
 - **Buy one thing** in the published game with your own account.
 
-## 5. Before you make it public
+## 6. Before you make it public
 - Fill in the questionnaire: cartoon fighting, no blood, and "yes" to paid items that change a random reward (Street VIP doubles spins and keys).
 - Use your own icon and pictures. Do not use names or characters from other games.
 - Switch the game to public.
 
-## 6. Afterwards: where do players stop?
+## 7. Afterwards: where do players stop?
 Creator Dashboard > your game > Analytics. It takes about a day before numbers show.
 - **Funnels**: how many new players press Play, take a first bag, finish level 1, 3 and 5. The biggest drop is what to fix first.
 - **Custom events**: "Lost level 12" says how far people got, in percent. Many players stuck near 90 means almost right; near 20 means too hard.

@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local Market = game:GetService("MarketplaceService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Store = require(Shared.Store)
+local Audio = require(Shared.Audio)
 local Doctor = {}
 
 -- Every line: { ok = true | false | nil (only good to know), what, how }
@@ -43,6 +44,27 @@ function Doctor.look()
 	line(#empty == 0, #empty == 0 and "All shop items have a number" or `{#empty} shop items have no number: {table.concat(empty, ", ")}`, "Make them in the Creator Dashboard and paste the numbers into ReplicatedStorage > Shared > Store. Until then they stay hidden for players")
 	if #wrong > 0 then
 		line(false, `Wrong shop numbers: {table.concat(wrong, ", ")}`, "Check these numbers in the Creator Dashboard")
+	end
+	local songs, sounds, silent = 0, 0, {}
+	for part, list in { MUSIC = Audio.MUSIC, JINGLES = Audio.JINGLES, SFX = Audio.SFX } do
+		for key, a in list do
+			if a.id == 0 then
+				songs += part == "MUSIC" and 1 or 0
+				sounds += part ~= "MUSIC" and 1 or 0
+			elseif not pcall(function()
+				return Market:GetProductInfoAsync(a.id, Enum.InfoType.Asset)
+			end) then
+				table.insert(silent, key)
+			end
+		end
+	end
+	line(songs == 0, songs == 0 and "All songs are in" or `{songs} of 4 songs are not uploaded: simple built-in tunes play instead`, "Upload the files from the audio folder and paste the numbers into ReplicatedStorage > Shared > Audio")
+	if sounds > 0 then
+		line(nil, `{sounds} sound effects still use Roblox's built-in sounds`, "Good enough to start. Upload them later, the same way as the songs")
+	end
+	if #silent > 0 then
+		table.sort(silent)
+		line(false, `These sounds have a wrong number: {table.concat(silent, ", ")}`, "Check them in ReplicatedStorage > Shared > Audio")
 	end
 	line(Players.MaxPlayers <= 12, `Up to {Players.MaxPlayers} players on one server`, "12 or fewer keeps phones and the server quick: Creator Dashboard > your place > Access")
 	line(nil, "Try it on a real phone", "Roblox app > your game. Studio's phone view does not show how fast it runs")
