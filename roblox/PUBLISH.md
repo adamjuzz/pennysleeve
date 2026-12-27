@@ -12,6 +12,7 @@ Do these in order. In Studio, the button **Before you publish** (bottom left, on
 1. Verify your ID on roblox.com: Settings > Account Info > Verify My Age / ID.
 2. In Studio: Game Settings > Security > turn on **Allow Mesh / Image APIs**.
 3. Publish again, open the game in the Roblox app and look: round zombies are good, blocky ones mean this step is not done.
+4. After every update: Creator Dashboard > your game > shut down the old servers, so nobody keeps playing the old version.
 
 ## 3. The shop
 Creator Dashboard > your game > Monetization. Make these, set the price, copy the number (the "Asset ID"), and paste it
