@@ -47,3 +47,4 @@ The code writes English. `src/shared/Words/init.luau` turns it into Spanish, Bra
 - `tools/rigs.js` makes the jointed models: the zombies, bosses, birds, mower, robot, boombox and nail gun. After a change run `node tools/export-models.js` and `./build.sh`.
 - `src/client/Animate.luau` holds every movement. `GAIT` at the top sets how each zombie walks.
 - `lune run test/moves OUT.json walker:walk,foreman:charge` draws moves as strips of frames.
+- The newcomers of levels 27 to 57 (six zombies, three bosses) and the moves Big umbrella and Cheese wheel: rules in `Sim.luau` under "Late arrivals", effects and tips in `src/client/Zoo.luau`. `Data.DEBUTS` says at which level each zombie turns up, and `Data.nextNew(level)` finds what the Street page announces.

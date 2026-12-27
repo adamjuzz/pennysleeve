@@ -2583,7 +2583,7 @@ function ODD.trolley(self, e, _, d, a, dt, sp, lure)
 		return 0, e.rot
 	end
 	e.act -= dt
-	if e.act <= 0 and not lure and d > 8 and d < 32 then
+	if e.act <= 0 and not lure and d > 3 and d < 32 then
 		e.wind, e.rot = 1, a
 		self:show("act", e.id, "trolley", 1)
 		self:show("warn", "line", floor(e.x * 10) / 10, floor(e.z * 10) / 10, a, 54, 1)
