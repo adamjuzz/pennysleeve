@@ -86,6 +86,7 @@ function Sim:addPlayer(id, own, x, z)
 		team = {}, id = id, move = own.move or "kick", album = {}, favs = 0, px = x or 0, pz = z or 0, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
 		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, fun = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
 	}
+	p.inv.nail = p.inv.nail or 1 -- a banana skin alone is not enough, so the small nail gun always comes along
 	self:perkStart(p)
 	p.pending = floor(best * 0.6) -- someone who joins late catches up
 	self.players[id] = p
@@ -123,6 +124,7 @@ function Sim:stats(p)
 		local I = Data.ITEMS[k]
 		s[I.stat] += I.v * n
 	end
+	s.atk += Data.HARD.bag * min(40, p.took or 0)
 	s.armor = min(s.armor, 0.7)
 	local team = Data.teams(p.inv)
 	for k, T in team do
@@ -170,8 +172,8 @@ function Sim:nearestPlayer(x, z)
 	return best, bd
 end
 
-function Sim:hurtPlayer(p, dmg)
-	if p.down or p.hurt > 0 or p.safe > 0 or self.over then
+function Sim:hurtPlayer(p, dmg, share) -- share: this much health, whatever you wear, also right after another bump
+	if p.down or p.hurt > 0 and not share or p.safe > 0 or self.over then
 		return
 	end
 	if p.shell then -- the tortoise was ready for this one
@@ -183,8 +185,8 @@ function Sim:hurtPlayer(p, dmg)
 		self:popBubble(p)
 		return
 	end
-	p.hp -= dmg * self.L.dmg * (1 - p.st.armor)
-	p.hurt = 0.35
+	p.hp -= share or dmg * self.L.dmg * (1 - p.st.armor)
+	p.hurt = self.L.rest or 0.35
 	self:count(p, "ouch", 1)
 	table.insert(p.out, { "hurt" })
 	p.sting = true
@@ -215,18 +217,22 @@ end
 function Sim:spawn(kind, x, z, opt)
 	local T = Data.FOES[kind]
 	local scale = (opt and opt.s) or (T.boss and 1 or self:rnd(0.94, 1.08))
-	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * (self.L.tough or 1) * Data.hpScale(max(0, self.t)) * ((opt and opt.hp) or 1)
-	local e = { id = self:id(), kind = Data.KIND_ID[kind], k = kind, T = T, x = x, z = z, vx = 0, vz = 0, rot = self:rnd(0, TAU), hp = hp, max = hp, r = T.r * scale, s = scale, sp = T.sp * self:rnd(0.9, 1.1), rise = 0.7, bite = 0, nails = 0, dance = 0, skid = 0, elite = opt and opt.elite, act = 2, cool = {} }
+	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * (self.L.tough or 1) * Data.hpScale(max(0, self.t), self.L.goal == "night") * self:bored() * ((opt and opt.hp) or 1)
+	local e = { id = self:id(), kind = Data.KIND_ID[kind], k = kind, T = T, x = x, z = z, vx = 0, vz = 0, rot = self:rnd(0, TAU), hp = hp, max = hp, r = T.r * scale, s = scale, sp = T.sp * self:rnd(0.9, 1.1), rise = 0.7, bite = 0, nails = 0, dance = 0, skid = 0, elite = opt and opt.elite, act = 2, cool = {}, born = self.t }
 	e.side = self:rnd(-1, 1) -- nobody walks in a straight line, so they come from everywhere
 	if (self.twist == "tiny" or self.twist == "giant") and not T.boss and not e.elite then
 		local big = self.twist == "giant"
 		e.s *= big and 1.5 or 0.66
 		e.r *= big and 1.45 or 0.75
 		e.sp *= big and 0.82 or 1.08
-		e.hp *= big and 2 or 0.55
+		e.hp *= big and 2 or 0.68
 		e.max, e.punch = e.hp, big and 1.3 or 0.65
 	end
 	table.insert(self.foes, e)
+	if T.boss then
+		e.T = table.clone(T)
+		e.T.dmg *= Data.HARD.boss
+	end
 	if kind == "washer" and not (opt and opt.mate) then
 		self:pair(e)
 	end
@@ -627,10 +633,16 @@ function Sim:sendBags(p, n, gold)
 	self:placeBags(p)
 end
 function Sim:placeBags(p)
-	local a0 = self:rnd(0, TAU)
+	local a0, edge = self:rnd(0, TAU), Data.HALF - 4
 	for i, b in p.bags.list do
 		local a, near = a0 + i / #p.bags.list * TAU, p.perk.door and 0.66 or 1
 		b.x, b.z, b.got, b.land = p.x + sin(a) * 17 * near, p.z + cos(a) * 14 * near, 0, 1 + i * 0.12
+		if abs(b.x) > edge then -- the street ends here, so on your other side: a bag never lands on your head
+			b.x = 2 * p.x - b.x
+		end
+		if abs(b.z) > edge then
+			b.z = 2 * p.z - b.z
+		end
 		for _ = 1, 3 do
 			push(b, 3)
 		end
@@ -651,6 +663,7 @@ local function bagSize(p)
 end
 
 function Sim:give(p, o)
+	p.took = (p.took or 0) + o.n
 	if o.type == "evo" then
 		if p.inv[o.k] and p.inv[o.k] >= 5 and not p.evo[o.k] then
 			p.evo[o.k] = o.path
@@ -1430,7 +1443,7 @@ function MOVE.van(self, o, dt)
 			if not o.hits[e] then
 				o.hits[e] = true
 				self:shove(e, o.dx * 2 + (e.x - o.x) * 0.3, o.dz * 2 + (e.z - o.z) * 0.3, 95, 20 * self.L.hp)
-				self:hit(e, e.T.boss and e.max * 0.04 or 60 * self.L.hp * Data.hpScale(max(0, self.t)))
+				self:hit(e, e.T.boss and e.max * 0.04 or 60 * self:strength())
 			end
 		end
 	end
@@ -1448,7 +1461,7 @@ function Sim:whack(x, z, r, much, power) -- everybody but you
 		if power then
 			self:shove(e, e.x - x, e.z - z, power, 0)
 		end
-		self:hit(e, e.T.boss and e.max * 0.02 or much * self.L.hp * Data.hpScale(max(0, self.t)))
+		self:hit(e, e.T.boss and e.max * 0.02 or much * self:strength())
 	end
 end
 local SURPRISE = {}
@@ -1475,7 +1488,7 @@ function SURPRISE.wave(self, p)
 				for _, e in self.foes do
 					if not e.dead and abs(e.z - z) < 4.5 then
 						self:shove(e, way, 0, 100, 0)
-						self:hit(e, e.T.boss and e.max * 0.02 or 40 * self.L.hp * Data.hpScale(max(0, self.t)))
+						self:hit(e, e.T.boss and e.max * 0.02 or 40 * self:strength())
 					end
 				end
 			end)
@@ -1523,7 +1536,7 @@ function SURPRISE.surge(self, p)
 						if not e.T.boss then
 							e.dance = 2.5 -- it tingles
 						end
-						self:hit(e, e.T.boss and e.max * 0.015 or 40 * self.L.hp * Data.hpScale(max(0, self.t)))
+						self:hit(e, e.T.boss and e.max * 0.015 or 40 * self:strength())
 					end
 				end
 			end)
@@ -1551,7 +1564,7 @@ function SURPRISE.blossom(self, p)
 		table.insert(self.later, { t = i * 0.5, fn = function()
 			for _, q in self.players do
 				if not q.down and dist(q.x, q.z, o.x, o.z) < 10 then
-					q.hp = min(q.max, q.hp + q.max * 0.022)
+					q.hp, q.rest = min(q.max, q.hp + q.max * 0.022), self.t + 0.6
 				end
 			end
 		end })
@@ -1657,7 +1670,7 @@ function Sim:lootStep(o, dt)
 			if o.k == "crate" then
 				self:show("s", "crack", o.x, o.z)
 				local q = self.rng:NextNumber()
-				if q < 0.45 then
+				if q < Data.HARD.lunch then
 					self:drop("meal", o.x, o.z)
 				else
 					for _ = 1, 3 do
@@ -1668,7 +1681,7 @@ function Sim:lootStep(o, dt)
 				if p.hp > p.max * 0.96 then
 					continue
 				end
-				p.hp = min(p.max, p.hp + p.max * 0.35)
+				p.hp = min(p.max, p.hp + p.max * Data.HARD.meal)
 				table.insert(p.out, { "say", "Hot meal" })
 			elseif o.k == "parcel" then
 				if self.fav == o.fav then
@@ -1865,7 +1878,7 @@ end
 -- ---------- Special moves ----------
 -- One button. Which move it does is chosen in the menu
 function Sim:strength() -- so a move stays useful late in a run
-	return Data.hpScale(max(0, self.t)) * self.L.hp
+	return Data.moveScale(max(0, self.t)) * self.L.hp
 end
 local SPECIAL = {}
 function SPECIAL.kick(self, p)
@@ -1949,7 +1962,7 @@ function Sim:perkStart(p)
 	if p.perk.backpack then
 		local list = {}
 		for k in Data.WEAPONS do
-			if k ~= start and Data.weaponOpen(k, p.own.level or 1) then
+			if not p.inv[k] and Data.weaponOpen(k, p.own.level or 1) then
 				table.insert(list, k)
 			end
 		end
@@ -2911,6 +2924,7 @@ function ODD.hush(self, e, _, d, a, dt, sp, lure)
 		e.act, e.hold, self.hushT = 7, SHH.notice + SHH.quiet, self.t + 9 -- never two at the same time
 		self:show("act", e.id, "hush", e.hold)
 		self:show("hush", floor(e.x), floor(e.z), SHH.r, SHH.notice, SHH.quiet)
+		self.shh = { x = e.x, z = e.z, r = SHH.r, to = self.t + e.hold }
 		local x, z = e.x, e.z
 		table.insert(self.later, { t = SHH.notice, fn = function()
 			if e.dead then
@@ -3164,7 +3178,7 @@ function Sim:foeStep(e, dt)
 			end
 		end
 	end
-	local sp = e.sp * (1 + min(0.25, max(0, self.t) / 600))
+	local sp = self:hurry(e, e.sp * (1 + min(0.25, max(0, self.t) / 600)))
 	if self.twist == "rush" and not e.T.boss then
 		sp *= 1.2
 	end
@@ -3381,7 +3395,7 @@ function Sim:foeStep(e, dt)
 		end
 		if d < e.r + 2 and e.bite <= 0 and e.k ~= "bomber" and not e.under and not lure and not e.thief then
 			e.bite = 0.8
-			self:hurtPlayer(p, e.T.dmg * (e.elite and 1.5 or 1) * (e.punch or 1))
+			self:hurtPlayer(p, e.T.dmg * (e.elite and 1.5 or 1) * (e.punch or 1) * (e.T.boss and 1 or Data.HARD.bite))
 		end
 	end
 	for _, q in self:within(e.x, e.z, e.r) do -- keep some room between them
@@ -3448,7 +3462,7 @@ function Sim:night(dt) -- a new minute: more of everything, and another twist
 	if m % 2 == 0 and not self.boss then
 		local kind = Data.NIGHT_BOSSES[(m // 2 - 1) % #Data.NIGHT_BOSSES + 1]
 		local two = m // 2 > #Data.NIGHT_BOSSES and Data.DUOS[(m // 2 - 1) % #Data.DUOS + 1] -- everybody has had a turn: from now on they come in pairs
-		L.bossHp = 2300 * Data.hpScale(self.t)
+		L.bossHp = 2300 * Data.moveScale(self.t)
 		local x, z = self:spot(30, 40)
 		self.boss = self:spawn(two and two[1] or kind, x, z)
 		if two then
@@ -3484,7 +3498,7 @@ function Sim:horde()
 		shape = self.tier < 4 and "wall" or SHAPES[self.rng:NextInteger(1, #SHAPES)]
 	until shape ~= self.lastShape or shape == "wall"
 	self.lastShape = shape
-	local n = floor(8 + min(self.tier, 40))
+	local n = floor(14 + min(self.tier, 40) * 0.85)
 	self:show("say", shape == "ring" and "They are all around you!" or shape == "sides" and "From both sides!" or shape == "line" and "Here comes a parade" or shape == "band" and "The coach brought a team" or "Here comes a crowd")
 	for i = 1, n do
 		local q: number, far: number = a + (i % 6 - 2.5) * 0.11, 46 + i // 6 * 4
@@ -3507,7 +3521,7 @@ end
 -- The jobs of a level: lanterns to light, a van to push, a stand to guard. self.job is the thing it is about
 function Sim:jobStep(dt)
 	local L, job = self.L, self.job
-	-- Nobody should be at it for much longer than two minutes: after a while the neighbours lend a hand
+	-- Nobody should be at it for much longer than two minutes: after a while the neighbours lend a hand. Somebody still has to be there
 	local late = (L.goal == "light" or L.goal == "push") and self.t - 65 or 0
 	local help = clamp(late / 20, 0, 2.5)
 	if help > 0 and not self.helping then
@@ -3532,10 +3546,8 @@ function Sim:jobStep(dt)
 		end
 		if near > 0 then
 			job.on += dt * (1 + (near - 1) * 0.25 + help)
-		elseif help > 1 then
-			job.on += dt * 0.8
 		end
-		job.u = min(1, job.on / 9)
+		job.u = min(1, job.on / 10)
 		job.a = floor(job.u * 100)
 		if job.u >= 1 then
 			self.done += 1
@@ -3565,9 +3577,9 @@ function Sim:jobStep(dt)
 				near += 1
 			end
 		end
-		job.a = (near > 0 or help > 1) and 1 or 0
-		if (near > 0 or help > 1) and self.done < L.need then
-			local go = min(L.need - self.done, (near > 0 and 3 * (1 + (near - 1) * 0.2 + help * 0.5) or 1.2) * dt)
+		job.a = near > 0 and 1 or 0
+		if near > 0 and self.done < L.need then
+			local go = min(L.need - self.done, 2.7 * (1 + (near - 1) * 0.2 + help * 0.5) * dt)
 			self.done += go
 			job.z += job.way * go
 			local quarter = floor(self.done / L.need * 4)
@@ -3597,8 +3609,9 @@ function Sim:jobStep(dt)
 			table.insert(self.props, self.job)
 			return
 		end
-		job.hp -= min(job.hits, 7 * dt) -- however many there are, it takes them a while
-		job.hits = max(0, min(job.hits, 7) - 7 * dt)
+		local fast = Data.HARD.stand
+		job.hp -= min(job.hits, fast * dt) -- however many there are, it takes them a while
+		job.hits = max(0, min(job.hits, fast) - fast * dt)
 		job.calm -= dt
 		if job.calm <= 0 then -- somebody repairs it when it is quiet
 			job.hp = min(job.max, job.hp + job.max * 0.02 * dt)
@@ -3646,7 +3659,7 @@ function Sim:director(dt)
 		self:party(dt)
 	end
 	self:jobStep(dt)
-	if not self.last and L.goal ~= "boss" and L.goal ~= "night" and self.level > 1 and self:progress() > 0.8 then -- everybody at once
+	if not self.last and L.goal ~= "boss" and L.goal ~= "night" and self:progress() > 0.8 then -- everybody at once
 		self.last, self.hordeT = true, 0
 		self:show("say", "Last push!")
 	end
@@ -3780,6 +3793,7 @@ function Sim:step(dt)
 		self:perkStep(p, dt, going)
 		p.px, p.pz = p.x, p.z
 		self:feet(p, sqrt(mx * mx + mz * mz) / dt, dt)
+		self:campStep(p, dt)
 		if p.dash and p.dash > 0 then
 			p.dash -= dt
 			p.safe = max(p.safe, 0.3)
@@ -3887,6 +3901,9 @@ function Sim:snapshot()
 	return out
 end
 
+require(script.Parent.Camp)(Sim, { data = function()
+	return Data
+end })
 require(script.Parent.Fun)(Sim, { push = push, SURPRISE = SURPRISE, data = function()
 	return Data
 end })

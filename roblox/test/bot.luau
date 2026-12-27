@@ -10,6 +10,16 @@ local Progress = F.start(RS.Shared.Progress, "b")
 local Extra = F.start(RS.Shared.Extra, "b")
 local encore, maxed = tonumber(process.env.ENCORE) or 0, process.env.MAXED == "1"
 local from, to, n = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or 5, tonumber(process.args[3]) or 1
+-- LAZY=still never moves, never takes a bag and uses no move. LAZY=noups plays as usual but never takes a bag.
+-- LAZY=stand never moves, but the bags land on it, and it uses its move. LAZY=corner is still, in a corner of the street.
+-- LAZY=jiggle is still, but wiggles on the spot. LAZY=job walks to the place of the level and stays there for ever.
+-- These play every level TRIES times (3) and do not grow from it. HELP=5: with the help you get after so many losses
+local lazy, tries_, helped = process.env.LAZY, tonumber(process.env.TRIES) or 3, tonumber(process.env.HELP) or 0
+local stuck = lazy ~= nil and lazy ~= "noups"
+-- TUNE="grow=2 top=18" tries other numbers from Data.HARD
+for k, v in (process.env.TUNE or ""):gmatch("(%w+)=([%d.]+)") do Data.HARD[k] = tonumber(v) end
+-- LV="alive=30 dmg=0.7" changes the levels that are played
+for lv = from, to do for k, v in (process.env.LV or ""):gmatch("(%w+)=([%d.]+)") do Data.LEVELS[lv][k] = tonumber(v) end end
 -- One profile that grows the way a player's does: open crates, merge, wear the best, upgrade, learn talents
 -- PICKS=1 or PICKS=2 always takes the first or the second of a choice, otherwise luck decides
 local clock = 1.8e9
@@ -42,10 +52,11 @@ local function spend()
 		for _, s in Progress.SLOTS do if best[s] and A.up(P, best[s].id) then did = true end end
 	until not did
 end
-for lv = 1, from - 1 do -- the levels before, won on the second try, about 14 levels a day
+local function beaten(lv)
 	for _, won in { false, true } do Progress.finish(P, { level = lv, won = won, done = 0.6, coins = 60, coinMult = 1 + Progress.power(P).coin, kills = 200 + lv * 15, hp = 0.6 }, clock, rng) clock += 3000 end
 	spend()
 end
+for lv = 1, from - 1 do beaten(lv) end -- the levels before, won on the second try, about 14 levels a day
 local function value(b)
 	local v = 0
 	for _, o in b.items do v += o.type == "evo" and 9 or o.type == "weapon" and 2 * o.n + (o.to > o.n and 1 or 0) or 1.4 end
@@ -64,7 +75,7 @@ local function steer(s, p, slow)
 		if o.dmg and not o.owner then local dx, dz = p.x - o.x, p.z - o.z local d = math.sqrt(dx * dx + dz * dz) + 0.1 if d < 11 then ax += -o.dz * 2 az += o.dx * 2 end end
 	end
 	local tx, tz
-	if p.bags then
+	if p.bags and lazy ~= "noups" then
 		local best, bv = nil, -1
 		for _, b in p.bags.list do local v = value(b) if v > bv then best, bv = b, v end end
 		tx, tz = best.x, best.z
@@ -125,11 +136,16 @@ end
 for n = 1, encore do P.enc[n] = n < encore and 60 or from - 1 end
 for lv = from, to do
 	local tries, notes = 0, {}
+	local wins, secs, far = 0, {}, 0
 	repeat
 		tries += 1
 		spend()
 		local s = Sim.new(lv, lv * 100 + tries + 10000 * (tonumber(process.args[4]) or 0), P.level, tonumber(process.args[4]) or 0, Extra.encore(lv, encore)) -- level -1: the luck number is the day
-		for i = 1, n do s:addPlayer(i, Progress.power(P), i * 4, 0) end
+		for i = 1, n do
+			local own = Progress.power(P)
+			Progress.lend(own, lazy and helped or Progress.helped(P, lv)) -- as in Main.server
+			s:addPlayer(i, own, lazy == "corner" and 101 or i * 4, lazy == "corner" and 101 or 0)
+		end
 		local sp, dirs, kicks = Data.WALK, {}, 0
 		local peak = 0
 		while not s.over and s.t < (lv == 0 and 1500 or 400) do
@@ -139,6 +155,16 @@ for lv = from, to do
 					if math.floor(s.t * 20) % 4 == 0 then dirs[id] = { steer(s, p) } end -- people do not react every tick
 					local d = dirs[id] or { 0, 0 }
 					if s:mustStand(p) then d = { 0, 0 } end
+					if lazy == "jiggle" then d = { math.floor(s.t * 2) % 2 * 1.6 - 0.8, 0 } elseif lazy == "job" and s.job then
+						local dx, dz = s.job.x + 5 - p.x, s.job.z - p.z
+						local m = math.sqrt(dx * dx + dz * dz)
+						d = m > 2 and { dx / m, dz / m } or { 0, 0 }
+					elseif stuck then d = { 0, 0 } end
+					if lazy == "stand" and p.bags then
+						local best, bv = nil, -1
+						for _, b in p.bags.list do local v = value(b) if v > bv then best, bv = b, v end end
+						best.x, best.z = p.x, p.z
+					end
 					sp = Data.WALK * ((p.slow or 0) > 0 and 0.55 or 1)
 					p.x = math.clamp(p.x + d[1] * sp * p.st.speed / 20, -Data.HALF + 2, Data.HALF - 2)
 					p.z = math.clamp(p.z + d[2] * sp * p.st.speed / 20, -Data.HALF + 2, Data.HALF - 2)
@@ -146,7 +172,7 @@ for lv = from, to do
 				end
 				local c = 0
 				if s.grid then c = #s:within(p.x, p.z, 8) end
-				if c >= 5 then s:kick(id) end
+				if c >= 5 and (not stuck or lazy == "stand") then s:kick(id) end
 			end
 			local t0 = os.clock()
 			s:step(0.05)
@@ -156,6 +182,15 @@ for lv = from, to do
 			s.fx = {}
 			peak = math.max(peak, #s:snapshot())
 		end
+		if lazy then
+			wins += s.won and 1 or 0
+			far += (s.L.goal == "boss" and (s.met and 1 - s:progress() * 0.5 or s:progress() * 0.5) or s:progress()) / tries_
+			table.insert(secs, s.won and "WON" .. math.floor(s.t) or s.over and math.floor(s.t) or "NOEND")
+			if tries < tries_ then continue end
+			print(`L{lv} {s.L.goal} {lazy} won {wins}/{tries_} secs {table.concat(secs, " ")} done {math.floor(far * 100)}%`)
+			beaten(lv)
+			break
+		end
 		local p = s.players[1]
 		local evos, inv = 0, {}
 		for _ in p.evo do evos += 1 end
@@ -163,12 +198,12 @@ for lv = from, to do
 		clock += 900
 		Progress.finish(P, { encore = s.encore, evo = p.evo, twists = s.twists, album = p.album, level = lv, won = s.won, done = s.L.goal == "boss" and math.clamp(s.t / 90, 0, 1) or s:progress(), secs = s.t, coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max }, clock, rng)
 		if s.won or tries >= 8 or lv == 0 then
-			print(`{encore > 0 and `E{encore} ` or ""}L{lv} {s.L.goal} {s.L.twist or ""} {s.L.extra or ""} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} {table.concat(inv, " ")} | rank {P.rank} talents {P.talents} strength {Progress.score(P)} coins {P.coins} bolts {P.bolts} gear {gearText()} {table.concat(notes, ",")}`)
+			print(`{encore > 0 and `E{encore} ` or ""}L{lv} {s.L.goal} {s.L.twist or ""} {s.L.extra or ""} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos}{s.job and s.job.k == "stand" and " stand=" .. s.job.a or ""} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} {table.concat(inv, " ")} | rank {P.rank} talents {P.talents} strength {Progress.score(P)} coins {P.coins} bolts {P.bolts} gear {gearText()} {table.concat(notes, ",")}`)
 			if s.won or lv == 0 then break end
 		else
 			table.insert(notes, `lost {math.floor(s.t)}s@{math.floor(s:progress() * 100)}`)
 		end
-	until tries >= 8
+	until tries >= 8 and not lazy
 end
 print("slowest tick ms", math.floor(worst * 10000) / 10)
 
