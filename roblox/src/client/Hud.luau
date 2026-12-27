@@ -6,6 +6,7 @@ local Data = require(Shared.Data)
 local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
+local Words = require(Shared.Words)
 local Market = game:GetService("MarketplaceService")
 local GuiService = game:GetService("GuiService")
 local Input = game:GetService("UserInputService")
@@ -87,6 +88,11 @@ function Hud.new(send)
 
 	-- Things that belong to a spot in the world use the whole screen, also beside a notch. Bars and buttons keep clear of it
 	local whole = make("ScreenGui", { Name = "HordeStreetWorld", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 4 }, gui.Parent)
+	-- Everything below is written in English. Words puts it in the player's language as soon as it is on the screen
+	Words.set(Words.locale())
+	for _, root in { gui, whole, workspace:FindFirstChild("Street") } do
+		Words.watch(root)
+	end
 	self.labels = make("Frame", { Name = "Labels", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, whole)
 	local hud = make("Frame", { Name = "Run", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, gui)
 	scale.Parent = hud
@@ -431,6 +437,7 @@ function Hud.new(send)
 		for i, r in rows do
 			local e = best[i]
 			local mine = e and e.id == Players.LocalPlayer.UserId
+			r.a:SetAttribute("Raw", e ~= nil) -- a player's name is never translated
 			r.a.Text, r.b.Text = e and `{i}. {e.name}` or i == 1 and "Nobody yet. Be first!" or "", e and Data.clock(e.secs) or ""
 			r.a.TextColor3, r.b.TextColor3 = mine and SUN or PAPER, mine and SUN or PAPER
 		end

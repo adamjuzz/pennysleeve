@@ -96,6 +96,42 @@ function Fake.new(opt)
 		local x, y = F.size.X / 2 + q.X / -q.Z * h, F.size.Y / 2 - q.Y / -q.Z * h
 		return roblox.Vector3.new(x, y, -q.Z), q.Z < 0 and x > 0 and y > 0 and x < F.size.X and y < F.size.Y
 	end)
+	-- another language: opt.locale. Roblox tells the game about new texts; here we look for them ourselves after every step
+	svc("LocalizationService").RobloxLocaleId = opt.locale or "en-us"
+	local roots, watched = {}, {}
+	roblox.implementProperty("Instance", "DescendantAdded", function(o)
+		local e = { o = o, s = signal(), seen = {} }
+		for _, q in o:GetDescendants() do e.seen[q] = true end
+		table.insert(roots, e)
+		return e.s
+	end)
+	m("Instance", "GetPropertyChangedSignal", function(o, prop)
+		local e = { o = o, prop = prop, last = o[prop], s = signal() }
+		table.insert(watched, e)
+		return e.s
+	end)
+	m("TextService", "GetTextSize", function(_, ...) return F.server(svc("ReplicatedStorage").Shared.Words).guess(...) end)
+	function F.texts()
+		for _, e in roots do
+			local seen = {}
+			for _, q in e.o:GetDescendants() do
+				seen[q] = true
+				if not e.seen[q] then fire(e.s, q) end
+			end
+			e.seen = seen
+		end
+		for i = #watched, 1, -1 do
+			local e = watched[i]
+			if not e.o.Parent then
+				watched[i] = watched[#watched]
+				watched[#watched] = nil
+			end
+			while e.o.Parent and e.o[e.prop] ~= e.last do -- also when the listener changes it itself
+				e.last = e.o[e.prop]
+				fire(e.s)
+			end
+		end
+	end
 	m("RunService", "IsStudio", function() return not opt.live end)
 	F.prompts = {}
 	m("SocialService", "CanSendGameInviteAsync", function() return true end)
@@ -237,12 +273,18 @@ function Fake.new(opt)
 		cache[k] = cache[k] or start(q, "s")
 		return cache[k]
 	end
+	function F.client(q) -- the client's own copy
+		local k = "c" .. q:GetFullName()
+		cache[k] = cache[k] or start(q, "c")
+		return cache[k]
+	end
 	function F.use(q) -- the same copy the scripts get
 		if cache["g" .. q:GetFullName()] == nil then cache["g" .. q:GetFullName()] = start(q, "g") end
 		return cache["g" .. q:GetFullName()]
 	end
 	local limbs = {} -- body parts and where they sit on the root
 	function F.settle() -- what Roblox does with joints and welds
+		F.texts()
 		for q, e in limbs do
 			if not q.Parent then limbs[q] = nil continue end
 			if not e.arm then q.CFrame = e.root.CFrame * e.at end
@@ -287,6 +329,7 @@ function Fake.new(opt)
 		j.Name, j.Part0, j.Part1, j.C0, j.C1 = "RightShoulder", torso, arm, roblox.CFrame.new(1.45, 0.65, 0), roblox.CFrame.new(0, 0.6, 0)
 		j.Parent = arm
 		limbs[arm].arm, limbs[hand].arm, limbs[hand].root = 1, 2, arm
+		h.PlatformStand = false
 		h.Parent, r.Parent, c.Parent = c, c, ws
 		r.Position = r.CFrame.Position
 		table.insert(chars, { p = p, c = c, r = r })
@@ -319,6 +362,7 @@ function Fake.new(opt)
 		fire(svc("RunService").Heartbeat, dt)
 		if not noclient then fire(svc("RunService").Stepped, F.t, dt) end
 		if F.render and not noclient then run(coroutine.create(F.render), dt) end
+		F.texts()
 	end
 	return F
 end
