@@ -304,7 +304,7 @@ function Hud.new(send)
 	-- Street: pick a level and play
 	local home = pages.Street
 	local logo = label(home, 0, 0, 402, 48, "HORDE STREET", 42, Color3.fromHex("e8432f"))
-	local card = box(home, { Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(402, 176), BackgroundColor3 = SAND }, 16)
+	local card = box(home, { Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(402, 170), BackgroundColor3 = SAND }, 16)
 	local lvStreet = label(card, 56, 8, 290, 20, "", 16, PLUM, { Font = BODY })
 	local lvName = label(card, 52, 28, 298, 40, "", 27)
 	local lvGoal = label(card, 56, 68, 290, 22, "", 17, INK, { Font = BODY })
@@ -315,6 +315,21 @@ function Hud.new(send)
 		local f = box(card, { Position = UDim2.fromOffset(x, 102), Size = UDim2.fromOffset(124, 64), BackgroundColor3 = PAPER }, 10)
 		starText[i] = { f = f, name = label(f, 0, 5, 124, 18, s, 12, INK, { Font = BODY }), gain = label(f, 0, 24, 124, 32, "", 15, BROWN, { TextWrapped = true }) }
 	end
+	local soon = label(home, 0, 223, 402, 16, "", 13, Color3.fromHex("c2410c")) -- what waits further on. Only its name: the rest is a surprise
+	local SOON = {
+		zombie = function(q)
+			return `New zombie at level {q.level}: {q.name}`
+		end,
+		boss = function(q)
+			return `New boss at level {q.level}: {q.name}`
+		end,
+		move = function(q)
+			return `New special move at level {q.level}: {q.name}`
+		end,
+		buddy = function(q)
+			return `New buddy at level {q.level}: {q.name}`
+		end,
+	}
 	local prev, nxt
 	local function showLevel()
 		local P = self.profile
@@ -333,6 +348,8 @@ function Hud.new(send)
 		end
 		more.card(P, lv, { logo = logo, street = lvStreet, goal = lvGoal, cells = starText, words = starWords })
 		prev.Visible, nxt.Visible = lv > 1, lv < more.top(P)
+		local q = P.beaten < #Data.LEVELS and Data.nextNew(P.level)
+		soon.Text = q and SOON[q.kind](q) or ""
 		if self.onLevel then
 			self.onLevel(lv)
 		end
@@ -764,9 +781,10 @@ function Hud.new(send)
 
 	-- Special moves: one button in the run, and here you choose what it does
 	local moveRows = {}
+	local moveList = make("ScrollingFrame", { Size = UDim2.fromOffset(408, 312), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, #Data.MOVE_ORDER * 59) }, subs.Moves) -- the next row peeks out, so you see that there is more
 	for i, k in Data.MOVE_ORDER do
 		local M = Data.MOVES[k]
-		local f = box(subs.Moves, { Position = UDim2.fromOffset(0, (i - 1) * 62), Size = UDim2.fromOffset(402, 57), BackgroundColor3 = SAND }, 12)
+		local f = box(moveList, { Position = UDim2.fromOffset(0, (i - 1) * 59), Size = UDim2.fromOffset(398, 55), BackgroundColor3 = SAND }, 12)
 		Hud.icon(M.icon, f, { Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1 })
 		label(f, 60, 4, 220, 20, M.name, 17, INK, { TextXAlignment = LEFT })
 		label(f, 60, 23, 236, 32, `{M.text}. Ready every {M.cd} seconds`, 11, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top })

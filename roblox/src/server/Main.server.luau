@@ -543,7 +543,7 @@ local function flush(R) -- send this tick's news
 				end
 			end
 			if h and not p.down then
-				local want = Data.WALK * p.st.speed
+				local want = Data.WALK * p.st.speed * ((p.slow or 0) > 0 and 0.55 or 1) -- slow: in a puddle of glue
 				local big = p.giant and 1.8 or nil
 				if p.wasBig ~= big then -- a wild bag: twice as tall for a while
 					p.wasBig = big

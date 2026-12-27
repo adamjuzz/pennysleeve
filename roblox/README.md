@@ -24,7 +24,7 @@ You can edit scripts in Studio directly. To rebuild the place from these files i
 
 The smooth models work in Studio straight away. In a published game the owner must be ID verified and turn on "Allow Mesh / Image APIs" in Game Settings > Security. The Output window says whether they are on, and why not.
 
-Checks, run from this folder: `lune run test/server 1` (also 2 to 23, 25, 26, `26s` and 27), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty; `PICKS=1` or `PICKS=2` always takes the first or second talent of a choice; put `MAXED=1 ENCORE=5` in front to play an encore with the best gear), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
+Checks, run from this folder: `lune run test/server 1` (also 2 to 27, and `26s`), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty; `PICKS=1` or `PICKS=2` always takes the first or second talent of a choice; put `MAXED=1 ENCORE=5` in front to play an encore with the best gear), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
 
 Saving needs a published place. To test it in Studio, turn on "Enable Studio Access to API Services" in Game Settings > Security.
 
@@ -49,3 +49,4 @@ The code writes English. `src/shared/Words/init.luau` turns it into Spanish, Bra
 - `tools/rigs.js` makes the jointed models: the zombies, bosses, birds, mower, robot, boombox and nail gun. After a change run `node tools/export-models.js` and `./build.sh`.
 - `src/client/Animate.luau` holds every movement. `GAIT` at the top sets how each zombie walks.
 - `lune run test/moves OUT.json walker:walk,foreman:charge` draws moves as strips of frames.
+- The newcomers of levels 27 to 57 (six zombies, three bosses) and the moves Big umbrella and Cheese wheel: rules in `Sim.luau` under "Late arrivals", effects and tips in `src/client/Zoo.luau`. `Data.DEBUTS` says at which level each zombie turns up, and `Data.nextNew(level)` finds what the Street page announces.
