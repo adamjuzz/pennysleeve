@@ -126,7 +126,7 @@ class Kit:
             for r, q in ((0, 1), (-1, -2)):
                 if bad[r].any():
                     N[r] = unit(N[q].mean(0))
-            mid = P.reshape(-1, 3).mean(0) if core is None else core(P)
+            mid = (P + P[:, ::-1]) / 2 if core is None and closed else P.reshape(-1, 3).mean(0) if core is None else core(P)
             if (N * (P - mid)).sum() < 0:
                 N = -N
             return rings(P, N, closed)
@@ -191,15 +191,15 @@ class Kit:
             c = col if not isinstance(col, dict) else col[k]
             s.drop('arm' + k, 'Soft')
             top = join(0.07, ell(a + [g * 0.0, -0.005, 0], r0 * A([1.1, 1.08, 1.1])), ell(a + [g * r0 * 0.12, -o['al'] * 0.38, 0.005], [r0 * (1 + puff), o['al'] * 0.42, r0 * (1.02 + puff)]), cone(a, e, r0 * 0.95, re))
-            f1 = lambda p, top=top, e=e, a=a, g=g: top(p) - 0.009 * np.sin(p[:, 1] * 44 + (p[:, 0] - e[0]) * g * 22 + p[:, 2] * 9) * step(a[1] - 0.05, a[1] - 0.16, p[:, 1])
+            f1 = lambda p, top=top, e=e, a=a, g=g: top(p) - 0.009 * np.sin(p[:, 1] * 44 + (p[:, 0] - e[0]) * g * 22 + p[:, 2] * 9) * step(a[1] - 0.05, a[1] - 0.12, p[:, 1]) * step(e[1] + 0.02, e[1] + 0.1, p[:, 1])
             R = r0 * (1.25 + puff) + 0.02
             lo, hi = np.minimum(a, e) - [R, re + 0.02, R], np.maximum(a, e) + [R, r0 * 1.15 + 0.02, R]
             s.soft('arm' + k, f1, lo, hi, c, 210, 38, calm=(e, re * 1.7))
             if o.get('glove'):
                 s.S = [q for q in s.S if not (q.joint == 'fore' + k and q.tag == 'limb')]
             y1 = w[1] + end
-            low = join(0.05, cone(e, w, re, rw), ell(e + [g * re * 0.12, -o['fl'] * 0.34, -0.01], [re * 1.02, o['fl'] * 0.32, re * 1.05]))
-            f2 = lambda p, low=low, y1=y1, w=w, g=g: smax(low(p) - 0.008 * np.sin(p[:, 1] * 50 - (p[:, 0] - w[0]) * g * 26), y1 - p[:, 1], 0.012)
+            low = join(0.05, cone(e, w, re * 0.94, rw), ell(e + [g * re * 0.12, -o['fl'] * 0.34, -0.01], [re * 0.98, o['fl'] * 0.32, re * 1.0]))
+            f2 = lambda p, low=low, y1=y1, w=w, g=g: smax(low(p) - 0.008 * np.sin(p[:, 1] * 50 - (p[:, 0] - w[0]) * g * 26) * step(w[1] + o['fl'] * 0.75, w[1] + o['fl'] * 0.45, p[:, 1]), y1 - p[:, 1], 0.012)
             s.soft('fore' + k, f2, [e[0] - re * 1.4, y1 - 0.02, e[2] - re * 1.4], [e[0] + re * 1.4, e[1] + re + 0.02, e[2] + re * 1.4], c, 190, 34, calm=(e, re * 1.7))
             if cuff:
                 q = rw * cuff_r
@@ -322,6 +322,31 @@ def beard(k, joint, locks, col, tip=None, want=500, blend=0.05, cells=56, lines=
     lo, hi = Q[:, :3].min(0) - r, Q[:, :3].max(0) + r
     c0, c1 = rgb(col), rgb(tip or dim(col, 0.8))
     k.soft(joint, f, lo, hi, lambda V: c0 + (c1 - c0) * step(hi[1] - 0.08, lo[1] + 0.06, V[:, 1])[:, None], want, cells)
+
+
+def skirt(k, joint, f, gap, y1, y0, th, col, nu=44, nv=5, tag=''):
+    """The lower half of a coat: a sheet with two sides, open in front by gap(y) radians, down to y0(angle)."""
+    def fn(u, v):
+        w, v = (u % 1) * 2, np.clip(v, 0, 1)
+        s_ = np.where(w <= 1, w, 2 - w)
+        a0 = PI + (s_ - 0.5) * 2 * (PI - 0.3)
+        y = y1 + (y0(a0) - y1) * v
+        g = gap(y)
+        a = PI + (s_ - 0.5) * 2 * (PI - g)
+        P = onto(f, a, y)
+        n = np.stack([np.sin(a), 0 * a, np.cos(a)], -1)
+        return P + n * (np.where(w <= 1, th, -th) * np.clip(np.minimum(s_, 1 - s_) * 30, 0, 1) ** 0.5)[..., None]
+    k.grid(joint, fn, nu * 2, nv, col, True, None, tag)
+
+
+def rbox(c, size, r, turn=None):
+    """A box with round edges, as a field."""
+    c, h = A(c, float), A(size, float) / 2 - r
+    def f(p):
+        q = p - c
+        q = np.abs(q if turn is None else q @ turn) - h
+        return np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(1), 0) - r
+    return f
 
 
 def boots(k, kk, x, col, trim, top, r=0.0):
@@ -643,7 +668,7 @@ def dj(k):
         k.strip('body', f, [[g * 0.42, 1.30, 0.03], [g * 0.50, 1.05, 0.04], [g * 0.72, 0.80, 0.045], [g * 1.1, 0.66, 0.045]], 0.02, c, 8)
         k.tube('body', [[g * 0.09, 1.31, 0.33, 0.013], [g * 0.11, 1.18, 0.40, 0.013], [g * 0.10, 1.08, 0.41, 0.02]], '#ffffff', 1, 5)
         # speaker: a soft wooden box with two cones that push out
-        Q, c0 = rot(0.06, g * -0.14, g * -0.16), A([g * 0.67, 1.63, -0.12])
+        Q, c0 = rot(0.06, g * -0.14, g * -0.16), A([g * 0.72, 1.63, -0.14])
         def cab(V, c0=c0, Q=Q):
             q = (V - c0) @ Q
             m = 1 + 0.06 * np.cos(q[:, 1] * 4)
@@ -685,8 +710,8 @@ def dj(k):
     for i, (z, top, fz, r) in enumerate(((0.62, 1.40, 1.05, 0.30), (0.25, 1.72, 0.75, 0.36), (-0.2, 1.86, 0.2, 0.38), (-0.62, 1.55, -0.45, 0.33), (-0.88, 1.0, -1.0, 0.27))):
         s_ = (-1) ** i * 0.10
         L.append([[s_, 0.55, z * 0.8, r], [s_ * 0.6, 1.0, z * 0.95 + 0.0, r * 0.98], [-s_, top, (z + fz) / 2, r * 0.72], [-s_ * 1.5, top + 0.1, fz + 0.18, r * 0.42], [-s_, top - 0.12, fz + 0.38, r * 0.14]])
-    beard(k, 'head', L[::2], '#ff4fa6', '#ff86c6', 420, 0.05, 52, 0.012)
-    beard(k, 'head', L[1::2], '#ff86c6', '#ff4fa6', 340, 0.05, 52, 0.012)
+    beard(k, 'head', L[::2], '#ff4fa6', '#ff86c6', 620, 0.05, 56, 0.006)
+    beard(k, 'head', L[1::2], '#ff86c6', '#ff4fa6', 480, 0.05, 56, 0.006)
     # the desk
     D0, Q = A([0, 0.70, 0.52]), rot(0.12)
     k.box('body', D0, [0.92, 0.12, 0.46], '#e6e4f2', Q, 0.045)
@@ -725,21 +750,21 @@ def captain(k):
     bands(k, 'body', fr, [-0.5, 0.42, -0.05], [0.5, 1.46, 0.64], st, 520, 36, 0.006)
     # the coat: open, wide at the knees, wet folds
     flare = turned([0.26, 0.42, 0.60, 0.80], [0.70, 0.62, 0.54, 0.48], 0.86, 0.0)
-    body = join(0.10, lambda p: f(p) - 0.035, flare)
-    body = folds(body, 9, 0.032, 0.28, 0.72, 0.6)
-    gap = lambda p: np.where(p[:, 2] > -0.05, np.abs(p[:, 0]) - (0.13 + 0.05 * step(1.0, 1.35, p[:, 1]) + 0.20 * step(0.75, 0.3, p[:, 1])), 1)
-    hollow = turned([0.10, 0.42, 0.62, 0.70], [0.66, 0.575, 0.47, 0.1], 0.86, 0.0)
-    hem = lambda p: 0.29 + 0.03 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 5 + 1)
-    coat = lambda p: smax(smax(smax(body(p), -gap(p), 0.03), -hollow(p), 0.02), hem(p) - p[:, 1], 0.02)
-    k.soft('body', coat, [-0.80, 0.24, -0.72], [0.80, 1.5, 0.74], N, 900, 62, under=0.36)
-    solid = body
-    k.strip('body', solid, [[-2 * PI + 0.62, 0.335, 0.022], [-PI * 1.5, 0.32, 0.022], [-PI, 0.335, 0.022], [-PI / 2, 0.32, 0.022], [-0.62, 0.335, 0.022]], 0.012, G, 34)
+    gap = lambda p: np.where(p[:, 2] > -0.05, np.abs(p[:, 0]) - (0.15 + 0.05 * step(1.0, 1.35, p[:, 1])), 1)
+    coat = lambda p: smax(smax(f(p) - 0.035, -gap(p), 0.02), 0.62 - p[:, 1], 0.02)
+    k.soft('body', coat, [-0.80, 0.58, -0.60], [0.80, 1.5, 0.64], N, 520, 54)
+    full = folds(join(0.10, lambda p: f(p) - 0.03, flare), 9, 0.032, 0.28, 0.66, 0.6)
+    open_ = lambda y: 0.40 + 0.35 * step(0.66, 0.3, y)
+    low = lambda a: 0.30 + 0.025 * np.sin(a * 5 + 1)
+    skirt(k, 'body', full, open_, 0.67, low, 0.022, N)
+    skirt(k, 'body', full, open_, 0.335, low, 0.032, G, 44, 1)
+    solid = lambda p: f(p) - 0.035
     for g in (1, -1):
-        k.strip('body', solid, [[g * 0.40, 1.36, 0.05], [g * 0.52, 1.24, 0.085], [g * 0.52, 1.04, 0.075], [g * 0.40, 0.86, 0.035]], 0.024, '#3f66ad', 8)
-        for y in (0.80, 0.98, 1.15):
-            k.dot('body', lambda p: solid(p) - 0.014, g * (0.66 if y > 0.9 else 0.55), y, 0.042, G, 0.6)
+        k.strip('body', solid, [[g * 0.40, 1.36, 0.05], [g * 0.52, 1.24, 0.085], [g * 0.52, 1.04, 0.075], [g * 0.42, 0.86, 0.035]], 0.024, '#3f66ad', 8)
+        for y in (0.78, 0.95, 1.12):
+            k.dot('body', lambda p: solid(p) - 0.018, g * (0.66 if y > 0.9 else 0.55), y, 0.042, G, 0.6)
     # belt over it all
-    b = join(0.03, lambda p: f(p) - 0.03, body)
+    b = lambda p: f(p) - 0.042
     k.strip('body', b, [[-PI, 0.66, 0.05], [-1.4, 0.665, 0.05], [0, 0.63, 0.05], [1.4, 0.665, 0.05], [PI, 0.66, 0.05]], 0.03, '#4a3440', 28, True)
     p, R = k.spot(b, 0, 0.63, 0.045)
     k.ring('body', p, 0.078, 0.022, G, R, (1.2, 1, 1))
@@ -770,7 +795,8 @@ def captain(k):
         w = (u % 1) * 2
         s_ = np.where(w <= 1, w, 2 - w)
         a = (s_ - 0.5) * 2.3
-        r = 0.40 + v * 0.26 * np.cos(a * 1.25) ** 0.7
+        v = np.clip(v, 0, 1)
+        r = 0.40 + v * 0.26 * np.clip(np.cos(a * 1.25), 0, 1) ** 0.7
         q = np.stack([np.sin(a) * r, 0.03 - 0.16 * v ** 1.5 * np.cos(a * 1.2) + np.where(w <= 1, 0.014, -0.014), np.cos(a) * r], -1)
         return q @ R.T + H
     k.grid('head', peak, 30, 4, '#2a2038', True)
@@ -809,7 +835,7 @@ def captain(k):
     q = join(0.05, path([[x, y, -0.18, 0.046], [x, y, 0.4, 0.05], [x, y, 0.92, 0.066]]), path(arc), path([[x, y - 0.21, -0.08, 0.036], [x, y + 0.21, -0.08, 0.036]]), ell([x, y - 0.21, -0.08], 0.055), ell([x, y + 0.21, -0.08], 0.055))
     for g in (1, -1):
         c = A([x, y + g * 0.315, 0.665])
-        q = join(0.025, q, ell(c, [0.028, 0.062, 0.12], rot(g * -0.35)), ell(c + [0, g * 0.0, 0.0], [0.09, 0.03, 0.08], rot(g * -0.35)))
+        q = join(0.025, q, cone(c + [0, 0, 0.02], c + [0, g * 0.05, -0.16], 0.085, 0.012), ell(c, [0.10, 0.035, 0.09], rot(g * -0.35)))
     k.soft('foreR', q, [x - 0.14, y - 0.45, -0.26], [x + 0.14, y + 0.45, 1.02], '#93a3bb', 640, 76, '')
     k.ring('foreR', [x, y, -0.26], 0.085, 0.024, '#c4ccda', rot(0, PI / 2))
     k.tube('foreR', [[x + math.sin(t) * 0.062, y + math.cos(t) * 0.062, 0.12 + t * 0.017, 0.022] for t in np.linspace(0, 13, 24)], '#e0b46c', 1, 5)
@@ -926,11 +952,11 @@ def professor(k):
     flare = turned([0.24, 0.42, 0.62, 0.86], [0.58, 0.49, 0.41, 0.34], 0.90, 0.0)
     body = folds(join(0.10, lambda p: f(p) - 0.03, flare), 8, 0.028, 0.26, 0.8, 1.2)
     gap = lambda p: np.where(p[:, 2] > -0.05, np.abs(p[:, 0] - 0.0) - (0.012 + 0.13 * step(1.10, 1.42, p[:, 1]) + 0.13 * step(0.62, 0.26, p[:, 1])), 1)
-    hollow = turned([0.10, 0.42, 0.64, 0.74], [0.53, 0.445, 0.33, 0.08], 0.90, 0.0)
-    a_ = lambda p: np.arctan2(p[:, 0], p[:, 2])
-    hem = lambda p: 0.27 + 0.035 * np.maximum(0, np.sin(a_(p) * 6 + 1)) + 0.02 * np.sin(a_(p) * 13)  # a little burnt off
-    coat = lambda p: smax(smax(smax(body(p), -gap(p), 0.02), -hollow(p), 0.02), hem(p) - p[:, 1], 0.015)
-    k.soft('body', coat, [-0.68, 0.22, -0.64], [0.68, 1.56, 0.62], lambda V: mix(W, '#c3cbe4', step(0.42, 0.26, V[:, 1])[:, None]), 950, 62, under=0.34)
+    coat = lambda p: smax(smax(f(p) - 0.03, -gap(p), 0.02), 0.70 - p[:, 1], 0.015)
+    k.soft('body', coat, [-0.68, 0.66, -0.64], [0.68, 1.56, 0.62], W, 480, 50)
+    low = lambda a: 0.26 + 0.045 * np.maximum(0, np.sin(a * 6 + 1)) + 0.02 * np.sin(a * 13)  # a little burnt off
+    open_ = lambda y: 0.05 + 0.33 * step(0.72, 0.26, y)
+    skirt(k, 'body', body, open_, 0.74, low, 0.018, lambda V: mix(W, '#aeb8d6', step(0.40, 0.27, V[:, 1])[:, None]), 46, 6)
     for g in (1, -1):
         k.strip('body', body, [[g * 0.95, 1.43, 0.03], [g * 0.55, 1.36, 0.07], [g * 0.33, 1.20, 0.065], [g * 0.08, 1.03, 0.018]], 0.026, '#ffffff', 9)
     for y in (0.62, 0.78, 0.94):
@@ -1007,6 +1033,317 @@ def professor(k):
     k.tube('body', [[0.22, 0.86, -0.42, 0.03], [0.40, 0.72, -0.30, 0.03], [0.40, 0.86, -0.05, 0.028], [0.33, 1.0, 0.12, 0.026]], '#33283c', 1, 6)
 
 
+# ---------- Grandpa Gong: he lives in a grandfather clock ----------
+def gong(k):
+    o, C, h = k.o, k.C, k.h
+    W, D, G = '#96582f', '#6b3a20', '#ffc62e'
+    k.drop('body', 'Soft', 1)
+    # the case: broad at the foot and the shoulders, a waist between, round edges
+    def case(p):
+        y = p[:, 1]
+        s_ = 1 + 0.07 * np.cos((y - 0.5) * 5.6)
+        q = p / np.stack([s_, 0 * y + 1, 0.5 + 0.5 * s_], 1)
+        return rbox([0, 1.0, 0], [0.96, 1.16, 0.68], 0.10)(q) - 0.0035 * np.sin(p[:, 0] * 34 + 1.6 * np.sin(y * 6))
+    k.soft('body', case, [-0.6, 0.38, -0.45], [0.6, 1.62, 0.45], W, 520, 44)
+    k.soft('body', join(0.03, rbox([0, 0.455, 0], [1.14, 0.13, 0.84], 0.05), rbox([0, 0.53, 0], [1.05, 0.07, 0.76], 0.03)), [-0.62, 0.36, -0.46], [0.62, 0.6, 0.46], D, 230, 44)
+    k.soft('body', join(0.03, rbox([0, 1.575, 0], [1.10, 0.10, 0.80], 0.045), rbox([0, 1.51, 0], [1.02, 0.06, 0.74], 0.03)), [-0.6, 1.46, -0.44], [0.6, 1.66, 0.44], D, 230, 44)
+    # a scarf hides where the neck goes in
+    k.soft('body', lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.08) / 0.95) - 0.24, (p[:, 1] - 1.63 - 0.02 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 3)) * 0.85) - 0.085 - 0.007 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 13 + p[:, 1] * 40), [-0.4, 1.48, -0.3], [0.4, 1.8, 0.46], '#e8432f', 240, 44)
+    k.box('body', [0, 0.80, 0.345], [0.52, 0.54, 0.05], '#251a30', None, 0.02)
+    fr = join(0.015, *[rbox(c, z, 0.024) for c, z in (([-0.275, 0.80, 0.375], [0.06, 0.60, 0.07]), ([0.275, 0.80, 0.375], [0.06, 0.60, 0.07]), ([0, 0.52, 0.375], [0.60, 0.06, 0.07]))])
+    k.soft('body', fr, [-0.34, 0.46, 0.3], [0.34, 1.13, 0.44], G, 230, 50, '')
+    for g in (1, -1):
+        k.spin('body', [[0.05, 0.0], [0.085, 0.01], [0.085, 0.05], [0.05, 0.08], [0.062, 0.24], [0.05, 0.42], [0.06, 0.62], [0.048, 0.78], [0.085, 0.82], [0.085, 0.86], [0.05, 0.88]], '#b8733c', [g * 0.43, 0.60, 0.36], 12, bevel=0)
+    # the face of the clock
+    F, Q = A([0, 1.28, 0.36]), rot(PI / 2)
+    k.spin('body', [[0.30, 0.0], [0.375, 0.0], [0.395, 0.04], [0.375, 0.085], [0.33, 0.10], [0.30, 0.075]], G, F, 36, R=Q, bevel=0)
+    k.spin('body', [[0.315, 0.06], [0.2, 0.082], [0, 0.088]], '#fffaf0', F, 32, R=Q, bevel=0)
+    for i in range(12):
+        a = i * PI / 6
+        big = i % 3 == 0
+        k.ball('body', F + A([math.sin(a) * 0.262, math.cos(a) * 0.262, 0.072]), [0.018, 0.04, 0.014] if big else [0.013, 0.022, 0.012], INK, rot(0, 0, -a), 0.6)
+    k.soft('body', join(0.012, cone(F + [0, 0, 0.10], F + [0.12, 0.09, 0.10], 0.014, 0.011), ell(F + [0.10, 0.075, 0.10], [0.032, 0.032, 0.012])), F + [-0.03, -0.03, 0.07], F + [0.16, 0.13, 0.13], INK, 60, 34, '')
+    B = F + [0, 0, 0.145]
+    k.soft('bigHand', join(0.012, cone(B, B + [0, 0.23, 0], 0.017, 0.010), cone(B, B - [0, 0.07, 0], 0.016, 0.022), ell(B + [0, 0.15, 0], [0.035, 0.035, 0.014])), B - [0.05, 0.11, 0.04], B + [0.05, 0.26, 0.04], '#e8432f', 90, 44, '')
+    k.ball('bigHand', B + [0, 0, 0.01], [0.038, 0.038, 0.025], G)
+    k.tube('pend', [[0, 1.02, 0.40, 0.018], [0, 0.70, 0.40, 0.018]], '#ffe08a', 1, 6)
+    k.spin('pend', [[0, -0.02], [0.115, -0.02], [0.13, 0.0], [0.115, 0.028], [0.06, 0.04], [0, 0.044]], G, [0, 0.665, 0.405], 22, R=Q, bevel=0)
+    k.ball('pend', [0, 0.665, 0.44], [0.045, 0.045, 0.022], '#fff0b0')
+    # night shirt sleeves, and a bell on each shoulder
+    k.sleeve('#7f9fd8', 0.16, 0.145, 0.15, '#fff6e6', 1.25, 0.10, 0.05, 0.08)
+    for kk, g in SIDES:
+        a, R = k.arms[kk][0], rot(0, 0, g * -0.10)
+        T = a + [g * 0.0, 0.115, 0]
+        k.spin('arm' + kk, [[0.19, 0.0], [0.245, 0.0], [0.255, 0.02], [0.225, 0.06], [0.195, 0.14], [0.165, 0.21], [0.09, 0.26], [0, 0.27]], G, T, 24, R=R, bevel=0)
+        k.spin('arm' + kk, [[0.03, 0.25], [0.035, 0.29], [0.058, 0.32], [0.045, 0.36], [0, 0.375]], '#e09a1f', T, 12, R=R, bevel=0)
+        k.ring('arm' + kk, T + R @ A([0, 0.10, 0]), 0.212, 0.014, '#ffe08a', R @ rot(PI / 2))
+    # moustache like two brooms, whiskers
+    for g in (1, -1):
+        beard(k, 'head', [[[g * 0.04, -0.26, 1.14, 0.10], [g * 0.30, -0.32, 1.12, 0.17], [g * 0.66, -0.30, 1.0, 0.13], [g * 1.0, -0.12, 0.94, 0.09], [g * 1.22, 0.16, 0.92, 0.02]], [[g * 0.06, -0.34, 1.10, 0.09], [g * 0.34, -0.50, 1.06, 0.11], [g * 0.62, -0.60, 0.95, 0.025]]], '#ffffff', '#dfe2f4', 260, 0.04, 54, 0.008)
+        beard(k, 'head', [[[g * 0.93, 0.25, 0.1, 0.14], [g * 1.02, -0.10, 0.18, 0.18], [g * 0.98, -0.48, 0.3, 0.12], [g * 0.95, -0.72, 0.34, 0.02]]], '#f4f2ff', '#dfe2f4', 130, 0.04, 36, 0.01)
+    # a night cap that has fallen asleep
+    H = C + [0, 0.20, -0.05]
+    cap = path(fine([[*(H + [0, -0.02, 0]), 0.44], [*(H + [0.02, 0.30, -0.02]), 0.35], [*(H + [0.12, 0.60, -0.05]), 0.235], [*(H + [0.32, 0.78, -0.02]), 0.15], [*(H + [0.52, 0.70, 0.05]), 0.095], [*(H + [0.60, 0.50, 0.10]), 0.055]]))
+    wrinkle = lambda p: smax(cap(p) - 0.010 * np.sin((p[:, 1] * 0.8 + p[:, 0] * 0.6) * 34), H[1] + 0.02 - p[:, 1] - 0.0, 0.02)
+    k.soft('head', wrinkle, H + A([-0.5, -0.02, -0.5]), H + A([0.72, 1.0, 0.46]), lambda V: mix('#3f7fc0', '#6fb0e4', step(H[1], H[1] + 0.8, V[:, 1])[:, None]), 560, 54)
+    k.soft('head', lambda p: np.hypot(np.hypot(p[:, 0] - H[0], p[:, 2] - H[2]) - 0.44, (p[:, 1] - H[1] - 0.05 - 0.10 * (H[2] - p[:, 2])) * 0.9) - 0.078 - 0.012 * noise(p, 30, 2), H - A([0.58, 0.14, 0.58]), H + A([0.58, 0.24, 0.58]), '#fff6e6', 420, 56)
+    k.soft('head', lambda p: ell(H + [0.60, 0.42, 0.11], 0.12)(p) - 0.012 * noise(p, 46, 1), H + A([0.44, 0.27, -0.05]), H + A([0.76, 0.58, 0.28]), G, 130, 26, '')
+    for a, y in ((-0.45, 0.30), (0.35, 0.34), (-1.6, 0.35), (2.4, 0.3), (0.05, 0.52)):
+        p, R = k.spot(wrinkle, a, H[1] + y, 0.0, H[2])
+        k.star('head', p, 0.06, 0.02, '#ffe27a', R)
+    # the beater of the gong
+    x, y = k.arms['R'][1][0], k.wy - 0.12
+    k.tube('foreR', [[x, y, -0.22, 0.05], [x, y, 0.1, 0.04], [x, y, 0.72, 0.048]], '#c98a4b', 1.2, 8)
+    k.spin('foreR', [[0, -0.20], [0.13, -0.20], [0.175, -0.17], [0.195, -0.08], [0.20, 0.0], [0.195, 0.08], [0.175, 0.17], [0.13, 0.20], [0, 0.20]], '#e8432f', [x, y, 0.72], 24, bevel=0)
+    for g in (1, -1):
+        k.spin('foreR', [[0.19, -0.035], [0.212, -0.02], [0.212, 0.02], [0.19, 0.035]], G, [x, y + g * 0.125, 0.72], 24, bevel=0)
+
+
+# ---------- Auntie Purl: a jumper that got out of hand ----------
+def purl(k):
+    o, C, h = k.o, k.C, k.h
+    K = ['#c93f8a', '#ff8a4c', '#ffd23e', '#3fb6c0', '#7a5ad0']
+    k.drop('body', 'Soft', 1)
+    f = trunk(k, [0.34, 0.42, 0.58, 0.78, 0.98, 1.16, 1.32, 1.40], [0.42, 0.53, 0.625, 0.66, 0.61, 0.52, 0.38, 0.14], 0.92, 0.02, hunch=0.05)
+    knit = lambda p: f(p) - 0.010 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 22)
+    edges = [0.36, 0.50, 0.65, 0.80, 0.95, 1.09, 1.22, 1.44]
+    bands(k, 'body', knit, [-0.75, 0.34, -0.72], [0.75, 1.48, 0.74], [(a, b, K[(i + 4) % 5]) for i, (a, b) in enumerate(zip(edges, edges[1:]))], 1500, 50, 0.032)
+    # bobbles
+    for y, n, off in ((0.575, 9, 0), (0.875, 9, 0.35)):
+        for i in range(n):
+            a = (i / n) * 2 * PI + off
+            k.dot('body', lambda p: f(p) - 0.028, a, y + (0.025 if i % 2 else -0.025), 0.058, '#fff6e6', 0.8, 0.02, 0.62)
+    # a roll of scarf round the neck; the end hangs down behind and swings
+    def roll(y, r, t, c, s_):
+        g = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.09) / 0.97) - r, (p[:, 1] - y - 0.02 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * 2 + s_)) * 0.9) - t - 0.008 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 17 + p[:, 1] * 45)
+        k.soft('body', g, [-r - t - 0.04, y - t - 0.05, -r - t + 0.03], [r + t + 0.04, y + t + 0.05, r + t + 0.14], c, 270, 48)
+    roll(1.40, 0.31, 0.105, '#3fb6c0', 0.5), roll(1.53, 0.285, 0.085, '#fff6e6', 2.2)
+    def tail(a, b, th):
+        def fn(u, v):
+            w = (u % 1) * 2
+            s_ = np.where(w <= 1, w, 2 - w)
+            t = a + (b - a) * v
+            x = 0.24 + (s_ - 0.5) * (0.30 + 0.05 * t) + 0.03 * np.sin(t * 5)
+            return np.stack([x, 1.42 - 1.05 * t, -0.42 - 0.48 * np.sin(np.minimum(t * 1.8, 1.4)) + 0.05 * np.sin(t * 7) - np.where(w <= 1, th, -th) * np.clip(np.minimum(s_, 1 - s_) * 10, 0, 1) ** 0.5], -1)
+        return fn
+    for i in range(6):
+        k.grid('scarf', tail(i / 6, (i + 1) / 6, 0.05), 12, 2, '#fff6e6' if i % 2 else '#3fb6c0', True)
+    e = tail(0, 1, 0)
+    for i in range(5):
+        p = e(A([[0.06 + i * 0.095]]), A([[1.0]]))[0, 0]
+        k.tube('scarf', [[*(p + [0, 0.02, 0]), 0.026], [*(p + [0, -0.05, -0.01]), 0.03], [*(p + [0.005, -0.12, 0]), 0.012]], '#3fb6c0', 1, 5)
+    for kk, g in SIDES:
+        a, e = k.arms[kk]
+        k.drop('arm' + kk, 'Soft')
+        puff = join(0.08, ell(a + [g * 0.02, 0.0, 0], [0.255, 0.235, 0.255]), cone(a, e, 0.17, 0.165))
+        k.soft('arm' + kk, lambda p, puff=puff, a=a: puff(p) - 0.013 * np.cos(np.arctan2(p[:, 0] - a[0], p[:, 2] - a[2]) * 9) * step(e[1], e[1] + 0.1, p[:, 1]), a - A([0.31, 0.54, 0.31]), a + A([0.31, 0.27, 0.31]), '#ff8a4c', 280, 40, calm=(e, 0.28))
+        w = A([e[0], k.wy, e[2]])
+        arm = join(0.04, cone(e, w, 0.16, 0.15), ell(e, 0.165))
+        for i, (y0, y1) in enumerate(((0.10, 0.19), (0.0, 0.10))):
+            y0, y1 = e[1] - 0.29 + y0 + 0.02, e[1] - 0.29 + y1 + 0.02
+            k.soft('fore' + kk, (lambda p, arm=arm, y0=y0, y1=y1: smax(arm(p) - 0.022 * np.sqrt(np.clip(1 - ((p[:, 1] - (y0 + y1) / 2) / ((y1 - y0) / 2)) ** 2, 0, 1)), np.abs(p[:, 1] - (y0 + y1) / 2) - (y1 - y0) / 2 - 0.006, 0.012)), [e[0] - 0.23, y0 - 0.03, e[2] - 0.23], [e[0] + 0.23, y1 + 0.03, e[2] + 0.23], K[(3 - i) % 5], 130, 30)
+        k.soft('fore' + kk, lambda p, arm=arm, e=e: smax(arm(p), e[1] - 0.10 - p[:, 1], 0.01), e - A([0.23, 0.14, 0.23]), e + A([0.23, 0.2, 0.23]), '#ff8a4c', 110, 28, calm=(e, 0.28))
+        # needles
+        x, y, c = e[0] + g * 0.0, k.wy - 0.13, '#4bd5f0' if g > 0 else '#ffd23e'
+        k.tube('fore' + kk, [[x, y, -0.18, 0.040], [x, y, 0.5, 0.040], [x, y, 0.95, 0.036], [x, y, 1.16, 0.006]], c, 1.3, 8)
+        k.ball('fore' + kk, [x, y, -0.20], 0.095, '#e8432f')
+    # work in progress on the left needle
+    x, y = k.arms['L'][1][0], k.wy - 0.13
+    for i in range(4):
+        def patch(u, v, i=i):
+            w = (u % 1) * 2
+            s_ = np.where(w <= 1, w, 2 - w)
+            yy = y + 0.02 - (i + v) * 0.075
+            return np.stack([x + np.where(w <= 1, 1, -1) * 0.028 * np.clip(np.minimum(s_, 1 - s_) * 10, 0, 1) ** 0.5 + 0.02 * np.sin(s_ * 9 + i), yy, 0.36 + s_ * 0.44 + 0.012 * np.sin(yy * 60)], -1)
+        k.grid('foreL', patch, 14, 1, K[i], True)
+    # curls, cheeks, half glasses, earrings
+    cur = [[g * x, y, z, r] for g in (1, -1) for x, y, z, r in ((0.78, 0.58, 0.45, 0.25), (0.98, 0.25, 0.15, 0.24), (1.0, -0.12, -0.05, 0.21), (0.42, 0.82, 0.55, 0.25), (0.92, -0.42, -0.2, 0.18))] + [[0, 0.9, 0.52, 0.24]]
+    curls = join(0.035, *[ell(k.U(x, y, z), h * r) for x, y, z, r in cur])
+    k.soft('head', lambda p: curls(p) - 0.007 * np.sin(p[:, 0] * 60 + p[:, 1] * 46), k.U(-1.35, -0.75, -0.6), k.U(1.35, 1.3, 1.0), lambda V: mix('#d9602f', '#ff9a5c', step(C[1] - 0.2, C[1] + 0.45, V[:, 1])[:, None]), 620, 56)
+    for g in (1, -1):
+        k.ball('head', k.U(g * 0.62, -0.26, 0.72), h * A([0.21, 0.18, 0.12]), '#ff9fb8', rot(0, g * 0.6))
+        k.ball('head', k.U(g * 1.08, -0.72, 0.0), 0.055, '#ffd23e')
+        at, R = k.U(g * 0.40, -0.07, 1.10), rot(0.25, g * 0.22, 0)
+        k.tube('head', [[*(at + R @ A([math.sin(t) * 0.125, -math.cos(t) * 0.085, 0])), 0.015] for t in np.linspace(-1.7, 1.7, 9)] , '#ffd23e', 1, 5)
+        k.tube('head', [[*(at + R @ A([-0.125, 0.01, 0])), 0.015], [*(at + R @ A([0.125, 0.01, 0])), 0.015]], '#ffd23e', 1, 5)
+    # the ball of wool
+    B = C + [0, 0.70, -0.10]
+    ax = [unit(A(v, float)) for v in ((1, 0.25, 0.1), (0.2, 1, 0.5), (-0.4, 0.3, 1))]
+    def wool(p):
+        q = p - B
+        r = np.linalg.norm(q, axis=1)
+        u = q / np.maximum(r, 1e-6)[:, None]
+        z = np.stack([u @ a for a in ax], 1)
+        i = np.argmin(np.abs(z), 1)  # each patch is wound its own way
+        t = z[np.arange(len(p)), i]
+        return r - 0.375 - 0.016 * np.cos(t * 26)
+    k.soft('wool', wool, B - 0.42, B + 0.42, lambda V: mix('#4f35a0', '#9a7cf4', step(0.355, 0.392, np.linalg.norm(V - B, axis=1))[:, None]), 620, 54)
+    for a, t in (((0.5, 0.2, 0.3), 0), ((-0.7, 0.9, 0.2), 1), ((1.3, -0.4, 0.8), 2)):
+        k.ring('wool', B, 0.385, 0.026, '#b49cff' if t else '#9a7cf4', rot(*a))
+    k.tube('wool', [[*(B + [0.30, -0.22, 0.12]), 0.024], [*(B + [0.43, -0.36, 0.16]), 0.024], [*(B + [0.40, -0.56, 0.20]), 0.022], [*(B + [0.50, -0.70, 0.18]), 0.02]], '#9a7cf4', 1, 5)
+    for g, c in ((1, '#ffb52e'), (-1, '#4bd5f0')):
+        d = A([g * math.sin(0.95), math.cos(0.95), 0.06])
+        k.tube('wool', [[*(B - d * 0.62), 0.008], [*(B - d * 0.48), 0.030], [*(B + d * 0.62), 0.030]], c, 1.2, 7)
+        k.ball('wool', B + d * 0.66, 0.080, '#e8432f')
+
+
+# ---------- Duchess Suds: a washing machine in a wig of foam ----------
+def suds(k):
+    o, C, h = k.o, k.C, k.h
+    k.drop('body', 'Soft', 1)
+    def tub(p):
+        y = p[:, 1]
+        s_ = 1 + 0.045 * np.cos((y - 0.9) * 3.0)
+        d = rbox([0, 0.94, 0], [1.08, 1.04, 0.78], 0.13)(p / np.stack([s_, 0 * y + 1, s_], 1))
+        return d + 0.018 * np.exp(-((p[:, 0] - 0.40) ** 2 + (y - 0.62) ** 2) / 0.006) * (p[:, 2] > 0)
+    w_ = lambda V: mix('#ffffff', '#d3dff2', step(0.8, 0.42, V[:, 1])[:, None])
+    k.soft('body', lambda p: smax(tub(p), p[:, 1] - 1.255, 0.015), [-0.64, 0.38, -0.5], [0.64, 1.3, 0.5], w_, 560, 48)
+    k.soft('body', lambda p: smax(tub(p) - 0.018, 1.245 - p[:, 1], 0.02), [-0.66, 1.2, -0.52], [0.66, 1.52, 0.52], '#6fb8ec', 330, 48)
+    # frills under the machine
+    def frill(y1, y0, r1, r0, col, n, ph):
+        def fn(u, v):
+            a = u * 2 * PI
+            r = r1 + (r0 - r1) * np.clip(v, 0, 1) ** 1.3 + 0.035 * v * np.cos(a * n + ph)
+            return np.stack([np.sin(a) * r, y1 + (y0 - y1) * v + 0.012 * v * np.cos(a * n + ph + 1), np.cos(a) * r * 0.80], -1)
+        k.grid('body', fn, n * 4, 3, col, True, lambda P: P.reshape(-1, 3).mean(0))
+        k.grid('body', lambda u, v: fn(u, v) * [0.965, 1, 0.965], n * 4, 1, dim(col, 0.6), True, lambda P: P.reshape(-1, 3).mean(0) + (P - P.reshape(-1, 3).mean(0)) * 2)
+    frill(0.47, 0.24, 0.50, 0.63, '#ff9ac8', 13, 0)
+    # door
+    Z, Q = A([0, 0.88, 0.40]), rot(PI / 2)
+    k.spin('body', [[0.31, 0.0], [0.41, 0.0], [0.43, 0.035], [0.405, 0.075], [0.355, 0.085], [0.325, 0.06]], '#8fa2c2', Z, 36, R=Q, bevel=0)
+    k.spin('body', [[0.30, 0.05], [0.335, 0.075], [0.325, 0.10], [0.29, 0.10], [0.275, 0.05]], '#ffc62e', Z, 34, R=Q, bevel=0)
+    k.spin('body', [[0.33, 0.02], [0.2, 0.012], [0, 0.008]], '#2b4478', Z, 28, R=Q, bevel=0)
+    k.soft('body', join(0.02, rbox([0.415, 0.88, 0.485], [0.075, 0.20, 0.06], 0.028), rbox([0.41, 0.88, 0.45], [0.05, 0.10, 0.08], 0.02)), [0.36, 0.76, 0.38], [0.47, 1.0, 0.54], '#ffc62e', 90, 28, '')
+    # what goes round inside: water and socks
+    wave = lambda p: smax(ell([0, 0.88, 0.40], [0.285, 0.285, 0.075])(p), p[:, 1] - 0.86 - 0.03 * np.sin(p[:, 0] * 17), 0.012)
+    k.soft('drum', wave, [-0.3, 0.58, 0.32], [0.3, 0.93, 0.5], lambda V: mix('#3f8fd8', '#8fdcff', step(0.7, 0.9, V[:, 1])[:, None]), 190, 40, '')
+    for a, c in ((0.4, '#ff5d7e'), (2.5, '#9be05a'), (4.6, '#ffd23e')):
+        u, v = A([math.sin(a), math.cos(a), 0]), A([math.cos(a), -math.sin(a), 0])
+        q = [Z + u * 0.06 + [0, 0, 0.075], Z + u * 0.17 + [0, 0, 0.085], Z + u * 0.21 + v * 0.05 + [0, 0, 0.085], Z + u * 0.20 + v * 0.13 + [0, 0, 0.08]]
+        k.tube('drum', [[*q[0], 0.044], [*q[1], 0.046], [*q[2], 0.050], [*q[3], 0.036]], c, 1.1, 7)
+        k.ball('drum', q[0] - u * 0.005, [0.052, 0.022, 0.052], '#ffffff', rot(0, 0, -a), 0.8)
+    bub = [(math.sin(i * 0.9 + 0.3) * 0.235, math.cos(i * 0.9 + 0.3) * 0.235, 0.03 + 0.012 * (i % 3)) for i in range(7)]
+    for x, y, r in bub:
+        k.ball('drum', Z + [x, y, 0.07], [r, r, r * 0.6], '#ffffff', None, 0.7)
+    # knobs and a display
+    for x, c in ((-0.40, '#e8432f'), (-0.20, '#ffc62e')):
+        at = A([x, 1.375, 0.415])
+        k.spin('body', [[0.07, 0.0], [0.082, 0.01], [0.078, 0.05], [0.06, 0.068], [0, 0.07]], c, at, 16, R=Q, bevel=0)
+        k.ball('body', at + [0.012, 0.028, 0.068], [0.012, 0.035, 0.012], '#ffffff', rot(0, 0, -0.4), 0.7)
+    k.box('body', [0.23, 1.375, 0.425], [0.44, 0.125, 0.05], '#263a6a', None, 0.025)
+    for i in range(4):
+        k.box('body', [0.09 + i * 0.092, 1.375, 0.455], [0.06, 0.065 if i % 2 else 0.045, 0.02], '#8fffb0', None, 0.008)
+    k.tube('body', [[-0.40, 0.62, -0.40, 0.045], [-0.58, 0.66, -0.50, 0.045], [-0.66, 0.90, -0.46, 0.045], [-0.56, 1.10, -0.44, 0.045], [-0.38, 1.12, -0.36, 0.045]], '#8a9ab8', 1.1, 7)
+    # a ruff of foam round the neck
+    ruff = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.10) / 0.9) - 0.33, (p[:, 1] - 1.50 + 0.12 * p[:, 2]) * 0.95) - 0.105 - 0.030 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 11) * np.cos((p[:, 1] - 1.5) * 9)
+    k.soft('body', ruff, [-0.54, 1.34, -0.42], [0.54, 1.68, 0.60], lambda V: mix('#d5e8fb', '#ffffff', step(1.40, 1.55, V[:, 1])[:, None]), 520, 54)
+    k.sleeve('#ffffff', 0.19, 0.145, 0.13, None, end=0.12, puff=0.10)
+    for kk, g in SIDES:
+        e, w = k.arms[kk][1], k.wy
+        k.ring('fore' + kk, [e[0], w + 0.235, e[2]], 0.158, 0.030, '#ff9ac8', rot(PI / 2))
+        k.ball('head', k.U(g * 1.03, -0.42, 0.0), 0.035, '#ffffff')
+        k.ball('head', k.U(g * 1.03, -0.62, 0.02), 0.062, '#8fe9ff')
+        k.ball('head', k.U(g * 0.62, -0.26, 0.72), h * A([0.21, 0.18, 0.12]), '#ff9fc8', rot(0, g * 0.6))
+    # the wig: one tower of foam with curls at the sides
+    L = [[0, 0.5, 0, 0.32], [-0.27, 0.4, 0.05, 0.23], [0.27, 0.42, 0.05, 0.22], [-0.42, 0.16, -0.05, 0.2], [0.42, 0.18, -0.05, 0.19], [-0.45, -0.1, -0.08, 0.16], [0.45, -0.08, -0.08, 0.15], [0.05, 0.42, -0.28, 0.27], [-0.14, 0.74, -0.04, 0.24], [0.15, 0.78, -0.02, 0.21], [0, 0.98, -0.05, 0.19], [0.06, 1.17, -0.04, 0.12], [-0.28, 0.6, 0.02, 0.15], [0.32, 0.62, 0.02, 0.14], [0.09, 1.29, -0.02, 0.06], [-0.40, -0.32, -0.06, 0.12], [0.42, -0.30, -0.06, 0.12], [0.30, 0.1, -0.30, 0.18], [-0.30, 0.1, -0.30, 0.18], [0, 0.05, -0.38, 0.2]]
+    foam = join(0.035, *[ell(C + A(q[:3]), q[3]) for q in L])
+    k.soft('foam', foam, C + A([-0.68, -0.48, -0.62]), C + A([0.68, 1.40, 0.44]), lambda V: mix('#bfe0f8', '#ffffff', np.clip(1 + foam_shade(foam, V), 0, 1)[:, None]), 1350, 74)
+    for x, y, z, r in ((-0.36, 0.62, 0.20, 0.05), (0.22, 0.98, 0.14, 0.045), (0.46, 0.38, 0.16, 0.05), (-0.16, 1.0, 0.16, 0.035), (0.5, 0.02, 0.10, 0.04)):
+        k.ball('foam', C + A([x, y, z]), r, '#a8ecff')
+        k.ball('foam', C + A([x - r * 0.4, y + r * 0.4, z + r * 0.8]), r * 0.28, '#ffffff', None, 0.7)
+    # a tiara of clothes pegs
+    for i in range(-2, 3):
+        R = rot(-0.12, i * 0.28, i * -0.16)
+        at = C + [i * 0.125, 0.45 - abs(i) * 0.035, 0.335 - abs(i) * 0.045]
+        for q in (-1, 1):
+            k.box('foam', at + R @ A([q * 0.021, 0, 0]), [0.034, 0.25 - abs(i) * 0.025, 0.05], '#e0a35c', R @ rot(0, 0, q * -0.07), 0.012)
+        k.ring('foam', at + R @ A([0, 0.02, 0.012]), 0.030, 0.010, '#8a94a6', R)
+        k.ball('foam', at + R @ A([0, 0.155 - abs(i) * 0.012, 0]), 0.036, ('#ff5d7e', '#4bd5f0', '#ffd23e')[(i + 2) % 3])
+
+
+def foam_shade(f, V):
+    """Hollows between the bubbles are a little blue."""
+    return -np.clip(1 - np.linalg.norm(slope(f, V, 0.03), axis=1), 0, 0.25) * 4
+
+
+# ---------- Mayor Mould: the biggest belly, the most medals ----------
+def mayor(k):
+    o, C, h = k.o, k.C, k.h
+    V_, G = '#5f2a62', '#ffc31f'
+    k.drop('body', 'Soft', 1)
+    f = trunk(k, [0.40, 0.50, 0.66, 0.86, 1.06, 1.28, 1.44, 1.50], [0.46, 0.58, 0.68, 0.715, 0.67, 0.56, 0.40, 0.15], 0.90, 0.03, hunch=0.05)
+    fr = lambda p: smax(f(p), -p[:, 2] - 0.02, 0.02)
+    k.soft('body', fr, [-0.75, 0.38, -0.06], [0.75, 1.55, 0.78], '#fff6e6', 420, 46)
+    coat_ = lambda p: f(p) - 0.035
+    edge = lambda y: 0.17 + 0.20 * step(1.15, 0.75, y) + 0.16 * step(0.80, 0.50, y)
+    gap = lambda p: np.where(p[:, 2] > -0.05, np.abs(p[:, 0]) - edge(p[:, 1]), 1)
+    k.soft('body', lambda p: smax(smax(coat_(p), -gap(p), 0.025), 0.50 - p[:, 1], 0.02), [-0.86, 0.46, -0.76], [0.86, 1.6, 0.82], V_, 620, 56)
+    flare = turned([0.22, 0.40, 0.60, 0.80], [0.80, 0.72, 0.66, 0.60], 0.90, 0.0)
+    full = folds(join(0.10, lambda p: f(p) - 0.02, flare), 8, 0.03, 0.26, 0.6, 0.4)
+    low = lambda a: 0.27 + 0.02 * np.sin(a * 4)
+    open_ = lambda y: 0.75 + 0.35 * step(0.58, 0.28, y)
+    skirt(k, 'body', full, open_, 0.60, low, 0.024, V_, 38, 5)
+    skirt(k, 'body', full, open_, 0.31, low, 0.034, G, 38, 1)
+    for g in (1, -1):
+        # lapels, gold on the edges, buttons that hold on for dear life
+        k.strip('body', coat_, [[g * 0.46, 1.44, 0.05], [g * 0.50, 1.30, 0.095], [g * 0.44, 1.12, 0.09], [g * 0.44, 0.94, 0.035]], 0.026, '#8a4a90', 8)
+        k.strip('body', coat_, [[g * 0.45, 0.93, 0.016], [g * 0.60, 0.75, 0.016], [g * 0.85, 0.53, 0.016]], 0.016, G, 7)
+    for y in (0.60, 0.76, 0.92):
+        k.dot('body', f, 0.0, y, 0.045, G, 0.7, 0.03)
+    k.strip('body', f, [[-0.40, 1.0, 0.008], [0, 0.985, 0.008], [0.40, 1.0, 0.008]], 0.008, '#d9cbb4', 5)
+    # sash from shoulder to hip, with a rosette
+    sash = lambda p: f(p) - 0.052
+    k.strip('body', sash, [[-0.75, 1.40, 0.075], [-0.38, 1.22, 0.085], [0.02, 1.0, 0.09], [0.45, 0.78, 0.085], [0.85, 0.60, 0.08], [1.25, 0.52, 0.075]], 0.022, '#e8432f', 16)
+    for q in (1, -1):
+        k.strip('body', lambda p: f(p) - 0.074, [[-0.75, 1.40 + q * 0.055, 0.010], [-0.38, 1.22 + q * 0.06, 0.010], [0.02, 1.0 + q * 0.068, 0.010], [0.45, 0.78 + q * 0.066, 0.010], [0.85, 0.60 + q * 0.06, 0.010]], 0.010, '#ffe08a', 12)
+    p, R = k.spot(sash, 0.72, 0.655, 0.03)
+    Q = R @ rot(PI / 2)
+    for i, a in enumerate((0.35, -0.35)):
+        k.box('body', p + R @ A([math.sin(a) * 0.12, -0.15, 0.0]), [0.085, 0.20, 0.02], '#ffe27a', R @ rot(0, 0, a), 0.008)
+    def rose(u, v):
+        a = u * 2 * PI
+        r = 0.06 + 0.10 * v
+        return (np.stack([np.sin(a) * r, np.cos(a) * r, 0.05 - 0.03 * v + 0.018 * v * np.cos(a * 10)], -1)) @ R.T + p
+    k.grid('body', rose, 36, 1, '#ffc31f', True, lambda P: P.reshape(-1, 3).mean(0) - R[:, 2] * 0.5)
+    k.spin('body', [[0.095, 0.0], [0.092, 0.055], [0.07, 0.066], [0, 0.07]], '#fff6e6', p, 16, R=Q, bevel=0)
+    k.star('body', p + R @ A([0, 0, 0.066]), 0.062, 0.022, '#e8432f', R)
+    # chain of office
+    a = np.linspace(-1, 1, 13)
+    ch = [onto(sash, A([t * 0.80]), A([1.02 + 0.36 * abs(t) ** 1.8]))[0] for t in a]
+    for i, q in enumerate(ch):
+        n = unit(slope(f, q[None], 0.012))[0]
+        if i % 2 == 0:
+            k.spin('body', [[0.058, -0.015], [0.066, 0.01], [0.045, 0.026], [0, 0.03]], G, q + n * 0.028, 12, R=facing(n) @ rot(PI / 2), bevel=0)
+        else:
+            k.ball('body', q + n * 0.028, 0.030, '#ffe08a', None, 0.7)
+    p, R = k.spot(sash, 0, 0.94, 0.035)
+    k.spin('body', [[0, -0.02], [0.115, -0.02], [0.135, 0.005], [0.115, 0.03], [0.09, 0.02], [0, 0.026]], G, p, 24, R=R @ rot(PI / 2), bevel=0)
+    k.star('body', p + R @ A([0, 0, 0.022]), 0.085, 0.028, '#fffbe4', R)
+    # a ruff in curls, like a judge
+    ruff = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - 0.09) / 0.92) - 0.345, (p[:, 1] - 1.53 + 0.16 * p[:, 2]) * 0.95) - 0.10 - 0.032 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 12) * np.cos((p[:, 1] - 1.53) * 9)
+    k.soft('body', ruff, [-0.54, 1.34, -0.42], [0.54, 1.72, 0.60], lambda V: mix('#ded5c6', '#ffffff', step(1.42, 1.58, V[:, 1])[:, None]), 460, 54)
+    k.sleeve(V_, 0.21, 0.185, 0.185, G, 1.2, 0.12, 0.05, 0.06)
+    k.epaulette(G, '#ffe08a', 0.255, 0.0, 13, 0.11)
+    # wig, moustache, eyeglass
+    for g in (1, -1):
+        rolls = [cone(k.U(g * 0.88, y, -0.10 - 0.08 * i), k.U(g * 1.06, y - 0.02, 0.06 - 0.08 * i), h * r, h * r) for i, (y, r) in enumerate(((0.18, 0.22), (-0.14, 0.23), (-0.46, 0.21)))]
+        q = join(0.02, *rolls)
+        k.soft('head', q, k.U(min(g * 0.6, g * 1.35), -0.75, -0.6), k.U(max(g * 0.6, g * 1.35), 0.45, 0.4), '#f4f2ff', 220, 40)
+        beard(k, 'head', [[[g * 0.04, -0.26, 1.14, 0.12], [g * 0.30, -0.30, 1.13, 0.18], [g * 0.62, -0.42, 1.0, 0.14], [g * 0.90, -0.40, 0.88, 0.09], [g * 1.06, -0.18, 0.84, 0.02]]], '#ffffff', '#e2deef', 200, 0.04, 50, 0.007)
+    at, R = k.U(0.40, 0.13, 1.06), rot(0, 0.2, 0)
+    k.ring('head', at, 0.150, 0.020, G, R)
+    k.tube('head', [[*(at + R @ A([0.14, -0.06, 0])), 0.010], [*k.U(0.86, -0.35, 0.86), 0.010], [*k.U(0.80, -0.78, 0.80), 0.010], [*k.U(0.62, -1.02, 0.86), 0.010]], G, 1, 4)
+    w = tophat(k, 0.26, 0.68, 0.405, 0.50, '#ffc62e', V_, 0.66, '#d9a42e', (-0.07, -0.04), -0.08, 0.08, 0.05, 36, 0.15)
+    q = w(A([[0.0, 0.095, 0.44]]))[0]
+    k.spin('head', [[0.0, 0.0], [0.075, 0.0], [0.08, 0.02], [0.05, 0.05], [0, 0.056]], '#e8432f', q, 12, R=rot(PI / 2 - 0.1), bevel=0)
+    # the seal of the town
+    x, y = k.arms['R'][1][0], k.wy - 0.14
+    k.spin('foreR', [[0, -0.14], [0.08, -0.12], [0.125, -0.06], [0.115, 0.01], [0.07, 0.06], [0.062, 0.18], [0.075, 0.34], [0.13, 0.44], [0.24, 0.49], [0.25, 0.50]], '#a8703c', [x, y, 0], 20, R=rot(PI / 2), bevel=0)
+    k.spin('foreR', [[0.0, 0.48], [0.32, 0.48], [0.35, 0.51], [0.35, 0.60], [0.33, 0.63], [0, 0.63]], '#8a5630', [x, y, 0], 30, R=rot(PI / 2), bevel=0.014)
+    k.spin('foreR', [[0.30, 0.62], [0.345, 0.625], [0.355, 0.65], [0.335, 0.685], [0.29, 0.69], [0.28, 0.665], [0, 0.665]], '#e8432f', [x, y, 0], 30, R=rot(PI / 2), bevel=0)
+    k.star('foreR', [x, y, 0.655], 0.21, 0.04, '#fff6e6')
+
+
 def zigzag(q, r):
     """A flash of lightning: flat sides and sharp corners."""
     P, N, T = [], [], []
@@ -1019,4 +1356,5 @@ def zigzag(q, r):
     return rings(P, N)
 
 
-BOSSES = dict(foreman=foreman, tyreking=tyreking, frost=frost, ringmaster=ringmaster, dj=dj, captain=captain, queen=queen, professor=professor)
+BOSSES = dict(foreman=foreman, tyreking=tyreking, frost=frost, ringmaster=ringmaster, dj=dj, captain=captain, queen=queen, professor=professor,
+              gong=gong, purl=purl, suds=suds, mayor=mayor)
