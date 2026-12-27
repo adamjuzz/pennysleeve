@@ -165,7 +165,7 @@ local function fresh(e: any)
 		L = { on = true, x = 0, z = 0, ox = 0, oz = 0 }, R = { on = true, x = 0, z = 0, ox = 0, oz = 0 }, walks = false,
 		S = { 0, 0, 0, 0, 0, 0, 0, 0 }, reach = 0, r1 = dice(2), r2 = dice(3), r3 = dice(4), flip = dice(5) < 0.5,
 		hip = 0.4, leg = 1.6, L1 = 0.8, L2 = 0.8, toe = 0.4, heel = 0.25, toeL = 1, heelL = 1, toeA = 0, heelA = 0, sr = 0, cr = 1,
-		bodyY = 1.6, armX = 1, armY = 1.45, armZ = 0, upper = 0.8, fore = 1.4, back = 0.7, front = 0.9, rels = nil :: any, side = 1, m = nil, jaw = false, drum = 0, J = {}, K = {}, odd = true, kept = false, owed = 0, move = CFrame.identity,
+		bodyY = 1.6, armX = 1, armY = 1.45, armZ = 0, upper = 0.8, fore = 1.4, back = 0.7, front = 0.9, rels = nil :: any, tipL = 0, tipR = 0, side = 1, m = nil, jaw = false, drum = 0, J = {}, K = {}, odd = true, kept = false, owed = 0, move = CFrame.identity,
 	}
 end
 local function measure(f: any, m: any) -- how long are the legs of this one?
@@ -190,6 +190,9 @@ local function measure(f: any, m: any) -- how long are the legs of this one?
 		f.bodyY, f.armX, f.armY, f.armZ = g.rel[b].Position.Y / s, q.X / s, q.Y / s, q.Z / s
 		f.upper, f.fore = -g.rel[fore].Position.Y / s, (m.parts[fore].Size.Y * 0.5 - g.off[fore].Position.Y) / s
 		f.fore = min(f.fore, f.upper * 2.4) -- without what it holds
+		local other = table.find(g.joint, "foreR") or fore
+		f.tipL, f.tipR = m.parts[fore].Size.Z * 0.5 + g.off[fore].Position.Z, m.parts[other].Size.Z * 0.5 + g.off[other].Position.Z -- how far something in the hand sticks out
+		f.tipL, f.tipR = f.tipL > f.upper * 1.6 * s and f.tipL / s or 0, f.tipR > f.upper * 1.6 * s and f.tipR / s or 0
 		local deep = m.parts[b].Size.Z * 0.5
 		f.back, f.front = (deep - o.Z) / s, (deep + o.Z) / s
 		f.rels = { g.rel[b], g.rel[arm], g.rel[fore], g.rel[table.find(g.joint, "armR") or arm], g.rel[table.find(g.joint, "foreR") or fore] }
@@ -246,6 +249,13 @@ end
 -- A hand that would go into the street stops on top of it: the shoulder gives way. i: where in P this arm is
 local function hand(f: any, P: { number }, side: number, i: number)
 	local x, y, z = f.armX * side, f.armY, f.armZ
+	local tip = side == 1 and f.tipL or f.tipR
+	if tip > 0 then -- a wrench or a stick must not point into the ground either: the elbow holds it level
+		local over = P[i] + P[BX] + P[i + 3] - 0.1
+		if over > 0 then
+			P[i + 3] -= over
+		end
+	end
 	local by, bz, bx = P[BY], P[BZ], P[BX]
 	local sz, cz = sin(bz), cos(bz)
 	local high = f.bodyY + P[Y] - P[SQ] + (x * sz + y * cz) * cos(bx) - (z * cos(by) - (x * cz - y * sz) * sin(by)) * sin(bx) -- of the shoulder
@@ -256,7 +266,7 @@ local function hand(f: any, P: { number }, side: number, i: number)
 	local room = high - 0.12
 	if far * cos(at) > room then
 		local want = acos(clamp(room / far, -1, 1))
-		P[i] = (at > 0 and want or -want) + off - bx
+		P[i] = (at > 0.7 and want or -want) + off - bx -- in front, unless the arm is far behind
 	end
 end
 local function apply(J: Many, f: any, s: number, again: boolean) -- again: legs only, the rest stays as it was in the last frame
@@ -267,7 +277,7 @@ local function apply(J: Many, f: any, s: number, again: boolean) -- again: legs 
 		J.armL, J.armR, J.foreL, J.foreR, J.body, J.head = K[1], K[2], K[3], K[4], K[5], K[6]
 		return shift(P[X] * s, P[Y] * s, P[Z] * s)
 	end
-	if P[BX] > 0.4 or P[Y] < -0.3 then
+	if P[BX] > 0.4 or P[Y] < -0.3 or f.tipL + f.tipR > 0 and f.state ~= "walk" and f.state ~= "rise" then
 		hand(f, P, 1, ALX)
 		hand(f, P, -1, ARX)
 	end

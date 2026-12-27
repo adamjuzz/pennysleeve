@@ -222,7 +222,6 @@ local function fist(m, at, side) -- the middle of the hand
 	local long = math.min(m.parts[i].Size.Y / 2 - m.rig.off[i].Position.Y, U * 2.4)
 	return (at[i] * CF.new(0, 0.25 * m.scale - long, 0)).Position
 end
-local deep = {}
 for kind in Animate.GAIT do
 	local s = BIG[kind] or 1
 	local moves = D.FOES[kind].moves
@@ -231,28 +230,29 @@ for kind in Animate.GAIT do
 		local e, now = foe(kind, 4, s), 20
 		for _ = 1, 20 do now += 1 / 60 Animate.foe({}, e, now, 1 / 60, 99) end
 		e.act, e.actAt, e.actLen = act, now, 0.9
-		local low = 9
+		local low, tip = 9, 9
 		for _ = 1, (0.9 + Animate.LINGER[act]) * 60 do
 			now += 1 / 60
 			local J = {}
 			local all = where(e.m, Animate.foe(J, e, now, 1 / 60, 99), J)
 			low = math.min(low, fist(e.m, all, "L").Y / s, fist(e.m, all, "R").Y / s)
+			local n = table.find(e.m.rig.joint, "foreR")
+			local p, o = e.m.parts[n].Size, e.m.rig.off[n].Position
+			if p.Z / 2 + o.Z > 3 * s / 2 and act ~= "charge" then tip = math.min(tip, (all[n] * CF.new(o.X, o.Y - 0.6 * s, o.Z + p.Z / 2 - 0.2 * s)).Position.Y / s) end
 		end
-		deep[act] = math.min(deep[act] or 9, low)
+		check(`{kind} {act}: what it holds goes into the street`, tip > -0.6, tip)
 		check(`{kind} {act}: a hand in the street`, low > -0.1, low)
 	end
 	for style = 0, Animate.FALLS - 1 do
 		local big = D.FOES[kind].boss ~= nil
 		local e = foe(kind, 4, s)
 		for i = 1, 30 do Animate.foe({}, e, 20 + i / 60, 1 / 60, 99) end
-		local d, low, base = { m = e.m, style = style, big = big, f = e.f }, 9, 9
+		local d, low = { m = e.m, style = style, big = big, f = e.f }, 9
 		for i = 0, ((big and 1.75 or 0.8) - 0.27) * 60 do
 			local J = {}
 			local all = where(e.m, Animate.fall(J, d, i / 60), J)
 			low = math.min(low, fist(e.m, all, "L").Y / s, fist(e.m, all, "R").Y / s)
-			base = math.min(base, all[1].Position.Y / s)
 		end
-		deep.fall = math.min(deep.fall or 9, low)
 		check(`{kind} falling {style}: a hand in the street`, low > -0.05, low)
 	end
 end
