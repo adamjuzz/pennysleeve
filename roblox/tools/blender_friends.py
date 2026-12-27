@@ -294,8 +294,8 @@ def fish():
 
 
 def stars():
-    extra = [hoop(0.77, 0.095, '#ff6fae', (0, -0.09, 0), 26, 6)]
-    for i, (x, y, z) in enumerate(around(12, 0.85, -0.06, 0.26)):
+    extra = [hoop(0.745, 0.095, '#ff6fae', (0, -0.1, 0), 26, 6)]
+    for i, (x, y, z) in enumerate(around(12, 0.825, -0.07, 0.26)):
         extra.append(bead((x, y, z), 0.035, ('#fff6e6', '#ffd23e')[i % 2], 6))
     for g in (1, -1):
         a, b, m = V3(g * 0.42, 0.02, 0), V3(g * 0.66, 0.88, 0), V3(g * 0.72, 1.2, 0)
@@ -484,7 +484,7 @@ def robot():
     for g in (1, -1):
         ball = egg((g * 0.25, 0.82, 0.44), (0.215, 0.235, 0.2))
         look += [(ball, '#fffdf4', 1), (bow([(g * 0.25 + q * 0.13, 1.09 - 1.6 * (q * 0.13) ** 2, 0.5) for q in (-1, 0, 1)], [0.02, 0.032, 0.02], 4), '#2f9fbd', 0.4)]
-        p = front(ball, g * 0.215, 0.82)
+        p = front(ball, g * 0.215, 0.87)
         look.append((egg(p, (0.105, 0.125, 0.045)), INK, 0.8))
         look += [(egg(p + V3(0.035, 0.045, 0.042), (0.036, 0.042, 0.014)), '#ffffff', 0.4), (egg(p + V3(-0.035, -0.05, 0.04), (0.018, 0.02, 0.01)), '#ffffff', 0.3)]
         w = []
@@ -906,6 +906,32 @@ def cbox(c, half, col, r=0.05, rx=0, ry=0, rz=0):
     return np.array(V) @ m.T + np.array(c, float), np.array(N) @ m.T, np.array(T), np.tile(hue(col), (24, 1))
 
 
+def netbox(c, half, seg, col, sides='xXyzZ'):
+    """A big plain box with a net on every side, so that the baked shade stays where things touch it. seg: fields along x, y and z."""
+    out = []
+    for a, name in enumerate('xyz'):
+        b, d = (a + 1) % 3, (a + 2) % 3
+        for s in (-1, 1):
+            if (name if s < 0 else name.upper()) not in sides:
+                continue
+            V, T, nb, nd = [], [], seg[b], seg[d]
+            for i in range(nb + 1):
+                for j in range(nd + 1):
+                    p = np.array(c, float)
+                    p[a] += s * half[a]
+                    p[b] += (2 * i / nb - 1) * half[b]
+                    p[d] += (2 * j / nd - 1) * half[d]
+                    V.append(p)
+                    if i and j:
+                        k = i * (nd + 1) + j
+                        q = [(k - nd - 2, k - 1, k), (k - nd - 2, k, k - nd - 1)]
+                        T += q if s > 0 else [x[::-1] for x in q]
+            n = np.zeros(3)
+            n[a] = s
+            out.append((np.array(V), np.tile(n, (len(V), 1)), np.array(T), np.tile(hue(col), (len(V), 1))))
+    return out
+
+
 def plate(line, half, col, at=(0, 0, 0), r=0.05, rx=0, ry=0, rz=0):
     """A board sawn after an outline (x, y) that goes around without dents; half: half its thickness."""
     P = np.array(line, float)
@@ -1110,16 +1136,17 @@ def green():
 def house():
     W, E, T_, skins = '#f6c99a', [], '#5fa08c', []
     # walls with a stone foot and corner boards
-    E += [cbox((0, 1.62, 0), (4.2, 1.5, 1.2), W, 0.05), plate([(1.2, 3.02), (-1.2, 3.02), (-0.3, 4.36)], 4.2, W, r=0.03, ry=-H)]
-    E[-1] = (E[-1][0], E[-1][1], E[-1][2], E[-1][3])
+    E += [*netbox((0, 1.62, 0), (4.2, 1.5, 1.2), (18, 6, 4), W, 'xXZ'), *netbox((0, 1.62, 0), (4.2, 1.5, 1.2), (4, 2, 1), W, 'z'), plate([(1.2, 3.02), (-1.2, 3.02), (-0.3, 4.36)], 4.2, W, r=0.03, ry=-H)]
     for i in range(13):
+        if i in (5, 6, 7):
+            continue
         E.append(cbox((-3.96 + i * 0.66, 0.21, 1.14), (0.318, 0.205 - 0.012 * (i % 3), 0.13), ('#c98f74', '#d8a288', '#bd8268')[i * 5 % 3], 0.05))
     E += [cbox((0, 0.2, -0.06), (4.27, 0.2, 1.17), '#b98068', 0.05), cbox((0, 3.02, 0), (4.275, 0.08, 1.26), CREAM, 0.04)]
     E += [cbox((g * 4.14, 1.7, 1.17), (0.11, 1.3, 0.09), CREAM, 0.035) for g in (1, -1)]
     # the roof: rounded tiles, each row lies on the one below
     Q, reds = V3(0, 4.5, -0.3), ['#e0634e', '#d1523f', '#e8705a', '#d95a46']
     dn, up = V3(0, -0.6128, 0.79), V3(0, 0.79, 0.6128)
-    E += [cbox((0, 3.7, 0.56), (4.42, 0.05, 1.22), '#a83e2e', 0.03, rx=0.66)]
+    E += [cbox((0, 3.7, 0.56), (4.47, 0.05, 1.22), '#b84634', 0.03, rx=0.66)]
     for k in range(6):
         for i in range(13 + k % 2):
             x = (i - (12 + k % 2) / 2) * 0.692
@@ -1127,8 +1154,8 @@ def house():
             if abs(x) + w > 4.5:
                 x = math.copysign(4.5 - w * 0.55, x)
                 w *= 0.55
-            line = [(-w, -0.62), (-w, -0.24), (-w * 0.62, -0.06), (0, 0), (w * 0.62, -0.06), (w, -0.24), (w, -0.62)]
-            hgt = lambda s: 0.03 + 0.075 * (s + 0.62) / 0.62
+            line = [(-w, -0.84), (-w, -0.2), (-w * 0.62, -0.05), (0, 0), (w * 0.62, -0.05), (w, -0.2), (w, -0.84)]
+            hgt = lambda s: 0.02 + 0.075 * (s + 0.84) / 0.84
             top = [Q + V3(x + a, 0, 0) + dn * max(0, tip + s) + up * hgt(s) for a, s in line]
             low = [p - up * 0.09 for p in top]
             mid_ = Q + V3(x, 0, 0) + dn * (tip - 0.3) + up * (hgt(-0.3) + 0.035)
@@ -1157,14 +1184,14 @@ def house():
     for i in range(12):  # ridge caps
         E.append(rod([(-4.52 + i * 0.753, 4.56, -0.3), (-4.52 + (i + 1) * 0.753 + 0.04, 4.55, -0.3)], [0.15, 0.125], reds[i % 2 + 1], 7))
     # the little window in the roof
-    E += [cbox((0, 3.8, 0.45), (0.92, 0.72, 0.64), W, 0.04), cbox((0, 4.46, 0.45), (1.0, 0.05, 0.74), CREAM, 0.03)]
+    E += [*netbox((0, 3.8, 0.45), (0.92, 0.72, 0.64), (4, 4, 3), W, 'xXZ'), cbox((0, 4.46, 0.45), (1.0, 0.05, 0.74), CREAM, 0.03)]
     bell = spin([(1.5, 4.47), (1.56, 4.53), (1.18, 4.68), (0.72, 4.95), (0.32, 5.24), (0, 5.42)], 4, '#d1523f', limit=0.35, ry=0.7854)
     E += [(bell[0] * V3(1, 1, 0.85) + V3(0, 0, 0.45), *bell[1:]), bead((0, 5.43, 0.45), 0.075, GOLD, 7)]
     E += [hoop(0.4, 0.065, CREAM, (0, 3.95, 1.1), 20, 5, rx=H), spin([(0.4, 0), (0, 0.02)], 20, '#ffe9a3', (0, 3.95, 1.1), rx=H), cbox((0, 3.95, 1.13), (0.028, 0.38, 0.03), CREAM, 0.01), cbox((0, 3.95, 1.13), (0.38, 0.028, 0.03), CREAM, 0.01), cbox((0, 3.46, 1.15), (0.5, 0.045, 0.1), CREAM, 0.03)]
     # the door
     B = '#3f8fb0'
     E += [cbox((g * 0.66, 1.2, 1.2), (0.09, 1.15, 0.09), CREAM, 0.03) for g in (1, -1)] + [cbox((0, 2.29, 1.2), (0.78, 0.09, 0.1), CREAM, 0.03), cbox((0, 1.17, 1.2), (0.57, 1.02, 0.07), B, 0.03)]
-    E += [cbox((0, 1.75, 1.275), (0.42, 0.33, 0.02), '#ffe9a3', 0.01), cbox((0, 1.75, 1.29), (0.022, 0.33, 0.02), CREAM, 0.01)] + [cbox((g * 0.22, 0.72, 1.275), (0.17, 0.36, 0.025), '#4fa5c8', 0.02) for g in (1, -1)]
+    E += [*netbox((0, 1.75, 1.275), (0.42, 0.33, 0.02), (4, 3, 1), '#ffe9a3', 'Z'), cbox((0, 1.75, 1.29), (0.022, 0.33, 0.02), CREAM, 0.01)] + [cbox((g * 0.22, 0.72, 1.275), (0.17, 0.36, 0.025), '#4fa5c8', 0.02) for g in (1, -1)]
     E += [bead((0.44, 1.2, 1.32), 0.065, GOLD, 8), cbox((0, 0.07, 1.5), (0.98, 0.075, 0.36), '#d9b08c', 0.04), cbox((0, 0.17, 1.5), (0.5, 0.02, 0.2), '#e0776a', 0.015)]
     E.append(hoop(0.19, 0.055, '#4f9a4c', (0, 1.75, 1.35), 12, 5, rx=H))
     wreath = ring((0, 1.75, 1.35), 0.19, 0.055)
@@ -1178,7 +1205,7 @@ def house():
     # two windows with curtains, shutters and a flower box
     for g in (1, -1):
         x = g * 2.55
-        E += [cbox((x, 1.75, 1.2), (0.72, 0.6, 0.03), '#ffe9a3', 0.01), cbox((x, 2.41, 1.22), (0.88, 0.08, 0.1), CREAM, 0.03), cbox((x, 1.09, 1.24), (0.88, 0.06, 0.13), CREAM, 0.03)]
+        E += [*netbox((x, 1.75, 1.2), (0.72, 0.6, 0.03), (6, 5, 1), '#ffe9a3', 'Z'), cbox((x, 2.41, 1.22), (0.88, 0.08, 0.1), CREAM, 0.03), cbox((x, 1.09, 1.24), (0.88, 0.06, 0.13), CREAM, 0.03)]
         E += [cbox((x + s * 0.76, 1.75, 1.22), (0.07, 0.62, 0.075), CREAM, 0.03) for s in (1, -1)] + [cbox((x, 1.75, 1.24), (0.035, 0.6, 0.035), CREAM, 0.015), cbox((x, 1.8, 1.24), (0.7, 0.035, 0.035), CREAM, 0.015)]
         for s in (1, -1):
             E.append(sheet(lambda u, v, s=s: (x + s * (0.7 - u * (0.24 + 0.3 * (1 - v) ** 2)), 2.33 - v * 1.1, 1.235 + 0.012 * math.cos(u * 3 * math.pi)), 3, 3, 0.008, '#ffb39a'))
@@ -1189,13 +1216,13 @@ def house():
         bush = join(0.05, *[egg((x - 0.7 + i * 0.28, 1.07, 1.42), (0.18, 0.13 + 0.02 * (i % 2), 0.16)) for i in range(6)])
         skins.append((bush, '#4fa552', 0.7))
         for i in range(7):
-            p = V3(x - 0.72 + i * 0.24, 1.15 + 0.05 * (i % 2), 1.5 - 0.07 * (i % 2))
-            E += moved_all(bloom(0, 0, 0, 0.12, ('#ff6fae', '#ffd23e', '#ffffff')[i % 3], i, False), p, 0.5)
+            p = V3(x - 0.72 + i * 0.24, 1.24 + 0.05 * (i % 2), 1.54 - 0.09 * (i % 2))
+            E += moved_all(bloom(0, 0, 0, 0.14, ('#ff6fae', '#ffd23e', '#ffffff')[i % 3], i, False), p, 0.5)
         E += [leaflet(V3(x - 0.75 + i * 0.17, 1.1 - 0.06 * (i % 2), 1.58), V3(0, 0.5, 1), i * 1.9, 0.16, ('#6fce62', '#57b85a')[i % 2]) for i in range(10)]
         # a lantern
         E += [cbox((g * 1.05, 2.16, 1.27), (0.035, 0.12, 0.07), INK, 0.02), lathe([(0, 1.86), (0.06, 1.88), (0.09, 1.93), (0.085, 2.07), (0, 2.08)], 8, '#ffe27a', (g * 1.05, 0, 1.4)), lathe([(0.13, 2.05), (0.05, 2.16), (0, 2.17)], 8, INK, (g * 1.05, 0, 1.4))]
     # chimney: brick by brick at the corners, with two pots
-    E += [cbox((2.9, 4.55, -0.6), (0.365, 0.62, 0.365), '#c98f74', 0.03), cbox((2.9, 5.21, -0.6), (0.45, 0.085, 0.45), CREAM, 0.03)]
+    E += [*netbox((2.9, 4.55, -0.6), (0.365, 0.62, 0.365), (2, 5, 2), '#c98f74', 'xXzZ'), cbox((2.9, 5.21, -0.6), (0.45, 0.085, 0.45), CREAM, 0.03)]
     E += [cbox((2.9 + 0.3 * (1 if (r + s) % 2 else -1) * (1 if s < 1 else 0.2), 4.36 + r * 0.17 + 0.1, -0.24), (0.1, 0.055, 0.025), '#b5745b' if r % 2 else '#dba78e', 0.015) for r in range(4) for s in (0, 1)]
     E += [lathe([(0.12, 5.28), (0.1, 5.4), (0.13, 5.44), (0.09, 5.45), (0.07, 5.36), (0, 5.36)], 10, '#b5745b', (2.9 + s * 0.17, 0, -0.6)) for s in (1, -1)]
     # ivy climbs the left corner
