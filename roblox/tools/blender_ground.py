@@ -361,7 +361,7 @@ def road(i):
     if i == 4:  # the signs shine on the street
         for x, z, h in ((14, 52, 0), (-13, 86, 1), (13, -64, 2), (-14, -44, 0), (44, 13, 1), (92, -13, 0), (72, 13, 2)):
             used.append((x, z, 6.5))
-            F.disc(x, z, 7, SOFT, col(x, z), 16, 0, .75, math.pi / 2 if abs(z) > abs(x) else 0, mix(col(x, z), ('#ff5fb0', '#4bf0e0', '#8a5af0')[h], .15), .3)
+            F.disc(x, z, 8, SOFT, col(x, z), 16, 0, .5, math.pi / 2 if abs(z) > abs(x) else 0, mix(col(x, z), ('#ff5fb0', '#4bf0e0', '#8a5af0')[h], .09), .3)
     # Repairs: a filled square with a soft tar seam around it
     for n in range({2: 4, 1: 7, 8: 5, 4: 7, 5: 7, 6: 5}.get(i, 10)):
         x, z, v = spot(5)
@@ -920,7 +920,7 @@ def yard(i, old):
     if i == 3:  # pools of lamplight on the trodden grass
         for n in range(9):
             x, z = apart(7, 42, 102)
-            F.disc(x, z, 7, SOFT, col(x, z), 16, 0, .8, 0, mix(col(x, z), c['bits'][n % 4], .12), .3)
+            F.disc(x, z, 7, SOFT, col(x, z), 16, 0, .8, 0, mix(col(x, z), c['bits'][n % 4], .07), .3)
     if i == 4:  # thin lines of light in the turf
         for n in range(5):
             q = 44 + n * 14
