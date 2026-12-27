@@ -96,7 +96,7 @@ do
 		check("boss", songs() == "boss", songs())
 		tellMe(false) run(2)
 		check("street again", songs() == "street", songs())
-		F.tell("over", { won = true, level = 1, kills = 5, time = 80, stars = 2, got = {}, rank = 1, ups = 0 }) run(1.5)
+		F.tell("over", { won = true, level = 1, kills = 5, time = 80, stars = 2, got = {}, rank = 1, ups = 0 }) run(3.2)
 		check("quiet for the jingle", songs() == "" and F.sounds["Music jingle_win"] == 1, songs())
 		run(4.5)
 		check("menu again", songs() == "menu", songs())

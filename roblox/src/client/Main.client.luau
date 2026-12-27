@@ -1441,13 +1441,13 @@ local function setBags(list, gold, form)
 		local size = Hud.make("UIScale", { Scale = 1 }, label)
 		for j, o in q.items do
 			local _, _, tag = Data.describe(o)
-			Hud.icon(o.k, label, { Position = UDim2.fromOffset(6 + (j - 1) * 48, 5), Size = UDim2.fromOffset(46, 46) })
+			Hud.icon(o.icon or o.k, label, { Position = UDim2.fromOffset(6 + (j - 1) * 48, 5), Size = UDim2.fromOffset(46, 46) })
 			if tag ~= "" then
-				local t = Hud.make("TextLabel", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromOffset(5 + j * 48, 56), Size = UDim2.fromOffset(tag == "New" and 34 or tag == "Max" and 34 or 18, 17), BackgroundColor3 = tag == "Max" and Color3.fromHex("c9372c") or Color3.fromHex("2c1a33"), TextColor3 = Color3.fromHex("fff8ec"), Font = Enum.Font.GothamBold, TextSize = 13, Text = tag, ZIndex = 3, BorderSizePixel = 0 }, label)
+				local t = Hud.make("TextLabel", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromOffset(5 + j * 48, 56), Size = UDim2.fromOffset((tag == "New" or tag == "Max" or tag == "Wow") and 36 or 18, 17), BackgroundColor3 = tag == "Max" and Color3.fromHex("c9372c") or Color3.fromHex("2c1a33"), TextColor3 = Color3.fromHex("fff8ec"), Font = Enum.Font.GothamBold, TextSize = 13, Text = tag, ZIndex = 3, BorderSizePixel = 0 }, label)
 				Hud.make("UICorner", { CornerRadius = UDim.new(0, 5) }, t)
 			end
 		end
-		local arrow = Hud.icon(q.items[1].k, hud.labels, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(44, 44), Visible = false }, c)
+		local arrow = Hud.icon(q.items[1].icon or q.items[1].k, hud.labels, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(44, 44), Visible = false }, c)
 		arrow:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
 		bags[i] = { x = q.x, z = q.z, land = now + q.land, items = q.items, m = get("bag", 1), c = get("chute", 1, gold and "ffc62e" or ({ "4bd5f0", "ff8fc0", "9be05a", "c98aff" })[i]), disc = disc, label = label, arrow = arrow, scale = size, got = 0 }
 	end
@@ -1499,7 +1499,10 @@ local function teach(m)
 		hud.note("You are doing great. The timer at the top shows how long is left")
 	end
 end
+local finale -- the last moment of a won run, in slow motion: { t, r }
+local endRun
 function ON.start(r)
+	finale = nil
 	for id in things do
 		drop(id)
 	end
@@ -1514,10 +1517,10 @@ function ON.start(r)
 			wornBy(player.UserId)
 		end
 	end
-	guide = hud.profile and hud.profile.level == 1 and r.level == 1 and 1 or nil
+	guide = not r.first and hud.profile and hud.profile.level == 1 and r.level == 1 and 1 or nil
 	guideAt = nil
 	aim = nil
-	hud.banner(Data.goalText(r.level))
+	hud.banner(r.first and "Horde Street" or r.half and "On from half way!" or Data.goalText(r.level))
 	if r.help then
 		hud.note(`The neighbours lend you a hand: {r.help * 6}% more damage, {r.help * 8}% more health`)
 	end
@@ -1530,6 +1533,17 @@ function ON.start(r)
 		hud.tip("guard", "They want the lemonade. Stay close and keep them off the stand")
 	end
 	hud.tip("move", UserInputService.TouchEnabled and "Drag on the left to move. Your weapons fire by themselves" or "Move with WASD or the arrow keys. Your weapons fire by themselves")
+end
+function ON.begin() -- the opening is over: the real game starts, with one small nail gun
+	hud.reset()
+	guide = 2 -- you already know how to walk
+	guideAt = nil
+	hud.note("He took your toolbox! Win this level to get it back")
+	task.delay(2.2, function()
+		if hud.inRun then
+			hud.banner(Data.goalText(1))
+		end
+	end)
 end
 function ON.me(m)
 	if hud.inRun then
@@ -1623,7 +1637,8 @@ local function sweep()
 		h.AutoRotate = true
 	end
 end
-function ON.over(r)
+function endRun(r)
+	finale = nil
 	sweep()
 	hud.setOver(r)
 	Music.mode("menu")
@@ -1631,7 +1646,29 @@ function ON.over(r)
 		play(r.won and "win" or "lose")
 	end
 end
+function ON.over(r)
+	if not (r.won and hud.inRun) then
+		endRun(r)
+		return
+	end
+	-- Won: a slow, close look at the last zombies falling over, and a little dance
+	finale = { t = 1.7, r = r }
+	clearBags()
+	hud.setOffer(nil)
+	shake = max(shake, 0.6)
+	hud.banner(r.back and "You got your toolbox back!" or "Street saved!", 2)
+	play("up")
+	local h = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+	if h then
+		pcall(function()
+			h:PlayEmoteAsync("dance2")
+		end)
+	end
+end
 function ON.lobby()
+	if finale then
+		endRun(finale.r)
+	end
 	sweep()
 	hud.lobby()
 	Music.mode("menu")
@@ -2045,8 +2082,18 @@ local function flush()
 end
 
 local lastSize
+local zoom = 1
 RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = min(dt, 0.1)
+	if finale then
+		finale.t -= dt
+		if finale.t <= 0 then
+			safe("results", endRun, finale.r)
+			finale = nil
+		else
+			dt *= 0.35
+		end
+	end
 	now += dt
 	camera = workspace.CurrentCamera
 	if camera.ViewportSize ~= lastSize then
@@ -2063,6 +2110,8 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	local jolt = Vector3.new(math.noise(now * 25, 1) * shake * 2.4, 0, math.noise(now * 25, 7) * shake * 2.4)
 	local tall = camera.ViewportSize.X < camera.ViewportSize.Y
 	local far = hud.inRun and (tall and 1.35 or 1) or 1.5
+	zoom += ((finale and 0.62 or 1) - zoom) * min(1, dt * 9)
+	far *= hud.inRun and zoom or 1
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 50
 	local spot = focus + jolt

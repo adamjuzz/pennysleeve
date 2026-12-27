@@ -12,6 +12,7 @@ local veteran = level >= 1000
 local F = Fake.new({ locale = process.env.LOCALE, size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", saved = { p7 = { ver = 2, level = math.max(20, tonumber(process.args[2]) or 20), coins = 1700, bolts = 64, wood = 2, gold = 1, kills = 4210, rank = 14, rxp = 60, talents = tonumber(process.env.TALENTS) or 17, path = process.env.TALENTS and 2 or nil, picks = process.env.TALENTS and { 1, 2, 1, 2, 1, 2, 1, 2, 1, 2 } or nil, stars = { 3, 3, 2, 3, 2, 1 }, patrolAt = os.time() - 9000, quests = { 3, 210, 1 }, day = os.time() // 86400,
 	worn = { tool = 1, hat = 2, gloves = 3, jacket = 4, shoes = 5 }, gear = { { id = 1, k = "nail", q = 3, l = 12 }, { id = 2, k = "hardhat", q = 2, l = 8 }, { id = 3, k = "boxgloves", q = 1, l = 4 }, { id = 4, k = "raincoat", q = 4, l = 21 }, { id = 5, k = "wellies", q = 2, l = 3 },
 	{ id = 6, k = "toolbelt", q = 5, l = 1 }, { id = 7, k = "lunchbox", q = 1, l = 1 }, { id = 8, k = "woolhat", q = 2, l = 1 }, { id = 9, k = "workgloves", q = 3, l = 1 }, { id = 10, k = "boxgloves", q = 1, l = 1 }, { id = 11, k = "boxgloves", q = 1, l = 2 }, { id = 12, k = "bird", q = 1, l = 1 }, { id = 13, k = "vest", q = 1, l = 1 }, { id = 14, k = "shoes", q = 2, l = 1 }, { id = 15, k = "bowl", q = 4, l = 1 } } } } })
+if process.args[8] == "first" then F.saved.p7 = nil end -- somebody who has never played
 if veteran then
 	local P = F.saved.p7
 	P.level, P.beaten, P.kills, P.dailies, P.enc, P.week, P.event, P.weeks = 60, 60, 38420, 31, {}, (os.time() // 86400 + 3) // 7, 143, 2
@@ -137,6 +138,19 @@ if process.args[15] then -- weapons of your choice: hose=5+kite=6 (6 and 7 are t
 end
 if process.args[14] then F.me:SetAttribute("Hat", process.args[14]) end
 F.ask(F.me, "play", level)
+if process.args[8] == "first" then -- the opening, wild bags and a loss
+	for i = 1, 17 * 30 do
+		local a = i / 30 * 0.6
+		F.root(F.me).CFrame = require("@lune/roblox").CFrame.new(math.sin(a) * 22, 3, math.cos(a) * 22)
+		F.step(1 / 30)
+		if i == 210 then dump("hero") elseif i == 375 then dump("giant") elseif i == 440 then dump("lost") end
+	end
+	local function wild(k, t) return { x = F.root(F.me).CFrame.Position.X + t, z = F.root(F.me).CFrame.Position.Z - 7, land = 0.1, big = true, items = { { type = "wild", k = k, icon = ({ giant = "shoes", party = "boombox", risk = "fuel" })[k], n = 1, to = 1 } } } end
+	F.tell("bags", { wild("giant", -10), wild("party", 0), wild("risk", 10) }) for _ = 1, 40 do F.step(1 / 30) end dump("wild")
+	F.tell("over", { won = false, level = 6, kills = 420, time = 80, stars = 1, ups = 0, rank = 6, done = 0.87, grit = 112, half = true, award = { "slip", 214 }, got = { { k = "coins", n = 88 }, { k = "bolts", n = 6 } } }) for _ = 1, 50 do F.step(1 / 30) end dump("close")
+	print(`errors {#F.errors} {F.errors[1]}`)
+	return
+end
 -- a simple player: runs in a big circle, and goes for bags
 local want, shots, near = nil, {}, 0
 local pat = F.place:GetService("ReplicatedStorage")
@@ -171,8 +185,8 @@ F.tell("fx", { { "gear", 7, { "nail", "boom", "bowl", "mine", "bird" } } })
 for _ = 1, 3 do F.step(1 / 30) end
 dump("end")
 F.tell("offer", { secs = 10, have = 0 }) F.step(1 / 30) dump("down")
-F.tell("over", { won = true, level = 6, kills = 420, time = 80, stars = 2, opened = true, ups = 1, rank = 6, got = { { k = "coins", n = 188 }, { k = "bolts", n = 6 }, { k = "wood", n = 1 }, { k = "gear", gear = "woolhat", q = 3, n = 1 } } })
-for _ = 1, 50 do F.step(1 / 30) end
+F.tell("over", { won = true, level = 6, kills = 420, time = 80, stars = 2, opened = true, ups = 1, rank = 6, award = { "bowl", 312 }, got = { { k = "coins", n = 188 }, { k = "bolts", n = 6 }, { k = "wood", n = 1 }, { k = "gear", gear = "woolhat", q = 3, n = 1 } } })
+for _ = 1, 100 do F.step(1 / 30) if _ == 25 then dump("finale") end end
 dump("over")
 print(`errors {#F.errors} | average frame {n(sum / count)} ms, worst {n(worst)} | parts moved per frame {F.moved} | {math.floor(F.bytes / secs / 1000)} KB/s fast, {math.floor(F.reliable / secs / 1000)} KB/s sure`)
 local s = {}

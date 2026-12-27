@@ -83,6 +83,7 @@ Progress.CRATES = {
 }
 -- ---------- All night ----------
 Progress.NIGHT_GOALS = { 3, 5, 8, 12 } -- minutes; each one pays a golden key the first time
+Progress.GRIT = 150 -- the never-give-up bar: a try that gets 87% of the way adds 87
 function Progress.helped(P, level) -- how much help this player gets here: from the second loss in a row on, up to five
 	return level > 0 and P.slip.lv == level and math.clamp(P.slip.n - 1, 0, 5) or 0
 end
@@ -217,7 +218,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = 0,
 		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, buddies = {}, buddy = "", hats = {}, hat = "", dailies = num(d.dailies, 0, 1e6, 0), dailyDay = num(d.dailyDay, -1, 1e9, -1), favs = num(d.favs, 0, 1e9, 0), receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
-		steps = num(d.steps, 0, 8, num(d.level, 1, top, 1) > 1 and 8 or 0), teamDay = num(d.teamDay, 0, 1e7, 0), slip = { lv = num(type(d.slip) == "table" and d.slip.lv, 0, top, 0), n = num(type(d.slip) == "table" and d.slip.n, 0, 99, 0) },
+		steps = num(d.steps, 0, 8, num(d.level, 1, top, 1) > 1 and 8 or 0), grit = num(d.grit, 0, 1000, 0), teamDay = num(d.teamDay, 0, 1e7, 0), slip = { lv = num(type(d.slip) == "table" and d.slip.lv, 0, top, 0), n = num(type(d.slip) == "table" and d.slip.n, 0, 99, 0) },
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
 	Talents.clean(P, d)
@@ -448,7 +449,7 @@ local function pay(P, r, now, rng)
 	give(P, got, "bolts", floor((3 + lv / 2) * (r.won and 1 or done * 0.6) + 0.5))
 	P.kills += r.kills
 	local opened, had = false, P.stars[lv]
-	local stars = guest and had or r.won and (r.hp >= 0.5 and 3 or 2) or done >= 0.5 and 1 or 0
+	local stars = guest and had or r.won and (r.hp >= 0.5 and not r.half and 3 or 2) or done >= 0.5 and 1 or 0
 	if stars > had then
 		P.stars[lv] = stars
 		for s = had + 1, stars do
@@ -496,6 +497,16 @@ function Progress.finish(P, r, now, rng)
 		give(P, out.got, "coins", 60)
 	end
 	out.team = pair or nil
+	if not r.won and r.level > 0 and not r.gaveUp then -- every try fills a bar, and a full bar is a prize
+		P.grit += floor(math.clamp(r.done or 0, 0, 1) * 100)
+		if P.grit >= Progress.GRIT then
+			P.grit -= Progress.GRIT
+			out.prize = true
+			give(P, out.got, "wood", 1)
+			give(P, out.got, "coins", 40 + r.level * 4)
+		end
+		out.grit = P.grit
+	end
 	Extra.after(P, r, now, out.got)
 	return out
 end

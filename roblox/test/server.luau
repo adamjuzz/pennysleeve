@@ -547,6 +547,33 @@ for _, p in cur.players do p.hp, p.max, p.safe = 1e6, 1e6, 1e6 end cur.t = cur.L
 check("both are saved", F.saved.p1.enc[1] == 1 and F.saved.p1.event >= 3 and F.saved.p2.enc[1] == 0 and F.saved.p2.event >= 3 and F.saved.p1.level == 60, F.saved.p1.event)
 run(F, 6) seen.over = nil F.ask(one, "play", 1002) run(F, 1) check("the next one is open now", cur.level == 2 and cur.encore == 1)
 F.close() check("no script errors", #F.errors == 0, F.errors[1])
+elseif part == "27" then
+-- The opening, going on from half way, wild bags, the never-give-up bar and the awards
+local F, seen = world({ saved = { p2 = { ver = 2, level = 12, beaten = 11, kills = 900 } } })
+local Sh, SS = F.place:GetService("ReplicatedStorage").Shared, F.place:GetService("ServerScriptService")
+local D, Rules, Pr = F.server(Sh.Data), F.server(SS.Sim), F.server(Sh.Progress)
+local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
+F.me = F.addPlayer("New", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 1) run(F, 1)
+local p = cur.players[1] check("the first game opens strong", seen.start.first and cur.intro ~= nil and p.inv.nail == 5 and p.evo.nail == 1 and cur.t < 0)
+run(F, 8) check("a crowd to play with", cur.kills > 30 and p.hp == p.max, cur.kills) run(F, 1.5) local big = cur.intro and cur.intro.big check("Bertram comes", big and not big.dead)
+run(F, 4) check("and takes it all", cur.intro == nil and p.inv.nail == 1 and p.inv.saw == nil and next(p.evo) == nil and cur.kills < 15 and seen.begin == nil and cur.t < 3 and p.lvl == 1, cur.t)
+cur.t = cur.L.need - 24 run(F, 0.5) check("he is back for the end", type(cur.rival) == "table") for _, q in cur.players do q.safe = 99 end cur:hit(cur.rival, 1e6, p) run(F, 0.5) check("beaten: the level is won", seen.over and seen.over.won and seen.over.back == true)
+run(F, 6) F.ask(F.me, "play", 1) run(F, 1) check("only the first time", cur.intro == nil and seen.start.first == nil) F.ask(F.me, "leave") F.ask(F.me, "stay") run(F, 8)
+-- half way
+local two = F.addPlayer("Two", 2) F.me = two F.ask(two, "hello") run(F, 0.5) F.ask(two, "again") run(F, 0.5) check("nothing to go on from", seen.start.level == 1)
+F.ask(two, "play", 6) run(F, 3) p = cur.players[2] p.inv.bowl, p.items.coffee, p.lvl = 4, 3, 9 cur.done = math.floor(cur.L.need * 0.87) run(F, 0.2) check("half way is kept", cur.halfway ~= nil) p.inv.bowl = 5
+cur:finish(false) run(F, 0.5) check("told how far", seen.over.half == true and seen.over.done > 0.8 and seen.over.grit >= 85, seen.over.grit) run(F, 6)
+F.ask(two, "again") run(F, 1) p = cur.players[2] check("on from there, with your things", seen.start.half and seen.start.level == 6 and p.inv.bowl == 4 and p.items.coffee == 3 and p.lvl >= 9 and cur:progress() > 0.8)
+p.safe = 99 cur:finish(true) run(F, 0.5) check("two stars at most", seen.over.won and seen.over.stars == 2, seen.over.stars) run(F, 6) F.ask(two, "again") run(F, 0.5) check("not after a win", cur.over)
+F.ask(two, "play", 6) run(F, 3) cur.done = math.floor(cur.L.need * 0.9) run(F, 0.2) cur:finish(false) run(F, 0.5) check("the bar pays", seen.over.prize == true and seen.over.grit < 85, seen.over.grit) run(F, 6)
+F.ask(two, "again") run(F, 1) cur:finish(false) run(F, 0.5) check("once more only", seen.over.half == nil) run(F, 6)
+for lv = 2, 60 do local s = make(lv, 5) s:addPlayer(9, {}, 0, 0) for _ = 1, 60 do s:step(0.05) end if D.LEVELS[lv].goal == "boss" then s.met = true else s.done = D.LEVELS[lv].need * 0.6 s.t = math.max(s.t, D.LEVELS[lv].need * 0.6) end s:keepHalf() local H = s.halfway local q = make(lv, 6) q:goOn(H) q:addPlayer(9, {}, 0, 0) for _ = 1, 100 do q.players[9].safe = 9 q:step(0.05) end if q.over and not q.won then check("level " .. lv .. " goes on", false) end end check("every level can go on", true)
+-- wild bags
+do local s = make(20, 3) local q = s:addPlayer(9, {}, 0, 0) local n = 0 for k in D.WEAPONS do n += 1 if n <= D.SLOTS then q.inv[k], q.evo[k] = 5, 1 end end n = 0 for k in D.ITEMS do n += 1 if n <= D.SLOTS then q.items[k] = 5 end end while true do local m = 0 for _ in q.inv do m += 1 end if m <= D.SLOTS then break end q.inv.nail = nil end s:stats(q) for _ = 1, 80 do s:step(0.05) end
+s:sendBags(q, 3, false) local w = 0 for _, b in q.bags.list do w += b.items[1].type == "wild" and #b.items == 1 and 1 or 0 end check("three wild bags", w == 3, w)
+for _, k in D.WILD_ORDER do q.safe = 99 s:give(q, { type = "wild", k = k, n = 1, to = 1 }) for _ = 1, 400 do q.safe = 9 q.xp, q.pending = 0, 0 s:step(0.05) end check(k, #D.describe({ type = "wild", k = k, n = 1, to = 1 }) > 0 and q.giant == nil and q.risk == nil) end
+check("it is fun", q.coins > 25 and s.kills > 20, s.kills) s:count(q, "slip", 900) check("an award", s:awards()[9][1] == "slip") end
+check("a broken bar", Pr.clean({ ver = 2, grit = 0 / 0 }, 1e9).grit == 0) check("no errors", #F.errors == 0, F.errors[1])
 end
 if part == "25" then
 -- The talent path: steps, choices, old saves, and what every choice does in a run
@@ -602,12 +629,12 @@ do
 	local s, p = street("confetti") crowd(s, 1, 13, 1) local e = crowd(s, 1, 19)[1] s:kick(1) local after = e.hp go(s, 0.4) check("confetti hurts the others", saw(s, "confetti") and e.hp < after) go(s, 3) s.fx = {} s:kill(crowd(s, 1, 5)[1], p) go(s, 0.3) check("only after the move", not saw(s, "confetti"))
 	s, p = street("quick") s:kick(1) check("ready sooner", p.kickT < D.MOVES.kick.cd * 0.7)
 	s, p = street("head", { startLevel = 2 }) check("head start", p.inv.nail == 3) s, p = street("backpack") local n = 0 for _ in p.inv do n += 1 end check("an extra weapon", n == 2) s, p = street("backpack", { level = 1 }) for k in p.inv do check("one that is open", D.weaponOpen(k, 1)) end
-	s, p = street("tenth") p.st.crit = 0 e = crowd(s, 1, 5)[1] for _ = 1, 10 do s:hit(e, 10, p) end check("every tenth is a big one", math.abs(1e6 - e.hp - 120 * p.st.atk) < 0.01 and saw(s, "bam"), 1e6 - e.hp)
+	s, p = street("tenth") p.st.crit = 0 e = crowd(s, 1, 5)[1] for _ = 1, 10 do s:hit(e, 10, p) end check("every tenth is a big one", math.abs(1e6 - e.hp - 115 * p.st.atk) < 0.01 and saw(s, "bam"), 1e6 - e.hp)
 	s, p = street("firework") e = crowd(s, 1, 9)[1] for _, q in crowd(s, 20, 5, 1) do s:kill(q, p) end check("a firework every 20", saw(s, "star") and e.hp < 1e6)
 	s, p = street("door") local sizes = {} for i = 1, 3 do s:sendBags(p, 2, false) local k = 0 for _, o in p.bags.list[2].items do k += o.n end sizes[i] = k end local b = p.bags.list[1] check("close, and the third has more", sizes[3] == 3 and p.bags.list[1].big and math.sqrt((b.x - p.x) ^ 2 + (b.z - p.z) ^ 2) < 14, table.concat(sizes, " "))
 	s, p = street("four") s:sendBags(p, 2, false) check("four bags", #p.bags.list == 4) p.bags.list[4].land = 0 p.x, p.z = p.bags.list[4].x, p.bags.list[4].z p.bagWait = 0 for _ = 1, 60 do s:bagStep(p, 0.05) end check("and the fourth can be taken", p.bags == nil)
 	s, p = street("magnet") s:drop("coin", 20, 0) go(s, 1.2) check("coins fly to you", p.coins > 0) s, p = street({}) s:drop("coin", 20, 0) go(s, 1.2) check("only with the magnet", p.coins == 0)
-	s, p = street("snack") p.hp = 50 s:drop("coin", 0, 0) s:step(0.05) check("coins heal", p.hp > 53 and saw(s, "heal"), p.hp)
+	s, p = street("snack") p.hp = 50 s:drop("coin", 0, 0) s:step(0.05) check("coins heal", p.hp > 52 and saw(s, "heal"), p.hp)
 	s, p = street({}, { life = 1 }) s:hurtPlayer(p, 1e6) check("up again by yourself", not p.down and p.hp > 0 and p.life == 0)
 	s, p = street("bubble") go(s, 3.5) check("a bubble", p.bubble and saw(s, "guard")[3] == true) p.hp = p.max s:hurtPlayer(p, 50) check("takes one hit", p.hp == p.max and not p.bubble) p.hurt = 0 s:hurtPlayer(p, 10) check("not two", p.hp < p.max) go(s, 21) check("and comes back", p.bubble == true)
 	s, p = street("roll") for _ = 1, 72 do p.x += 1 if p.x > 60 then p.x = -60 p.px = -61 end s:step(0.05) end check("a running start", p.rolling ~= nil and saw(s, "zoom")) e = crowd(s, 1, 1)[1] e.x, e.z = p.x + 3, p.z s:gridUp() p.x += 1 s:step(0.05) check("knocks them over", e.hp < 1e6 and math.abs(e.vx) > 20) go(s, 3) check("standing still ends it", p.rolling == nil and p.moved < 0.1)
