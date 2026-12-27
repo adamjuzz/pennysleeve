@@ -1792,7 +1792,7 @@ local function drawThings(dt)
 	for _ in things do
 		count += 1
 	end
-	local skip = lite and count > 45 -- a big crowd on a phone: each zombie moves every second frame
+	local skip = lite and count > 28 -- a big crowd on a phone: each zombie moves every second frame
 	local busy = count > 24 and not skip and dt < 0.025 -- the ones at the back get a new pose every second frame, and still move in every frame
 	for id, e in things do
 		if now - e.seen > 0.6 then -- gone, and we missed why
