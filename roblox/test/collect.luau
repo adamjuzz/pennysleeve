@@ -4,13 +4,13 @@
 local fs = require("@lune/fs")
 local Fake = require("./fake")
 
-local FILES = { "client/Hud", "client/Main.client", "client/Zoo", "server/Sim", "server/Main.server", "shared/Data", "shared/Progress", "shared/Store", "shared/Extra", "client/Pages" }
+local FILES = { "client/Hud", "client/Main.client", "client/Zoo", "server/Sim", "server/Main.server", "shared/Data", "shared/Progress", "shared/Store", "shared/Extra", "client/Pages", "client/CornerView", "shared/Corner", "server/Corners" }
 -- Text in these places is never shown
 local CODE = "^(GetService|new|make|IsA|FindFirstChild|FindFirstChildOfClass|FindFirstChildWhichIsA|WaitForChild|SetAttribute|GetAttribute|GetPropertyChangedSignal|SetCore|StarterGui|warn|print|error|assert|implement|Create|BindAction|BindToRenderStep|GetDataStore|GetOrderedDataStore|Kick)$"
 local CODES = {}
 for w in CODE:gmatch("%a+") do CODES[w] = true end
 -- Not for players, or half a sentence whose whole is checked with the pretend player. Add to this when the tool lists something that is not a text
-local SKIP = { ["HordeStreet"] = true, ["HordeStreetWorld"] = true, ["Horde Street"] = true, ["Horde Street\n\1%"] = true, ["Horde Street\n0%"] = true, ["Label"] = true, ["Right Hip"] = true, ["Right Shoulder"] = true, ["Torso"] = true, ["Someone"] = true, ["People"] = true, ["Run"] = true, ["Joined a team"] = true, ["Zombies"] = true, ["Loading"] = true, ["Night"] = true, ["Today"] = true, ["Level"] = true, ["Rank"] = true, ["HORDE STREET"] = true, ["VIP"] = true, ["Tap "] = true, ["Gamepad"] = true, ["HumanoidRootPart"] = true, ["PlayerGui"] = true }
+local SKIP = { ["{1} went home"] = true, ["{1} says your corner is nice! +{2} coins"] = true, ["Corner"] = true, ["Visited a corner"] = true, ["Went to their corner"] = true, ["HordeStreet"] = true, ["HordeStreetWorld"] = true, ["Horde Street"] = true, ["Horde Street\n\1%"] = true, ["Horde Street\n0%"] = true, ["Label"] = true, ["Right Hip"] = true, ["Right Shoulder"] = true, ["Torso"] = true, ["Someone"] = true, ["People"] = true, ["Run"] = true, ["Joined a team"] = true, ["Zombies"] = true, ["Loading"] = true, ["Night"] = true, ["Today"] = true, ["Level"] = true, ["Rank"] = true, ["HORDE STREET"] = true, ["VIP"] = true, ["Tap "] = true, ["Gamepad"] = true, ["HumanoidRootPart"] = true, ["PlayerGui"] = true }
 
 local function trim(s) return (s:gsub("^[%s,%.%(]+", ""):gsub("[%s,:%(%)]+$", "")) end
 local function literals(src, found) -- walks through Luau source and hands over every string
@@ -157,6 +157,20 @@ return function(locale, listen) -- listen(Words, Fake) is called before the pret
 		for i = 1, #got, 7 do F.tell("profile", profile, { did = did, got = table.move(got, i, i + 6, 1, {}) }) F.step(1 / 30) end
 		F.tell("profile", profile, { did = did, got = got }) F.step(1 / 30)
 	end
+	-- your corner: every state of it, the list of things for somebody who has nothing and everything, visits
+	local C, V3 = F.client(Shared.Corner), require("@lune/roblox").Vector3
+	local function walk_(x, z) F.root(F.me).CFrame = require("@lune/roblox").CFrame.new(C.AT + V3.new(x, 3, z)) steps(3) end
+	for i, plant in { "water", "pick", "wait" } do
+		for _, mine in { true, false } do
+			F.tell("corner", { id = mine and 7 or 9, name = "Zed", mine = mine, spots = { "lamp", "", "", "", "", "", "", "", "", "", "", "" }, pals = {}, grown = 2, plant = plant, nices = 3, can = i == 1 and not mine or nil }) steps(12)
+			walk_(C.PLANT[1], -8) walk_(C.POST[1], -8) walk_(C.SPOTS[1][1], -8) walk_(C.SPOTS[2][1], -8)
+			if mine then press("Put something here") steps(8) press("Close") end
+			F.tell("corners", {}) press("Visit others") F.tell("corners", {}) steps(1)
+			F.tell("corners", { { id = 9, name = "Zed", n = 4, nice = true }, { id = 10, name = "Zed", n = 4, friend = true, nice = true }, { id = 11, name = "Zed", n = 4, nice = false }, { id = 12, name = "Zed", n = 4, nice = true, home = true } }) steps(1) press("Close")
+		end
+	end
+	F.tell("cornerfx", "nice", 15) steps(1) F.tell("cornerfx", "bloom", { { k = "coins", n = 150 }, { k = "bolts", n = 10 } }) steps(1) F.tell("cornerfx", "bloom", { { k = "coins", n = 150 }, { k = "bolts", n = 10 }, { k = "wood", n = 1 } }) steps(1)
+	F.tell("corner") steps(2)
 	-- the results
 	for lv = -1, #D.LEVELS do
 		for _, won in { true, false } do F.tell("over", { won = won, level = lv, kills = 420, time = 80, secs = 200, record = won, first = won and lv % 2 ~= 0, stars = 2, opened = won and lv < #D.LEVELS, ups = lv % 2, rank = 6, got = {} }) F.step(1 / 30) end

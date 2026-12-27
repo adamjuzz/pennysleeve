@@ -1,5 +1,6 @@
 -- Runs server and client together from the finished place file. lune run test/play OUTDIR LEVEL SECONDS WIDTH HEIGHT touch|keys
 -- LEVEL 2005 is level 5 of encore 2, played by someone who has come that far
+-- TALENTS=12 starts with that many steps of the talent path
 -- LOCALE=de lune run test/play ... plays it in another language
 local process = require("@lune/process")
 local fs = require("@lune/fs")
@@ -8,7 +9,7 @@ local Fake = require("./fake")
 local dir, level, secs, w, h, touch = process.args[1], tonumber(process.args[2]), tonumber(process.args[3]), tonumber(process.args[4]), tonumber(process.args[5]), process.args[6] == "touch"
 local V2 = require("@lune/roblox").Vector2
 local veteran = level >= 1000
-local F = Fake.new({ locale = process.env.LOCALE, size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", saved = { p7 = { ver = 2, level = math.max(20, tonumber(process.args[2]) or 20), coins = 1700, bolts = 64, wood = 2, gold = 1, kills = 4210, rank = 14, rxp = 60, talents = 17, stars = { 3, 3, 2, 3, 2, 1 }, patrolAt = os.time() - 9000, quests = { 3, 210, 1 }, day = os.time() // 86400,
+local F = Fake.new({ locale = process.env.LOCALE, size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", saved = { p7 = { ver = 2, level = math.max(20, tonumber(process.args[2]) or 20), coins = 1700, bolts = 64, wood = 2, gold = 1, kills = 4210, rank = 14, rxp = 60, talents = tonumber(process.env.TALENTS) or 17, path = process.env.TALENTS and 2 or nil, picks = process.env.TALENTS and { 1, 2, 1, 2, 1, 2, 1, 2, 1, 2 } or nil, stars = { 3, 3, 2, 3, 2, 1 }, patrolAt = os.time() - 9000, quests = { 3, 210, 1 }, day = os.time() // 86400,
 	worn = { tool = 1, hat = 2, gloves = 3, jacket = 4, shoes = 5 }, gear = { { id = 1, k = "nail", q = 3, l = 12 }, { id = 2, k = "hardhat", q = 2, l = 8 }, { id = 3, k = "boxgloves", q = 1, l = 4 }, { id = 4, k = "raincoat", q = 4, l = 21 }, { id = 5, k = "wellies", q = 2, l = 3 },
 	{ id = 6, k = "toolbelt", q = 5, l = 1 }, { id = 7, k = "lunchbox", q = 1, l = 1 }, { id = 8, k = "woolhat", q = 2, l = 1 }, { id = 9, k = "workgloves", q = 3, l = 1 }, { id = 10, k = "boxgloves", q = 1, l = 1 }, { id = 11, k = "boxgloves", q = 1, l = 2 }, { id = 12, k = "bird", q = 1, l = 1 }, { id = 13, k = "vest", q = 1, l = 1 }, { id = 14, k = "shoes", q = 2, l = 1 }, { id = 15, k = "bowl", q = 4, l = 1 } } } } })
 if process.args[8] == "first" then F.saved.p7 = nil end -- somebody who has never played
@@ -18,6 +19,14 @@ if veteran then
 	for i = 1, 60 do P.stars[i] = i % 7 == 0 and 2 or 3 end
 	for n = 1, level // 1000 do P.enc[n] = n < level // 1000 and 60 or level % 1000 + 3 end
 	P.evoWins, P.elites, P.album, P.eventGot, P.titles, P.title = { nail = 10, saw = 4, bird = 7 }, { stomp = 20, split = 11 }, { foreman = 40, mayor = 9 }, { true, true, true, true, true, true, true }, { gran = true }, "enc1"
+end
+if process.args[8] == "corner" then -- a corner that somebody worked on for a while
+	local P = F.saved.p7
+	F.saved.p21 = { ver = 2, level = 30, beaten = 30, album = { foreman = 3 }, buddies = { duck = 1 }, coins = 0, corner = { own = { fountain = true, carousel = true, sofa = true, telescope = true, musicbox = true, bubbler = true, teatable = true }, plant = { n = 2, day = 1 }, spots = { "teatable", "telescope", "musicbox", "bubbler", "fountain", "carousel", "bench", "pot", "lamp", "boom", "st_foreman", "snowman" } } }
+	P.level, P.beaten, P.coins, P.dailies, P.favs, P.kills, P.nices, P.blooms, P.weeks, P.masters = 40, 40, 2600, 9, 40, 9000, 23, 4, 1, 0
+	P.album, P.buddies = { foreman = 9, frost = 3, ringmaster = 2, walker = 900, runner = 900, brute = 90, spitter = 90, bomber = 90 }, { duck = 3, cat = 2, hedgehog = 1 }
+	P.corner = { seen = true, own = { sofa = true, campfire = true, pond = true, pinwheel = true, hammock = true, carousel = true, musicbox = true, bubbler = true, telescope = true, teatable = true, fountain = true }, plant = { n = 4, day = 5 },
+		spots = { "hammock", "st_foreman", "lamp", "tramp", "campfire", "petbed", "duck", "pond", "sofa", "gnome", "", "pinwheel" } }
 end
 F.runServer()
 F.me = F.addPlayer("Tester", 7)
@@ -83,8 +92,9 @@ local function dump(name)
 			return
 		end
 		for _, c in kids do
-			if class == "ScrollingFrame" and c:IsA("GuiObject") and (c.Position.Y.Offset + c.Size.Y.Offset - o.CanvasPosition.Y) * k > bh then continue end
-			walk(c, cx, cy, bw, bh, k * own, z + o.ZIndex)
+			local down = class == "ScrollingFrame" and o.CanvasPosition.Y or 0 -- how far it is scrolled
+			if class == "ScrollingFrame" and c:IsA("GuiObject") and ((c.Position.Y.Offset + c.Size.Y.Offset - down) * k > bh or c.Position.Y.Offset - down < -4) then continue end
+			walk(c, cx, cy - down * k, bw, bh, k * own, z + o.ZIndex)
 		end
 	end
 	local pg = F.me:FindFirstChild("PlayerGui")
@@ -103,7 +113,7 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 		end
 		assert(hit, "no button " .. want) F.fire(hit.Activated) for _ = 1, 45 do F.step(1 / 30) end
 	end
-	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Weapons") dump("weapons") press("Moves") dump("moves") press("Buddies") press("Adopt") press("Feed") dump("buddies") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
+	press("Gear") dump("gear") press("Upgrade") press("Skills") for _, b in F.me.PlayerGui:GetDescendants() do if b.ClassName == "TextButton" and b.Visible and (b:GetAttribute("En") or b.Text):find("Learn for", 1, true) then press("Learn for") break end end dump("talents") press("Weapons") dump("weapons") press("Moves") dump("moves") press("Buddies") press("Adopt") press("Feed") dump("buddies") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
 	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night") press("Back") press("Daily challenge") dump("today") press("Back") press("Skills") press("Hats") dump("hats0") F.ask(F.me, "hat", "propeller") for _ = 1, 45 do F.step(1 / 30) end dump("hats")
 	press("Daily") press("Weekly event") dump("week") press("Daily") press("Mastery") dump("mastery") press("Your titles") dump("titles")
@@ -112,6 +122,22 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 		press("Daily") press("Weekly event") F.ask(F.me, "week", 10) for _ = 1, 45 do F.step(1 / 30) end dump("weekgot") press("Continue")
 		F.tell("over", { won = true, level = 5, encore = 2, kills = 420, opened = true, ups = 1, rank = 15, got = { { k = "coins", n = 688 }, { k = "bolts", n = 6 }, { k = "gold", n = 1 }, { k = "gear", gear = "woolhat", q = 3, n = 1 }, { k = "event", n = 5 } } }) for _ = 1, 50 do F.step(1 / 30) end dump("encoreover") press("Continue")
 	end
+end
+if process.args[8] == "corner" then
+	local V3 = require("@lune/roblox").Vector3
+	local other = F.addPlayer("Mango", 21) F.ask(other, "hello")
+	local function go(n) for _ = 1, n do F.step(1 / 30) end end
+	local function walk(x, z) local r = F.root(F.me) r.CFrame = require("@lune/roblox").CFrame.new(700 + x, 3, z) go(20) end
+	F.fire(F.players[2].CharacterAdded, F.players[2].Character) go(20)
+	F.ask(F.me, "corner") go(90) dump("corner")
+	walk(11, 9) dump("cornerempty") F.actions.Corner(nil, { Name = "Begin" }, nil) -- nothing is tied to no key
+	F.actions.Corner(nil, require("@lune/roblox").Enum.UserInputState.Begin, { KeyCode = require("@lune/roblox").Enum.KeyCode.F }) go(60) dump("cornerpick")
+	F.ask(F.me, "cornerput", "11 st_frost") F.actions.Corner(nil, require("@lune/roblox").Enum.UserInputState.Begin, { KeyCode = require("@lune/roblox").Enum.KeyCode.ButtonB }) go(5)
+	for _, b in F.me.PlayerGui:GetDescendants() do if b.ClassName == "TextButton" and b.Text == "Close" and b.Parent.Visible then F.fire(b.Activated) end end go(30)
+	walk(-7, -8) F.ask(F.me, "cornerwater") go(40) dump("cornerplant")
+	F.ask(F.me, "cornerlist") for _, b in F.me.PlayerGui.HordeStreetCorner:GetDescendants() do if b.ClassName == "TextButton" and b.Text == "Visit others" and b.Visible and b.Parent.Visible then F.t += 1 F.fire(b.Activated) break end end for i = 1, 2 do F.tell("corners", { { id = 21, name = "Mango", n = 12, friend = true, nice = true, home = true }, { id = 30, name = "Averyveryverylongname99", n = 4, nice = true }, { id = 31, name = "Pebble", n = 0, nice = false } }) end go(10) dump("cornervisits")
+	F.server(F.place:GetService("ReplicatedStorage").Shared.Progress) F.ask(F.me, "corner", 21) go(60) dump("cornerother")
+	print("errors", #F.errors) process.exit(0)
 end
 if process.args[8] == "crew" then
 	dump("home") for _, b in F.me:FindFirstChild("PlayerGui"):GetDescendants() do if b.ClassName == "TextButton" and b.Text:sub(1, 5) == "Team " then F.fire(b.Activated) end end for _ = 1, 9 do F.step(1 / 30) end dump("team")

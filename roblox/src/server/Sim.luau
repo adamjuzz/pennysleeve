@@ -86,6 +86,7 @@ function Sim:addPlayer(id, own, x, z)
 		team = {}, id = id, move = own.move or "kick", album = {}, favs = 0, px = x or 0, pz = z or 0, since = max(0, self.t), own = own, x = x or 0, z = z or 0, hp = 1, max = 1, lvl = 1, xp = 0, pending = 0, gold = 0, coins = 0, kills = 0,
 		inv = { [own.start or "nail"] = own.startLevel or 1 }, evo = {}, items = {}, cds = {}, fun = {}, bags = nil, bagWait = 0, safe = 2, hurt = 0, down = false, up = 0, life = own.life or 0, kickT = 0, out = {}, face = 0, walk = 0,
 	}
+	self:perkStart(p)
 	p.pending = floor(best * 0.6) -- someone who joins late catches up
 	self.players[id] = p
 	self:stats(p)
@@ -130,6 +131,9 @@ function Sim:stats(p)
 		end
 	end
 	p.team = team
+	if (p.sugar or 0) > 0 then -- Sugar rush
+		s.speed, s.haste = s.speed + 0.25, s.haste + 1
+	end
 	local was = p.max
 	p.max = 100 * (1 + (own.hp or 0))
 	p.hp = min(p.max, p.hp + max(0, p.max - was))
@@ -175,10 +179,15 @@ function Sim:hurtPlayer(p, dmg)
 		self:show("shell", floor(p.x * 10) / 10, floor(p.z * 10) / 10)
 		return
 	end
+	if p.bubble then -- Soap bubble
+		self:popBubble(p)
+		return
+	end
 	p.hp -= dmg * self.L.dmg * (1 - p.st.armor)
 	p.hurt = 0.35
 	self:count(p, "ouch", 1)
 	table.insert(p.out, { "hurt" })
+	p.sting = true
 	if p.hp <= 0 then
 		if p.life > 0 then
 			p.life -= 1
@@ -206,7 +215,7 @@ end
 function Sim:spawn(kind, x, z, opt)
 	local T = Data.FOES[kind]
 	local scale = (opt and opt.s) or (T.boss and 1 or self:rnd(0.94, 1.08))
-	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * Data.hpScale(max(0, self.t)) * ((opt and opt.hp) or 1)
+	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * (self.L.tough or 1) * Data.hpScale(max(0, self.t)) * ((opt and opt.hp) or 1)
 	local e = { id = self:id(), kind = Data.KIND_ID[kind], k = kind, T = T, x = x, z = z, vx = 0, vz = 0, rot = self:rnd(0, TAU), hp = hp, max = hp, r = T.r * scale, s = scale, sp = T.sp * self:rnd(0.9, 1.1), rise = 0.7, bite = 0, nails = 0, dance = 0, skid = 0, elite = opt and opt.elite, act = 2, cool = {} }
 	e.side = self:rnd(-1, 1) -- nobody walks in a straight line, so they come from everywhere
 	if (self.twist == "tiny" or self.twist == "giant") and not T.boss and not e.elite then
@@ -383,6 +392,9 @@ function Sim:hit(e, dmg, p)
 			dmg *= 2
 			double = true
 		end
+		if p.perk.tenth then
+			dmg, double = self:tenth(e, dmg, p, double)
+		end
 	end
 	e.hp -= dmg
 	self.numbers += 1
@@ -405,6 +417,7 @@ function Sim:kill(e, p)
 	end
 	if p then
 		p.kills += 1
+		self:perkKill(e, p)
 	end
 	for _, q in self.players do -- the album counts what the whole team clears
 		if not q.quit then
@@ -603,9 +616,10 @@ end
 function Sim:sendBags(p, n, gold)
 	local ready, used, list = self:ready(p), {}, {}
 	local k = ready[1]
-	for i = 1, 3 do
+	local more = p.perk.door and self:doorstep(p) -- one more thing in every bag
+	for i = 1, p.perk.four and 4 or 3 do
 		local lead = k and i <= 2 and { type = "evo", k = k, path = i, n = 1, to = 1 } or nil
-		local big = self.rng:NextNumber() < 0.08 + (p.own.roll or 0) * 0.07
+		local big = self.rng:NextNumber() < 0.08 + (p.own.roll or 0) * 0.07 or more
 		table.insert(list, { items = self:pack(p, n + (big and 1 or 0), lead, used), big = big, got = 0, land = 1 + i * 0.12, x = 0, z = 0 })
 	end
 	self:wildBags(p, list, k)
@@ -615,8 +629,8 @@ end
 function Sim:placeBags(p)
 	local a0 = self:rnd(0, TAU)
 	for i, b in p.bags.list do
-		local a = a0 + i / 3 * TAU
-		b.x, b.z, b.got, b.land = p.x + sin(a) * 17, p.z + cos(a) * 14, 0, 1 + i * 0.12
+		local a, near = a0 + i / #p.bags.list * TAU, p.perk.door and 0.66 or 1
+		b.x, b.z, b.got, b.land = p.x + sin(a) * 17 * near, p.z + cos(a) * 14 * near, 0, 1 + i * 0.12
 		for _ = 1, 3 do
 			push(b, 3)
 		end
@@ -704,6 +718,9 @@ function Sim:bagStep(p, dt)
 			table.insert(p.out, { "took", i, b.items })
 			self:count(p, "bags", 1)
 			p.bags, p.bagWait, p.safe = nil, 0.9, max(p.safe, 0.8)
+			if p.perk.sugar then
+				self:sugar(p, 5)
+			end
 			return
 		end
 	end
@@ -1634,6 +1651,7 @@ function Sim:loot(o, dt)
 end
 function Sim:lootStep(o, dt)
 	o.t += dt
+	self:magnet(o, dt)
 	for _, p in self.players do
 		if not p.down and dist(o.x, o.z, p.x, p.z) < 5 then
 			if o.k == "crate" then
@@ -1657,6 +1675,10 @@ function Sim:lootStep(o, dt)
 					self.fav.done += 1
 				end
 			else -- coins and toolboxes are for everyone
+				if o.k == "coin" and p.perk.snack and p.hp < p.max then -- Sweet coins
+					p.hp = min(p.max, p.hp + p.max * 0.025)
+					self:show("heal", floor(p.x), floor(p.z), floor(o.x), floor(o.z))
+				end
 				for _, q in self.players do
 					q.coins += (o.k == "coin" and 5 or 25) * q.st.coin
 					if o.k == "toolbox" then
@@ -1910,7 +1932,191 @@ function Sim:kick(id)
 	end
 	p.kickT = Data.MOVES[p.move].cd
 	self:count(p, "kick", #self:within(p.x, p.z, 15))
+	self:perkMove(p)
 	SPECIAL[p.move](self, p)
+end
+
+-- ---------- The choices on the talent path (Talents.luau) ----------
+-- p.perk says which ones this player brought. Everything they remember is kept in p
+function Sim:perkStart(p)
+	p.perk = p.own.perk or {}
+	p.sugar, p.count, p.moved, p.pops, p.party = 0, 0, 0, 0, 0
+	p.bubbleT, p.lunchT, p.helpT = 3, 0, 18
+	local start = p.own.start or "nail"
+	if p.perk.head then
+		p.inv[start] = min(5, p.inv[start] + 1)
+	end
+	if p.perk.backpack then
+		local list = {}
+		for k in Data.WEAPONS do
+			if k ~= start and Data.weaponOpen(k, p.own.level or 1) then
+				table.insert(list, k)
+			end
+		end
+		table.sort(list)
+		if #list > 0 then
+			p.inv[list[self.rng:NextInteger(1, #list)]] = 1
+		end
+	end
+end
+function Sim:tenth(e, dmg, p, double) -- Lucky ten
+	p.count += 1
+	if p.count % 10 ~= 0 then
+		return dmg, double
+	end
+	if (p.bamT or -9) < self.t then -- not every one makes a noise, there are a lot
+		p.bamT = self.t + 0.35
+		self:show("bam", floor(e.x * 10) / 10, floor(e.z * 10) / 10)
+	end
+	return dmg * 2.5, true
+end
+function Sim:perkKill(e, p)
+	if p.perk.firework and p.kills % 20 == 0 then
+		self:show("star", floor(e.x), floor(e.z), 13)
+		self:blast(e.x, e.z, 13, 28 * self:strength(), p, 45)
+	end
+	if p.perk.confetti and p.party > self.t and p.pops > 0 then
+		p.pops -= 1
+		local x, z = e.x, e.z
+		table.insert(self.later, { t = 0.12, fn = function()
+			self:show("confetti", floor(x), floor(z), 9)
+			self:blast(x, z, 9, 18 * self:strength(), p, 25)
+		end })
+	end
+end
+function Sim:doorstep(p) -- every third delivery is a bigger one
+	p.sent = (p.sent or 0) + 1
+	return p.sent % 3 == 0
+end
+function Sim:sugar(p, secs)
+	local on = p.sugar > 0
+	p.sugar = secs
+	self:stats(p)
+	if secs > 0 and not on then
+		self:show("sugar", p.id, secs)
+	end
+end
+function Sim:popBubble(p)
+	p.bubble, p.bubbleT, p.hurt = nil, 20, 0.8
+	self:show("guard", p.id, false)
+	for _, e in self:within(p.x, p.z, 7) do
+		self:shove(e, e.x - p.x, e.z - p.z, 40, 0)
+	end
+end
+function Sim:magnet(o, dt) -- things on the ground come to whoever has the magnet
+	if o.k ~= "coin" and o.k ~= "toolbox" and o.k ~= "meal" then
+		return
+	end
+	local best, bd = nil, 24
+	for _, p in self.players do
+		if p.perk.magnet and not p.down and (o.k ~= "meal" or p.hp <= p.max * 0.96) then
+			local d = dist(o.x, o.z, p.x, p.z)
+			if d < bd then
+				best, bd = p, d
+			end
+		end
+	end
+	if best and o.t > 0.25 and bd > 1 then
+		if not o.fly then
+			o.fly = true
+			self:show("s", "slip", floor(o.x), floor(o.z))
+		end
+		local go = min(bd, 38 * dt)
+		o.x += (best.x - o.x) / bd * go
+		o.z += (best.z - o.z) / bd * go
+		o.rot += dt * 9
+	end
+end
+function Sim:perkMove(p)
+	if p.perk.quick then
+		p.kickT *= 0.65
+	end
+	if p.perk.confetti then
+		p.party, p.pops = self.t + 3, 14
+	end
+	if p.perk.dance then
+		self:show("disco", floor(p.x), floor(p.z), 20)
+		for _, e in self:within(p.x, p.z, 20) do
+			if not e.T.boss then
+				e.dance = 2.4
+			end
+		end
+	end
+	if p.perk.echo then
+		table.insert(self.later, { t = 1.3, fn = function()
+			if not p.down and self.players[p.id] == p then
+				if p.perk.confetti then
+					p.party, p.pops = self.t + 3, 14
+				end
+				self:show("again", floor(p.x), floor(p.z))
+				SPECIAL[p.move](self, p)
+			end
+		end })
+	end
+end
+function Sim:perkStep(p, dt, going)
+	local K = p.perk
+	if p.sugar > 0 then
+		p.sugar -= dt
+		if p.sugar <= 0 then
+			self:sugar(p, 0)
+		end
+	end
+	if p.down or self.t <= 0 then
+		p.moved = 0
+		return
+	end
+	if K.bubble and not p.bubble then
+		p.bubbleT -= dt
+		if p.bubbleT <= 0 then
+			p.bubble = true
+			self:show("guard", p.id, true)
+		end
+	end
+	if K.bouncy and p.sting then -- somebody hurt you a moment ago
+		p.sting = nil
+		self:show("bounce", floor(p.x), floor(p.z), 12)
+		self:blast(p.x, p.z, 12, 14 * self:strength(), p, 80)
+	end
+	if K.lunch then
+		p.lunchT -= dt
+		if p.lunchT <= 0 and p.hp < p.max * 0.45 then
+			p.lunchT = 45
+			self:drop("meal", p.x + self:rnd(-7, 7), p.z + 7)
+			table.insert(p.out, { "say", "Lunch is ready" })
+		end
+	end
+	if K.roll then
+		p.still = going and 0 or (p.still or 0) + dt
+		if p.still > 0.3 then
+			p.moved, p.rolling = 0, nil
+		end
+		p.moved += dt
+		if not p.rolling and p.moved > 3.5 then
+			p.rolling, p.moved, p.bumped = 2, 0, {}
+			self:show("zoom", p.id, 2)
+		elseif p.rolling then
+			p.rolling, p.moved = p.rolling - dt, 0
+			for _, e in self:within(p.x, p.z, 4) do
+				if not p.bumped[e] then
+					p.bumped[e] = true
+					self:shove(e, sin(p.way or 0) + (e.x - p.x) * 0.25, cos(p.way or 0) + (e.z - p.z) * 0.25, 70, 10 * self.L.hp)
+					self:hit(e, 10 * self:strength(), p)
+				end
+			end
+			if p.rolling <= 0 then
+				p.rolling = nil
+			end
+		end
+	end
+	if K.pots or K.gnome then
+		p.helpT -= dt
+		if p.helpT <= 0 and #self:within(p.x, p.z, 22) >= 6 then
+			p.helpT = 32
+			table.insert(p.out, { "say", K.pots and "Flower pots from above!" or "A gnome came to help" })
+			SPECIAL[K.pots and "pots" or "gnome"](self, p)
+		end
+	end
 end
 
 -- ---------- Bosses ----------
@@ -3575,10 +3781,12 @@ function Sim:step(dt)
 		p.hurt -= dt
 		p.kickT -= dt
 		local mx, mz = p.x - p.px, p.z - p.pz -- which way you are walking, for the skateboard
-		if mx * mx + mz * mz > 0.09 and mx * mx + mz * mz < 25 then
+		local going = mx * mx + mz * mz > 0.09 and mx * mx + mz * mz < 25
+		if going then
 			p.way = atan2(mx, mz)
 			self:count(p, "walk", sqrt(mx * mx + mz * mz) / 3)
 		end
+		self:perkStep(p, dt, going)
 		p.px, p.pz = p.x, p.z
 		self:feet(p, sqrt(mx * mx + mz * mz) / dt, dt)
 		if p.dash and p.dash > 0 then

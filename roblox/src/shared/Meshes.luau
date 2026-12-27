@@ -2,7 +2,7 @@
 -- Works in Studio straight away. In a published game the owner must be ID verified and switch on
 -- Game Settings > Security > "Allow Mesh / Image APIs". If it is not allowed, Models.luau uses its part versions.
 local AssetService = game:GetService("AssetService")
-local Meshes = { on = false, why = nil }
+local Meshes = { on = false, why = nil, hold = {} } -- hold: [name] = true: in use somewhere else, so free leaves it alone
 local ALIAS = { saw = "mower", boom = "boombox", mine = "banana", bowl = "ball", bird = "pigeon" }
 local ready = {} -- [name/tint] = list of pieces
 
@@ -107,10 +107,14 @@ function Meshes.load(names, progress, limit)
 	return true
 end
 
+function Meshes.has(name)
+	return ready[name] ~= nil
+end
+
 -- Lets go of models that the next street does not use
 function Meshes.free(names, keep)
 	for _, k in names do
-		if ready[k] and not table.find(keep, k) then
+		if ready[k] and not Meshes.hold[k] and not table.find(keep, k) then
 			for _, e in ready[k] do
 				e.part:Destroy()
 				e.mesh:Destroy()

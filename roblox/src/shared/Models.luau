@@ -236,6 +236,9 @@ S.cheese = { { "cyl", "e8432f", 0, 4, 0, 8, 2.4, 8, { g = "roll", rz = 1.571 } }
 S.brolly = { { "cyl", "8a5a3a", 0, 2.4, 0, 0.25, 4.8, 0.25 }, { "cyl", "ff5d7e", 0, 4.2, 0, 9, 0.4, 9 }, { "cyl", "fff6e6", 0, 4.7, 0, 6.4, 0.6, 6.4 }, { "cyl", "4bd5f0", 0, 5.2, 0, 3.2, 0.5, 3.2 } }
 S.steps = { { "box", "e0a24a", 1.5, 9, 0, 0.45, 18, 0.5 }, { "box", "e0a24a", -1.5, 9, 0, 0.45, 18, 0.5 }, { "box", "c98a3a", 0, 3, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 7, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 11, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 15, 0, 2.8, 0.35, 0.35 } }
 -- Weapon pictures reuse the models
+for k, v in require(script.Parent.CornerParts) do
+	S[k] = v
+end
 S.saw, S.boom, S.mine, S.bowl, S.bird = S.mower, S.boombox, S.banana, S.ball, S.pigeon
 Models.list = S
 

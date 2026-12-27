@@ -4,6 +4,8 @@
 local Data = require(script.Parent.Data)
 local Store = require(script.Parent.Store)
 local Extra = require(script.Parent.Extra) -- encores, the weekly event, mastery and titles
+local Talents = require(script.Parent.Talents)
+local Corner = require(script.Parent.Corner) -- the place of your own between runs
 local Progress = {}
 local floor, min, max = math.floor, math.min, math.max
 
@@ -67,18 +69,8 @@ function Progress.upCost(g) -- coins, bolts
 	return 12 + g.l * 7, 1 + g.l // 2
 end
 
--- ---------- Talents: one long ladder, two steps per rank ----------
-local EXTRA = {
-	{ "coin", 0.15, "Deep pockets", "+15% coins" }, { "roll", 1, "Good neighbour", "Fuller grocery bags" }, { "haste", 0.05, "Quick hands", "Weapons reload 5% faster" }, { "life", 1, "Second wind", "Get back up once per run" },
-	{ "crit", 0.05, "Lucky streak", "+5% double hits" }, { "roll", 1, "Block favourite", "Fuller grocery bags" }, { "speed", 0.05, "Morning jog", "Run 5% faster" }, { "area", 0.08, "Big gestures", "Areas are 8% bigger" },
-	{ "haste", 0.05, "Practice", "Weapons reload 5% faster" }, { "roll", 1, "Street hero", "Fuller grocery bags" }, { "crit", 0.05, "Sharp eyes", "+5% double hits" }, { "life", 1, "Third wind", "Get back up once more per run" },
-}
-Progress.TALENTS = {}
-for i = 1, 90 do
-	local kind = (i - 1) % 5
-	local e = kind == 4 and EXTRA[(i // 5 - 1) % 12 + 1] or (kind == 0 or kind == 2) and { "atk", 0.04, "Stronger arm", "+4% damage" } or kind == 1 and { "hp", 0.07, "Thicker coat", "+7% health" } or { "armor", 0.012, "Shin pads", "1.2% less damage taken" }
-	Progress.TALENTS[i] = { stat = e[1], v = e[2], name = e[3], text = e[4], cost = 30 + i * 9, rank = (i + 1) // 2, big = kind == 4 }
-end
+-- Talents: the path, the choices and old saves are in Talents.luau
+Progress.TALENTS, Progress.talents = Talents.LIST, Talents
 
 -- ---------- Rank ----------
 function Progress.rankNeed(r)
@@ -148,6 +140,12 @@ local WORDS = {
 	masters = function(n, have)
 		return `Mastery prizes: {have} of {n}`
 	end,
+	nices = function(n, have)
+		return `"Nice!" from visitors: {have} of {n}`
+	end,
+	blooms = function(n, have)
+		return `Flowers grown: {have} of {n}`
+	end,
 }
 function Progress.need(P, N) -- how far you are, how far you must be, in words. N: what and how much, like { "level", 7 }
 	local have = 0
@@ -158,8 +156,12 @@ function Progress.need(P, N) -- how far you are, how far you must be, in words. 
 	else
 		have = P[N[1]] or P.album[N[1]] or 0 -- a number you keep, or how many of one zombie you cleared
 	end
+	if not WORDS[N[1]] then -- a boss
+		return have, N[2], `Beat {Data.FOES[N[1]].boss}`
+	end
 	return have, N[2], WORDS[N[1]](N[2], min(have, N[2]))
 end
+Corner.need = Progress.need
 function Progress.buddyNeed(P, k)
 	return Progress.need(P, Data.BUDDIES[k].need)
 end
@@ -224,12 +226,13 @@ function Progress.clean(d, now) -- never trust a save blindly
 	local P = {
 		ver = 2, level = num(d.level, 1, top, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, top, 0),
 		bolts = num(d.bolts, 0, 1e9, 0), wood = num(d.wood, 0, 1e6, 0), gold = num(d.gold, 0, 1e6, 0), pity = num(d.pity, 0, 10, 0),
-		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
+		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = 0,
 		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, buddies = {}, buddy = "", hats = {}, hat = "", dailies = num(d.dailies, 0, 1e6, 0), dailyDay = num(d.dailyDay, -1, 1e9, -1), favs = num(d.favs, 0, 1e9, 0), receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
 		steps = num(d.steps, 0, 8, num(d.level, 1, top, 1) > 1 and 8 or 0), grit = num(d.grit, 0, 1000, 0), teamDay = num(d.teamDay, 0, 1e7, 0), slip = { lv = num(type(d.slip) == "table" and d.slip.lv, 0, top, 0), n = num(type(d.slip) == "table" and d.slip.n, 0, 99, 0) },
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
+	Talents.clean(P, d)
 	if P.beaten >= P.level and P.level < top then -- finished the game before there were more levels
 		P.level = min(top, P.beaten + 1)
 	end
@@ -293,6 +296,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		P.wood += 1
 	end
 	Extra.clean(P, d, now)
+	Corner.clean(P, d, now)
 	Progress.newDay(P, now)
 	return P
 end
@@ -307,10 +311,7 @@ end
 -- ---------- What it all adds up to in a run ----------
 function Progress.power(P)
 	local s = { level = P.level, atk = 0, hp = 0, armor = 0, regen = 0, haste = 0, crit = 0, dur = 0, area = 0, speed = 0, coin = 0, roll = 0, life = 0, move = Progress.move(P), buddy = P.buddy ~= "" and P.buddy or nil, buddyLv = P.buddies[P.buddy], start = "nail", startLevel = 1 }
-	for i = 1, P.talents do
-		local T = Progress.TALENTS[i]
-		s[T.stat] += T.v
-	end
+	Talents.power(P, s)
 	for _, g in P.gear do
 		local G = Progress.GEAR[g.k]
 		if P.worn[G.slot] == g.id then
@@ -590,14 +591,11 @@ function Progress.bought(P, key, receipt)
 end
 local ACT = table.clone(Extra.ACT)
 Progress.ACT = ACT
-function ACT.talent(P)
-	local T = Progress.TALENTS[P.talents + 1]
-	if T and P.rank >= T.rank and P.coins >= T.cost then
-		P.coins -= T.cost
-		P.talents += 1
-		return {}
-	end
-	return nil
+function ACT.talent(P, k)
+	return Talents.learn(P, k)
+end
+function ACT.pick(P, k) -- the other one of a choice you already learned
+	return Talents.switch(P, k)
 end
 function ACT.move(P, k)
 	local M = type(k) == "string" and Data.MOVES[k]

@@ -698,6 +698,16 @@ def sfx_up():
 
 MUSIC = {"menu": menu, "street": street, "night": night, "boss": boss}
 JINGLES = {"jingle_win": jingle_win, "jingle_lose": jingle_lose}
+def sfx_tune():  # a music box, one little turn
+    return notes(glock, "G5 E6 C6 G6 C6", 0.07)
+
+
+def sfx_quack():  # a very large bath duck
+    d = 0.34
+    f = line(d, (0, 210), (0.06, 330), (d, 230))
+    return fade(voice(d, f, [(900, 220, 1), (1700, 320, 0.8), (3000, 500, 0.3)], 0.5, 0.03) * line(d, (0, 0), (0.03, 1), (0.2, 0.7), (d, 0)))
+
+
 SFX = {k[4:]: f for k, f in list(globals().items()) if k.startswith("sfx_")}
 
 
