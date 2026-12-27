@@ -366,7 +366,7 @@ local function join(player, place)
 	end
 	local n = Progress.helped(P, sim.level) -- lost here a few times: the neighbours lend a hand
 	if n > 0 then
-		own.atk, own.hp = (1 + own.atk) * (1 + n * 0.06) - 1, (1 + own.hp) * (1 + n * 0.08) - 1
+		Progress.lend(own, n)
 		R.help = R.help or {}
 		R.help[player] = n
 	end

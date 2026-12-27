@@ -298,13 +298,14 @@ Data.FOES = {
 }
 
 -- goal: survive (seconds) | kills | hunt (elites) | boss
+-- rest: seconds before the next bump can hurt you (0.35 when it is not there). calm, grow: see Data.HARD and Data.hpScale
 -- mix: how often each zombie turns up. alive: how many can be on the street at once
 Data.LEVELS = {
-	{ goal = "survive", need = 60, alive = 26, hp = 1, dmg = 0.8, mix = { walker = 1 } },
-	{ goal = "kills", need = 190, alive = 32, hp = 1, dmg = 0.9, mix = { walker = 4, runner = 1 } },
-	{ goal = "survive", need = 80, alive = 38, hp = 1.05, dmg = 1, mix = { walker = 3, runner = 2 } },
-	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 1, mix = { walker = 4, runner = 1, spitter = 0.4 } },
-	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, mix = { walker = 3, runner = 1.5 } },
+	{ goal = "survive", need = 60, alive = 42, hp = 1, dmg = 0.5, rest = 2, calm = 5, grow = 1.3, mix = { walker = 1 } },
+	{ goal = "kills", need = 190, alive = 40, hp = 1, dmg = 1, rest = 1.5, mix = { walker = 4, runner = 1 } },
+	{ goal = "survive", need = 80, alive = 38, hp = 1.05, dmg = 0.75, rest = 1, mix = { walker = 3, runner = 2 } },
+	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 1, rest = 0.8, mix = { walker = 4, runner = 1, spitter = 0.4 } },
+	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, rest = 0.7, mix = { walker = 3, runner = 1.5 } },
 	{ goal = "kills", need = 420, alive = 48, hp = 1.25, dmg = 1.1, mix = { walker = 4, runner = 2, bomber = 0.6 } },
 	{ goal = "survive", need = 100, alive = 49, hp = 1.35, dmg = 1.1, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4, lid = 0.4 } },
 	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6, lid = 0.4, gran = 0.5 } },
@@ -325,6 +326,7 @@ Data.LEVELS = {
 for i = 1, 20 do
 	local B = Data.LEVELS[i]
 	local L = table.clone(B)
+	L.rest, L.calm, L.grow = nil, nil, nil
 	L.hard, L.hp, L.dmg, L.alive = true, 3.2 + i * 0.22, 2 + i * 0.1, math.min(84, B.alive + (B.goal == "boss" and 10 or 26))
 	L.mix = table.clone(Data.LEVELS[math.max(i, 7)].mix)
 	L.mix.brute = (L.mix.brute or 0) + (B.goal == "boss" and 0 or 0.25)
@@ -381,6 +383,7 @@ local NAMES = {
 local RULES = { [6] = "tiny", [12] = "ice", [16] = "disco", [17] = "big", [19] = "fuses", [21] = "pay", [23] = "vans", [28] = "tiny", [29] = "disco", [32] = "giant", [34] = "fuses", [36] = "rush", [38] = "pay", [41] = "vans", [43] = "tiny", [46] = "ice", [47] = "giant", [52] = "ice", [53] = "vans", [54] = "giant", [57] = "disco", [59] = "rush" }
 local GOALS = { s = "survive", k = "kills", h = "hunt", l = "light", p = "push", g = "guard", b = "boss" }
 Data.STAND_HP = 390 -- how many bites the lemonade stand can take
+Data.LATE = 1.2
 Data.PUSH = 150 -- how far the van has to go
 for lv, L in ipairs(Data.LEVELS) do
 	L.name, L.twist = NAMES[lv], RULES[lv]
@@ -388,7 +391,7 @@ for lv, L in ipairs(Data.LEVELS) do
 	if L.goal == "survive" then
 		L.need = lv == 1 and 60 or math.min(125, 68 + lv * 2)
 	elseif L.goal == "kills" then
-		L.need = math.floor((lv <= 20 and 106 + lv * 42 or 620 + lv * 5) * (L.twist == "tiny" and 1.3 or 1) / 10) * 10
+		L.need = math.floor((lv <= 20 and 106 + lv * 42 or 620 + lv * 5) * (L.twist == "tiny" and 1.7 or 1.25) / 10) * 10
 	elseif L.goal == "hunt" then
 		L.need = lv < 8 and 3 or lv < 13 and 5 or lv < 40 and 6 or 7
 	elseif L.goal == "light" then
@@ -402,17 +405,30 @@ for lv, L in ipairs(Data.LEVELS) do
 		L.alive = math.floor(L.alive * 0.88)
 	end
 	if L.goal == "light" or L.goal == "push" or L.goal == "guard" then -- you cannot run wherever you like, so the crowd is thinner
-		L.alive = math.floor(L.alive * 0.78)
-		L.hp *= lv > 40 and L.goal == "guard" and 0.64 or lv > 20 and 0.78 or 1
+		L.alive = math.floor(L.alive * (L.goal == "guard" and 0.92 or 0.8))
+		L.hp *= lv > 20 and 0.95 or 1
 	end
 	L.dmg *= lv > 20 and 0.88 or 1 -- elites and movers have learnt a lot; this makes up for it
 	if lv > 30 then -- and by now you have the strongest talents
 		local more = math.min(1, (lv - 30) / 6)
-		L.tough = 1 + 0.5 * more -- not part of `hp`, because moves and talents grow with that
-		L.dmg *= 1 + 0.3 * more
+		L.tough = 1 + 0.15 * more -- not part of `hp`, because moves and talents grow with that
+		L.dmg *= 1 + 0.1 * more
 		L.alive = L.twist == "rush" and math.floor(L.alive * 0.88) or L.alive -- fast ones are worse than many
 		L.bossHp = L.bossHp and L.bossHp * (1 + 0.4 * more)
 	end
+	L.grow = L.grow or 1 + math.max(0, lv - 10) / 50 * Data.LATE -- strong gear makes the bags count for more, and the crowd keeps up
+	if lv > 45 then
+		L.dmg *= 1 + 0.4 * math.min(1, (lv - 45) / 6)
+	end
+	if lv >= 8 and lv <= 24 then
+		L.alive, L.grow = math.min(100, math.floor(L.alive * (lv > 10 and 1.3 or 1.15))), L.grow * (lv > 10 and 1.5 or 1.2)
+	elseif lv > 30 and L.goal == "hunt" then
+		L.alive = math.floor(L.alive * 0.9)
+	end
+	if L.goal == "boss" and lv > 5 then
+		L.alive, L.dmg, L.grow = math.min(100, math.floor(L.alive * 1.3)), L.dmg * 1.25, L.grow * 1.8
+	end
+	L.bossHp = L.bossHp and L.bossHp * (lv <= 5 and 3.5 or lv <= 10 and 7 or 13)
 end
 function Data.twist(k)
 	for _, T in Data.TWISTS do
@@ -559,10 +575,33 @@ Data.THANKS = 1 -- how thankful the neighbours are for one zombie
 function Data.xpFor(l)
 	return math.floor(3 + l * 2.4 + l ^ 1.9 * 0.44 + 0.5)
 end
-function Data.hpScale(t)
+-- How much tougher the crowd gets during a run: faster than a nail gun nobody improves, slower than one that gets its bags
+function Data.hpScale(t, L) -- L: the level
+	local m, H = t / 60, Data.HARD
+	if L.goal == "night" then -- All night goes on for much longer
+		return 1 + m * H.night + m * m * H.night2
+	end
+	return 1 + (m * H.grow + m * m * H.grow2) * (L.grow or 1)
+end
+function Data.moveScale(t) -- special moves and what the neighbours throw grow too, but not as fast
 	local m = t / 60
 	return 1 + m * 0.3 + m * m * 0.1 + m ^ 3 * 0.045
 end
+-- What makes a run hard. See Camp.luau
+Data.HARD = {
+	grow = 6, grow2 = 6, night = 1.5, night2 = 0.3, -- see hpScale
+	calm = 6, boil = 1.4, top = 27, -- a zombie is patient for `calm` seconds, then it walks `boil` faster every second, up to `top`
+	boss = 2.1, pause = 0.8, -- how much harder bosses hit than the numbers in Data.FOES, and how long they rest between two moves
+	meal = 0.25, lunch = 0.3, -- how much a hot meal heals, and how often there is one in a crate
+	worst = 0.45, -- the most of your health one hit can take
+	bite = 2.6, -- how hard a bump hurts; what bosses do and what they throw is not in this
+	stand = 10, -- the most health the lemonade stand can lose in a second
+	bag = 0.35, soon = 0.3, -- every thing out of a bag also makes all your weapons this much stronger, the first six by `soon` more
+	spot = 7, wait = 3, again = 2.5, forget = 5, -- staying within `spot` for `wait` seconds is standing still; then one every `again` seconds
+	long = 11, dull = 1.5, gang = 40, -- after `long` seconds on one spot new zombies are `dull` tougher for every second, at most `gang` times
+	fall = 1.3, wide = 5.5, -- how long the circle warns you, and how big it is
+	first = 0.08, more = 0.05, most = 0.34, one = 0.3, learn = 5, -- the share of your health a tyre takes. `one`: how much of that on level 1; all of it from level 1 + `learn` on
+}
 
 -- Things zombies walk around: x, z, radius. The street is built from the same list.
 Data.CARS = {

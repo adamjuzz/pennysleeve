@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 27
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 28
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -41,7 +41,7 @@ local two = F.addPlayer("Two", 2) F.ask(two, "hello") run(F, 0.5) check("a stran
 run(F, 2)
 check("late player is in", cur.players[2] ~= nil) check("late player has a body", two.Character ~= nil and #F.errors == 0)
 F.root(F.me).CFrame = roblox.CFrame.new(60, 3, 60)
-run(F, 0.2) cur.players[1].safe, cur.players[1].hurt, cur.players[1].life = 0, 0, 0 cur:hurtPlayer(cur.players[1], 1e6) run(F, 0.5)
+run(F, 0.2) cur.players[1].safe, cur.players[1].hurt, cur.players[1].life = 0, 0, 0 cur:hurtPlayer(cur.players[1], 0, 1e6) run(F, 0.5)
 check("player falls over", seen.last.down == true and F.root(F.me).Anchored == true)
 F.root(two).CFrame = roblox.CFrame.new(62, 3, 60) run(F, 3.2)
 check("friend helps them up", seen.last.down == false and F.root(F.me).Anchored == false, seen.last.up)
@@ -269,7 +269,7 @@ F.ask(F.me, "buddy", "duck") run(F, 0.2) check("adopted", P().buddy == "duck" an
 local Rules, cur = F.server(F.place:GetService("ServerScriptService").Sim) local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
 F.ask(F.me, "play", 2) run(F, 4) cur.favT = 0 run(F, 0.3) check("a favour shows on screen", seen.me.fav and #seen.me.fav.text > 5) cur.fav.done = 1e9 run(F, 0.3) check("done", seen.me.fav == nil and cur.players[1].favs == 1) F.ask(F.me, "leave") run(F, 1) check("counted and saved", P().favs == 15 and F.saved.p1.favs == 15 and F.saved.p1.buddies.duck == 2) F.ask(F.me, "buddy", "raccoon") run(F, 0.2) check("raccoon moves in", P().buddy == "raccoon") check("no errors", #F.errors == 0)
 local D = F.server(F.place:GetService("ReplicatedStorage").Shared.Data)
-local function fresh(b, lv) local s = make(5, 5) s:addPlayer(1, { start = "nail", buddy = b, buddyLv = lv or 1 }, 0, 0) s.t = 1 s.spawnT, s.eliteT, s.hordeT, s.crateT, s.vanT, s.favT = 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 return s, s.players[1] end
+local function fresh(b, lv) local s = make(5, 5) s:addPlayer(1, { start = "nail", buddy = b, buddyLv = lv or 1 }, 0, 0) s.campStep = function() end s.t = 1 s.spawnT, s.eliteT, s.hordeT, s.crateT, s.vanT, s.favT = 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 return s, s.players[1] end
 local function put(s, k, x, z) local e = s:spawn(k, x, z) e.rise, e.hp, e.max, e.sp = 0, 1e6, 1e6, 0 return e end
 local function go(s, t, each) for _ = 1, t * 20 do for _, p in s.players do p.cds.nail = 9 end if each then each() end s:step(0.05) end end
 do local s, p = fresh("duck") go(s, 25) check("duck finds coins", p.coins >= 5 or #s.props > 1, p.coins) end
@@ -319,7 +319,7 @@ end
 if part == "17" then
 -- The night shift: trench coat, nurse, the last boss, the last street
 local F = world() local Rules = F.server(F.place:GetService("ServerScriptService").Sim) local D = F.server(F.place:GetService("ReplicatedStorage").Shared.Data) local Pr = F.server(F.place:GetService("ReplicatedStorage").Shared.Progress)
-local function fresh(lv) local s = Rules.new(lv, 7) s:addPlayer(1, { start = "nail", hp = 5000 }, 0, 0) s.director = function() end s.t = 5 return s, s.players[1] end
+local function fresh(lv) local s = Rules.new(lv, 7) s:addPlayer(1, { start = "nail", hp = 5000 }, 0, 0) s.director, s.campStep = function() end, function() end s.t = 5 return s, s.players[1] end
 do local s, p = fresh(21) local e = s:spawn("trench", 20, 0) s:gridUp() s:kill(e, p) check("two small ones run out", #s.foes == 3 and s.foes[2].k == "runner" and s.foes[2].s < 0.8 and s.foes[3].x ~= s.foes[2].x) check("they count for the album", p.album.trench == 1) end
 do local s, p = fresh(24) p.weapons_ = nil s.weapons = function() end local n = s:spawn("nurse", 30, 0) local w = s:spawn("walker", 34, 4) local ok_ = s:spawn("walker", 33, -4) w.hp = w.max * 0.3 n.act = 0 n.rise, w.rise, ok_.rise = 0, 0, 0 for _ = 1, 6 do s:step(0.05) end check("the nurse helps the hurt one", w.hp > w.max * 0.6, w.hp / w.max) check("nobody gets more than full", ok_.hp == ok_.max and w.hp <= w.max) local seen = 0 for _, f in s.fx do if f[1] == "heal" then seen += 1 end end check("you can see it", seen == 1, seen) end
 do local s, p = fresh(40) s.weapons = function() end check("DJ Moan waits at level 40", s.L.boss == "dj" and D.LEVELS[20].boss == "ringmaster") s.met = true s.boss = s:spawn("dj", 25, 0) local seen, rec, floors = {}, 0, 0 for _ = 1, 20 * 40 do p.hp = p.max s:step(0.05) for _, o in s.props do if o.k == "record" then rec += 1 end end for _, f in s.fx do if f[1] == "act" and f[2] == s.boss.id then seen[f[3]] = true elseif f[1] == "floor" then floors += 1 end end s.fx = {} end check("all three moves", seen.scratch and seen.floor and seen.crowd) check("records fly", rec > 0) check("the floor lights up", floors >= 4, floors) check("not endless fans", #s.foes < 130, #s.foes) end
@@ -729,7 +729,7 @@ end
 -- in a run. Each gets a street of its own
 local function street(perk, more)
 	local own = { start = "nail", level = 30, perk = {} } for _, k in type(perk) == "table" and perk or { perk } do own.perk[k] = true end for k, v in more or {} do own[k] = v end
-	local s = Rules.new(6, 3) s:addPlayer(1, own, 0, 0) s.t = 1 s.director = function() end s:step(0.05) s.weapons = function() end local p = s.players[1] p.safe, p.bagWait, p.xp = 0, 1e9, -1e9 s.fx = {}
+	local s = Rules.new(6, 3) s:addPlayer(1, own, 0, 0) s.t = 1 s.director, s.campStep = function() end, function() end s:step(0.05) s.weapons = function() end local p = s.players[1] p.safe, p.bagWait, p.xp = 0, 1e9, -1e9 s.fx = {}
 	return s, p
 end
 local function crowd(s, n, r, hp) local l = {} for i = 1, n do local e = s:spawn("walker", math.sin(i) * r, math.cos(i) * r) e.rise, e.hp, e.max, e.sp = 0, hp or 1e6, hp or 1e6, 0 table.insert(l, e) end s:gridUp() return l end
@@ -745,7 +745,7 @@ do
 	s, p = street("four") s:sendBags(p, 2, false) check("four bags", #p.bags.list == 4) p.bags.list[4].land = 0 p.x, p.z = p.bags.list[4].x, p.bags.list[4].z p.bagWait = 0 for _ = 1, 60 do s:bagStep(p, 0.05) end check("and the fourth can be taken", p.bags == nil)
 	s, p = street("magnet") s:drop("coin", 20, 0) go(s, 1.2) check("coins fly to you", p.coins > 0) s, p = street({}) s:drop("coin", 20, 0) go(s, 1.2) check("only with the magnet", p.coins == 0)
 	s, p = street("snack") p.hp = 50 s:drop("coin", 0, 0) s:step(0.05) check("coins heal", p.hp > 52 and saw(s, "heal"), p.hp)
-	s, p = street({}, { life = 1 }) s:hurtPlayer(p, 1e6) check("up again by yourself", not p.down and p.hp > 0 and p.life == 0)
+	s, p = street({}, { life = 1 }) s:hurtPlayer(p, 0, 1e6) check("up again by yourself", not p.down and p.hp > 0 and p.life == 0)
 	s, p = street("bubble") go(s, 3.5) check("a bubble", p.bubble and saw(s, "guard")[3] == true) p.hp = p.max s:hurtPlayer(p, 50) check("takes one hit", p.hp == p.max and not p.bubble) p.hurt = 0 s:hurtPlayer(p, 10) check("not two", p.hp < p.max) go(s, 21) check("and comes back", p.bubble == true)
 	s, p = street("roll") for _ = 1, 72 do p.x += 1 if p.x > 60 then p.x = -60 p.px = -61 end s:step(0.05) end check("a running start", p.rolling ~= nil and saw(s, "zoom")) e = crowd(s, 1, 1)[1] e.x, e.z = p.x + 3, p.z s:gridUp() p.x += 1 s:step(0.05) check("knocks them over", e.hp < 1e6 and math.abs(e.vx) > 20) go(s, 3) check("standing still ends it", p.rolling == nil and p.moved < 0.1)
 	s, p = street("sugar") local was = p.st.speed s:sendBags(p, 1, false) b = p.bags.list[1] b.land = 0 p.x, p.z = b.x, b.z for _ = 1, 40 do s:bagStep(p, 0.05) end check("a sugar rush", p.st.speed > was and p.st.haste >= 1 and saw(s, "sugar")) go(s, 5.2) check("that ends", p.st.speed == was)
@@ -763,5 +763,62 @@ local coins, at = seen.profile.coins, seen.profile.talents F.ask(F.me, "pick", "
 for _, j in { "x", 0 / 0, {}, 3, true } do F.ask(F.me, "pick", j) F.ask(F.me, "talent", j) end F.ask(F.me, "pick") run(F, 0.3) check("junk does nothing", seen.profile.talents == at and seen.profile.coins == coins and #F.errors == 0, F.errors[1])
 local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end F.ask(F.me, "play", 6) run(F, 1) check("the run knows your choices", cur and cur.players[1].perk.quick and cur.players[1].perk.tenth) F.ask(F.me, "kick") run(F, 6)
 F.close() check("saved", F.saved.p1.path == 2 and F.saved.p1.talents == at and F.saved.p1.picks[1] == 2) check("no script errors", #F.errors == 0, F.errors[1])
+end
+if part == "28" then
+-- Standing still: it never wins, there is a warning first, and where the game asks you to stay it is allowed
+local F, seen = world({ saved = { p1 = { ver = 2, level = 6, beaten = 5 } } }) local Sh = F.place:GetService("ReplicatedStorage").Shared local D, Pr = F.server(Sh.Data), F.server(Sh.Progress) local Rules = F.server(F.place:GetService("ServerScriptService").Sim)
+local H, NOW = D.HARD, 1.8e9
+local function game(lv, seed, help) local s = Rules.new(lv, seed, lv) local own = Pr.power(Pr.clean({ ver = 2, level = math.max(1, lv), beaten = math.max(0, lv - 1) }, NOW)) Pr.lend(own, help or 0) return s, s:addPlayer(1, own, 0, 12) end
+local function go(s, secs, each) for _ = 1, math.floor(secs * 20 + 0.5) do if s.over then break end s:step(0.05) if each then each(s.fx) end s.fx = {} for _, p in s.players do p.out = {} end end end
+local function camps(fx) local n = 0 for _, f in fx do if f[1] == "camp" then n += 1 end end return n end
+-- a still player loses, also with all the help there is, in every kind of level
+for _, lv in { 1, 2, 3, 5, 7, 9, 14, 20, 34, 45, 60 } do
+	local won, long = 0, 0
+	for seed = 1, 3 do local s = game(lv, seed, seed == 3 and 5 or 0) go(s, 200) won += (s.won or not s.over) and 1 or 0 long = math.max(long, s.t) end
+	check(`standing still loses level {lv}`, won == 0 and long < (lv == 1 and 45 or 75), math.floor(long))
+end
+do local s = game(1, 5) go(s, 100) check("on the first level you have time to notice", s.t > 18 and s.t < 40, math.floor(s.t)) end
+do local s = game(0, 4) go(s, 200) check("All night does not go on by itself either", s.over and s.t < 90, math.floor(s.t)) local q = Rules.new(-1, 3, 10, 20000) q:addPlayer(1, Pr.power(Pr.clean(nil, NOW)), 0, 12) go(q, 120) check("nor the daily challenge", q.over and not q.won, math.floor(q.t)) end
+-- a camper gets the warning first: nobody else is on the street here
+local function alone(lv, seed) local s, p = game(lv, seed) s.director = function() end return s, p end
+do
+	local s, p = alone(10, 1) local told, hit, r, id
+	go(s, 12, function(fx) for _, f in fx do if f[1] == "camp" and not told then told, r, id = s.t, f[5], f[6] check("seven values at most", #f <= 8) end end if not hit and p.hp < p.max then hit = s.t end end)
+	check("three seconds, then a warning", told and told >= H.wait and told < H.wait + 0.3 and id == 1, told) check("then the tyre, not before", hit and hit - told >= H.fall - 0.06 and hit - told < H.fall + 0.2, hit)
+	local most = p.max * 0.35 local was, took = nil, {}
+	s, p = alone(10, 1) was = p.hp go(s, 12, function() if p.hp < was then table.insert(took, was - p.hp) end was = p.hp end)
+	check("every next one is harder", #took >= 3 and took[2] > took[1] and took[3] > took[2], #took) check("but never half of your health", took[1] < most / 2 and math.max(table.unpack(took)) <= most)
+	local a, b = alone(1, 1) local first go(a, 8, function() if not first and b.hp < b.max then first = (b.max - b.hp) / b.max end end) check("softer on the first level", first and first < took[1] / p.max * 0.5, first)
+end
+do
+	local s, p = alone(10, 1) go(s, 20, function(fx) if camps(fx) > 0 then p.x += 8 end end) check("a few steps away and it misses", p.hp == p.max and (p.campN or 0) > 0)
+	s, p = alone(10, 1) local n = 0 go(s, 20, function(fx) p.x += 0.4 if p.x > 40 then p.x = -40 end n += camps(fx) end) check("who walks is left alone", n == 0)
+	s, p = alone(10, 1) n = 0 go(s, 12, function(fx) p.x = math.floor(s.t * 4) % 2 * 3 n += camps(fx) end) check("wiggling is standing still", n >= 3, n)
+end
+-- where the game asks you to stay
+do
+	local s, p = game(3, 2) local n, lit = 0, 0 go(s, 60, function(fx) p.hp = p.max if s.job then p.x, p.z = s.job.x + 4, s.job.z end n += camps(fx) end) check("nobody throws at a lantern", n == 0 and s.done >= 2, s.done)
+	s, p = game(7, 2) n = 0 go(s, 25, function(fx) p.hp = p.max p.x, p.z = 6, 0 n += camps(fx) end) check("nor at the lemonade stand", n == 0 and s.job.k == "stand") check("but the crowd gets tougher there", s:bored() > 2, s:bored()) p.x = 14 go(s, 0.1) check("until you take a few steps", s:bored() == 1)
+	s, p = alone(20, 2) n = 0 s.hushed = { e = { T = { dmg = 1 } }, x = 0, z = 12, from = -9, to = 1e9, fined = {} } go(s, 10, function(fx) n += camps(fx) end) check("nor when the librarian said shh", n == 0)
+	s, p = alone(10, 2) n = 0 s.fav = { k = "lamp", x = 0, z = 12 } go(s, 10, function(fx) n += camps(fx) end) check("nor under the broken lamp", n == 0)
+	s, p = game(7, 3) s:addPlayer(2, p.own, 90, 90) s.director = function() end local q = s.players[2] go(s, 15, function() p.hp, q.hp = p.max, q.max q.x = 90 - s.t * 5 % 60 end) check("a friend who walks keeps the crowd as it is", s:bored() == 1)
+end
+do local won = 0 for seed = 1, 3 do local s, p = game(7, seed) for i = 2, 3 do s:addPlayer(i, p.own, i * 4 - 8, 12) end go(s, 120) won += (s.won or not s.over) and 1 or 0 end check("three friends who never move lose too", won == 0, won) end
+-- a job does not do itself
+for _, lv in { 3, 9 } do local s, p = game(lv, 2) go(s, 160, function() p.hp = p.max end) check(`nobody does the job of level {lv} for you`, not s.won and s:progress() < 0.1, s:progress()) end
+-- nothing knocks you over in one go
+do local s, p = alone(20, 1) p.safe = 0 s:hurtPlayer(p, 1e6) check("one hit is never the end", p.hp > p.max * 0.5 and not p.down, p.hp / p.max) end
+-- bags and old zombies
+do
+	local s, p = game(5, 1) local near = 1e9 for _, at in { { 101, 101 }, { -101, 101 }, { 101, 0 }, { 0, -101 }, { 101, -101 } } do p.x, p.z = at[1], at[2] for _ = 1, 30 do s:sendBags(p, 1, false) for _, b in p.bags.list do near = math.min(near, math.sqrt((b.x - p.x) ^ 2 + (b.z - p.z) ^ 2)) end end end check("no bag lands on your head, not even in a corner", near > 6, near) p.bags = nil
+	local was = p.st.atk s:give(p, { type = "item", k = "shoes", n = 2 }) check("every thing from a bag makes you stronger", math.abs(p.st.atk / was - 1 - 2 * (H.bag + H.soon)) < 1e-6)
+	local e = s:spawn("walker", 50, 50) check("a new zombie walks as always", s:hurry(e, 8) == 8) s.t += H.calm + 10 check("one that waited is faster", s:hurry(e, 8) > 12) s.t += 100 check("up to a point", s:hurry(e, 8) == H.top) local b = s:spawn("foreman", 40, 40) b.born = -99 check("bosses keep their pace", s:hurry(b, 10) == 10)
+	check("a nail gun is always there", Rules.new(5, 1):addPlayer(1, { start = "mine", startLevel = 2, level = 5 }, 0, 0).inv.nail == 1)
+end
+-- and in the real game: the message arrives
+do
+	local got = 0 F.place:GetService("ReplicatedStorage").Msg.OnClientEvent:Connect(function(what, a) if what == "fx" then got += camps(a) end end)
+	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 5) run(F, 9) check("the player hears about it", got >= 1, got) run(F, 60) check("and the run is lost", seen.over and seen.over.won == false) check("no script errors", #F.errors == 0, F.errors[1])
+end
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

@@ -2,9 +2,8 @@
 -- wild bags for when there is nothing left to upgrade, and the silly award at the end.
 -- Several games run at once, so everything is kept in `self` or in the player `p`.
 return function(Sim, api)
-	local sin, cos, max, floor = math.sin, math.cos, math.max, math.floor
-	local TAU = math.pi * 2
-	local push, SURPRISE = api.push, api.SURPRISE
+	local max, floor = math.max, math.floor
+	local SURPRISE = api.SURPRISE
 
 	-- ---------- Going on from half way ----------
 	-- Kept when half of the job is done: what everybody had by then. After a loss Main.server may hand it to a new game
@@ -18,7 +17,7 @@ return function(Sim, api)
 		end
 		self.halfway = { t = self.t, done = self.done, who = {} }
 		for id, p in self.players do
-			self.halfway.who[id] = { inv = table.clone(p.inv), evo = table.clone(p.evo), items = table.clone(p.items), lvl = p.lvl, xp = p.xp, pending = p.pending + (p.bags and 1 or 0) }
+			self.halfway.who[id] = { inv = table.clone(p.inv), evo = table.clone(p.evo), items = table.clone(p.items), lvl = p.lvl, took = p.took, xp = p.xp, pending = p.pending + (p.bags and 1 or 0) }
 		end
 	end
 	function Sim:goOn(H) -- before the players are added
@@ -28,7 +27,7 @@ return function(Sim, api)
 	function Sim:goOnAs(p)
 		local q = self.half and self.half.who[p.id]
 		if q then
-			p.inv, p.evo, p.items, p.lvl, p.xp, p.pending = table.clone(q.inv), table.clone(q.evo), table.clone(q.items), q.lvl, q.xp, q.pending
+			p.inv, p.evo, p.items, p.lvl, p.took, p.xp, p.pending = table.clone(q.inv), table.clone(q.evo), table.clone(q.items), q.lvl, q.took, q.xp, q.pending
 			p.safe = 4
 			self:stats(p)
 			p.hp = p.max
