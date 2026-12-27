@@ -18,7 +18,7 @@ def planter():
     box = join(0.01, brick((0, 0.27, 0), (1.2, 0.27, 0.5), 0.07), brick((0, 0.52, 0), (1.25, 0.07, 0.55), 0.045))
     box = join(0.02, box, *[brick((g * 0.85, 0.035, 0), (0.12, 0.035, 0.45), 0.02) for g in (1, -1)])
     bush = join(0.12, *[egg((x, y, z), (r * 1.1, r * 0.85, r)) for x, y, z, r in ((-0.76, 0.8, 0, 0.42), (0.0, 0.84, 0, 0.45), (0.76, 0.8, 0, 0.42), (-0.38, 0.86, 0.12, 0.3), (0.4, 0.88, -0.05, 0.31), (-0.98, 0.72, 0.18, 0.24), (0.98, 0.74, 0.14, 0.24), (0.2, 0.76, 0.28, 0.24), (-0.55, 0.74, 0.28, 0.24), (0.62, 0.74, 0.28, 0.23))])
-    out, extra = [(box, '#cf7f70', 1), (bush, '#ffffff', 1.5), (brick((0, 0.56, 0), (1.12, 0.045, 0.43), 0.01), '#5a3a34', 0.5)], []
+    out, extra = [(box, '#cf7f70', 1), (bush, '#ffffff', 2.2), (brick((0, 0.56, 0), (1.12, 0.045, 0.43), 0.01), '#5a3a34', 0.5)], []
     for i, (x, z) in enumerate(((-0.92, 0.14), (-0.5, -0.1), (-0.66, 0.36), (0.12, 0.08), (-0.14, 0.33), (0.58, 0.12), (0.97, 0.06), (0.8, 0.33), (0.3, 0.36))):
         y = np.linspace(1.6, 0.4, 900)
         p = V3(x, y[int(np.argmax(bush(np.stack([np.full(900, x), y, np.full(900, z)], -1)) < 0))], z)
@@ -305,4 +305,4 @@ SHAPES = dict(tree=tree, planter=planter, palm=palm, pine=pine, puff=puff, hedgi
               gull=lambda: bird(dict(body='#ffffff', chest='#fffaf0', neck='#ffffff', head='#ffffff', beak='#ffb520', cere='#f0892a', wing='#c5d2e4', dark='#aebdd3', tip='#3a3346', feet='#ffb520'), True))
 SCALE = dict(tree=3.5, planter=3.1, palm=3.9, pine=3.6, puff=3, hedgie=2.8, bigduck=2.7, snowball=3.4, banana=3.6, tyre=2.5, hatnightcap=1, car=3.1, pigeon=3.6, gull=5)
 LIFT = dict(tyre=2.25, snowball=2.7)
-BUDGET = dict(tree=1500, planter=1600, palm=1700, pine=1700, puff=700, hedgie=2300, bigduck=2300, snowball=1300, banana=1400, tyre=1400, hatnightcap=1500, car=3300, pigeon=3000, gull=3000)
+BUDGET = dict(tree=1500, planter=1900, palm=1700, pine=1700, puff=700, hedgie=2300, bigduck=2300, snowball=1300, banana=1400, tyre=1400, hatnightcap=1500, car=3300, pigeon=3000, gull=3000)

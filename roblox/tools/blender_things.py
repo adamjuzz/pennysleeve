@@ -40,6 +40,8 @@ def sculpted(name, joint):
 RAYS = [(math.sqrt(1 - y * y) * math.cos(i * 2.39996), y, math.sqrt(1 - y * y) * math.sin(i * 2.39996)) for i in range(40) for y in (1 - (i + 0.5) / 40,)]
 STAND = re.compile(r'^(shop|mark|tower|gazebo|fountain|stall|stand|container|carousel|bench|lamp|hydrant|planter|barrier|umbrella|tree|palm|pine|snowman)')  # never leave the ground
 
+NET = [np.array([(i, j, n - i - j) for i in range(n + 1) for j in range(n + 1 - i)], float) / n for n in (3, 5, 12)]  # spots spread over a triangle
+
 
 def seen(B, name, joint, out, at):
     """Leaves away what nobody can see: the inside of a wall, the end of a pole inside a roof, the bottom of a house."""
@@ -62,7 +64,8 @@ def seen(B, name, joint, out, at):
         a = np.cross(u, (1, 0, 0) if abs(u[0]) < 0.8 else (0, 0, 1))
         a /= np.linalg.norm(a)
         b, mid, free = np.cross(u, a), tri.mean(0), False
-        for p in (mid, *(tri * 0.94 + mid * 0.06), *((tri + tri[[1, 2, 0]]) * 0.47 + mid * 0.06)):
+        long_ = np.linalg.norm(tri - tri[[1, 2, 0]], axis=1).max() / size
+        for p in NET[2 if long_ > 0.3 else 1 if long_ > 0.08 else 0] @ (tri * 0.96 + mid * 0.04):
             start = B.Vector(p + u * size * 0.0006)
             if any(tree.ray_cast(start, B.Vector(a * r[0] + u * r[1] + b * r[2]))[0] is None for r in RAYS):
                 free = True

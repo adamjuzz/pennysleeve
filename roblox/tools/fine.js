@@ -2,7 +2,7 @@
 // game's shapes (game/models.js stays as it is) and picks, for each model, the finest detail that fits its budget.
 module.exports = (T, solid, Q, box0) => {
   const TAU = Math.PI * 2, steps = r => r < 0.03 ? 6 : r < 0.05 ? 8 : r < 0.09 ? 10 : r < 0.14 ? 13 : r < 0.22 ? 17 : r < 0.35 ? 22 : r < 0.6 ? 25 : r < 1.2 ? 28 : 36;
-  const n_ = (r, least = 5) => Math.max(least, Math.round(steps(r) * Q));
+  const n_ = (r, least = 5) => Math.max(least, Math.round(steps(r) * Math.pow(Q, r > 0.6 ? 0.45 : r > 0.25 ? 0.7 : 1.1))); // big outlines keep their detail longest
   // A box whose edges are really round: k steps around every edge
   const box = (w, h, d, r) => {
     const m = Math.min(w, h, d); if (r === undefined) r = Math.min(m * 0.26, 0.09); r = Math.min(r, m * 0.49);
@@ -20,7 +20,7 @@ module.exports = (T, solid, Q, box0) => {
   };
   const ball = (r, a = 0) => { const n = n_(r, a && a < 6 ? a : 6); return new T.SphereGeometry(r, n, Math.max(4, Math.round(n * 0.6))); };
   const cap = (r, l) => new T.CapsuleGeometry(r, l, Math.max(2, Math.round(n_(r) / 4)), n_(r, 6));
-  const torus = (r, t, a = 0, b = 0, arc = TAU) => new T.TorusGeometry(r, t, Math.max(6, n_(t * 1.3)), Math.max(8, Math.round(Math.max(n_(r) * 1.5, 14 * Q) * arc / TAU)), arc);
+  const torus = (r, t, a = 0, b = 0, arc = TAU) => new T.TorusGeometry(r, t, Math.max(6, n_(t * 1.3)), Math.max(8, Math.round(Math.max(n_(r) * (r > 2 ? 1.8 : 1.4), 14 * Q) * arc / TAU)), arc);
   const tor = (r, t) => torus(r, t);
   // Turned on a lathe. Where the outline bends sharply the edge is cut and rounded, so rims catch the light; flat parts stay flat
   const turn = (pts, n, soft = 0.07) => {
