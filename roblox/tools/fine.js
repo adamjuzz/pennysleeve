@@ -7,7 +7,7 @@ module.exports = (T, solid, Q, box0) => {
   const box = (w, h, d, r) => {
     const m = Math.min(w, h, d); if (r === undefined) r = Math.min(m * 0.26, 0.09); r = Math.min(r, m * 0.49);
     if (Math.max(w, h, d) < 0.09) return new T.BoxGeometry(w, h, d);
-    if (r * Q < 0.03 || r * Q < 0.055 && Math.max(w, h, d) > 1.2 && r < 0.1) return box0(w, h, d, r); // one soft step is enough
+    if (r * Q < 0.05) return box0(w, h, d, r); // one soft step is enough
     const k = r * Q > 0.12 ? 2 : 1, H = [w / 2, h / 2, d / 2], pos = [], nor = [], tri = [];
     // each of the six sides is a grid: k + 1 lines around one edge, the flat middle, k + 1 lines around the other
     const line = Array.from({ length: k + 1 }, (_, i) => i / k * Math.PI / 4), at = [...line.map(a => [-1, Math.PI / 4 - a]), ...line.map(a => [1, a])];
@@ -46,7 +46,7 @@ module.exports = (T, solid, Q, box0) => {
   const cone = (r, h, n) => cyl(0, r, h, n);
   // A five-pointed star like a cushion: round tips and a soft rim
   const pip5 = (r, d) => {
-    const n = Q > 0.6 ? 40 : 30, at = t => { const a = t * TAU, k = Math.cos(a * 5) * 0.5 + 0.5; return r * (0.47 + 0.47 * Math.pow(k, 1.25)); }, pos = [], nor = [], tri = [], b = Math.min(d * 0.45, r * 0.16);
+    const n = Q > 0.6 ? 40 : 30, at = t => { const a = t * TAU, f = Math.abs((a * 5 / TAU + 0.5) % 1 - 0.5) * TAU / 5, v = 0.5, e = TAU / 10; return r * Math.min(0.94, v * Math.sin(e) / (Math.sin(e - f) * v + Math.sin(f))); }, pos = [], nor = [], tri = [], b = Math.min(d * 0.45, r * 0.16);
     const rings = [[0, d + b * 0.5, 0], [0.55, d + b * 0.35, 0.25], [1 - b / r, d, 0.75], [1, d - b, 2.5], [1, b, -2.5], [1 - b / r, 0, -0.75], [0.55, -b * 0.35, -0.25], [0, -b * 0.5, 0]];
     rings.forEach(([k, z, s], i) => { for (let j = 0; j < n; j++) { const t = j / n, a = t * TAU, q = at(t) * k, e = (at(t + 0.004) - at(t - 0.004)) / (0.008 * TAU), nx = Math.sin(a) * at(t) - Math.cos(a) * e, ny = Math.cos(a) * at(t) + Math.sin(a) * e, l = Math.hypot(nx, ny), o = Math.min(1, Math.abs(s)) * (Math.abs(s) > 1 ? 1.5 : 1), up = i < 3 ? 1 : i > 4 ? -1 : 0.5 * Math.sign(s); pos.push(Math.sin(a) * q, Math.cos(a) * q, z); nor.push(nx / l * o, ny / l * o, up); if (i) { const A = (i - 1) * n + j, B = (i - 1) * n + (j + 1) % n; if (rings[i - 1][0]) tri.push([A, B, A + n]); if (k) tri.push([B, B + n, A + n]); } } });
     const g = solid(pos, nor, tri); g.normalizeNormals(); return g;

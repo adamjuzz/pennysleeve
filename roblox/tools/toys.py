@@ -152,27 +152,19 @@ def banana():
     for i in range(4):
         a = i * TAU / 4 + 0.4
         d, s = V3(math.sin(a), 0, math.cos(a)), V3(math.cos(a), 0, -math.sin(a))
-        path = [d * r + V3(0, y, 0) + s * b for r, y, b in ((0.05, 0.34, 0), (0.2, 0.3, 0.01), (0.36, 0.17, 0.03), (0.52, 0.075, 0.06), (0.7, 0.055, 0.1))]
-        peel = both(0.03, bow(path, [0.1, 0.135, 0.135, 0.105, 0.03], 5), F(lambda p, q=bow(path, [0.035, 0.045, 0.045, 0.04, 0.03], 5): q(p) - 0.0 - 0.0, V3(-1, -0.02, -1), V3(1, 1, 1)))
-        # a strip: wide sideways, thin up and down
-        m = np.stack([s, V3(0, 1, 0), d], 1)
-        def strip(p, path=path, m=m, thin=2.6, r=(0.1, 0.13, 0.135, 0.1, 0.03)):
-            q = (p @ m) * V3(1, thin, 1)
-            best = None
-            pts = [np.array(x) @ m * V3(1, thin, 1) for x in path]
-            for u, v, ra, rb in zip(pts, pts[1:], r, r[1:]):
-                w = v - u
-                t = np.clip((q - u) @ w / (w @ w), 0, 1)
-                e = np.linalg.norm(q - u - t[..., None] * w, axis=-1) - ra - (rb - ra) * t
-                best = e if best is None else np.where(np.abs(best - e) < 0.08, np.minimum(best, e) - (0.08 - np.abs(best - e)) ** 2 / 0.32, np.minimum(best, e))
-            return best / thin * 1.15
-        lo, hi = np.min(path, 0) - 0.16, np.max(path, 0) + 0.16
+        at, t = [0.0, 0.08, 0.2, 0.36, 0.52, 0.66, 0.74], np.linspace(0, 0.74, 40)
+        soft = lambda q: np.convolve(np.pad(np.interp(t, at, q), 4, 'edge'), np.ones(9) / 9, 'valid')
+        H, W, B = soft([0.37, 0.35, 0.29, 0.165, 0.08, 0.06, 0.075]), soft([0.07, 0.1, 0.14, 0.14, 0.11, 0.055, 0.012]), soft([0, 0, 0.01, 0.03, 0.06, 0.09, 0.11])
+        def strip(p, d=d, s=s, H=H, W=W, B=B):  # wide sideways, thin up and down, hanging down and out again
+            r = p @ d
+            y, x, w = p[..., 1] - np.interp(r, t, H), (p @ s) - np.interp(r, t, B), np.interp(r, t, W)
+            e = np.sqrt((x / np.maximum(w, 0.01)) ** 2 + (y / 0.045) ** 2)
+            return np.maximum(np.maximum((e - 1) * 0.04, r - 0.735), -r) * 0.8
+        lo, hi = np.minimum(d * 0.74, 0) - 0.17, np.maximum(d * 0.74, 0) + 0.17
+        lo[1], hi[1] = 0.0, 0.46
         f = F(strip, lo, hi)
-        skins.append((f, Y))
-        inner = both(0.02, grow(f, 0.012), F(lambda p, path=path, m=m, d=d, s=s: np.abs((p @ s) - np.interp(p @ d, [0.05, 0.2, 0.36, 0.52, 0.7], [0, 0.01, 0.03, 0.06, 0.1])) - np.interp(p @ d, [0.1, 0.2, 0.4, 0.6, 0.68], [0.02, 0.075, 0.08, 0.045, 0.0]), lo, hi))
-        up = F(lambda p, path=path, d=d: np.interp(p @ d, [0.05, 0.2, 0.36, 0.52, 0.7], [0.34, 0.3, 0.17, 0.075, 0.055]) - p[..., 1] + 0.02, lo, hi)
-        skins.append((both(0.01, inner, up), I, 0.9))
-        skins.append((egg(path[-1] + d * 0.02, (0.035, 0.03, 0.035)), '#6b4a2a', 0.5))
+        area = F(lambda p, d=d, s=s, W=W, B=B, H=H: np.maximum(np.maximum(np.abs((p @ s) - np.interp(p @ d, t, B)) - np.interp(p @ d, t, W) * 0.68, 0.09 - p @ d), np.maximum(p @ d - 0.63, np.interp(p @ d, t, H) - p[..., 1])), lo, hi)
+        skins += [(f, Y, 1.2), (patch(f, area, 0.008, 0.01), I, 1.1), (egg(d * 0.735 + s * B[-1] + V3(0, H[-1], 0), (0.03, 0.028, 0.03)), '#6b4a2a', 0.5)]
     skins.append((limb((0, 0.46, 0), (0.015, 0.57, 0), 0.05, 0.042), '#8a6a2a', 0.8))
     return {None: skins}
 
@@ -313,4 +305,4 @@ SHAPES = dict(tree=tree, planter=planter, palm=palm, pine=pine, puff=puff, hedgi
               gull=lambda: bird(dict(body='#ffffff', chest='#fffaf0', neck='#ffffff', head='#ffffff', beak='#ffb520', cere='#f0892a', wing='#c5d2e4', dark='#aebdd3', tip='#3a3346', feet='#ffb520'), True))
 SCALE = dict(tree=3.5, planter=3.1, palm=3.9, pine=3.6, puff=3, hedgie=2.8, bigduck=2.7, snowball=3.4, banana=3.6, tyre=2.5, hatnightcap=1, car=3.1, pigeon=3.6, gull=5)
 LIFT = dict(tyre=2.25, snowball=2.7)
-BUDGET = dict(tree=2000, planter=2300, palm=2300, pine=2300, puff=1100, hedgie=3300, bigduck=3300, snowball=1300, banana=1500, tyre=1500, hatnightcap=2200, car=4200, pigeon=3200, gull=3200)
+BUDGET = dict(tree=1500, planter=1600, palm=1700, pine=1700, puff=700, hedgie=2300, bigduck=2300, snowball=1300, banana=1400, tyre=1400, hatnightcap=1500, car=3300, pigeon=3000, gull=3000)
