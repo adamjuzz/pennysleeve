@@ -191,7 +191,7 @@ function Fake.new(opt)
 		function e:Destroy() end
 		return e
 	end
-	m("AssetService", "CreateEditableMesh", function() if opt.nomesh then error("not allowed here") end return editable() end)
+	m("AssetService", "CreateEditableMesh", function() if opt.nomesh then error("not allowed here") end if opt.badmesh then opt.badmesh += 1 if opt.badmesh % 7 == 0 then error("no memory left for meshes") end end return editable() end)
 	m("AssetService", "CreateEditableMeshAsync", function(_, c) return c.object end)
 	m("AssetService", "CreateMeshPartAsync", function(_, c)
 		local e, lo, hi = c.object, roblox.Vector3.one * 1e9, roblox.Vector3.one * -1e9

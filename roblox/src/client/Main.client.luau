@@ -64,6 +64,10 @@ do
 		warn("Horde Street: smooth models are off, using simple ones. Reason: " .. tostring(Meshes.why))
 	end
 	gui:Destroy()
+	if Meshes.on and Meshes.why then -- some are missing: once more, while the menu is open
+		warn("Horde Street: some smooth models are missing: " .. tostring(Meshes.why))
+		task.spawn(Meshes.load, names)
+	end
 end
 
 local Animate = require(script.Parent:WaitForChild("Animate"))
@@ -176,7 +180,14 @@ local function dress(n) -- builds the smooth street for a look the first time it
 			Street.strip(street, false)
 			Street.arrange(street, Data, Models, n)
 			Street.paint(street, Data.LOOKS[n], Models)
-			if not Meshes.load(need) then
+			for _ = 1, 3 do -- a street with holes in it is worse than a simple one, so try again
+				Meshes.load(need)
+				if Meshes.all(need) then
+					break
+				end
+				task.wait(1)
+			end
+			if not Meshes.all(need) then
 				warn("Horde Street: simple street, because " .. tostring(Meshes.why))
 				return
 			end
