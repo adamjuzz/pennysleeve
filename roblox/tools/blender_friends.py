@@ -1002,7 +1002,7 @@ def tuft(x, z, h, turn_, col, y=0.0):
         T = np.array([(0, 1, 2), (0, 2, 3), (3, 2, 4)])
         C = np.array([hue(col) * 0.8] * 2 + [hue(col)] * 2 + [np.minimum(255, hue(col) * 1.15)])
         N = np.tile(V3(0, 0.9, 0) + d * 0.4, (5, 1))
-        out.append((np.vstack([V, V]), np.vstack([N, N]), np.vstack([T, T[:, ::-1] + 5]), np.vstack([C, C])))
+        out.append((np.vstack([V, V - d * 0.02]), np.vstack([N, N]), np.vstack([T, T[:, ::-1] + 5]), np.vstack([C, C])))
     return out
 
 
@@ -1052,7 +1052,7 @@ def bloom(x, z, y, r, col, a0=0.0, stem=True):
     N, c = np.array([(v[0] * 0.5, r, v[2] * 0.5) for v in V]) / r, hue(col)
     C = np.array([c * 0.85] + [c] * 10)
     tilt = turn(0.35)
-    out = [(np.vstack([V, V]) @ tilt.T + V3(x, y, z), np.vstack([N, -N]) @ tilt.T, np.vstack([T, T[:, ::-1] + 11]), np.vstack([C, C * 0.8])), bead((x, y + 0.16 * r, z + 0.03 * r), (0.3 * r, 0.2 * r, 0.3 * r), '#ffe27a', 5)]
+    out = [(np.vstack([V, V - V3(0, 0.06 * r, 0)]) @ tilt.T + V3(x, y, z), np.vstack([N, -N]) @ tilt.T, np.vstack([T, T[:, ::-1] + 11]), np.vstack([C, C * 0.8])), bead((x, y + 0.16 * r, z + 0.03 * r), (0.3 * r, 0.2 * r, 0.3 * r), '#ffe27a', 5)]
     if stem:
         out.append(rod([(x, 0, z), (x, y, z)], 0.045, '#4f9440', 3))
     return out
@@ -1136,7 +1136,7 @@ def green():
 def house():
     W, E, T_, skins = '#f6c99a', [], '#5fa08c', []
     # walls with a stone foot and corner boards
-    E += [*netbox((0, 1.62, 0), (4.2, 1.5, 1.2), (18, 6, 4), W, 'xXZ'), *netbox((0, 1.62, 0), (4.2, 1.5, 1.2), (4, 2, 1), W, 'z'), plate([(1.2, 3.02), (-1.2, 3.02), (-0.3, 4.36)], 4.2, W, r=0.03, ry=-H)]
+    E += [*netbox((0, 1.62, 0), (4.2, 1.5, 1.2), (18, 6, 4), W, 'xXZ'), *netbox((0, 1.62, 0), (4.2, 1.5, 1.2), (4, 2, 1), W, 'z'), plate([(1.15, 3.13), (0.45, 3.13), (-0.3, 3.13), (-1.15, 3.13), (-0.72, 3.72), (-0.3, 4.3), (0.42, 3.72)], 4.2, W, r=0.03, ry=-H)]
     for i in range(13):
         if i in (5, 6, 7):
             continue
@@ -1163,7 +1163,7 @@ def house():
             for a, s in line:
                 N.append(up + V3(a / w * 0.45, 0, 0) + dn * (0.5 if s > -0.1 else 0.1))
             N.append(up)
-            F_ += [(7, q, q + 1) for q in range(6)]
+            F_ += [(7, q, (q + 1) % 7) for q in range(7)]
             for q in range(1, 5):  # the thick lower rim
                 n = np.cross(top[q + 1] - top[q], up)
                 n = n if n @ dn > 0 else -n
