@@ -198,6 +198,11 @@ class Kit:
             if o.get('glove'):
                 s.S = [q for q in s.S if not (q.joint == 'fore' + k and q.tag == 'limb')]
             y1 = w[1] + end
+            for i, q in enumerate(s.S):  # the bare arm inside the sleeve would come through at the elbow: keep the hand
+                if q.joint == 'fore' + k and q.tag == 'limb':
+                    n, top = o['hand'], y1 + 0.05
+                    h_ = Soft('fore' + k, lambda p, f=q.f, top=top: smax(f(p), p[:, 1] - top, 0.01), [e[0] - n, w[1] - n * 2.25, e[2] - n * 1.1], [e[0] + n, top + 0.02, e[2] + n * 1.4], q.col, 300, 44)
+                    s.S[i] = h_
             low = join(0.05, cone(e, w, re * 0.94, rw), ell(e + [g * re * 0.12, -o['fl'] * 0.34, -0.01], [re * 0.98, o['fl'] * 0.32, re * 1.0]))
             f2 = lambda p, low=low, y1=y1, w=w, g=g: smax(low(p) - 0.008 * np.sin(p[:, 1] * 50 - (p[:, 0] - w[0]) * g * 26) * step(w[1] + o['fl'] * 0.75, w[1] + o['fl'] * 0.45, p[:, 1]), y1 - p[:, 1], 0.012)
             s.soft('fore' + k, f2, [e[0] - re * 1.4, y1 - 0.02, e[2] - re * 1.4], [e[0] + re * 1.4, e[1] + re + 0.02, e[2] + re * 1.4], c, 190, 34, calm=(e, re * 1.7))
@@ -669,13 +674,11 @@ def dj(k):
         k.tube('body', [[g * 0.09, 1.31, 0.33, 0.013], [g * 0.11, 1.18, 0.40, 0.013], [g * 0.10, 1.08, 0.41, 0.02]], '#ffffff', 1, 5)
         # speaker: a soft wooden box with two cones that push out
         Q, c0 = rot(0.06, g * -0.14, g * -0.16), A([g * 0.72, 1.63, -0.14])
-        def cab(V, c0=c0, Q=Q):
-            q = (V - c0) @ Q
-            m = 1 + 0.06 * np.cos(q[:, 1] * 4)
-            return (q * np.stack([m, 0 * m + 1, m], 1)) @ Q.T + c0
-        k.box('body', c0, [0.50, 0.68, 0.42], '#2b2050', Q, 0.07, cab)
-        k.box('body', c0 + Q @ A([0, 0.325, 0]), [0.53, 0.075, 0.45], c, Q, 0.035, cab)
-        k.box('body', c0 + Q @ A([0, -0.325, 0]), [0.53, 0.06, 0.45], c, Q, 0.03, cab)
+        cab = rbox(c0, [0.50, 0.70, 0.42], 0.085, Q)
+        k.soft('body', lambda p, cab=cab, c0=c0: cab(p) - 0.012 * np.cos((p[:, 1] - c0[1]) * 4.5), c0 - [0.4, 0.46, 0.34], c0 + [0.4, 0.46, 0.34], '#33265e', 210, 38)
+        for y in (0.315, -0.315):
+            at = c0 + Q @ A([0, y, 0])
+            k.soft('body', rbox(at, [0.55, 0.10, 0.47], 0.048, Q), at - [0.36, 0.14, 0.32], at + [0.36, 0.14, 0.32], c, 120, 40)
         for y, r in ((-0.105, 0.185), (0.185, 0.105)):
             at = c0 + Q @ A([0, y, 0.21])
             R = Q @ rot(PI / 2)
@@ -706,12 +709,12 @@ def dj(k):
     a = np.linspace(-1.5, 1.5, 9)
     k.tube('head', [[*(C + [math.sin(t) * 0.475, math.cos(t) * 0.49, -0.02]), 0.042] for t in a], Y, 1, 7)
     # the wave: locks that rise from the middle and break forwards
-    L = []
-    for i, (z, top, fz, r) in enumerate(((0.62, 1.40, 1.05, 0.30), (0.25, 1.72, 0.75, 0.36), (-0.2, 1.86, 0.2, 0.38), (-0.62, 1.55, -0.45, 0.33), (-0.88, 1.0, -1.0, 0.27))):
-        s_ = (-1) ** i * 0.10
-        L.append([[s_, 0.55, z * 0.8, r], [s_ * 0.6, 1.0, z * 0.95 + 0.0, r * 0.98], [-s_, top, (z + fz) / 2, r * 0.72], [-s_ * 1.5, top + 0.1, fz + 0.18, r * 0.42], [-s_, top - 0.12, fz + 0.38, r * 0.14]])
-    beard(k, 'head', L[::2], '#ff4fa6', '#ff86c6', 620, 0.05, 56, 0.006)
-    beard(k, 'head', L[1::2], '#ff86c6', '#ff4fa6', 480, 0.05, 56, 0.006)
+    L = [[[0, 0.70, 0.62, 0.27], [0.04, 1.05, 0.78, 0.28], [0.0, 1.38, 1.02, 0.22], [-0.10, 1.40, 1.32, 0.15], [-0.14, 1.20, 1.46, 0.05]],
+         [[0, 0.80, 0.20, 0.33], [-0.05, 1.25, 0.28, 0.35], [-0.02, 1.68, 0.48, 0.28], [0.08, 1.80, 0.82, 0.18], [0.12, 1.62, 1.02, 0.06]],
+         [[0, 0.80, -0.28, 0.34], [0.06, 1.28, -0.32, 0.36], [0.04, 1.74, -0.20, 0.29], [-0.04, 1.94, 0.10, 0.18], [-0.08, 1.88, 0.38, 0.05]],
+         [[0, 0.52, -0.70, 0.31], [-0.04, 0.92, -0.86, 0.32], [0.0, 1.30, -0.90, 0.25], [0.05, 1.54, -0.72, 0.15], [0.06, 1.58, -0.48, 0.04]],
+         [[0, 0.05, -0.92, 0.25], [0.02, 0.35, -1.10, 0.25], [0.0, 0.66, -1.22, 0.17], [0.0, 0.88, -1.20, 0.05]]]
+    beard(k, 'head', L, '#ff9ad0', '#ff3f9c', 1000, 0.045, 72, 0.0)
     # the desk
     D0, Q = A([0, 0.70, 0.52]), rot(0.12)
     k.box('body', D0, [0.92, 0.12, 0.46], '#e6e4f2', Q, 0.045)
@@ -835,7 +838,7 @@ def captain(k):
     q = join(0.05, path([[x, y, -0.18, 0.046], [x, y, 0.4, 0.05], [x, y, 0.92, 0.066]]), path(arc), path([[x, y - 0.21, -0.08, 0.036], [x, y + 0.21, -0.08, 0.036]]), ell([x, y - 0.21, -0.08], 0.055), ell([x, y + 0.21, -0.08], 0.055))
     for g in (1, -1):
         c = A([x, y + g * 0.315, 0.665])
-        q = join(0.025, q, cone(c + [0, 0, 0.02], c + [0, g * 0.05, -0.16], 0.085, 0.012), ell(c, [0.10, 0.035, 0.09], rot(g * -0.35)))
+        q = join(0.025, q, cone(c + [0, 0, 0.02], c + [0, g * 0.07, -0.20], 0.10, 0.014), ell(c, [0.13, 0.04, 0.11], rot(g * -0.35)))
     k.soft('foreR', q, [x - 0.14, y - 0.45, -0.26], [x + 0.14, y + 0.45, 1.02], '#93a3bb', 640, 76, '')
     k.ring('foreR', [x, y, -0.26], 0.085, 0.024, '#c4ccda', rot(0, PI / 2))
     k.tube('foreR', [[x + math.sin(t) * 0.062, y + math.cos(t) * 0.062, 0.12 + t * 0.017, 0.022] for t in np.linspace(0, 13, 24)], '#e0b46c', 1, 5)
@@ -919,7 +922,7 @@ def queen(k):
         u = (y / pitch - a / (2 * PI)) % 1.0
         coil = 0.055 * np.sqrt(np.clip(1 - (2 * u - 1) ** 2, 0, 1)) - 0.012 * (np.abs(np.sin(a * 11 + y * 14)) > 2)
         return smax(smax(base - coil, y - 1.10, 0.05), -0.06 - y + 0.42 * np.clip(q[:, 2] / 0.5, -1, 1), 0.05)
-    k.soft('head', hive, hc + A([-0.62, -0.5, -0.62]), hc + A([0.62, 1.16, 0.62]), lambda V: mix('#e08f28', '#ffc85a', step(0.0, 1.0, ((V - hc) @ R)[:, 1])[:, None]), 950, 66)
+    k.soft('head', hive, hc + A([-0.62, -0.5, -0.62]), hc + A([0.62, 1.16, 0.62]), lambda V: mix('#f0a035', '#ffd070', step(0.0, 1.0, ((V - hc) @ R)[:, 1])[:, None]), 950, 66)
     # honey runs down over it
     dome = lambda p: hive(p) - 0.0
     for a, y0, y1, w_ in ((0.35, 0.60, 0.20, 0.05), (-0.55, 0.62, 0.36, 0.045), (-0.1, 0.66, 0.42, 0.05), (1.1, 0.60, 0.30, 0.045), (-1.3, 0.6, 0.22, 0.05)):
@@ -1107,7 +1110,7 @@ def purl(k):
     f = trunk(k, [0.34, 0.42, 0.58, 0.78, 0.98, 1.16, 1.32, 1.40], [0.42, 0.53, 0.625, 0.66, 0.61, 0.52, 0.38, 0.14], 0.92, 0.02, hunch=0.05)
     knit = lambda p: f(p) - 0.010 * np.cos(np.arctan2(p[:, 0], p[:, 2]) * 22)
     edges = [0.36, 0.50, 0.65, 0.80, 0.95, 1.09, 1.22, 1.44]
-    bands(k, 'body', knit, [-0.75, 0.34, -0.72], [0.75, 1.48, 0.74], [(a, b, K[(i + 4) % 5]) for i, (a, b) in enumerate(zip(edges, edges[1:]))], 1500, 50, 0.032)
+    bands(k, 'body', knit, [-0.75, 0.34, -0.72], [0.75, 1.48, 0.74], [(a, b, K[(i + 4) % 5]) for i, (a, b) in enumerate(zip(edges, edges[1:]))], 1250, 50, 0.032)
     # bobbles
     for y, n, off in ((0.575, 9, 0), (0.875, 9, 0.35)):
         for i in range(n):
@@ -1136,7 +1139,7 @@ def purl(k):
         a, e = k.arms[kk]
         k.drop('arm' + kk, 'Soft')
         puff = join(0.08, ell(a + [g * 0.02, 0.0, 0], [0.255, 0.235, 0.255]), cone(a, e, 0.17, 0.165))
-        k.soft('arm' + kk, lambda p, puff=puff, a=a: puff(p) - 0.013 * np.cos(np.arctan2(p[:, 0] - a[0], p[:, 2] - a[2]) * 9) * step(e[1], e[1] + 0.1, p[:, 1]), a - A([0.31, 0.54, 0.31]), a + A([0.31, 0.27, 0.31]), '#ff8a4c', 280, 40, calm=(e, 0.28))
+        k.soft('arm' + kk, lambda p, puff=puff, a=a: puff(p) - 0.013 * np.cos(np.arctan2(p[:, 0] - a[0], p[:, 2] - a[2]) * 9) * step(e[1], e[1] + 0.1, p[:, 1]), a - A([0.31, 0.54, 0.31]), a + A([0.31, 0.27, 0.31]), '#ff8a4c', 360, 40, calm=(e, 0.28))
         w = A([e[0], k.wy, e[2]])
         arm = join(0.04, cone(e, w, 0.16, 0.15), ell(e, 0.165))
         for i, (y0, y1) in enumerate(((0.10, 0.19), (0.0, 0.10))):
@@ -1177,7 +1180,7 @@ def purl(k):
         i = np.argmin(np.abs(z), 1)  # each patch is wound its own way
         t = z[np.arange(len(p)), i]
         return r - 0.375 - 0.016 * np.cos(t * 26)
-    k.soft('wool', wool, B - 0.42, B + 0.42, lambda V: mix('#4f35a0', '#9a7cf4', step(0.355, 0.392, np.linalg.norm(V - B, axis=1))[:, None]), 620, 54)
+    k.soft('wool', wool, B - 0.42, B + 0.42, lambda V: mix('#4f35a0', '#9a7cf4', step(0.355, 0.392, np.linalg.norm(V - B, axis=1))[:, None]), 820, 60)
     for a, t in (((0.5, 0.2, 0.3), 0), ((-0.7, 0.9, 0.2), 1), ((1.3, -0.4, 0.8), 2)):
         k.ring('wool', B, 0.385, 0.026, '#b49cff' if t else '#9a7cf4', rot(*a))
     k.tube('wool', [[*(B + [0.30, -0.22, 0.12]), 0.024], [*(B + [0.43, -0.36, 0.16]), 0.024], [*(B + [0.40, -0.56, 0.20]), 0.022], [*(B + [0.50, -0.70, 0.18]), 0.02]], '#9a7cf4', 1, 5)
@@ -1206,7 +1209,7 @@ def suds(k):
             r = r1 + (r0 - r1) * np.clip(v, 0, 1) ** 1.3 + 0.035 * v * np.cos(a * n + ph)
             return np.stack([np.sin(a) * r, y1 + (y0 - y1) * v + 0.012 * v * np.cos(a * n + ph + 1), np.cos(a) * r * 0.80], -1)
         k.grid('body', fn, n * 4, 3, col, True, lambda P: P.reshape(-1, 3).mean(0))
-        k.grid('body', lambda u, v: fn(u, v) * [0.965, 1, 0.965], n * 4, 1, dim(col, 0.6), True, lambda P: P.reshape(-1, 3).mean(0) + (P - P.reshape(-1, 3).mean(0)) * 2)
+        k.grid('body', lambda u, v: fn(u, v) * [0.92, 1, 0.92], n * 4, 1, dim(col, 0.6), True, lambda P: P.reshape(-1, 3).mean(0) + (P - P.reshape(-1, 3).mean(0)) * 2)
     frill(0.47, 0.24, 0.50, 0.63, '#ff9ac8', 13, 0)
     # door
     Z, Q = A([0, 0.88, 0.40]), rot(PI / 2)
