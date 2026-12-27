@@ -10,12 +10,12 @@ local CF, rows, parts, need = roblox.CFrame, process.args[2]:split(","), {}, {}
 for _, r in rows do table.insert(need, r:split(":")[1]) end
 assert(F.use(SH.Meshes).load(need))
 local COLS, gap, deep = 9, 8, 9.5
-local LEN = { toss = 0.9, leap = 0.95, arms = 3, heal = 0.7, scratch = 2.4, floor = 4, crowd = 1.2, snowballs = 1.1, spikes = 1.1, juggle = 1.8, vanish = 0.45, hat = 1.3, shout = 0.7, walk = 1, claw = 0.8, rise = 0.64, hit = 0.26, charge = 1.7, girders = 1.5, tyres = 1.1, burst = 1.2, fuse = 0.75, spit = 0.5, fall0 = 0.72, fall1 = 0.72, fall2 = 0.72, go = 0.5, dance0 = 0.85, dance1 = 0.85, dance2 = 0.85 }
+local LEN = { toss = 0.9, leap = 0.95, arms = 3, heal = 0.7, scratch = 2.4, floor = 4, crowd = 1.2, snowballs = 1.1, spikes = 1.1, juggle = 1.8, vanish = 0.45, hat = 1.3, shout = 0.7, walk = 1, claw = 0.8, rise = 0.64, hit = 0.26, charge = 1.7, girders = 1.5, tyres = 1.1, burst = 1.2, fuse = 0.75, spit = 0.5, fall0 = 0.72, fall1 = 0.72, fall2 = 0.72, go = 0.5, dance0 = 0.85, dance1 = 0.85, dance2 = 0.85, deliver = 0.7, trolley = 2.2, dizzy = 1.5, hush = 2.4, hands = 3, chime = 2, gong = 1.5, yarn = 1.1, stitch = 1.2, cage = 1.4, bubbles = 1.2, spin = 1.6, socks = 1.4 }
 local SPEED = { runner = 13, bomber = 11, brute = 5, foreman = 6, tyreking = 6 }
-local BIG = { captain = 1.5, queen = 1.5, professor = 1.5, mayor = 1.5, dj = 1.5, frost = 1.5, ringmaster = 1.5, brute = 1.3, foreman = 1.5, tyreking = 1.5 }
+local BIG = { gong = 1.5, purl = 1.5, suds = 1.5, captain = 1.5, queen = 1.5, professor = 1.5, mayor = 1.5, dj = 1.5, frost = 1.5, ringmaster = 1.5, brute = 1.3, foreman = 1.5, tyreking = 1.5 }
 for ri, r in rows do
 	local kind, move = table.unpack(r:split(":"))
-	local big = kind == "foreman" or kind == "tyreking" or kind == "frost" or kind == "ringmaster" or kind == "dj" or kind == "captain" or kind == "queen" or kind == "professor" or kind == "mayor"
+	local big = kind == "foreman" or kind == "tyreking" or kind == "frost" or kind == "ringmaster" or kind == "dj" or kind == "captain" or kind == "queen" or kind == "professor" or kind == "mayor" or kind == "gong" or kind == "purl" or kind == "suds"
 	for c = 0, COLS - 1 do
 		local m = Models.build(kind, BIG[kind] or 1, nil)
 		local len = LEN[move] * (move:sub(1, 4) == "fall" and big and 2.3 or 1)
@@ -24,7 +24,7 @@ for ri, r in rows do
 		if kind == "rocket" then e.a = c / (COLS - 1) * 100 end
 		e.dance = move:sub(1, 5) == "dance"
 		if move == "hit" then e.hitAt = 0 end
-		if Animate.LINGER[move] then e.act, e.actAt, e.actLen = move, 0, ({ charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, fuse = 0.75, spit = 0.5, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, shout = 0.7, toss = 0.6, leap = 0.95, arms = 0.8, heal = 0.7, scratch = 0.9, floor = 1, crowd = 0.9 })[move] end
+		if Animate.LINGER[move] then e.act, e.actAt, e.actLen = move, 0, ({ charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, fuse = 0.75, spit = 0.5, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, shout = 0.7, toss = 0.6, leap = 0.95, arms = 0.8, heal = 0.7, scratch = 0.9, floor = 1, crowd = 0.9, deliver = 0.7, trolley = 1, dizzy = 1.5, hush = 2.5, hands = 0.7, chime = 0.9, gong = 0.9, yarn = 0.8, stitch = 0.7, cage = 1, bubbles = 0.8, spin = 0.8, socks = 0.7 })[move] end
 		local at
 		if kind:match("%d$") then e.kind = kind:gsub("%d$", "") end -- another outfit, the same walk
 		if move:sub(1, 4) == "fall" then
