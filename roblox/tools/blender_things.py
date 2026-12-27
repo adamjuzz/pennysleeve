@@ -1,0 +1,88 @@
+# Everything that is not a zombie, a boss or a floor. tools/blender-models.py hands the pieces of such a model to `finish`.
+#   1. animals and other soft things are sculpted from scratch (tools/buddies.py, tools/sculpt.py) and take the place of the old piece
+#   2. the rest comes from the finer building blocks of tools/fine.js; soft shapes of one colour that touch melt into one skin
+import os, re, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sculpt, buddies, toys
+
+ROUGH = re.compile(r'^(walker|runner|brute|spitter|bomber|foreman|tyreking|lid|mole|coach|frost|ringmaster|trench|nurse|dj|gran|cook|frog|sheet|captain|queen|professor|mayor)\d?$')
+GROUND = re.compile(r'^(road|pave|yard|corner)')
+SHAPES, SCALE = {**buddies.SHAPES, **toys.SHAPES}, {**buddies.SCALE, **toys.SCALE}
+SEEN = {}
+
+
+def ours(name):
+    return not ROUGH.match(name) and not GROUND.match(name)
+
+
+def sculpted(name, joint):
+    """The new shape of one joint, in studs around the model's own middle, or None."""
+    if name not in SHAPES:
+        return None
+    if name not in SEEN:
+        SEEN[name] = SHAPES[name]()
+    all_, k = SEEN[name], SCALE[name]
+    extra = all_.get('extra', {})
+    left = toys.BUDGET.get(name, 4250) - sum(len(q[2]) for l in extra.values() for q in l)
+    weight = {j: sum((float(np.prod(np.sort(f.hi - f.lo)[1:])) ** 0.55) * (w[0] if w else 1) for f, _, *w in s) for j, s in all_.items() if j != 'extra'}
+    if all_.get(joint):
+        V, N, T, C = sculpt.build(all_[joint], left * weight[joint] / sum(weight.values()))
+    else:
+        V, N, T, C = np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3))
+    for v, n, t, c in extra.get(joint, []):
+        T = np.vstack([T, t + len(V)])
+        V, N, C = np.vstack([V, v]), np.vstack([N, n]), np.vstack([C, c])
+    return V * k + [0, toys.LIFT.get(name, 0), 0], N, T, C
+
+
+def finish(B, name, joint, P, N, C, F, pal, at):
+    """One piece -> [(V, N, T, colours)]"""
+    new = sculpted(name, joint)
+    if new:
+        return [(new[0] - at, *new[1:])]
+    col = pal[C].astype(float)
+    size, groups, rest = float(np.max(np.ptp(P, 0))), {}, []
+    for tris in B.shells(P, F):
+        use = np.unique(F[tris])
+        s, c = P[use], np.median(col[use], 0)
+        n = N[F[tris]] / np.maximum(1e-6, np.linalg.norm(N[F[tris]], axis=-1, keepdims=True))
+        area = np.linalg.norm(np.cross(P[F[tris][:, 1]] - P[F[tris][:, 0]], P[F[tris][:, 2]] - P[F[tris][:, 0]]), axis=1)
+        flat = area[((n[:, 0] * n[:, 1]).sum(1) > 0.995) & ((n[:, 0] * n[:, 2]).sum(1) > 0.995)].sum() / max(1e-9, area.sum())
+        span = np.ptp(s, 0)
+        item = dict(tris=tris, lo=s.min(0), hi=s.max(0), size=float(span.max()))
+        if flat < 0.12 and len(tris) > 60 and span.min() > size * 0.05 and np.ptp(col[use], 0).max() < 60:
+            groups.setdefault(tuple(np.round(c / 12)), []).append(item)
+        else:
+            rest.append(tris)
+    out = []
+    for items in groups.values():
+        while items:
+            bunch, grown = [items.pop()], True
+            while grown:
+                grown = False
+                for it in items[:]:
+                    if any(np.all(it['lo'] < b['hi'] - 0.02 * size) and np.all(it['hi'] > b['lo'] + 0.02 * size) for b in bunch):
+                        bunch.append(it)
+                        items[:] = [q for q in items if q is not it]
+                        grown = True
+            tris = np.concatenate([b['tris'] for b in bunch])
+            use, f = np.unique(F[tris], return_inverse=True)
+            p, f = P[use], f.reshape(-1, 3)
+            big = max(b['size'] for b in bunch)
+            done = None
+            if len(bunch) > 1 and min(b['size'] for b in bunch) > big * 0.12:
+                o = B.make(p, f)
+                tight = B.closed(o)
+                B.bpy.data.objects.remove(o, do_unlink=True)
+                if tight:
+                    done = B.melt(p, f, max(int(len(tris) * 0.8), 200), big)
+            if done and len(done[2]) > 40:
+                out.append((*done, B.paint(done[0], p, f, col[use])))
+            else:
+                rest.append(tris)
+    if rest:
+        tris = np.concatenate(rest)
+        use, f = np.unique(F[tris], return_inverse=True)
+        out.append((P[use], N[use], f.reshape(-1, 3), col[use]))
+    return out

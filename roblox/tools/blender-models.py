@@ -6,16 +6,18 @@
 #   2. round things that are too coarse are subdivided, so their outline is round too
 #   3. the shade where things meet is baked into the colours, so nothing looks pasted on
 # The files in src/shared/Mesh keep their format and joints; only the shape and colours get better.
-import base64, glob, math, os, re, struct, sys
-from multiprocessing import Pool
+import base64, glob, math, os, re, struct, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from multiprocessing.pool import ThreadPool
 import bpy, bmesh
 import numpy as np
+import blender_things as things
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, '../src/shared/Mesh')
-GROUND = re.compile(r'^(road|pave|yard|corner|mark|shop)')  # floors and houses: only the shade
+GROUND = re.compile(r'^(road|pave|yard|corner)')  # floors and houses: only the shade
 CROWD = set('walker walker2 walker3 walker4 runner runner2 runner3 brute spitter bomber lid mole coach trench nurse gran cook frog sheet'.split())  # there are dozens of these at a time
 PLAIN = {'crate', 'piano', 'bus', 'boat'}
 MARK = '-- Finished in Blender by tools/blender-models.py.'
@@ -226,8 +228,6 @@ def one(path):
         return name, 0, 0
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rows = [l for l in text.split('\n') if 'data = "' in l]
-    if name == 'car':  # its mirrors float next to the doors
-        MOVE = 0.45
     pieces, before = [], 0
     flat, crowd = bool(GROUND.match(name)), name in CROWD
     for row in rows:
@@ -238,15 +238,13 @@ def one(path):
         out = []  # V, N, T, colour of each vertex
         if flat:
             out.append((P, N, F, pal[C]))
+        elif things.ours(name):  # weapons, buddies, cars, trees...
+            joint = re.search(r'joint = "(\w+)"', row)
+            out = things.finish(sys.modules[__name__], name, joint and joint.group(1), P, N, C, F, pal, np.array([num('x'), num('y'), num('z')]))
         else:
             size = float(np.max(P.max(0) - P.min(0)))
             groups, rest = {}, []
             for tris in shells(P, F):
-                if name == 'car':
-                    use = np.unique(F[tris])
-                    mid = (P[use].min(0) + P[use].max(0)) / 2
-                    if abs(mid[0]) > np.abs(P[:, 0]).max() * 0.9 and mid[1] > 0 and np.ptp(P[use], 0).max() < 1.2:
-                        P[use, 0] -= np.sign(mid[0]) * MOVE
                 use = np.unique(F[tris])
                 s, col = P[use], np.median(pal[C[use]].astype(float), 0)
                 item = dict(tris=tris, lo=s.min(0), hi=s.max(0), size=float(np.max(s.max(0) - s.min(0))))
@@ -353,13 +351,30 @@ def one(path):
     return name, before, after
 
 
+def chunk(names):
+    """Some models in a process of their own: Blender now and then falls over, then what is left is simply done again."""
+    out = ''
+    for _ in range(6):
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), '--here', *names], capture_output=True, text=True)
+        out += r.stdout
+        if r.returncode == 0:
+            return out
+    raise SystemExit('Blender keeps failing on one of ' + ' '.join(names) + '\n' + r.stderr[-2000:])
+
+
 if __name__ == '__main__':
     names = sys.argv[1:]
-    paths = [os.path.join(DIR, n + '.luau') for n in names] or sorted(glob.glob(DIR + '/*.luau'))
+    if names[:1] == ['--here']:
+        for n in names[1:]:
+            print('=', *one(os.path.join(DIR, n + '.luau')), flush=True)
+        raise SystemExit
+    todo = names or sorted(os.path.basename(p)[:-5] for p in glob.glob(DIR + '/*.luau'))
     a = b = 0
-    with Pool(min(4, os.cpu_count() or 1), maxtasksperchild=20) as pool:
-        for name, x, y in pool.imap_unordered(one, paths):
-            a, b = a + x, b + y
-            if names or y > 6000:
-                print(name, x, '->', y)
-    print(len(paths), 'models,', a, 'triangles before,', b, 'after')
+    with ThreadPool(min(int(os.environ.get('JOBS', 4)), os.cpu_count() or 1)) as pool:
+        for text in pool.imap_unordered(chunk, [todo[i:i + 6] for i in range(0, len(todo), 6)]):
+            for line in re.findall(r'^= (\S+) (\d+) (\d+)', text, re.M):
+                name, x, y = line[0], int(line[1]), int(line[2])
+                a, b = a + x, b + y
+                if names or y > 6000:
+                    print(name, x, '->', y)
+    print(len(todo), 'models,', a, 'triangles before,', b, 'after')
