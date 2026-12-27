@@ -69,19 +69,24 @@ end
 
 -- Builds models by name, a few each frame. "car/e35d4a" makes one in that colour. Returns false if Roblox says no
 -- `limit`: give up after this many seconds. Whatever is ready by then is used, the rest gets the simple version
+-- One bad model does not spoil the rest: only that one gets the simple version
+Meshes.failed = {} -- [name] = why
 function Meshes.load(names, progress, limit)
-	local last = os.clock()
+	local last, good, bad = os.clock(), 0, 0
 	local t0 = last
 	for i, full in names do
 		if limit and os.clock() - t0 > limit then
 			Meshes.why = "this device needs too long"
-			return false
+			return good > 0
 		end
 		if not ready[full] then
 			local name, hex = table.unpack(string.split(full, "/"))
 			local file = script.Parent.Mesh:FindFirstChild(name)
 			local ok, err = pcall(function()
 				local list = {}
+				if not file then
+					error("there is no file for it")
+				end
 				for _, q in require(file) do
 					local part, mesh = piece(q, hex and Color3.fromHex(hex))
 					part.Name = name
@@ -89,10 +94,15 @@ function Meshes.load(names, progress, limit)
 				end
 				ready[full] = list
 				Meshes.on = true
+				good += 1
 			end)
 			if not ok then
 				Meshes.why = tostring(err)
-				return false
+				Meshes.failed[full] = Meshes.why
+				bad += 1
+				if bad >= 3 and good == 0 and not next(ready) then -- Roblox does not allow it at all
+					return false
+				end
 			end
 		end
 		if progress then
@@ -103,7 +113,16 @@ function Meshes.load(names, progress, limit)
 			last = os.clock()
 		end
 	end
-	Meshes.on = true
+	Meshes.on = next(ready) ~= nil
+	return bad == 0 or good > 0
+end
+
+function Meshes.all(names)
+	for _, k in names do
+		if not ready[k] then
+			return false
+		end
+	end
 	return true
 end
 

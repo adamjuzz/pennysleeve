@@ -291,7 +291,7 @@ function Models.build(name, scale, parent, tint)
 		return smooth
 	end
 	local out = { parts = {}, offs = {}, groups = {}, name = name, scale = scale }
-	for i, q in S[name] do
+	for i, q in S[name] or {} do
 		local p = Models.part(q, scale, tint)
 		p.Name = name
 		out.parts[i], out.offs[i], out.groups[i] = p, Models.offset(q, scale), (q[9] or {}).g or ""
