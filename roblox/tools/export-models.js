@@ -141,7 +141,7 @@ LOOKS.forEach((c, i) => {
 const LIMIT = {}, limit = (n, names) => names.split(' ').forEach(k => { LIMIT[k] = n; }); // triangles; the rest gets 1500
 limit(1000, 'coin crate star glob meal parcel bee spark medal soda pot record goldkey woodkey coffee battery fuel powder shoes vest kit hardhat lunchbox toolbelt workgloves toolbox cabin telescope board');
 limit(1200, 'bag chute lamp hydrant bench barrier bulbs rocket ball lantern hose');
-limit(2600, 'yarn mark0 mark1 mark2 mark4 kite growd'); limit(5600, 'van boat'); limit(4600, 'bus mark2'); limit(3600, 'nail wheel gazebo fountain tramp palm'); limit(2800, 'stand stall snowman container umbrella balloons pond'); limit(4000, 'robot'); limit(5900, 'carousel'); limit(2960, 'tower'); limit(5400, 'shop0 shop1 shop2 shop3 shop5');
+limit(2600, 'yarn mark0 mark1 mark2 mark4 kite growd'); limit(5600, 'van boat'); limit(4600, 'bus mark2'); limit(3600, 'nail wheel gazebo fountain tramp palm'); limit(2800, 'stand stall snowman container umbrella balloons pond'); limit(4000, 'robot'); limit(5900, 'carousel'); limit(2960, 'tower cheese'); limit(5400, 'shop0 shop1 shop2 shop3 shop5');
 const finer = [1.35, 1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.34, 0.26].map(q => shapes(studio(q)));
 for (const name of Object.keys(L)) if (!ROUGH.test(name) && !/^(road|pave|yard|cornerisle|cornergreen)/.test(name)) L[name] = finer.map(f => f[name]).find(f => f[0].index.count / 3 <= (LIMIT[name] || 1500)) || L[name];
 
