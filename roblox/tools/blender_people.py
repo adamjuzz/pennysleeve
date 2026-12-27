@@ -204,9 +204,10 @@ class Soft:
         s.raw = nets(f, lo, hi, float(np.max(hi - lo)) / cells)
         s.turn = None
         s.under = s.calm = None
+        s.part = 1.0  # how much of it can be seen
 
     def mesh(s, D):
-        V, T = fewer(*s.raw, max(12, int(s.want * D * D)))
+        V, T = fewer(*s.raw, max(16, int(s.want * D * D / s.part)))
         g = slope(s.f, V)
         q = np.maximum((g * g).sum(1), 0.2)
         V = V - np.clip(s.f(V) / q, -0.02, 0.02)[:, None] * g
@@ -307,7 +308,7 @@ def lathe(pts, D, seg, flute=0):
                 more.append(list((-a + 9 * b + 9 * c - d) / 16))
         more.append(pts[i])
     prof = soften(more, 0.022 if big > 0.2 else big * 0.1)
-    n = sides(D, big, 8.5, 7, 34)
+    n = sides(D, big, 9.5 if big > 0.28 else 8.5, 7, 34)
     V, N, T = turn_profile(prof, n)
     if flute:  # folds that open towards the lower edge
         k = 7 if big < 0.45 else 9
@@ -605,6 +606,8 @@ def body(o, joints, held):
         face = join(h * 0.06, face, *ears)
     for c, r in E:
         face = cut(face, ell(c, r * 1.02), h * 0.05)
+    if F.get('crown'):  # flat under a hat that sits deep
+        face = (lambda f: lambda p: smax(f(p), p[:, 1] - C[1] - h * F['crown'], h * 0.1))(face)
     if has_mouth:
         hole = lambda p: lips(p, 0.0, 0.95, 0.34)
         face = cut(face, hole, h * 0.05)
@@ -701,7 +704,7 @@ def body(o, joints, held):
             S.append(Soft('arm' + k, sl, [min(x, ex) - r, cuff - 0.02, z - r], [max(x, ex) + r, y + at * 1.4, z + r], lambda V, cuff=cuff: rgb(shirt) * (1 - 0.18 * (1 - step(cuff + 0.02, cuff + 0.08, V[:, 1])))[:, None], 150, 34, 'big'))
             S[-1].under = cuff + 0.06
         a0 = at * (1.3 if not sleeve else 0.95)
-        upper = join(0.05, cone([x, y - 0.005, z], [ex, ey, z], a0 if sleeve else at * 0.95, er), ell([x + g * at * 0.15, y - al * 0.42, z + at * 0.12], [at * 0.95, al * 0.3, at * 0.98]))
+        upper = join(0.05, cone([x, y - 0.005, z], [ex, ey, z], a0 if sleeve else at * 0.95, er * 0.9), ell([x + g * at * 0.15, y - al * 0.42, z + at * 0.12], [at * 0.95, al * 0.3, at * 0.98]))
         if not sleeve:
             upper = join(0.05, upper, ell([x, y - 0.01, z], at * 1.22))
         r = at * 1.45
@@ -759,14 +762,15 @@ def body(o, joints, held):
         S.append(Soft('leg' + k, fold(thigh), [lx - r, knee - lt, -r], [lx + r, hip + lt * 1.25, r], pants, 100, 26, 'limb'))
         S[-1].calm = ([kx, knee, 0], lt * 1.6)
         s = o.get('foot') or 1
-        end = knee - (0.15 if b else 1) * (knee - 0.13) if b else 0.13 * max(1, s * 0.9)
-        cuffy = cone([kx, knee, 0], [kx, end - 0.06, 0], lt * 0.985, lt * (1.18 if b else 1.16))
+        tuck = not b and lt < 0.115 * s  # thin legs go into the shoe, wide ones over it
+        end = knee - 0.04 * hip if b else 0.19 * s if tuck else 0.13 * max(1, s * 0.9)
+        cuffy = cone([kx, knee, 0], [kx, end - 0.06, 0], lt * 0.985, lt * 1.18 if b else min(lt * 0.85, 0.09 * s) if tuck else max(lt * 1.2, 0.136 * s))
         def leg(p, kx=kx, end=end, cuffy=cuffy, b=b):
             a = np.arctan2(p[:, 0] - kx, p[:, 2])
             dd = cuffy(p) - 0.007 * np.sin(p[:, 1] * 58 + a) * (1 - step(knee - 0.03, knee, p[:, 1])) - 0.006 * np.cos(a * 5 + seed)* (1 - step(end, end + 0.1, p[:, 1]))
             dd = smax(dd, end + 0.026 * np.maximum(0, np.sin(a * 3 + seed + g)) - p[:, 1], 0.014)
             return dd
-        r = lt * 1.4
+        r = max(lt * 1.4, 0.16 * s)
         S.append(Soft('shin' + k, leg, [kx - r, end - 0.03, -r], [kx + r, knee + lt * 1.05, r], lambda V, end=end: rgb(pants) * (1 - 0.18 * (1 - step(end + 0.01, end + 0.07, V[:, 1])))[:, None], 120, 32, 'limb'))
         S[-1].calm = ([kx, knee, 0], lt * 1.6)
         S[-1].under = end + 0.05
@@ -929,7 +933,7 @@ def own(parts):
         elif kind == 'box':
             s = sorted(a[:3])
             thin = int(np.argmin(a[:3]))
-            if j in ('body', 'armL', 'armR', 'legL', 'legR') and s[0] <= 0.075 and s[1] >= 0.05 and 0.1 <= s[2] <= 1.1 and not q['o'].get('flat'):
+            if j in ('body', 'armL', 'armR', 'legL', 'legR') and s[0] <= 0.075 and s[1] >= 0.05 and 0.1 <= s[2] <= 1.1 and not q['o'].get('flat') and abs(R[1, thin]) < 0.65:
                 flat.append((q, thin))
             else:
                 put(lambda D, a=a: boxy(*a[:3], D, a[3] if len(a) > 3 else None), 'big' if s[0] > 0.2 else '')
@@ -1164,9 +1168,9 @@ def build(name, rows):
                 v = v[np.abs(v[:, 1] - q['y']) < hh + 0.02]
                 if len(v):
                     c = (v.max(0) + v.min(0)) / 2
-                    big = np.percentile(np.hypot(v[:, 0] - c[0], v[:, 2] - c[2]), 96)
+                    big = np.hypot(v[:, 0] - c[0], v[:, 2] - c[2]).max()
                     r = min(q['args'][:2]) if q['kind'] == 'cyl' else q['args'][0]
-                    grow = max(1, (big + 0.012) / r)
+                    grow = max(1, (big + 0.016) / r)
                     q['sc'] *= [grow, 1, grow] if q['kind'] == 'cyl' else [grow, grow, 1]
                     q['t'][[0, 2]] = c[[0, 2]]
     # cut away what is hidden, before anything is made simpler
@@ -1184,24 +1188,37 @@ def build(name, rows):
             s.tree = tree
             if isinstance(s, Soft):
                 v, t = s.raw
-                keep = seen(v, t, tree, 0.004)
-                s.raw = compact(v, t[keep]) if keep.any() else (v, t[:0])
+                s.keep = seen(v, t, tree, 0.004)
+                s.part = max(0.25, float(s.keep.mean()))
+                s.near = BVHTree.FromPolygons(v.tolist(), t.tolist())
     want = o.get('tris') or (8200 if name in BOSS else 3500)
     def everything(D):
-        out = []
+        out, shown = [], set()
         for s in S:
             if isinstance(s, Soft) and not len(s.raw[1]):
                 continue
-            V, N, T, C = s.mesh(D if isinstance(s, Soft) else np.clip(D, 0.84, 1.3))
-            if isinstance(s, Hard) and len(T):
-                k = seen(V, T, s.tree, 0.02)
+            V, N, T, C = s.mesh(D if isinstance(s, Soft) else np.clip(D, min(0.84, D * 1.3), 1.3))
+            if len(T):
+                if isinstance(s, Soft):  # as visible as the fine skin was at the same spot
+                    k = np.zeros(len(T), bool)
+                    a = V[T]
+                    for w in ((1, 1, 1), (4, 1, 1), (1, 4, 1), (1, 1, 4)):
+                        q = (a * A(w)[None, :, None]).sum(1) / sum(w)
+                        k |= A([s.keep[s.near.find_nearest(Vector(x))[2]] for x in q])
+                else:
+                    k = seen(V, T, s.tree, 0.02)
                 if not k.any():
-                    continue
+                    if s.joint in shown:
+                        continue
+                    k[:] = True
+                shown.add(s.joint)
                 V, T, N, C = compact(V, T[k], N, C)
             if len(T):
                 calm = np.zeros((len(V), 1))
                 if s.calm:
                     calm = 0.9 * (1 - step(0.75, 1.1, np.linalg.norm(V - s.calm[0], axis=1) / s.calm[1]))[:, None]
+                if s.tag == 'limb':
+                    calm = np.maximum(calm, 0.8)
                 m = (V, N, T, np.concatenate([C, calm], 1))
                 out.append((s.joint, s.turn(m) if getattr(s, 'turn', None) else m))
         return out, sum(len(m[2]) for _, m in out)
