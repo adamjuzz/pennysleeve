@@ -252,14 +252,14 @@ def propeller():
             for w in range(5):
                 a, e = (i + w / 4) / 6 * TAU, -0.32 + (H + 0.32) * u / 5
                 d = V3(math.sin(a) * math.cos(e), math.sin(e) * 0.84, math.cos(a) * math.cos(e))
-                V.append(d * (0.7 + 0.045 * math.sin(w / 4 * math.pi) * math.cos(max(0, e)))), N.append(d + V3(math.cos(a), 0, -math.sin(a)) * (w / 2 - 1) * 0.35)
+                V.append(d * V3(1.13, 1, 1.13) * (0.7 + 0.045 * math.sin(w / 4 * math.pi) * math.cos(max(0, e)))), N.append(d + V3(math.cos(a), 0, -math.sin(a)) * (w / 2 - 1) * 0.35)
                 if u and w:
                     k = u * 5 + w
                     T += [(k - 6, k - 5, k), (k - 6, k, k - 1)]
         N = np.array(N) / np.linalg.norm(N, axis=1, keepdims=True)
         extra.append((np.array(V), N, np.array(T), np.tile(hue(cols[i]), (30, 1))))
-    extra.append(hoop(0.69, 0.05, '#c9331f', (0, -0.2, 0), 24, 5))
-    brim = join(0.02, *[egg((0, -0.17, 0.72), (0.47, 0.05, 0.42), rx=0.22), egg((0, -0.16, 0.6), (0.52, 0.05, 0.25), rx=0.1)])
+    extra.append(hoop(0.775, 0.06, '#c9331f', (0, -0.215, 0), 24, 5))
+    brim = join(0.02, *[egg((0, -0.18, 0.79), (0.5, 0.05, 0.42), rx=0.22), egg((0, -0.17, 0.67), (0.56, 0.05, 0.25), rx=0.1)])
     extra += [lathe([(0.12, 0.57), (0.1, 0.63, 0.02), (0.045, 0.66, 0.02), (0.04, 0.84)], 10, '#ffc31f'), bead((0, 0.92, 0), (0.1, 0.085, 0.1), '#ffc31f', 10)]
     wings = [(join(0.04, egg((g * 0.5, 0.87, 0), (0.42, 0.035, 0.16), rx=g * 0.42), limb((0, 0.87, 0), (g * 0.3, 0.87, 0), 0.05, 0.035)), c, 1) for g, c in ((1, '#ffd23e'), (-1, '#ff6fae'))]
     return {None: [(brim, '#e8432f', 1), *wings], 'extra': {None: extra}}
@@ -294,12 +294,12 @@ def fish():
 
 
 def stars():
-    extra = [hoop(0.7, 0.085, '#ff6fae', (0, -0.02, 0), 24, 5)]
-    for i, (x, y, z) in enumerate(around(12, 0.77, 0.0, 0.26)):
+    extra = [hoop(0.77, 0.095, '#ff6fae', (0, -0.09, 0), 26, 6)]
+    for i, (x, y, z) in enumerate(around(12, 0.85, -0.06, 0.26)):
         extra.append(bead((x, y, z), 0.035, ('#fff6e6', '#ffd23e')[i % 2], 6))
     for g in (1, -1):
         a, b, m = V3(g * 0.42, 0.02, 0), V3(g * 0.66, 0.88, 0), V3(g * 0.72, 1.2, 0)
-        extra.append(helix(V3(g * 0.58, 0.05, 0), b, 0.075, 4, 0.021, '#d5d3dd', 3, 7))
+        extra.append(helix(V3(g * 0.72, -0.02, 0), b, 0.075, 4, 0.021, '#d5d3dd', 3, 7))
         for s in (1, -1):
             v, n, t, c = star(V3(0, 0, 0), V3(0, 0, s), 0.4, '#ffc62e', 0.3)
             v[:, 2] = np.where(np.abs(v[:, 2]) < 0.03, 0, v[:, 2])
@@ -483,7 +483,7 @@ def robot():
     look, lids = [], []
     for g in (1, -1):
         ball = egg((g * 0.25, 0.82, 0.44), (0.215, 0.235, 0.2))
-        look += [(ball, '#fffdf4', 1), (cut(0.01, grow(ball, 0.02), brick((g * 0.25, 0.62, 0.6), (0.4, 0.345, 0.6), 0.01, rz=g * 0.12)), '#2f9fbd', 0.8)]
+        look += [(ball, '#fffdf4', 1), (bow([(g * 0.25 + q * 0.13, 1.09 - 1.6 * (q * 0.13) ** 2, 0.5) for q in (-1, 0, 1)], [0.02, 0.032, 0.02], 4), '#2f9fbd', 0.4)]
         p = front(ball, g * 0.215, 0.82)
         look.append((egg(p, (0.105, 0.125, 0.045)), INK, 0.8))
         look += [(egg(p + V3(0.035, 0.045, 0.042), (0.036, 0.042, 0.014)), '#ffffff', 0.4), (egg(p + V3(-0.035, -0.05, 0.04), (0.018, 0.02, 0.01)), '#ffffff', 0.3)]

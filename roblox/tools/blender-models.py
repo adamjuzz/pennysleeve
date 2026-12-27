@@ -229,7 +229,7 @@ def one(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rows = [l for l in text.split('\n') if 'data = "' in l]
     pieces, before = [], 0
-    flat, crowd = bool(GROUND.match(name)), name in CROWD
+    flat, crowd = bool(GROUND.match(name)) and name not in things.SHAPES, name in CROWD
     for row in rows:
         num = lambda k: float(re.search(r'\b%s = (-?[\d.e-]+)' % k, row).group(1))
         P, N, C, F, pal = read(re.search(r'data = "([^"]*)"', row).group(1))

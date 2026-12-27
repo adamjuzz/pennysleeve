@@ -14,7 +14,7 @@ SEEN = {}
 
 
 def ours(name):
-    return not ROUGH.match(name) and not GROUND.match(name)
+    return name in SHAPES or not ROUGH.match(name) and not GROUND.match(name)
 
 
 def sculpted(name, joint):
