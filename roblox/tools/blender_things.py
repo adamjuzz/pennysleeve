@@ -6,10 +6,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sculpt, buddies, toys, gear, blender_friends as friends
 
-ROUGH = re.compile(r'^(walker|runner|brute|spitter|bomber|foreman|tyreking|lid|mole|coach|frost|ringmaster|trench|nurse|dj|gran|cook|frog|sheet|captain|queen|professor|mayor)\d?$')
+ROUGH = re.compile(r'^(walker|runner|brute|spitter|bomber|foreman|tyreking|lid|mole|coach|frost|ringmaster|trench|nurse|dj|gran|cook|frog|sheet|captain|queen|professor|mayor|courier|trolley|paster|washer|ladder|hush|gong|purl|suds)\d?$')
 GROUND = re.compile(r'^(road|pave|yard|corner)')
 SHAPES, SCALE = {**buddies.SHAPES, **toys.SHAPES, **gear.SHAPES, **friends.SHAPES}, {**buddies.SCALE, **toys.SCALE, **gear.SCALE, **friends.SCALE}
-LIFT, BUDGET = {**toys.LIFT, **friends.LIFT}, {**toys.BUDGET, **gear.BUDGET, **friends.BUDGET}
+LIFT, BUDGET = {**toys.LIFT, **friends.LIFT}, {'tortoise': 3500, **toys.BUDGET, **gear.BUDGET, **friends.BUDGET}
 SEEN = {}
 
 

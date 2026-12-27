@@ -18,7 +18,7 @@ const studio = Q => {
   return vm.runInThisContext(`((MAKE) => {${models}\n${rigs}\nlean = false; return { GEO, LEAN, merge, P, box, ball, cyl, blob, tor, cap, lathe, solid, pip5, RIGS }; })`)(require('./fine.js'));
 };
 const plain = studio(0), { merge, P, box, blob, solid } = plain;
-const ROUGH = /^(walker|runner|brute|spitter|bomber|foreman|tyreking|lid|mole|coach|frost|ringmaster|trench|nurse|dj|gran|cook|frog|sheet|captain|queen|professor|mayor)\d?$/; // zombies and bosses
+const ROUGH = /^(walker|runner|brute|spitter|bomber|foreman|tyreking|lid|mole|coach|frost|ringmaster|trench|nurse|dj|gran|cook|frog|sheet|captain|queen|professor|mayor|courier|trolley|paster|washer|ladder|hush|gong|purl|suds)\d?$/; // zombies and bosses
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 
 const clean = g => { const c = g.clone(); return c; };
@@ -46,7 +46,7 @@ const L = {
   ...Object.fromEntries([0, 1, 2, 3, 5].map(i => ['shop' + i, [GEO['shop' + i], 3.8]])), mark0: [GEO.shopMark0, 3.8], mark1: [GEO.shopMark1, 3.8], mark2: [GEO.shopMark2, 3.8], mark4: [GEO.shopMark4, 3.8], wheel: [LEAN.wheel, 3.8], cabin: [LEAN.cabin, 3.8],
 };
 // ---------- Jointed models take the place of the web ones ----------
-const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, hose: 2.4, lantern: 3, stand: 3.3, fountain: 3.2, boat: 3.3, carousel: 3.2, container: 3, gazebo: 3.1, tramp: 2.75, kite: 2.9, vacuum: 3, bee: 3.2, spark: 2.8, medal: 2.8, hatmayor: 1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown', 'stars', 'disco', 'cake', 'trophy'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
+const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, hose: 2.4, lantern: 3, stand: 3.3, fountain: 3.2, boat: 3.3, carousel: 3.2, container: 3, gazebo: 3.1, tramp: 2.75, kite: 2.9, vacuum: 3, bee: 3.2, spark: 2.8, medal: 2.8, puddle: 2.75, ticker: 2.7, yarn: 3.4, bubble: 2.8, cheese: 3.5, brolly: 3.2, steps: 2.9, hatmayor: 1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown', 'stars', 'disco', 'cake', 'trophy'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
 Object.assign(SCALE, { cornerisle: 1, cornergreen: 1, cornerhouse: 3.05, puff: 3, postbox: 2.5, growa: 2.3, growb: 2.3, growc: 2.3, growd: 2.3, plinth: 2.6, bigduck: 2.7, hedgie: 2.8 }); // your corner
 for (const [name, { geo, joints }] of Object.entries(RIGS)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }), ...(name === 'snowball' && { up: 2.7, group: 'roll' }), ...(name === 'yarn' && { up: 2.2, group: 'roll' }), ...(name === 'cheese' && { up: 4, group: 'roll' }), ...((name === 'star' || name === 'rocket' || name === 'record' || name === 'bee' || name === 'spark' || name === 'medal' || name === 'bubble') && { up: 2.2 }) }];
 
@@ -140,9 +140,9 @@ LOOKS.forEach((c, i) => {
 // ---------- Finer versions ----------
 const LIMIT = {}, limit = (n, names) => names.split(' ').forEach(k => { LIMIT[k] = n; }); // triangles; the rest gets 1500
 limit(1000, 'coin crate star glob meal parcel bee spark medal soda pot record goldkey woodkey coffee battery fuel powder shoes vest kit hardhat lunchbox toolbelt workgloves toolbox cabin telescope board');
-limit(1200, 'bag chute lamp hydrant bench barrier bulbs rocket ball lantern hose tower');
-limit(2500, 'mark0 mark1 mark2 mark4 kite growd'); limit(5600, 'van boat'); limit(4600, 'bus'); limit(3600, 'nail wheel gazebo fountain tramp palm'); limit(2800, 'stand stall snowman container umbrella balloons pond'); limit(4000, 'robot'); limit(6200, 'carousel'); limit(5400, 'shop0 shop1 shop2 shop3 shop5');
-const finer = [1.35, 1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.34].map(q => shapes(studio(q)));
+limit(1200, 'bag chute lamp hydrant bench barrier bulbs rocket ball lantern hose');
+limit(2600, 'yarn mark0 mark1 mark2 mark4 kite growd'); limit(5600, 'van boat'); limit(4600, 'bus mark2'); limit(3600, 'nail wheel gazebo fountain tramp palm'); limit(2800, 'stand stall snowman container umbrella balloons pond'); limit(4000, 'robot'); limit(5900, 'carousel'); limit(2960, 'tower'); limit(5400, 'shop0 shop1 shop2 shop3 shop5');
+const finer = [1.35, 1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.34, 0.26].map(q => shapes(studio(q)));
 for (const name of Object.keys(L)) if (!ROUGH.test(name) && !/^(road|pave|yard|cornerisle|cornergreen)/.test(name)) L[name] = finer.map(f => f[name]).find(f => f[0].index.count / 3 <= (LIMIT[name] || 1500)) || L[name];
 
 // ---------- Writing ----------
