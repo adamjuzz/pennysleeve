@@ -1025,6 +1025,9 @@ end
 function FX.s(k, x, z)
 	if near(x, z) then
 		play(k)
+		if k == "take" then
+			Animate.glad = now -- the buddies hop
+		end
 		if k == "coin" then
 			burst(x, 2, z, SUN, 4, 12, 0.6)
 		elseif k == "crack" then

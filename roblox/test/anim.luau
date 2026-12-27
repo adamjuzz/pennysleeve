@@ -1,5 +1,6 @@
 -- Watches every creature and thing move for a while. lune run test/anim [speed]
--- Checks: no broken numbers, joints within what a body can do, feet that stay where they are while they carry, and that it is quick
+-- Checks: no broken numbers, joints within what a body can do, feet and paws that stay where they are while they carry, hands above the street,
+-- and blows that land when the server says they do
 -- "speed" also prints how long one zombie takes
 local process, roblox = require("@lune/process"), require("@lune/roblox")
 local Fake = require("./fake")
@@ -202,6 +203,7 @@ for _, kind in THINGS do
 		now += dt
 		e.v = i % 200 < 120 and 20 or 0
 		e.gone += e.v * dt
+		e.z += e.v * dt
 		e.bank = i % 90 < 20 and 1 or 0
 		if i % 60 == 0 then e.a, e.aAt = (i // 60) % 3, now end
 		local J = {}
@@ -213,22 +215,189 @@ for _, kind in THINGS do
 		end
 	end
 end
+-- Hands and the street: in special moves and in falls nobody reaches through it
+local function fist(m, at, side) -- the middle of the hand
+	local i = table.find(m.rig.joint, "fore" .. side)
+	local U = -m.rig.rel[i].Position.Y
+	local long = math.min(m.parts[i].Size.Y / 2 - m.rig.off[i].Position.Y, U * 2.4)
+	return (at[i] * CF.new(0, 0.25 * m.scale - long, 0)).Position
+end
+local deep = {}
+for kind in Animate.GAIT do
+	local s = BIG[kind] or 1
+	local moves = D.FOES[kind].moves
+	if not moves then moves = kind == "brute" and { "charge" } or {} end
+	for _, act in moves do
+		local e, now = foe(kind, 4, s), 20
+		for _ = 1, 20 do now += 1 / 60 Animate.foe({}, e, now, 1 / 60, 99) end
+		e.act, e.actAt, e.actLen = act, now, 0.9
+		local low = 9
+		for _ = 1, (0.9 + Animate.LINGER[act]) * 60 do
+			now += 1 / 60
+			local J = {}
+			local all = where(e.m, Animate.foe(J, e, now, 1 / 60, 99), J)
+			low = math.min(low, fist(e.m, all, "L").Y / s, fist(e.m, all, "R").Y / s)
+		end
+		deep[act] = math.min(deep[act] or 9, low)
+		check(`{kind} {act}: a hand in the street`, low > -0.1, low)
+	end
+	for style = 0, Animate.FALLS - 1 do
+		local big = D.FOES[kind].boss ~= nil
+		local e = foe(kind, 4, s)
+		for i = 1, 30 do Animate.foe({}, e, 20 + i / 60, 1 / 60, 99) end
+		local d, low, base = { m = e.m, style = style, big = big, f = e.f }, 9, 9
+		for i = 0, ((big and 1.75 or 0.8) - 0.27) * 60 do
+			local J = {}
+			local all = where(e.m, Animate.fall(J, d, i / 60), J)
+			low = math.min(low, fist(e.m, all, "L").Y / s, fist(e.m, all, "R").Y / s)
+			base = math.min(base, all[1].Position.Y / s)
+		end
+		deep.fall = math.min(deep.fall or 9, low)
+		check(`{kind} falling {style}: a hand in the street`, low > -0.05, low)
+	end
+end
+-- When do the blows land? The server says so: every boss does every move once, against somebody who stands still
+local Sim = F.use(F.place:GetService("ServerScriptService").Sim).init(D)
+local HIT = { slam = true, ice = true, smoke = true, hype = true, splash = true, bolt = true, stitch = true, chime = true, gong = true, foam = true, sock = true, splat = true }
+local function blows(kind, turn)
+	local s = Sim.new(5, 5)
+	s:addPlayer(1, { start = "nail", hp = 1e7 }, 0, 0)
+	s.t = 1
+	s.spawnT, s.eliteT, s.hordeT, s.crateT, s.vanT, s.favT = 1e9, 1e9, 1e9, 1e9, 1e9, 1e9
+	local e = s:spawn(kind, 0, 14)
+	local list, start, len = {}, nil, nil
+	for i = 1, 60 * 9 do
+		if start and i / 60 - start > 5 then break end
+		if not start then e.rise, e.hold, e.act, e.turn = 0, 0, 0, turn - 1 else e.act, e.angry = 9, true end
+		e.hp = e.max
+		s.fx = {}
+		local had = {}
+		for _, o in s.props do had[o] = true end
+		s:step(1 / 60)
+		local t = i / 60
+		for _, q in s.fx do
+			if q[1] == "act" and q[2] == e.id and not start then start, len = t, q[4] end
+			if start and q[1] == "warn" then table.insert(list, t - start + q[7]) end
+			if start and HIT[q[1]] then table.insert(list, t - start) end
+			if start and q[1] == "floor" then table.insert(list, t - start + 1) end
+		end
+		for _, o in s.props do
+			if start and not had[o] and (o.k == "star" or o.k == "record" or o.k == "spark" or o.k == "medal" or o.k == "bee") then table.insert(list, t - start) end
+		end
+	end
+	table.sort(list)
+	return list, len
+end
+-- How much an animation moves: hands, head and hips, in every frame
+local function force(kind, act, len, to)
+	local s = BIG[kind] or 1
+	local e, now = foe(kind, 4, s), 20
+	for _ = 1, 30 do now += 1 / 60 Animate.foe({}, e, now, 1 / 60, 99) end
+	e.act, e.actAt, e.actLen = act, now, len
+	local v, feet, last = {}, {}, nil
+	for i = 0, to * 60 do
+		local J = {}
+		local all = where(e.m, Animate.foe(J, e, now, 1 / 60, 99), J)
+		local at = { fist(e.m, all, "L"), fist(e.m, all, "R"), all[2].Position, all[1].Position }
+		local sum = 0
+		for k, p in at do sum += last and (p - last[k]).Magnitude * 60 / s or 0 end
+		v[i], last = sum, at
+		feet[i] = 0
+		for _, leg in { "shinL", "shinR" } do
+			local n = table.find(e.m.rig.joint, leg)
+			feet[i] = math.max(feet[i], (all[n].Position.Y - 0.4 * s) / s - e.f.L2 + 0.4)
+		end
+		now += 1 / 60
+	end
+	return v, feet
+end
+local FLOW = { arms = true, spin = true, anchor = true } -- these keep going, without one big blow
+local FIRST = { cannons = true, spikes = true, chime = true } -- one blow sets off many
+for kind, T in D.FOES do
+	for turn, act in T.moves or {} do
+		local list, len = blows(kind, turn)
+		check(`{kind} {act}: nothing happens`, len and #list > 0)
+		local ends = len + Animate.LINGER[act]
+		local v, feet = force(kind, act, len, ends + 0.3)
+		check(`{kind} {act}: the first blow is not at the end of the wind-up`, math.abs(list[1] - len) < 0.16, list[1] - len)
+		local last = -9
+		for _, b in list do
+			if b < ends and b - last > 0.29 and not FLOW[act] and (last < 0 or not FIRST[act]) then
+				last = b
+				local top = 0
+				for i = math.max(1, math.floor((b - 0.16) * 60)), math.min(#v, math.ceil((b + 0.05) * 60)) do
+					top = math.max(top, v[i])
+				end
+				check(`{kind} {act}: something hits at {math.floor(b * 100) / 100}, but nobody strikes`, top > 45, top)
+				if act == "socks" then
+					check(`socks: no foot comes down at {math.floor(b * 100) / 100}`, feet[math.floor(b * 60 + 0.5)] < 0.3, feet[math.floor(b * 60 + 0.5)])
+				end
+			end
+		end
+	end
+end
+-- Buddies: a paw that is down stays where it is, on straights, in corners, when they stop, and after a jump
+local slid = 0
+for _, kind in { "dog", "cat", "raccoon", "hedgehog", "tortoise", "duck" } do
+	local m = Models.build(kind, 1, nil)
+	for run, speed in { 6, 14, 27, 42 } do
+		local e = { id = run, kind = kind, m = m, x = 0, z = 0, rot = 0, born = 0, v = 0, gone = 0, bank = 0, phase = run * 1.7, a = 0 }
+		local now, dt, up, held = 0, STEP[run], 0, {}
+		for i = 1, math.floor(9 / dt) do
+			now += dt
+			local part = now % 3
+			local go = part < 2 and speed or 0
+			local a = part > 1 and part < 1.3 and 1 or 0
+			if a ~= e.a then e.a, e.aAt = a, now end
+			e.rot += (part > 0.5 and part < 1 and 2 or part > 2.2 and part < 2.4 and 3 or 0) * dt
+			e.x += math.sin(e.rot) * go * dt
+			e.z += math.cos(e.rot) * go * dt
+			e.v += (go - e.v) * math.min(1, dt * 8)
+			e.gone += go * dt
+			local J = {}
+			local at = Animate.thing(J, e, now)
+			local all = where(m, CF.new(e.x, 0, e.z) * CF.Angles(0, e.rot, 0) * at, J)
+			local down = 0
+			for _, q in e.F do
+				if type(q) ~= "table" or not q.k then continue end
+				local g = table.find(m.rig.joint, q.k)
+				local p = (all[g] * CF.new(0, -m.rig.rel[g].Position.Y, 0)).Position
+				if q.on then
+					down += 1
+					local was = held[q.k]
+					if was and at.Position.Y < 0.05 then
+						local far = math.sqrt((p.X - was.X) ^ 2 + (p.Z - was.Z) ^ 2)
+						slid = math.max(slid, far)
+						check(`{kind}: a paw slides at {speed}`, far < 0.12, far)
+						check(`{kind}: a paw under or above the street`, math.abs(p.Y) < 0.2, p.Y)
+					end
+				end
+				held[q.k] = q.on and p or nil
+			end
+			if part > 2.9 then check(`{kind}: does not stand on its paws`, down == #e.F, down) end
+		end
+	end
+end
 if process.args[1] == "speed" then
 	local list, now = {}, 10
 	local kinds = { "walker", "walker", "walker", "runner", "runner", "spitter", "bomber", "lid" }
 	for i = 1, 120 do
 		list[i] = foe(kinds[i % #kinds + 1], i, 1)
 	end
-	local J, t0 = {}, os.clock()
-	for _ = 1, 300 do
-		now += 1 / 60
-		for _, e in list do
-			e.v, e.z = 8, e.z + 8 / 60
-			table.clear(J)
-			Animate.foe(J, e, now, 1 / 60, 99)
+	local J, best = {}, 1e9
+	for _ = 1, 60 do -- the best of many: other programs are running too
+		local t0 = os.clock()
+		for _ = 1, 10 do
+			now += 1 / 60
+			for _, e in list do
+				e.v, e.z = 8, e.z + 8 / 60
+				table.clear(J)
+				Animate.foe(J, e, now, 1 / 60, 99)
+			end
 		end
+		best = math.min(best, (os.clock() - t0) / 10)
 	end
-	print(`120 zombies: {math.floor((os.clock() - t0) / 300 * 1e5) / 100} ms a frame`)
+	print(`120 zombies: {math.floor(best * 1e5) / 100} ms a frame`)
 end
-print(`most slide {math.floor(most.slide * 100) / 100}, most jump of a head {math.floor(most.jump * 100) / 100}`)
+print(`most slide {math.floor(most.slide * 100) / 100}, most jump of a head {math.floor(most.jump * 100) / 100}, most slide of a paw {math.floor(slid * 100) / 100}`)
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")
