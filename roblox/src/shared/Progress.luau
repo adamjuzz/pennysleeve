@@ -91,6 +91,9 @@ Progress.CRATES = {
 }
 -- ---------- All night ----------
 Progress.NIGHT_GOALS = { 3, 5, 8, 12 } -- minutes; each one pays a golden key the first time
+function Progress.helped(P, level) -- how much help this player gets here: from the second loss in a row on, up to five
+	return level > 0 and P.slip.lv == level and math.clamp(P.slip.n - 1, 0, 5) or 0
+end
 function Progress.friendBonus(P) -- 10% more coins for each friend on the server, up to three
 	return 1 + 0.1 * min(P.friends or 0, 3)
 end
@@ -213,6 +216,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = num(d.talents, 0, #Progress.TALENTS, 0),
 		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, buddies = {}, buddy = "", hats = {}, hat = "", dailies = num(d.dailies, 0, 1e6, 0), dailyDay = num(d.dailyDay, -1, 1e9, -1), favs = num(d.favs, 0, 1e9, 0), receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
+		steps = num(d.steps, 0, 8, num(d.level, 1, top, 1) > 1 and 8 or 0), teamDay = num(d.teamDay, 0, 1e7, 0), slip = { lv = num(type(d.slip) == "table" and d.slip.lv, 0, top, 0), n = num(type(d.slip) == "table" and d.slip.n, 0, 99, 0) },
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
 	if P.beaten >= P.level and P.level < top then -- finished the game before there were more levels
@@ -377,7 +381,15 @@ end
 -- r: level, won, done (0-1), coins picked up, coinMult, kills, hp (0-1 at the end)
 function Progress.finish(P, r, now, rng)
 	Progress.newDay(P, now)
-	r.coinMult *= Progress.friendBonus(P)
+	r.coinMult *= Progress.friendBonus(P) * (1 + 0.1 * math.clamp((r.team or 1) - 1, 0, 3)) -- 10% more for everyone in your team
+	local guest = r.level > P.level -- helping on a level you have not reached: paid like your own level, and it does not open anything
+	if r.level > 0 and not guest then
+		if r.won then
+			P.slip.n = 0
+		elseif not r.gaveUp then
+			P.slip.lv, P.slip.n = r.level, P.slip.lv == r.level and P.slip.n + 1 or 1
+		end
+	end
 	Progress.count(P, r.album, r.favs)
 	if r.level == 0 then -- an endless night: paid by the minute. r.secs: how long you were there
 		local got, secs, was = {}, floor(max(0, r.secs)), P.night
@@ -414,12 +426,18 @@ function Progress.finish(P, r, now, rng)
 		end
 		return { got = got, ups = ups, rank = P.rank, first = first }
 	end
-	local got, lv, done = {}, r.level, r.won and 1 or math.clamp(r.done, 0, 1)
+	local got, lv, done = {}, min(r.level, P.level), r.won and 1 or math.clamp(r.done, 0, 1)
 	give(P, got, "coins", floor(r.coins + Data.pay(lv) * (r.won and 1 or 0.35 * done) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
 	give(P, got, "bolts", floor((3 + lv / 2) * (r.won and 1 or done * 0.6) + 0.5))
 	P.kills += r.kills
 	local opened, had = false, P.stars[lv]
-	local stars = r.won and (r.hp >= 0.5 and 3 or 2) or done >= 0.5 and 1 or 0
+	local stars = guest and had or r.won and (r.hp >= 0.5 and 3 or 2) or done >= 0.5 and 1 or 0
+	local pair = r.won and (r.team or 1) > 1 and P.teamDay ~= floor(now / 86400)
+	if pair then -- the first win of the day with somebody else
+		P.teamDay = floor(now / 86400)
+		give(P, got, "wood", 1)
+		give(P, got, "coins", 60)
+	end
 	if stars > had then
 		P.stars[lv] = stars
 		for s = had + 1, stars do
@@ -440,8 +458,10 @@ function Progress.finish(P, r, now, rng)
 		end
 	end
 	if r.won then
-		P.beaten = max(P.beaten, lv)
-		if P.level == lv and lv < #Data.LEVELS then
+		if not guest then
+			P.beaten = max(P.beaten, lv)
+		end
+		if not guest and P.level == lv and lv < #Data.LEVELS then
 			P.level += 1
 			opened = true
 		end
@@ -452,7 +472,7 @@ function Progress.finish(P, r, now, rng)
 	for i, n in { 1, r.kills, r.won and 1 or 0 } do
 		P.quests[i] = min(Progress.QUESTS[i].need, P.quests[i] + n)
 	end
-	return { got = got, stars = P.stars[lv], opened = opened, ups = ups, rank = P.rank }
+	return { got = got, stars = not guest and P.stars[lv] or nil, opened = opened, ups = ups, rank = P.rank, guest = guest or nil, team = pair or nil }
 end
 
 -- ---------- What a player may ask for. Each returns a list of what they got, or nil if it is not allowed ----------

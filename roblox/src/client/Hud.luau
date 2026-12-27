@@ -131,7 +131,7 @@ function Hud.new(send)
 
 	-- Banner, tip, and what is in the nearest bag
 	local banner = text(hud, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.new(1, -40, 0, 44), TextSize = 36, TextStrokeTransparency = 0, TextStrokeColor3 = INK, Text = "", TextTransparency = 1 })
-	local tip = edge(round(text(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -120), Size = UDim2.fromOffset(350, 54), BackgroundTransparency = 0, BackgroundColor3 = PAPER, TextColor3 = INK, Font = BODY, TextSize = 16, TextWrapped = true, Visible = false })), 3)
+	local tip = edge(round(text(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(350, 54), BackgroundTransparency = 0, BackgroundColor3 = PAPER, TextColor3 = INK, Font = BODY, TextSize = 16, TextWrapped = true, Visible = false })), 3)
 	local offer = edge(box(hud, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.fromOffset(330, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = PAPER, Visible = false }), 3)
 	make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }, tip)
 	make("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, offer)
@@ -275,7 +275,7 @@ function Hud.new(send)
 			p.Visible = k == name
 		end
 		for k, t in tabs do
-			t.b.BackgroundColor3 = (k == name or name == "Spin" and k == "Daily" or (name == "Night" or name == "Today") and k == "Street") and SUN or SAND
+			t.b.BackgroundColor3 = (k == name or name == "Spin" and k == "Daily" or (name == "Night" or name == "Today" or name == "Team") and k == "Street") and SUN or SAND
 		end
 		if show and self.profile then
 			show()
@@ -360,6 +360,127 @@ function Hud.new(send)
 	local nightBtn = button(home, { Position = UDim2.fromOffset(264, 277), Size = UDim2.fromOffset(138, 29), Text = "All night", TextSize = 16, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
 		open("Night")
 	end)
+	-- Your team: who is in it, who else is here, and looking for someone to play with
+	pages.Team = make("Frame", { Name = "Team", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
+	local SKY = Color3.fromHex("bfe3f0")
+	self.invite.Parent = pages.Team
+	self.invite.Position, self.invite.Size, self.invite.Text, self.invite.TextSize = UDim2.fromOffset(264, 302), UDim2.fromOffset(138, 44), "Ask friends", 17
+	local teamBtn = button(home, { Position = UDim2.fromOffset(314, 316), Size = UDim2.fromOffset(88, 30), Text = "Team", TextSize = 14, BackgroundColor3 = SKY }, function()
+		open("Team")
+	end)
+	label(pages.Team, 0, 0, 402, 30, "Your team", 26, PLUM)
+	local crewRow = make("Frame", { Position = UDim2.fromOffset(0, 34), Size = UDim2.fromOffset(402, 74), BackgroundTransparency = 1 }, pages.Team)
+	local teamText = label(pages.Team, 0, 112, 402, 20, "", 13, PLUM, { Font = BODY })
+	local hereList = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 136), Size = UDim2.fromOffset(402, 158), BackgroundColor3 = SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.new() }, pages.Team)
+	round(hereList, 12)
+	button(pages.Team, { Position = UDim2.fromOffset(0, 302), Size = UDim2.fromOffset(84, 44), Text = "Back", TextSize = 18, BackgroundColor3 = SAND }, function()
+		open("Street")
+	end)
+	local lookBtn = button(pages.Team, { Position = UDim2.fromOffset(92, 302), Size = UDim2.fromOffset(164, 44), Text = "Find a team", TextSize = 18 }, function()
+		send(self.crew and #self.crew.crew > 1 and "part" or "look")
+	end)
+	local asked = {} -- [user id] = when you invited them
+	local function showTeam()
+		local C = self.crew
+		local id = Players.LocalPlayer.UserId
+		clear(crewRow)
+		clear(hereList)
+		if not C then
+			return
+		end
+		for i = 1, Data.TEAM do
+			local q = C.crew[i]
+			local f = box(crewRow, { Position = UDim2.fromOffset((i - 1) * 101.5, 0), Size = UDim2.fromOffset(97, 74), BackgroundColor3 = q and (q.id == id and SUN or SKY) or SAND }, 12)
+			label(f, 5, 8, 87, 24, q and (q.id == id and "You" or q.name) or "Free spot", 16, q and INK or BROWN, { TextTruncate = Enum.TextTruncate.AtEnd })
+			label(f, 5, 34, 87, 18, q and `Level {q.level}` or "", 13, INK, { Font = BODY })
+			label(f, 5, 52, 87, 16, q and q.id == C.lead and #C.crew > 1 and "Leader" or "", 12, BROWN)
+		end
+		local many = #C.crew > 1
+		teamText.Text = many and `{(#C.crew - 1) * 10}% more coins for everyone. The leader picks the level` or C.looking and "Looking for someone. You can play while you wait" or "Play together: more coins, and a key for the first win of the day"
+		lookBtn.Text = many and "Leave team" or C.looking and "Stop looking" or "Find a team"
+		lookBtn.BackgroundColor3 = (many or C.looking) and SAND or SUN
+		if #C.others == 0 then
+			label(hereList, 10, 50, 382, 50, "Nobody else is here right now. Ask your friends to come and play", 15, BROWN, { Font = BODY, TextWrapped = true })
+		end
+		for i, q in C.others do
+			local f = box(hereList, { Position = UDim2.fromOffset(6, 6 + (i - 1) * 42), Size = UDim2.fromOffset(382, 37), BackgroundColor3 = PAPER }, 10)
+			label(f, 12, 0, 150, 37, q.name, 16, INK, { TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd })
+			label(f, 166, 0, 116, 37, q.friend and `Friend, level {q.level}` or `Level {q.level}`, 13, q.friend and Color3.fromHex("2f8f4a") or BROWN, { Font = BODY, TextXAlignment = LEFT })
+			local free = not q.busy and #C.crew < Data.TEAM and os.clock() - (asked[q.id] or -99) > 10
+			button(f, { Position = UDim2.fromOffset(286, 4), Size = UDim2.fromOffset(90, 29), Text = q.busy and "Playing" or os.clock() - (asked[q.id] or -99) <= 10 and "Asked" or "Invite", TextSize = 14, BackgroundColor3 = free and SUN or DULL }, function()
+				if free then
+					asked[q.id] = os.clock()
+					send("ask", q.id)
+					showTeam()
+				end
+			end)
+		end
+		hereList.CanvasSize = UDim2.fromOffset(0, 10 + #C.others * 42)
+	end
+	function self.setCrew(C)
+		self.crew = C
+		local lead = C.lead == Players.LocalPlayer.UserId
+		teamBtn.Text = #C.crew > 1 and `Team {#C.crew}/{Data.TEAM}` or C.looking and "Looking" or "Team"
+		teamBtn.BackgroundColor3 = #C.crew > 1 and Color3.fromHex("a8dc86") or SKY
+		playBtn.Text = lead and "Play" or "Ready"
+		if current == "Team" then
+			showTeam()
+		end
+	end
+	-- A short message on top of the menu, and the question when somebody invites you
+	local toast = edge(round(text(menu, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(330, 38), BackgroundTransparency = 0, BackgroundColor3 = INK, TextSize = 16, Visible = false, ZIndex = 30 }), 12), 3)
+	local toastId = 0
+	function self.toast(s)
+		if self.inRun then
+			self.note(s)
+			return
+		end
+		toastId += 1
+		local id = toastId
+		toast.Text, toast.Visible = s, true
+		task.delay(3, function()
+			if id == toastId then
+				toast.Visible = false
+			end
+		end)
+	end
+	local askBox = edge(box(menu, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(360, 108), BackgroundColor3 = PAPER, Visible = false, ZIndex = 31 }, 16), 4)
+	local askText = label(askBox, 12, 8, 336, 42, "", 17, INK, { TextWrapped = true })
+	local waiting = {} -- invites you have not answered; one is shown at a time
+	local function nextAsk()
+		while waiting[1] and os.clock() - waiting[1].at > 50 do
+			table.remove(waiting, 1)
+		end
+		local q = waiting[1]
+		askBox.Visible = q ~= nil
+		askText.Text = q and `{q.name} (level {q.level}) wants to play with you` or ""
+	end
+	local function answer(what)
+		local q = table.remove(waiting, 1)
+		if q then
+			send(what, q.id)
+		end
+		nextAsk()
+	end
+	button(askBox, { Position = UDim2.fromOffset(14, 56), Size = UDim2.fromOffset(200, 42), Text = "Join", TextSize = 20 }, function()
+		answer("yes")
+	end)
+	button(askBox, { Position = UDim2.fromOffset(224, 56), Size = UDim2.fromOffset(122, 42), Text = "No thanks", TextSize = 16, BackgroundColor3 = SAND }, function()
+		answer("no")
+	end)
+	function self.invited(q)
+		for _, o in waiting do
+			if o.id == q.id then
+				return
+			end
+		end
+		q.at = os.clock()
+		if #waiting < 5 then
+			table.insert(waiting, q)
+		end
+		nextAsk()
+		task.delay(51, nextAsk)
+	end
 	-- Today: the daily challenge
 	pages.Today = make("Frame", { Name = "Today", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
 	local todayBtn = button(home, { Position = UDim2.fromOffset(264, 242), Size = UDim2.fromOffset(138, 29), Text = "Daily challenge", TextSize = 14, BackgroundColor3 = Color3.fromHex("ff9a3d") }, function()
@@ -984,7 +1105,7 @@ function Hud.new(send)
 			local v = P[k]
 			t.Text = v >= 1e6 and `{math.floor(v / 1e5) / 10}m` or v >= 1e4 and `{math.floor(v / 100) / 10}k` or tostring(v)
 		end
-		homeNote.Text = P.saving and ((P.friends or 0) > 0 and `Friends here: {math.floor(Progress.friendBonus(P) * 100 - 99.5)}% more coins` or "Play with friends for up to 30% more coins") or "Progress is not being saved here"
+		homeNote.Text = P.saving and ((P.friends or 0) > 0 and `Friends here: {math.floor(Progress.friendBonus(P) * 100 - 99.5)}% more coins` or "Make a team for more coins") or "Progress is not being saved here"
 		quiet.Text = P.mute and "Sound off" or "Sound on"
 		soundBtn.Text = P.mute and "Sound off" or "Sound on"
 		todayBtn.BackgroundTransparency = P.level >= Data.DAILY_FROM and 0 or 0.45
@@ -1032,6 +1153,8 @@ function Hud.new(send)
 			showNight()
 		elseif current == "Today" then
 			showToday(math.floor((os.time() + clockOff) / 86400))
+		elseif current == "Team" then
+			showTeam()
 		elseif current == "Shop" then
 			showShop()
 		end
@@ -1052,7 +1175,7 @@ function Hud.new(send)
 		while gui.Parent do
 			task.wait(0.25)
 			local pad = Input:GetLastInputType().Name:sub(1, 7) == "Gamepad"
-			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or current == "Night" and nightPlay or current == "Today" and todayPlay or tabs[current == "Spin" and "Daily" or current].b)) or nil
+			local want = pad and (upBox.Visible and upYes or menu.Visible and (over.Visible and (again.Visible and again or nil) or current == "Street" and playBtn or current == "Night" and nightPlay or current == "Today" and todayPlay or (current == "Team" and lookBtn or tabs[current == "Spin" and "Daily" or current].b))) or nil
 			local now_ = GuiService.SelectedObject
 			local area = upBox.Visible and upBox or menu.Visible and (over.Visible and over or panel) or nil
 			if want and not (now_ and area and now_:IsDescendantOf(area)) then
@@ -1177,7 +1300,39 @@ function Hud.new(send)
 	function self.under(h) -- how low something this high must stay so it does not cover the message
 		return bannerOn and (banner.Position.Y.Offset + 50) * scale.Scale + h or 0
 	end
-	function self.banner(s)
+	-- Big messages wait for each other. rank 0: nice to know, dropped when it is busy; 1: normal; 2: a warning, shown at once
+	local queue, since = {}, -9
+	local showBanner
+	function self.banner(s, rank)
+		rank = rank or 1
+		if bannerOn and os.clock() - since < 1.1 and rank < 2 then
+			if rank == 0 then
+				return
+			end
+			if #queue >= 2 then
+				table.remove(queue, 1)
+			end
+			table.insert(queue, s)
+			if #queue == 1 then
+				task.delay(1.15 - (os.clock() - since), function()
+					local q = table.remove(queue, 1)
+					if q and self.inRun then
+						bannerOn = false
+						local rest = queue
+						queue = {}
+						showBanner(q)
+						if rest[1] then
+							self.banner(rest[1])
+						end
+					end
+				end)
+			end
+			return
+		end
+		showBanner(s)
+	end
+	function showBanner(s)
+		since = os.clock()
 		bannerId += 1
 		local id = bannerId
 		bannerOn = true
@@ -1189,9 +1344,9 @@ function Hud.new(send)
 			end
 		end)
 	end
-	local tips, tipId = {}, 0
+	local tips, tipId, tipEnd = {}, 0, -9
 	function self.tip(key, s)
-		if tips[key] or tip.Visible or offer.Visible then -- a card is open: try again later
+		if tips[key] or tip.Visible or offer.Visible or key ~= s and os.clock() - tipEnd < 6 then -- a card is open, or there was one just now: try again later
 			return
 		end
 		tips[key] = true
@@ -1201,6 +1356,7 @@ function Hud.new(send)
 		task.delay(5, function()
 			if id == tipId then
 				tip.Visible = false
+				tipEnd = os.clock()
 			end
 		end)
 	end
@@ -1306,7 +1462,7 @@ function Hud.new(send)
 		elseif r.level == 0 then
 			result(r.record and "New record" or "Morning came early", r.record and Color3.fromHex("2f8f4a") or PLUM, `You held out for {Data.clock(r.secs)} and cleared {r.kills} zombies.` .. (r.record and "" or ` Your best is {Data.clock(self.profile and self.profile.night or r.secs)}.`), r.got)
 		else
-		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.opened and newMove(r.level + 1) or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)
+		result(r.won and `Level {r.level} clear` or "Overrun", r.won and Color3.fromHex("2f8f4a") or Color3.fromHex("d9372c"), `You cleared {r.kills} zombies.` .. (r.opened and ` Level {r.level + 1} is open.` or "") .. (r.ups > 0 and ` You are now rank {r.rank}.` or "") .. (r.opened and newMove(r.level + 1) or "") .. (r.guest and ` You helped on level {r.level}: that is above your own level, so it does not count for you yet.` or "") .. (r.team and " First win of the day as a team!" or "") .. (r.won and "" or " Better gear and talents make the next try easier."), r.got, r.stars)
 		end
 		again.Visible = false
 		task.delay(1.2, function()

@@ -2,6 +2,7 @@
 -- Arrays read left to right, level 1 to 5. `evo` holds the two final forms of a weapon.
 local Data = {}
 
+Data.TEAM = 4 -- most players in one team
 Data.HALF = 104 -- the street is a square, this far from the middle to each side
 Data.TICK = 1 / 20
 Data.SLOTS = 4 -- how many weapons, and how many items, one player can carry

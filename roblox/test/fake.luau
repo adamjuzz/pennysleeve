@@ -192,7 +192,7 @@ function Fake.new(opt)
 			end
 			if F.clientOn then fire(toClient[i.Name], ...) end
 		end
-		m(class, "FireClient", function(i, p, ...) if p == F.me then got(i, ...) end end)
+		m(class, "FireClient", function(i, p, ...) if F.heard then F.heard(p, ...) end if p == F.me then got(i, ...) end end)
 		m(class, "FireAllClients", got)
 		m(class, "FireServer", function(i, ...) fire(toServer[i.Name], F.me, ...) end)
 	end
@@ -297,7 +297,7 @@ function Fake.new(opt)
 	function F.root(p) for _, c in chars do if c.p == p then return c.r end end return nil end
 	function F.addPlayer(name, id)
 		local p = roblox.Instance.new("Player")
-		p.Name, p.UserId = name, id
+		p.Name, p.DisplayName, p.UserId = name, name, id
 		p.Parent = svc("Players")
 		local g = roblox.Instance.new("PlayerGui")
 		g.Parent = p

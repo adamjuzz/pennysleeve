@@ -1,0 +1,52 @@
+# Putting Horde Street on Roblox
+
+Do these in order. In Studio, the button **Before you publish** (bottom left, only you see it) shows what is still open.
+
+## 1. Upload it, private
+1. Open `HordeStreet.rbxl` in Roblox Studio.
+2. File > Publish to Roblox > make a new game. Leave it **private**.
+3. Game Settings > Security: turn on **Enable Studio Access to API Services**. Now saving works in Studio too.
+4. Creator Dashboard > your game > your place > Access: **12 players** or fewer on one server.
+
+## 2. The smooth models
+1. Verify your ID on roblox.com: Settings > Account Info > Verify My Age / ID.
+2. In Studio: Game Settings > Security > turn on **Allow Mesh / Image APIs**.
+3. Publish again, open the game in the Roblox app and look: round zombies are good, blocky ones mean this step is not done.
+
+## 3. The shop
+Creator Dashboard > your game > Monetization. Make these, set the price, copy the number (the "Asset ID"), and paste it
+into `ReplicatedStorage > Shared > Store` in Studio, in place of `id = 0`. Then publish again.
+
+| Kind | Name in the game | Key in Store | Suggested price |
+|---|---|---|---|
+| Developer Product | Get back up | `revive` | 25 |
+| Developer Product | Starter pack | `starter` | 99 |
+| Developer Product | 3 revives | `revives` | 59 |
+| Developer Product | 1000 coins | `coins1` | 49 |
+| Developer Product | 5000 coins | `coins2` | 199 |
+| Developer Product | 80 bolts | `bolts1` | 49 |
+| Developer Product | 400 bolts | `bolts2` | 199 |
+| Pass | Double coins | `double` | 249 |
+| Pass | Street VIP | `vip` | 199 |
+
+An item without a number is free in Studio, so you can try it, and hidden for players.
+
+## 4. Try it for real
+- **Your phone.** Play levels 1 to 5. Is it smooth? Can you reach every button?
+- **Two players.** In Studio: Test > Clients and Servers > 2 players. Make a team and play. Then leave the team and play at the same time: you must not see each other's zombies.
+- **Leave and come back.** Your coins and level must still be there.
+- **Buy one thing** in the published game with your own account.
+
+## 5. Before you make it public
+- Fill in the questionnaire: cartoon fighting, no blood, and "yes" to paid items that change a random reward (Street VIP doubles spins and keys).
+- Use your own icon and pictures. Do not use names or characters from other games.
+- Switch the game to public.
+
+## 6. Afterwards: where do players stop?
+Creator Dashboard > your game > Analytics. It takes about a day before numbers show.
+- **Funnels**: how many new players press Play, take a first bag, finish level 1, 3 and 5. The biggest drop is what to fix first.
+- **Custom events**: "Lost level 12" says how far people got, in percent. Many players stuck near 90 means almost right; near 20 means too hard.
+- **Economy**: coins earned and spent.
+
+Players who lose a level twice in a row get a little help (more damage and health, up to five steps). Change it in
+`Progress.helped` and in `join` in `Main.server.luau`.

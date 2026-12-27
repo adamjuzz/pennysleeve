@@ -1,3 +1,4 @@
+--!native
 -- The rules of one run: zombies, weapons, grocery bags, bosses. No Roblox objects in here, only numbers,
 -- so it is quick and can be tested without Studio. Main.server.luau feeds it player positions and sends the results.
 local Data = nil -- set by Sim.init
@@ -7,6 +8,7 @@ Sim.__index = Sim
 local TAU = math.pi * 2
 local sin, cos, atan2, sqrt, abs, min, max, floor, clamp = math.sin, math.cos, math.atan2, math.sqrt, math.abs, math.min, math.max, math.floor, math.clamp
 local CELL = 7
+local BLOCKS = {} -- of the street that is being played; everything that moves things sets it first
 
 function Sim.init(data)
 	Data = data
@@ -69,6 +71,7 @@ end
 -- ---------- Players ----------
 -- own: what talents and gear add up to, from Progress.power
 function Sim:addPlayer(id, own, x, z)
+	BLOCKS = self.map.blocks -- several games run on one server, each on its own street
 	local best = 0
 	for _, q in self.players do
 		best = max(best, q.lvl + q.pending)
@@ -183,6 +186,7 @@ function Sim:hurtPlayer(p, dmg)
 end
 
 function Sim:revive(p) -- back on your feet with full health and some room
+	BLOCKS = self.map.blocks
 	p.down, p.hp, p.safe, p.up = false, p.max, 3, 0
 	self:gridUp()
 	self:blast(p.x, p.z, 18, 60, p, 70)
@@ -268,7 +272,6 @@ function Sim:pickKind()
 	return "walker"
 end
 
-local BLOCKS = {} -- of the street that is being played; Sim:step keeps it right
 local function push(o, r) -- out of cars and trees, and back inside the street
 	for _, b in BLOCKS do
 		local dx, dz = o.x - b[1], o.z - b[2]
@@ -1874,6 +1877,7 @@ function SPECIAL.pots(self, p)
 	end
 end
 function Sim:kick(id)
+	BLOCKS = self.map.blocks
 	local p = self.players[id]
 	if not p or p.down or p.kickT > 0 or self.over or not self.grid then
 		return

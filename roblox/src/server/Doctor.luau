@@ -1,0 +1,59 @@
+-- Only in Studio: looks at what still has to be done before the game can go live. The list is shown on screen
+-- (the "Before you publish" button) and in the Output window. Players never see it.
+local Players = game:GetService("Players")
+local Market = game:GetService("MarketplaceService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Store = require(Shared.Store)
+local Doctor = {}
+
+-- Every line: { ok = true | false | nil (only good to know), what, how }
+function Doctor.look()
+	local out = {}
+	local function line(ok, what, how)
+		table.insert(out, { ok = ok, what = what, how = how })
+	end
+	local live = game.PlaceId ~= 0
+	line(live, live and "The place is on Roblox" or "The place is not on Roblox yet", "File > Publish to Roblox. Keep it private until this list is green")
+	local saves, why = pcall(function()
+		game:GetService("DataStoreService"):GetDataStore("HordeStreet-check"):GetAsync("check")
+	end)
+	line(saves, saves and "Saving works" or "Saving does not work here", "Publish first, then Game Settings > Security > Enable Studio Access to API Services" .. (saves and "" or `. Roblox says: {string.sub(tostring(why), 1, 90)}`))
+	local empty, wrong, seen = {}, {}, {}
+	for kind, list in { Product = Store.PRODUCTS, GamePass = Store.PASSES } do
+		for key, Q in list do
+			if Q.id == 0 then
+				table.insert(empty, Q.name)
+			elseif seen[Q.id] then
+				table.insert(wrong, `{Q.name} (same number as {seen[Q.id]})`)
+			else
+				seen[Q.id] = Q.name
+				local ok, info = pcall(function()
+					return Market:GetProductInfoAsync(Q.id, Enum.InfoType[kind])
+				end)
+				if not ok or not info then
+					table.insert(wrong, `{Q.name} (number not found)`)
+				elseif not info.PriceInRobux then
+					table.insert(wrong, `{Q.name} (not for sale)`)
+				end
+			end
+		end
+	end
+	table.sort(empty)
+	table.sort(wrong)
+	line(#empty == 0, #empty == 0 and "All shop items have a number" or `{#empty} shop items have no number: {table.concat(empty, ", ")}`, "Make them in the Creator Dashboard and paste the numbers into ReplicatedStorage > Shared > Store. Until then they stay hidden for players")
+	if #wrong > 0 then
+		line(false, `Wrong shop numbers: {table.concat(wrong, ", ")}`, "Check these numbers in the Creator Dashboard")
+	end
+	line(Players.MaxPlayers <= 12, `Up to {Players.MaxPlayers} players on one server`, "12 or fewer keeps phones and the server quick: Creator Dashboard > your place > Access")
+	line(nil, "Try it on a real phone", "Roblox app > your game. Studio's phone view does not show how fast it runs")
+	line(nil, "Try it with two players", "Test tab > Clients and Servers > 2 players > Start. Make a team, then play apart")
+	line(nil, "Fill in the age questions", "Creator Dashboard > your game > Questionnaire. It has cartoon fighting without blood, and paid items that can double a random reward")
+	return out
+end
+function Doctor.print(list)
+	print("Horde Street: before you publish")
+	for _, l in list do
+		print(`  [{l.ok == true and "OK" or l.ok == false and "TO DO" or "TRY"}] {l.what}` .. (l.ok ~= true and `  ->  {l.how}` or ""))
+	end
+end
+return Doctor

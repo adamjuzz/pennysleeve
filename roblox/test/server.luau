@@ -37,9 +37,9 @@ check("junk messages do nothing", seen.start == nil and #F.errors == 0)
 local Rules, cur = F.server(F.place:GetService("ServerScriptService").Sim) local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
 F.ask(F.me, "play", 1) run(F, 6)
 check("run starts", seen.start and seen.start.level == 1)
-local two = F.addPlayer("Two", 2) F.ask(two, "hello")
+local two = F.addPlayer("Two", 2) F.ask(two, "hello") run(F, 0.5) check("a stranger stays out", cur.players[2] == nil) F.ask(two, "yes", 1) check("not without an invite", cur.players[2] == nil) F.ask(F.me, "ask", 2) F.ask(two, "yes", 1)
 run(F, 2)
-check("late player is in", two.Character ~= nil and #F.errors == 0)
+check("late player is in", cur.players[2] ~= nil) check("late player has a body", two.Character ~= nil and #F.errors == 0)
 F.root(F.me).CFrame = roblox.CFrame.new(60, 3, 60)
 run(F, 0.2) cur.players[1].safe, cur.players[1].hurt, cur.players[1].life = 0, 0, 0 cur:hurtPlayer(cur.players[1], 1e6) run(F, 0.5)
 check("player falls over", seen.last.down == true and F.root(F.me).Anchored == true)
@@ -100,7 +100,7 @@ P.giftDay = 0 for d = 1, 9 do A.gift(P, nil, now + d * 86400) end check("gift we
 P.patrolAt = now local c = P0.patrol(P, now + 1e6) check("patrol stops at 8 hours", c == P0.patrol(P, now + 8 * 3600), c)
 for _, junk in { 5, "x", { gear = "x", stars = 3, worn = 1, quests = "" }, { ver = 2, gear = { 1, { k = "zzz" }, { k = "nail", q = 99, l = 1e9, id = "a" } }, worn = { tool = {} }, coins = 0 / 0, rank = -5 } } do P0.clean(junk, now) P0.score(P0.clean(junk, now)) end
 check("broken saves load", true)
-local r = P0.finish(P0.clean(nil, now), { level = 60, won = true, done = 1, coins = 5, coinMult = 1, kills = 9, hp = 1 }, now, rng) check("last level pays", r.stars == 3 and not r.opened)
+local r = P0.finish(P0.clean({ ver = 2, level = 60 }, now), { level = 60, won = true, done = 1, coins = 5, coinMult = 1, kills = 9, hp = 1 }, now, rng) check("last level pays", r.stars == 3 and not r.opened)
 end
 if part == "6" then
 -- Robux: ids come out as 101 revive, 102 starter, 103 revives, 104 coins1 ... 108 double, 109 vip
@@ -229,7 +229,7 @@ check("the list comes in order", #seen.top == 2 and seen.top[1].secs == 300 and 
 F.ask(F.me, "play", 0) run(F, 0.5) check("closed before level 5", seen.start == nil)
 local two = F.addPlayer("Two", 2) F.ask(two, "hello") run(F, 0.5) check("friend counted", seen.profile.friends == 1, seen.profile.friends)
 F.ask(F.me, "sound") run(F, 0.3) check("sound switched off", seen.profile.mute == true)
-F.ask(two, "play", 0) run(F, 1) check("a friend's night takes you along", seen.start and seen.start.level == 0)
+F.ask(two, "ask", 1) F.ask(F.me, "yes", 2) do local R = F.server(F.place:GetService("ServerScriptService").Sim) local old = R.new R.new = function(...) local q = old(...) q.hurtPlayer = function() end return q end end F.ask(two, "play", 0) run(F, 1) check("a friend's night takes you along", seen.start and seen.start.level == 0)
 run(F, 31.5) F.ask(F.me, "leave") run(F, 5) check("the other one plays on", seen.over == nil) F.ask(two, "leave") run(F, 1)
 check("paid for your own time", seen.over and seen.over.secs >= 29 and seen.over.secs <= 32 and seen.over.record, seen.over and seen.over.secs)
 run(F, 1) check("on the world list", F.board["1"] == seen.over.secs and #seen.top >= 3, #seen.top) check("best is saved, friends are not", F.saved.p1.night == seen.over.secs and F.saved.p1.friends == nil and F.saved.p1.pals == nil and F.saved.p1.mute == true)
@@ -309,7 +309,7 @@ local two = F.addPlayer("Two", 2) F.me = two F.ask(two, "hello") run(F, 0.5) loc
 for _, bad_ in { "crown", "", "x", {}, 5 } do F.ask(two, "hat", bad_) end run(F, 0.5) check("and cannot be taken", P().hat == "" and next(P().hats) == nil)
 F.ask(two, "hat", "pan") run(F, 0.3) check("on", P().hat == "pan" and two:GetAttribute("Hat") == "pan") F.ask(two, "hat", "pan") run(F, 0.3) check("off again, still yours", P().hat == "" and P().hats.pan == true and two:GetAttribute("Hat") == "")
 local Rules, cur = F.server(F.place:GetService("ServerScriptService").Sim) local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
-F.ask(two, "play", -1) run(F, 4) check("the challenge starts", seen.start and seen.start.level == -1 and seen.start.look >= 1 and cur.base == 9 and cur.twist ~= nil, cur and cur.twist) local one_ = cur.twist check("a friend plays along", cur.players[1] ~= nil)
+local one = F.players[1] F.ask(two, "ask", 1) F.ask(one, "yes", 2) F.ask(two, "play", -1) run(F, 4) check("the challenge starts", seen.start and seen.start.level == -1 and seen.start.look >= 1 and cur.base == 9 and cur.twist ~= nil, cur and cur.twist) local one_ = cur.twist check("a friend plays along", cur.players[1] ~= nil)
 cur.t = 51 run(F, 0.3) check("second twist", cur.twist ~= one_, cur.twist) local gold = P().gold cur.t = 99.9 for _, p in cur.players do p.hp = p.max end run(F, 1) check("won", seen.over and seen.over.won and seen.over.first == true) check("a golden key, once", P().dailies == 7 and P().gold == gold + 1, P().gold) check("no level is opened", P().level == 9)
 run(F, 6) F.ask(two, "play", -1) run(F, 4) cur.t = 99.9 run(F, 1) check("the second win pays less", P().dailies == 7 and P().gold == gold + 1 and seen.over.first ~= true) run(F, 1) check("saved", F.saved.p2.dailies == 7 and F.saved.p2.hats.pan == true and F.saved.p1.dailies == 1) F.ask(two, "hat", "fish") run(F, 0.3) check("seven wins: the goldfish bowl", P().hat == "fish")
 check("no errors", #F.errors == 0, #F.errors)
@@ -424,6 +424,47 @@ do -- the part version moves along, and back
 	local was = car.CFrame.Position St.arrange(root, D, M, 9) local there = car.CFrame.Position local n = #root.Things:GetChildren() St.arrange(root, D, M, 1) local back = car.CFrame.Position
 	check("cars move to the plan and back", math.abs(there.Z - was.Z - 36) < 1.5 and (back - was).Magnitude < 0.01 and n >= 4 and #root.Things:GetChildren() == 0, there.Z - was.Z)
 end
+F.close() check("no script errors", #F.errors == 0, #F.errors)
+elseif part == "23" then
+-- Teams: strangers never share a game, teams do, and many games run side by side
+local many = {} for i = 1, 6 do many["p" .. i] = { ver = 2, level = i == 2 and 30 or 1, coins = 0 } end
+local F = world({ saved = many })
+local got = {}
+F.heard = function(p, what, a) if type(what) == "string" then got[p.UserId] = got[p.UserId] or {} got[p.UserId][what] = a end end
+local sims, Rules = {}, F.server(F.place:GetService("ServerScriptService").Sim) local make = Rules.new Rules.new = function(...) local s = make(...) table.insert(sims, s) return s end
+local p = {} for i = 1, 6 do p[i] = F.addPlayer("P" .. i, i) F.ask(p[i], "hello") end F.me = p[1] run(F, 1)
+check("everyone starts alone", #got[1].crew.crew == 1 and #got[1].crew.others == 5, #got[1].crew.others)
+F.ask(p[1], "play", 1) run(F, 1) F.ask(p[2], "play", 12) run(F, 1)
+check("two games at once", #sims == 2 and sims[1].players[1] and not sims[1].players[2] and sims[2].players[2] and not sims[2].players[1])
+check("each on its own street", sims[1].map ~= sims[2].map)
+check("others stay in the menu", got[3].start == nil and got[3].fx == nil and got[3].me == nil)
+check("news stays inside the game", got[1].start.level == 1 and got[2].start.level == 12)
+F.root(p[2]).CFrame = roblox.CFrame.new(50, 3, 50) run(F, 0.2) check("moving counts in your own game", math.abs(sims[2].players[2].x - 50) < 1)
+-- a team of three starts together
+F.ask(p[3], "ask", 4) F.ask(p[3], "ask", 5) check("invite arrives", got[4].invited and got[4].invited.id == 3)
+F.ask(p[4], "yes", 3) F.ask(p[5], "yes", 3) F.ask(p[6], "yes", 3) run(F, 1)
+check("team of three", #got[3].crew.crew == 3 and #got[6].crew.crew == 1 and got[4].crew.lead == 3)
+F.ask(p[4], "play", 1) run(F, 0.5) check("only the leader starts", #sims == 2 and got[3].toast ~= nil)
+F.ask(p[3], "play", 1) run(F, 1) local T = sims[3] check("the team plays together", T and T.players[3] and T.players[4] and T.players[5] and not T.players[6])
+-- one leaves the team in the middle of it
+F.ask(p[5], "part") run(F, 1) check("leaving a team in a run", T.players[5] == nil and T.players[3] ~= nil and #got[3].crew.crew == 2 and got[5].lobby == nil)
+-- the leader quits the game: the next one leads, and the run goes on
+table.remove(F.players, 3) F.fire(F.place:GetService("Players").PlayerRemoving, p[3]) run(F, 1)
+check("a new leader", got[4].crew.lead == 4 and T.players[4] ~= nil and not T.over)
+-- one broken game does not touch the others
+local at = sims[2].t T.step = function() error("test") end run(F, 1.5) check("a broken game ends alone", sims[2].t > at + 1 and #F.errors > 5) F.ask(p[4], "play", 1) run(F, 1) check("and they can play again", #sims == 4) for i = #F.errors, 1, -1 do F.errors[i] = nil end
+-- a guest far above their level
+F.ask(p[2], "leave") run(F, 1) F.ask(p[2], "stay") run(F, 8) F.ask(p[2], "ask", 6) F.ask(p[6], "yes", 2) run(F, 1) F.ask(p[2], "play", 30) run(F, 1)
+local B = sims[#sims] check("beginner with a strong friend", B.level == 30 and B.players[6] ~= nil) B.won, B.over = true, true run(F, 1)
+check("a guest is paid but not pushed ahead", got[6].over.guest and got[6].profile.level == 1 and got[6].profile.beaten == 0 and got[6].over.got[1].n < got[2].over.got[1].n, got[6].over.got[1].n)
+check("first team win of the day", got[6].over.team == true and got[2].over.team == true)
+check("the leader moved on", got[2].profile.level == 31)
+-- looking for a team
+F.ask(p[1], "leave") F.ask(p[1], "stay") run(F, 8) F.ask(p[1], "look") F.ask(p[5], "look") run(F, 1) check("two who look find each other", #got[1].crew.crew == 2 and got[1].crew.looking == nil)
+-- lost a few times in a row
+for i = 1, 3 do F.ask(p[got[1].crew.lead], "play", 1) run(F, 1) local s = sims[#sims] s.over, s.won = true, false run(F, 8) end F.ask(p[got[1].crew.lead], "play", 1) run(F, 1)
+check("neighbours lend a hand", got[1].start.help == 2 and got[1].start.level == 1, got[1].start.help)
+for _, j in { { "ask", 0 / 0 }, { "ask", {} }, { "ask", 99 }, { "yes", {} }, { "yes", 1 }, { "no", "x" }, { "part" }, { "look", {} }, { "ask", 1 } } do F.ask(p[1], j[1], j[2]) run(F, 0.1) end
 F.close() check("no script errors", #F.errors == 0, #F.errors)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

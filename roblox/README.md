@@ -1,6 +1,6 @@
 # Horde Street for Roblox
 
-`HordeStreet.rbxl` is the finished place. Open it in Roblox Studio (File > Open from File) and press Play.
+`HordeStreet.rbxl` is the finished place. Open it in Roblox Studio (File > Open from File) and press Play. `PUBLISH.md` says step by step how to put it online.
 
 - `src/shared/Data.luau`: every number to tune (levels, weapons, items, zombies, prices).
 - `src/shared/Mesh/`: the smooth models, made from the web game's models by `node tools/export-models.js`. `Meshes.luau` rebuilds them in the game.
@@ -13,13 +13,15 @@
 - All night, the endless mode, is `Data.LEVELS[0]`, `Data.TWISTS` and `Sim:night`. The world list is the ordered store `HordeStreet-night-v1`.
 - `src/shared/Store.luau`: what is sold for Robux. Paste the ids from the Creator Dashboard here.
 - `src/server/Sim.luau`: the rules of a run. `Main.server.luau`: players, saving, messages.
+- Every player or team has a game of their own ("rooms" in `Main.server.luau`); up to `Data.TEAM` people in one.
+- `src/server/Track.luau`: what is sent to Roblox Analytics. `Doctor.luau` and `src/client/Check.luau`: the checklist in Studio.
 - `src/client/Main.client.luau`: drawing, camera, sound. `Hud.luau`: menus and bars.
 
 You can edit scripts in Studio directly. To rebuild the place from these files instead, run `./build.sh` (needs `rojo` and `lune`); it overwrites `HordeStreet.rbxl`, so anything changed only in Studio is lost.
 
 The smooth models work in Studio straight away. In a published game the owner must be ID verified and turn on "Allow Mesh / Image APIs" in Game Settings > Security. The Output window says whether they are on, and why not.
 
-Checks, run from this folder: `lune run test/server 1` (also 2 to 21), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
+Checks, run from this folder: `lune run test/server 1` (also 2 to 23), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
 
 Saving needs a published place. To test it in Studio, turn on "Enable Studio Access to API Services" in Game Settings > Security.
 

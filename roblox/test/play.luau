@@ -12,6 +12,12 @@ F.runServer()
 F.me = F.addPlayer("Tester", 7)
 F.runClient()
 F.apply = true
+if process.args[8] == "crew" then -- other people on the server, and a friend in your team
+	for i, q in { "Mango", "Biscuit", "Pebble", "Turnip", "Noodle" } do local p = F.addPlayer(q, 20 + i) F.ask(p, "hello") F.step(1 / 30) end
+	for i = 21, 22 do F.ask(F.me, "ask", i) for _, p in F.players do if p.UserId == i then F.ask(p, "yes", 7) end end end
+	for _, p in F.players do if p.UserId == 24 then F.ask(p, "play", 1) elseif p.UserId == 23 then F.ask(p, "ask", 7) end end
+	for _ = 1, 45 do F.step(1 / 30) end
+end
 local function n(x) return math.floor(x * 100 + 0.5) / 100 end
 local function hex(c) return string.format("#%02x%02x%02x", math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255)) end
 local function partOut(p)
@@ -88,6 +94,10 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Weapons") dump("weapons") press("Moves") dump("moves") press("Buddies") press("Adopt") press("Feed") dump("buddies") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
 	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night") press("Back") press("Daily challenge") dump("today") press("Back") press("Skills") press("Hats") F.ask(F.me, "hat", "propeller") for _ = 1, 45 do F.step(1 / 30) end dump("hats")
+end
+if process.args[8] == "crew" then
+	dump("home") for _, b in F.me:FindFirstChild("PlayerGui"):GetDescendants() do if b.ClassName == "TextButton" and b.Text:sub(1, 5) == "Team " then F.fire(b.Activated) end end for _ = 1, 9 do F.step(1 / 30) end dump("team")
+	for _, b in F.me:FindFirstChild("PlayerGui"):GetDescendants() do if b.ClassName == "TextButton" and b.Text:find("Before you publish", 1, true) then F.fire(b.Activated) end end dump("check")
 end
 if process.args[9] == "boss" then -- meet the boss early, van early, and take little damage, to look at the fight
 	local L = F.server(F.place:GetService("ReplicatedStorage").Shared.Data).LEVELS[level]

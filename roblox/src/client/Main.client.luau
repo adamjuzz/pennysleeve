@@ -83,6 +83,8 @@ task.spawn(function()
 	end
 end)
 
+local check = RunService:IsStudio() and require(script.Parent:WaitForChild("Check")).new(Hud, Meshes, hud.gui) or nil -- only for the owner, never for players
+
 -- ---------- Sound ----------
 -- These files come with every Roblox install, so nothing has to be uploaded. Most other "rbxasset://sounds" files
 -- have been removed from Roblox and stay silent. Swap in your own ids any time.
@@ -450,7 +452,7 @@ local texts, freeTexts = {}, {}
 local function number(x, z, n, big)
 	local l = table.remove(freeTexts)
 	if not l then
-		if #texts > 26 then
+		if #texts > (lite and 9 or 18) then
 			return
 		end
 		l = Hud.make("TextLabel", { BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(80, 30), TextStrokeColor3 = Color3.fromHex("2c1a33"), TextStrokeTransparency = 0 }, hud.labels)
@@ -525,11 +527,41 @@ local function dressUp(id, w, char)
 		end
 	end
 end
+-- Other teams play on the same spot in their own game, so you do not see them, and between runs you do not see who is playing
+local function withMe(player)
+	return player == me or player:GetAttribute("Room") == me:GetAttribute("Room")
+end
+local hidden = {} -- [player] = the character that is invisible now
+local function hideOthers()
+	for _, player in Players:GetPlayers() do
+		local c = player.Character
+		local hide = c ~= nil and not withMe(player) and (hud.inRun or player:GetAttribute("Playing") == true)
+		if c and (hide or hidden[player] == c) then
+			for _, p in c:GetDescendants() do
+				if p:IsA("BasePart") or p:IsA("Decal") then
+					p.LocalTransparencyModifier = hide and 1 or 0
+				elseif p:IsA("BillboardGui") then
+					p.Enabled = not hide
+				end
+			end
+			local h = c:FindFirstChildOfClass("Humanoid")
+			if h then
+				h.DisplayDistanceType = hide and Enum.HumanoidDisplayDistanceType.None or Enum.HumanoidDisplayDistanceType.Viewer
+			end
+		end
+		hidden[player] = hide and c or nil
+	end
+	for player in hidden do
+		if player.Parent ~= Players then
+			hidden[player] = nil
+		end
+	end
+end
 -- Hats: on everyone, also between runs. The server says who wears what
 local hats = {}
 local function drawHats()
 	for player, w in hats do
-		if player.Parent ~= Players or player.Character ~= w.char or player:GetAttribute("Hat") ~= w.k or not w.head.Parent then
+		if player.Parent ~= Players or player.Character ~= w.char or player:GetAttribute("Hat") ~= w.k or not w.head.Parent or hidden[player] then
 			for _, p in w.m.parts do
 				p:Destroy()
 			end
@@ -539,7 +571,7 @@ local function drawHats()
 	for _, player in Players:GetPlayers() do
 		local k = player:GetAttribute("Hat")
 		local head = player.Character and player.Character:FindFirstChild("Head")
-		if not hats[player] and head and k and k ~= "" and Models.list["hat" .. k] then
+		if not hats[player] and not hidden[player] and head and k and k ~= "" and Models.list["hat" .. k] then
 			local size = math.clamp(head.Size.X / 1.2, 0.7, 1.6)
 			hats[player] = { k = k, char = player.Character, head = head, m = stick("hat" .. k, size, head, CFrame.new(0, head.Size.Y / 2, 0) * CFrame.Angles(0, math.pi, 0)) }
 		end
@@ -567,6 +599,11 @@ RunService.Stepped:Connect(function(_, dt) -- after the walk animation, before a
 	end
 	for id, w in worn do
 		local player = Players:GetPlayerByUserId(id)
+		if player and not withMe(player) then -- went to another team
+			undress(w)
+			worn[id] = nil
+			continue
+		end
 		local char = player and player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local h = char and char:FindFirstChildOfClass("Humanoid")
@@ -812,7 +849,7 @@ function FX.puff(x, z, r)
 	end
 end
 function FX.decree(x, z, r, t)
-	hud.banner("Get into the green circle")
+	hud.banner("Get into the green circle", 2)
 	FX.warn("circle", x, z, r, 0, t, Color3.fromHex("39e06a"))
 	play("horn")
 end
@@ -837,7 +874,7 @@ function FX.floor(ix, iz, odd, t) -- the tiles that are about to hurt, around on
 		end
 	end
 	if now - floorAt > 4 then
-		hud.banner("Stay off the lit tiles")
+		hud.banner("Stay off the lit tiles", 2)
 	end
 	floorAt = now
 	play("beat")
@@ -875,7 +912,7 @@ end
 function FX.kick(x, z, r)
 	local who, best = nil, 8
 	for _, player in Players:GetPlayers() do
-		local q = rootOf(player)
+		local q = withMe(player) and rootOf(player)
 		local d = q and (q.Position * Vector3.new(1, 0, 1) - Vector3.new(x, 0, z)).Magnitude or 99
 		if d < best then
 			who, best = player, d
@@ -1151,7 +1188,7 @@ end
 function FX.rage(id, name)
 	lead(id, nil, "e8432f")
 	leaders[id].hot = true
-	hud.banner(`{name} is angry!`)
+	hud.banner(`{name} is angry!`, 2)
 	play("lose")
 	shake = max(shake, 0.7)
 end
@@ -1378,12 +1415,17 @@ function ON.start(r)
 	hud.setRun(true)
 	foldChat()
 	for _, player in Players:GetPlayers() do
-		wornBy(player.UserId)
+		if withMe(player) then
+			wornBy(player.UserId)
+		end
 	end
 	guide = hud.profile and hud.profile.level == 1 and r.level == 1 and 1 or nil
 	guideAt = nil
 	aim = nil
 	hud.banner(Data.goalText(r.level))
+	if r.help then
+		hud.note(`The neighbours lend you a hand: {r.help * 6}% more damage, {r.help * 8}% more health`)
+	end
 	local job = Data.LEVELS[r.level].goal
 	if job == "light" then
 		hud.tip("light", "Follow the arrow and stay in the circle until the lantern burns")
@@ -1417,6 +1459,21 @@ function ON.fx(list)
 	end
 end
 ON.bags = setBags
+function ON.crew(C)
+	hud.setCrew(C)
+end
+function ON.doctor(list)
+	if check then
+		check.set(list)
+	end
+end
+function ON.toast(s)
+	hud.toast(s)
+end
+function ON.invited(q)
+	hud.invited(q)
+	play("bags")
+end
 function ON.took(i, items)
 	local b = bags and bags[i]
 	if b then
@@ -1426,7 +1483,7 @@ function ON.took(i, items)
 		for _, o in items do
 			table.insert(names, (Data.describe(o)))
 		end
-		hud.banner(table.concat(names, " + ", 1, min(2, #names)) .. (#names > 2 and ` + {#names - 2} more` or ""))
+		hud.banner(table.concat(names, " + ", 1, min(2, #names)) .. (#names > 2 and ` + {#names - 2} more` or ""), 0)
 	end
 	clearBags()
 	play("take")
@@ -1525,7 +1582,7 @@ local function drawThings(dt)
 	local k = 1 - math.exp(-14 * dt)
 	local people, count = {}, 0
 	for _, player in Players:GetPlayers() do
-		local r = rootOf(player)
+		local r = withMe(player) and rootOf(player)
 		if r then
 			table.insert(people, r.Position)
 		end
@@ -1922,6 +1979,10 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("aim", aimStep)
 	safe("leaders", leadStep)
 	if frame % 20 == 0 then
+		safe("others", hideOthers)
+		if check then
+			check.show(not hud.inRun)
+		end
 		safe("hats", drawHats)
 	end
 	flush()
