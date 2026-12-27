@@ -313,16 +313,16 @@ local function pose(m, base, joints)
 end
 local J, chain = {}, {} -- J: joint angles for the model being drawn, filled by Animate
 local function poseRig(m, base)
-	local g = m.rig
+	local g, n = m.rig, #moveParts
+	local ups, joints, rel, off = g.up, g.joint, g.rel, g.off
 	for i, p in m.parts do
-		local up, turn = g.up[i], J[g.joint[i]]
-		local at = (up == 0 and base or chain[up]) * g.rel[i]
+		local up, turn = ups[i], J[joints[i]]
+		local at = (up == 0 and base or chain[up]) * rel[i]
 		if turn then
 			at *= turn
 		end
 		chain[i] = at
-		table.insert(moveParts, p)
-		table.insert(moveTo, at * g.off[i])
+		moveParts[n + i], moveTo[n + i] = p, at * off[i]
 	end
 end
 
@@ -670,7 +670,7 @@ RunService.Stepped:Connect(function(_, dt) -- after the walk animation, before a
 		local shoulder = w.gun and (find(char, "RightUpperArm", "RightShoulder") or find(char, "Torso", "Right Shoulder"))
 		if shoulder then
 			local a = root.CFrame.LookVector
-			local kick = max(0, 0.1 - (now - w.t)) * 2.5
+			local kick = max(0, 1 - (now - w.t) / 0.18) ^ 2 * 0.3 -- up at once, and softly down again
 			if w.slide then -- the top of the gun jumps back with every shot
 				w.slide.weld.C0 = w.slide.at * CFrame.new(0, 0, -max(0, 0.12 - (now - w.t)) * 4)
 			end
@@ -714,7 +714,7 @@ function FX.pop(id)
 			chill(e.m, false)
 			burst(e.x, 3, e.z, COLD, 8, 22, 1.1)
 		end
-		table.insert(fallen, { m = e.m, x = e.x, z = e.z, rot = e.rot, t = now, style = id % 3, big = BOSS[e.kind], push = e.m.scale > 1.2 and 0.3 or 1 })
+		table.insert(fallen, { m = e.m, x = e.x, z = e.z, rot = e.rot, t = now, style = id % Animate.FALLS, big = BOSS[e.kind], push = e.m.scale > 1.2 and 0.3 or 1, f = e.f })
 	else
 		e = drop(id)
 	end
@@ -1763,12 +1763,13 @@ end, false, Enum.KeyCode.Q, Enum.KeyCode.Space, Enum.KeyCode.ButtonX, Enum.KeyCo
 local function plainPose(e, m) -- the simple part-built models, when Roblox does not allow meshes
 	local kind, s, at = e.kind, m.scale, CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
 	if ZOMBIE[kind] then
-		local f, b = sin(now * 9 * ZOMBIE[kind] + e.phase), sin(now * 12 + e.phase)
+		local step = e.gone / (1.5 * s) + e.phase -- legs go as fast as the street does
+		local f, b = sin(step) * min(1, e.v / 2), sin(now * 12 + e.phase)
 		local function swing(y, a)
 			return CFrame.new(0, y * s, 0) * CFrame.Angles(a, 0, 0) * CFrame.new(0, -y * s, 0)
 		end
 		local up = min(0, ((now - e.born) / 0.6 - 1) * 6 * s)
-		pose(m, at * CFrame.new(0, up + abs(e.dance and b or cos(now * 9)) * 0.3 * s, 0), { leg = swing(1.6, f * 0.75), leg2 = swing(1.6, -f * 0.75), arm = swing(3, e.dance and b - 1.5 or f * 0.1), arm2 = swing(3, e.dance and -b - 1.5 or -f * 0.1), body = CFrame.Angles(0.1, 0, f * 0.08) })
+		pose(m, at * CFrame.new(0, up + abs(e.dance and b or cos(step) * min(1, e.v / 2)) * 0.3 * s, 0), { leg = swing(1.6, f * 0.75), leg2 = swing(1.6, -f * 0.75), arm = swing(3, e.dance and b - 1.5 or f * 0.1), arm2 = swing(3, e.dance and -b - 1.5 or -f * 0.1), body = CFrame.Angles(0.1, 0, f * 0.08) })
 	else
 		local f = sin(now * 26 + e.phase) * 0.6
 		local wing = CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, f) * CFrame.new(0, -4.4, 0)
@@ -1792,6 +1793,7 @@ local function drawThings(dt)
 		count += 1
 	end
 	local skip = lite and count > 45 -- a big crowd on a phone: each zombie moves every second frame
+	local busy = count > 24 and not skip and dt < 0.025 -- the ones at the back get a new pose every second frame, and still move in every frame
 	for id, e in things do
 		if now - e.seen > 0.6 then -- gone, and we missed why
 			drop(id)
@@ -1864,7 +1866,7 @@ local function drawThings(dt)
 				end
 			end
 			table.clear(J)
-			poseRig(m, base * Animate.foe(J, e, e.still or now, e.still and 0 or dt + (e.owed or 0), near))
+			poseRig(m, base * Animate.foe(J, e, e.still or now, e.still and 0 or dt + (e.owed or 0), near, busy))
 			e.owed = nil
 			if e.under and e.kind ~= "sheet" and (e.soil or 0) < now then
 				e.soil = now + (lite and 0.24 or 0.12)
