@@ -3,14 +3,28 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const web = path.join(__dirname, '../../game'), out = path.join(__dirname, '../src/shared/Mesh');
 const warn = console.warn; console.warn = () => {}; const T = globalThis.THREE = require(path.join(web, 'three.min.js')); console.warn = warn;
-vm.runInThisContext(fs.readFileSync(path.join(web, 'models.js'), 'utf8') + '\n;globalThis.K = { GEO, LEAN, merge, P, box, ball, cyl, blob, tor, cap, lathe, solid, pip5 };');
-vm.runInThisContext(fs.readFileSync(path.join(__dirname, 'rigs.js'), 'utf8') .replace('const RIGS = {};', 'lean = true; const RIGS = {};') + '\n;lean = false; globalThis.RIGS_ = RIGS;');
-const { GEO, LEAN, merge, P, box, ball, cyl, blob, solid, pip5 } = K;
+// The shapes are built once as they are (zombies, floors) and a few times with finer building blocks (everything else, see tools/fine.js)
+const src = { models: fs.readFileSync(path.join(web, 'models.js'), 'utf8'), rigs: fs.readFileSync(path.join(__dirname, 'rigs.js'), 'utf8').replace('const RIGS = {};', 'lean = true; const RIGS = {};') };
+const studio = Q => {
+  let { models, rigs } = src;
+  if (Q) {
+    const swap = (from, to) => { if (!models.includes(from)) throw Error('models.js has changed: ' + from); models = models.replace(from, to); };
+    for (const k of ['ball', 'cap', 'tor', 'lathe', 'pip5']) swap(`const ${k} = (`, `const ${k} = FINE.${k}, ${k}0 = (`);
+    for (const k of ['box', 'cyl']) { swap(`function ${k}(`, `function ${k}0(`); models = `const ${k} = (...a) => FINE.${k}(...a);\n` + models; }
+    swap('if (lean) k = 2;', 'k = FINE.k;'); swap('n = seg(n);\n  const g', 'n = FINE.more(n, r);\n  const g');
+    models = models.replace('const T3 = THREE;', '').replace(/new T3\.TorusGeometry\(/g, 'FINE.torus(').replace(/new T3\.LatheGeometry\(\[/g, 'FINE.gore([').replace(/new T3\.ConeGeometry\(/g, 'FINE.cone('); rigs = rigs.replace(/new THREE\.TorusGeometry\(/g, 'FINE.torus(');
+    models = models.replace('function solid(', 'const FINE = MAKE(THREE, solid, ' + Q + ', (...a) => box0(...a));\nfunction solid(').replace(/^(const (?:box|cyl) = .*\n)+/, m => 'const T3 = THREE;\n' + m);
+  }
+  return vm.runInThisContext(`((MAKE) => {${models}\n${rigs}\nlean = false; return { GEO, LEAN, merge, P, box, ball, cyl, blob, tor, cap, lathe, solid, pip5, RIGS }; })`)(require('./fine.js'));
+};
+const plain = studio(0), { merge, P, box, blob, solid } = plain;
+const ROUGH = /^(walker|runner|brute|spitter|bomber|foreman|tyreking|lid|mole|coach|frost|ringmaster|trench|nurse|dj|gran|cook|frog|sheet|captain|queen|professor|mayor)\d?$/; // zombies and bosses
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 
 const clean = g => { const c = g.clone(); return c; };
-const icon = k => merge(GEO.icons[k], false);
 // name: [shape, studs per metre, { up: lift, turn, group: whole model rolls, at: [x,y,z] in metres that becomes the middle }]
+const shapes = ({ GEO, LEAN, merge, P, box, ball, cyl, blob, tor, cap, lathe, RIGS }) => {
+const icon = k => merge(GEO.icons[k], false);
 const L = {
   walker: [LEAN.walker, 2.9], runner: [LEAN.runner, 2.9], brute: [LEAN.brute, 2.9], spitter: [LEAN.spitter, 2.9], bomber: [LEAN.bomber, 2.9], foreman: [GEO.bossA, 2.9], tyreking: [GEO.bossB, 2.9],
   mower: [GEO.mower, 3.6], ball: [GEO.bowl, 3.5, { up: 1.75, group: 'roll' }], boombox: [GEO.boombox, 3.6], pigeon: [GEO.pigeon, 3.6, { up: 3.8, turn: -Math.PI / 2 }], gull: [GEO.gull, 5.2, { up: 3.8, turn: -Math.PI / 2 }],
@@ -31,6 +45,16 @@ const L = {
   car: [LEAN.car, 3.1], bus: [GEO.bus, 4], van: [LEAN.van, 3.7], tree: [GEO.tree, 3.5], palm: [LEAN.palm, 3.9], pine: [LEAN.pine, 3.6], balloons: [GEO.balloons, 3.3], lamp: [GEO.lamp, 3.3], bench: [GEO.bench, 3.1], umbrella: [GEO.umbrella, 3.3], snowman: [LEAN.snowman, 2.8], stall: [LEAN.stall, 3.3], hydrant: [GEO.hydrant, 3.2], planter: [LEAN.planter, 3.1], barrier: [LEAN.barrier, 3.6], bulbs: [LEAN.bulbs, 3.9], tower: [LEAN.tower, 3.4],
   ...Object.fromEntries([0, 1, 2, 3, 5].map(i => ['shop' + i, [GEO['shop' + i], 3.8]])), mark0: [GEO.shopMark0, 3.8], mark1: [GEO.shopMark1, 3.8], mark2: [GEO.shopMark2, 3.8], mark4: [GEO.shopMark4, 3.8], wheel: [LEAN.wheel, 3.8], cabin: [LEAN.cabin, 3.8],
 };
+// ---------- Jointed models take the place of the web ones ----------
+const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, hose: 2.4, lantern: 3, stand: 3.3, fountain: 3.2, boat: 3.3, carousel: 3.2, container: 3, gazebo: 3.1, tramp: 2.75, kite: 2.9, vacuum: 3, bee: 3.2, spark: 2.8, medal: 2.8, puddle: 2.75, ticker: 2.7, yarn: 3.4, bubble: 2.8, cheese: 3.5, brolly: 3.2, steps: 2.9, hatmayor: 1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown', 'stars', 'disco', 'cake', 'trophy'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
+Object.assign(SCALE, { cornerisle: 1, cornergreen: 1, cornerhouse: 3.05, puff: 3, postbox: 2.5, growa: 2.3, growb: 2.3, growc: 2.3, growd: 2.3, plinth: 2.6, bigduck: 2.7, hedgie: 2.8 }); // your corner
+for (const [name, { geo, joints }] of Object.entries(RIGS)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }), ...(name === 'snowball' && { up: 2.7, group: 'roll' }), ...(name === 'yarn' && { up: 2.2, group: 'roll' }), ...(name === 'cheese' && { up: 4, group: 'roll' }), ...((name === 'star' || name === 'rocket' || name === 'record' || name === 'bee' || name === 'spark' || name === 'medal' || name === 'bubble') && { up: 2.2 }) }];
+
+L.workgloves = [merge([...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateZ(0.12); geo.translate(-0.42, 0, 0); return { ...q, geo }; }), ...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateY(Math.PI); geo.rotateZ(-0.12); geo.translate(0.42, 0, -0.1); return { ...q, geo }; })], false), 2.6];
+
+return L;
+};
+const L = shapes(plain);
 
 // ---------- The ground of each street, in studs ----------
 let seed = 7; const R = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (a - b) * (seed / 2147483647); };
@@ -113,12 +137,13 @@ LOOKS.forEach((c, i) => {
   }
 });
 
-// ---------- Jointed models take the place of the web ones ----------
-const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, hose: 2.4, lantern: 3, stand: 3.3, fountain: 3.2, boat: 3.3, carousel: 3.2, container: 3, gazebo: 3.1, tramp: 2.75, kite: 2.9, vacuum: 3, bee: 3.2, spark: 2.8, medal: 2.8, puddle: 2.75, ticker: 2.7, yarn: 3.4, bubble: 2.8, cheese: 3.5, brolly: 3.2, steps: 2.9, hatmayor: 1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown', 'stars', 'disco', 'cake', 'trophy'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
-Object.assign(SCALE, { cornerisle: 1, cornergreen: 1, cornerhouse: 3.05, puff: 3, postbox: 2.5, growa: 2.3, growb: 2.3, growc: 2.3, growd: 2.3, plinth: 2.6, bigduck: 2.7, hedgie: 2.8 }); // your corner
-for (const [name, { geo, joints }] of Object.entries(RIGS_)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }), ...(name === 'snowball' && { up: 2.7, group: 'roll' }), ...(name === 'yarn' && { up: 2.2, group: 'roll' }), ...(name === 'cheese' && { up: 4, group: 'roll' }), ...((name === 'star' || name === 'rocket' || name === 'record' || name === 'bee' || name === 'spark' || name === 'medal' || name === 'bubble') && { up: 2.2 }) }];
-
-L.workgloves = [merge([...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateZ(0.12); geo.translate(-0.42, 0, 0); return { ...q, geo }; }), ...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateY(Math.PI); geo.rotateZ(-0.12); geo.translate(0.42, 0, -0.1); return { ...q, geo }; })], false), 2.6];
+// ---------- Finer versions ----------
+const LIMIT = {}, limit = (n, names) => names.split(' ').forEach(k => { LIMIT[k] = n; }); // triangles; the rest gets 1500
+limit(1000, 'coin crate star glob meal parcel bee spark medal soda pot record goldkey woodkey coffee battery fuel powder shoes vest kit hardhat lunchbox toolbelt workgloves toolbox cabin telescope board');
+limit(1200, 'bag chute lamp hydrant bench barrier bulbs rocket ball lantern hose tower');
+limit(2500, 'mark0 mark1 mark2 mark4 kite growd'); limit(5600, 'van boat'); limit(4600, 'bus'); limit(3600, 'nail wheel gazebo fountain tramp palm'); limit(2800, 'stand stall snowman container umbrella balloons pond'); limit(4000, 'robot'); limit(6200, 'carousel'); limit(5400, 'shop0 shop1 shop2 shop3 shop5');
+const finer = [1.35, 1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.34].map(q => shapes(studio(q)));
+for (const name of Object.keys(L)) if (!ROUGH.test(name) && !/^(road|pave|yard|cornerisle|cornergreen)/.test(name)) L[name] = finer.map(f => f[name]).find(f => f[0].index.count / 3 <= (LIMIT[name] || 1500)) || L[name];
 
 // ---------- Writing ----------
 let total = 0, tris = 0; const heavy = [];
@@ -151,5 +176,6 @@ for (const [name, [geo, scale, o = {}]] of Object.entries(L)) {
   }
   if (o.joints) heavy.push(name + ' ' + mine); const text = `-- Made by tools/export-models.js. Do not edit by hand.\nreturn {\n${rows.join('\n')}\n}\n`; total += text.length; if (text.length > 190000) console.log('big', name, text.length); fs.writeFileSync(path.join(out, name + '.luau'), text);
 }
+if (process.env.SHOW) console.log(Object.entries(L).filter(([k]) => !ROUGH.test(k)).map(([k, [g]]) => k + ' ' + g.index.count / 3 + (finer.findIndex(f => f[k]?.[0] === g) + 1 || '-').toString().padStart(3, '/')).join('  '));
 console.log(Object.keys(L).length + ' models, ' + tris + ' triangles, ' + Math.round(total / 1024) + ' KB');
 console.log('jointed: ' + heavy.join(', '));
