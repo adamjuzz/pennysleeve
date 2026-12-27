@@ -7,7 +7,9 @@
 #   3. the shade where things meet is baked into the colours, so nothing looks pasted on
 # The files in src/shared/Mesh keep their format and joints; only the shape and colours get better.
 import base64, glob, math, os, re, struct, sys
-from multiprocessing import Pool
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
+from multiprocessing import get_context
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector
@@ -15,6 +17,8 @@ from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, '../src/shared/Mesh')
+sys.path.insert(0, HERE)
+import blender_people as people  # zombies and bosses are made there
 GROUND = re.compile(r'^(road|pave|yard|corner|mark|shop)')  # floors and houses: only the shade
 CROWD = set('walker walker2 walker3 walker4 runner runner2 runner3 brute spitter bomber lid mole coach trench nurse gran cook frog sheet'.split())  # there are dozens of these at a time
 PLAIN = {'crate', 'piano', 'bus', 'boat'}
@@ -216,7 +220,7 @@ def shade(pieces, floor):
             open_ = 1 - lost / all_
             down = 0.93 + 0.07 * min(1, max(0, (v[1] - low) / (span * 0.35))) if floor else 1
             out[i] = (0.5 + 0.5 * open_ ** 0.8) * down * (0.97 + 0.05 * max(-0.6, nn[1]))
-        q['ao'] = np.minimum(1, out)
+        q['ao'] = np.clip(out, q.get('least', 0), 1)
 
 
 def one(path):
@@ -230,7 +234,11 @@ def one(path):
         MOVE = 0.45
     pieces, before = [], 0
     flat, crowd = bool(GROUND.match(name)), name in CROWD
-    for row in rows:
+    folk = name in people.names()
+    if folk:
+        before = sum(len(read(re.search(r'data = "([^"]*)"', r).group(1))[3]) for r in rows)
+        pieces, _ = people.build(name, {re.search(r'joint = "(\w+)"', r).group(1): r for r in rows})
+    for row in rows if not folk else []:
         num = lambda k: float(re.search(r'\b%s = (-?[\d.e-]+)' % k, row).group(1))
         P, N, C, F, pal = read(re.search(r'data = "([^"]*)"', row).group(1))
         P = P * num('half') / 32000
@@ -357,9 +365,19 @@ if __name__ == '__main__':
     names = sys.argv[1:]
     paths = [os.path.join(DIR, n + '.luau') for n in names] or sorted(glob.glob(DIR + '/*.luau'))
     a = b = 0
-    with Pool(int(os.environ.get('JOBS', min(4, os.cpu_count() or 1))), maxtasksperchild=20) as pool:
-        for name, x, y in pool.imap_unordered(one, paths):
-            a, b = a + x, b + y
-            if names or y > 6000:
-                print(name, x, '->', y)
+    left = {os.path.basename(p)[:-5]: p for p in paths}
+    for again in range(4):  # Blender sometimes falls over: whatever is missing then is made in a fresh process
+        try:
+            with ProcessPoolExecutor(int(os.environ.get('JOBS', min(4, os.cpu_count() or 1))), mp_context=get_context('spawn'), max_tasks_per_child=20) as pool:
+                for job in as_completed([pool.submit(one, p) for p in left.values()]):
+                    name, x, y = job.result()
+                    left.pop(name)
+                    a, b = a + x, b + y
+                    if names or y > 6000:
+                        print(name, x, '->', y, flush=True)
+        except BrokenProcessPool:
+            print('again:', len(left), 'left')
+        if not left:
+            break
+    assert not left, 'not made: ' + ' '.join(left)
     print(len(paths), 'models,', a, 'triangles before,', b, 'after')

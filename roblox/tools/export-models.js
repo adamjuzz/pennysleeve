@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const web = path.join(__dirname, '../../game'), out = path.join(__dirname, '../src/shared/Mesh');
 const warn = console.warn; console.warn = () => {}; const T = globalThis.THREE = require(path.join(web, 'three.min.js')); console.warn = warn;
 vm.runInThisContext(fs.readFileSync(path.join(web, 'models.js'), 'utf8') + '\n;globalThis.K = { GEO, LEAN, merge, P, box, ball, cyl, blob, tor, cap, lathe, solid, pip5 };');
-vm.runInThisContext(fs.readFileSync(path.join(__dirname, 'rigs.js'), 'utf8') .replace('const RIGS = {};', 'lean = true; const RIGS = {};') + '\n;lean = false; globalThis.RIGS_ = RIGS;');
+vm.runInThisContext(fs.readFileSync(path.join(__dirname, 'rigs.js'), 'utf8') .replace('const RIGS = {};', 'lean = true; const RIGS = {};') + '\n;lean = false; globalThis.RIGS_ = RIGS; globalThis.PEOPLE_ = PEOPLE;');
 const { GEO, LEAN, merge, P, box, ball, cyl, blob, solid, pip5 } = K;
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 
@@ -121,6 +121,7 @@ for (const [name, { geo, joints }] of Object.entries(RIGS_)) L[name] = [geo, SCA
 L.workgloves = [merge([...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateZ(0.12); geo.translate(-0.42, 0, 0); return { ...q, geo }; }), ...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateY(Math.PI); geo.rotateZ(-0.12); geo.translate(0.42, 0, -0.1); return { ...q, geo }; })], false), 2.6];
 
 // ---------- Writing ----------
+fs.writeFileSync(path.join(__dirname, 'people.json'), JSON.stringify(PEOPLE_)); // for tools/blender_people.py
 let total = 0, tris = 0; const heavy = [];
 for (const [name, [geo, scale, o = {}]] of Object.entries(L)) {
   const g = clean(geo); if (o.at) g.translate(-o.at[0], -o.at[1], -o.at[2]); if (o.turn) g.rotateY(o.turn);
