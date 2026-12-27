@@ -291,9 +291,9 @@ Data.FOES = {
 	captain = { hp = 10000, sp = 8.5, dmg = 12.5, r = 4.2, xp = 0, heavy = true, boss = "Captain Soggy", moves = { "anchor", "cannons", "tide" } },
 	queen = { hp = 10000, sp = 10, dmg = 15, r = 3.8, xp = 0, heavy = true, boss = "Madame Honeywax", moves = { "swarm", "comb", "charge" } },
 	professor = { hp = 11000, sp = 8, dmg = 11, r = 3.8, xp = 0, heavy = true, boss = "Professor Sparks", moves = { "zap", "arms", "vanish" } },
-	gong = { hp = 12000, sp = 7.5, dmg = 15, r = 4.2, xp = 0, heavy = true, boss = "Grandpa Gong", moves = { "hands", "chime", "gong" } },
-	purl = { hp = 12000, sp = 8, dmg = 15, r = 4.2, xp = 0, heavy = true, boss = "Auntie Purl", moves = { "yarn", "stitch", "cage" } },
-	suds = { hp = 12000, sp = 8.5, dmg = 15, r = 4.4, xp = 0, heavy = true, boss = "Duchess Suds", moves = { "bubbles", "spin", "socks" } },
+	gong = { hp = 12000, sp = 7.5, dmg = 24, r = 4.2, xp = 0, heavy = true, boss = "Grandpa Gong", moves = { "hands", "chime", "gong" } },
+	purl = { hp = 12000, sp = 8, dmg = 24, r = 4.2, xp = 0, heavy = true, boss = "Auntie Purl", moves = { "yarn", "stitch", "cage" } },
+	suds = { hp = 12000, sp = 8.5, dmg = 24, r = 4.4, xp = 0, heavy = true, boss = "Duchess Suds", moves = { "bubbles", "spin", "socks" } },
 	mayor = { hp = 14000, sp = 8.5, dmg = 20, r = 4.8, xp = 0, heavy = true, boss = "Mayor Mould", moves = { "decree", "stamps", "medals", "crowd" } },
 }
 
@@ -353,7 +353,7 @@ for i = 1, 20 do
 	if B.goal == "boss" then
 		L.alive = 70
 		L.boss = ({ "gong", "purl", "suds", "mayor" })[i // 5]
-		L.bossHp = 20000 + i * 1200
+		L.bossHp = (20000 + i * 1200) * (L.boss == "mayor" and 1 or 1.8) -- on their own, so they last a little longer
 	elseif B.goal == "survive" then
 		L.need = math.min(150, B.need + 25)
 	end
