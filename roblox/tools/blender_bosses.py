@@ -56,6 +56,79 @@ def noise(p, k, seed=0):
     return (np.sin(p[:, 0] * k + seed) * np.cos(p[:, 1] * k * 1.13 + seed * 2.1) + np.sin(p[:, 2] * k * 0.94 + p[:, 0] * k * 0.5 + seed * 0.7) * np.cos(p[:, 1] * k * 0.71 + seed)) * 0.5
 
 
+# ---------- worn things ----------
+def zig(x):
+    """A zigzag from -1 to 1, once every 2 pi: torn edges have points, not waves."""
+    return 2 * np.abs(2 * (x / (2 * PI) - np.floor(x / (2 * PI) + 0.5))) - 1
+
+
+def crease(x):
+    """A fold with a sharp ridge and a wide valley, 0 to 1."""
+    return 1 - np.abs(np.sin(x / 2))
+
+
+def round_(p, z0=0.0):
+    return np.arctan2(p[:, 0], p[:, 2] - z0)
+
+
+def creased(f, amp=0.02, seed=0, y0=-9, y1=9, k=52, slant=0.7):
+    """Sharp folds across a body, between two heights."""
+    return lambda p: f(p) - amp * (crease((p[:, 1] + np.abs(p[:, 0]) * slant + 0.03 * np.sin(p[:, 2] * 9 + seed)) * k + seed) - 0.3) * step(y0, y0 + 0.08, p[:, 1]) * (1 - step(y1 - 0.08, y1, p[:, 1]))
+
+
+def hung(f, amp=0.03, n=8, seed=0, y0=0.0, y1=1.0):
+    """Sharp folds that hang down and open below."""
+    return lambda p: f(p) - amp * (crease(round_(p) * n + 1.6 * np.sin(p[:, 1] * 6 + seed)) - 0.35) * step(y1, y0, p[:, 1])
+
+
+def ragged(y, amp=0.05, n=7, seed=0):
+    """How far a place is below a torn lower edge at height y: use it with smax."""
+    return lambda p: (y + amp * zig(round_(p) * n + seed) * (0.6 + 0.4 * np.sin(round_(p) * 2 + seed)) - p[:, 1]) * 0.7
+
+
+def dented(f, spots):
+    """Dents in tin and felt: [[x, y, z, radius, depth], ...]."""
+    q = A(spots, float)
+    return lambda p: f(p) + sum(d * np.exp(-((p - [x, y, z]) ** 2).sum(1) / (r * r)) for x, y, z, r, d in q)
+
+
+def worn(col, stain, amount=0.6, seed=0, k=14):
+    """A colour with stains, rust or moss in patches."""
+    return lambda V: rgb(col) + (rgb(stain) - rgb(col)) * (amount * step(0.1, 0.55, noise(V, k, seed)))[:, None]
+
+
+def tears(k, joint, f, spots, lo, hi, skin=None, bones=True, th=0.03, want=420, cells=56, seed=0):
+    """Holes in cloth with ribs under them. spots: [[angle, height, half width in radians, half height], ...]. Gives the cloth with its holes, and
+    adds what is under it. Also gives a function that darkens a colour around the holes."""
+    skin = skin or k.o['skin']
+    deep = mix(dim(skin, 0.42), '#2b1f3a', 0.35)
+    rib = lambda p: crease((p[:, 1] - np.abs(p[:, 0]) * 0.32 + 0.1 * np.clip(p[:, 2], 0, 1)) * 2 * PI / 0.1) * (1 if bones else 0)
+    inner = lambda p: f(p) + th + 0.014 - 0.03 * rib(p)
+    def hole(p):
+        d = np.full(len(p), 9.0)
+        for i, (a0, y, wa, hh) in enumerate(spots):
+            u, v = ((round_(p) - a0 + PI) % (2 * PI) - PI) / wa, (p[:, 1] - y) / hh
+            d = np.minimum(d, (np.hypot(u, v) - 1 - 0.3 * zig(np.arctan2(v, u) * 6 + seed + i)) * hh * 0.8)
+        return d
+    near = lambda p: np.maximum(inner(p), hole(p) - 0.05)  # only where it can be seen
+    k.soft(joint, near, lo, hi, lambda V: deep + (mix(BONE, skin, 0.2) - deep) * step(0.3, 0.75, rib(V))[:, None] if bones else np.tile(rgb(skin) * 0.85, (len(V), 1)), want, cells, '')
+    dark = lambda V: (1 - 0.55 * (1 - step(0.0, 0.035, hole(V))))[:, None]
+    return (lambda p: smax(f(p), -np.maximum(hole(p), -(inner(p) + 0.014)), 0.006)), dark
+
+
+def seam(k, joint, f, pts, col=INK, n=5, long=0.045, r=0.009, z0=0.0):
+    """Stitches along a line of [angle, height] on a field."""
+    p = A(pts, float)
+    t = np.linspace(0, len(p) - 1, n)
+    q = np.stack([np.interp(t, np.arange(len(p)), p[:, i]) for i in (0, 1)], 1)
+    P = onto(f, q[:, 0], q[:, 1], z0)
+    N = unit(slope(f, P, 0.012))
+    run = unit(np.gradient(P, axis=0))
+    for i in range(n):
+        s_ = unit(np.cross(N[i], run[i])) * long
+        k.tube(joint, [[*(P[i] - s_ - N[i] * 0.004), r], [*(P[i] + N[i] * r * 1.4), r * 1.2], [*(P[i] + s_ - N[i] * 0.004), r]], col, 1, 4)
+
+
 class Kit:
     def __init__(s, name, o, joints, S):
         s.o, s.joints, s.S = o, joints, list(S)
@@ -181,8 +254,8 @@ class Kit:
         s.spin(joint, [[0, -0.02], [r, -0.02], [r, th * 0.7], [r * 0.86, th], [0, th]], col, p, n, R=R @ rot(PI / 2))
 
     # ---------- parts of clothes ----------
-    def sleeve(s, col, r0=None, elbow=None, wrist=None, cuff=None, cuff_r=1.35, cuff_h=0.11, end=0.03, puff=0.0, dark=0.9, trim=None):
-        """A long sleeve that bends: a round elbow on both sides, folds, and a turned-up cuff."""
+    def sleeve(s, col, r0=None, elbow=None, wrist=None, cuff=None, cuff_r=1.35, cuff_h=0.11, end=0.03, puff=0.0, dark=0.9, trim=None, torn=0.0):
+        """A long sleeve that bends: a round elbow on both sides, folds, and a turned-up cuff. torn: how deep the lower edge is torn; also makes the folds sharp."""
         o = s.o
         r0, re, rw = r0 or o['at'] * 1.2, elbow or max(o['at'], o['ft']) * 1.16, wrist or o['ft'] * 1.18
         for k, g in SIDES:
@@ -192,6 +265,8 @@ class Kit:
             s.drop('arm' + k, 'Soft')
             top = join(0.07, ell(a + [g * 0.0, -0.005, 0], r0 * A([1.1, 1.08, 1.1])), ell(a + [g * r0 * 0.12, -o['al'] * 0.38, 0.005], [r0 * (1 + puff), o['al'] * 0.42, r0 * (1.02 + puff)]), cone(a, e, r0 * 0.95, re))
             f1 = lambda p, top=top, e=e, a=a, g=g: top(p) - 0.009 * np.sin(p[:, 1] * 44 + (p[:, 0] - e[0]) * g * 22 + p[:, 2] * 9) * step(a[1] - 0.05, a[1] - 0.12, p[:, 1]) * step(e[1] + 0.02, e[1] + 0.1, p[:, 1])
+            if torn:
+                f1 = creased(top, 0.024, g, a[1] - o['al'] * 1.1, a[1] + 0.02, 58, 0.5 * g)
             R = r0 * (1.25 + puff) + 0.02
             lo, hi = np.minimum(a, e) - [R, re + 0.02, R], np.maximum(a, e) + [R, r0 * 1.15 + 0.02, R]
             s.soft('arm' + k, f1, lo, hi, c, 210, 38, calm=(e, re * 1.7))
@@ -201,6 +276,8 @@ class Kit:
             s.hand(k, y1 + 0.05)
             low = join(0.05, cone(e, w, re * 0.94, rw), ell(e + [g * re * 0.12, -o['fl'] * 0.34, -0.01], [re * 0.98, o['fl'] * 0.32, re * 1.0]))
             f2 = lambda p, low=low, y1=y1, w=w, g=g: smax(low(p) - 0.008 * np.sin(p[:, 1] * 50 - (p[:, 0] - w[0]) * g * 26) * step(w[1] + o['fl'] * 0.75, w[1] + o['fl'] * 0.45, p[:, 1]), y1 - p[:, 1], 0.012)
+            if torn:
+                f2 = lambda p, q=creased(low, 0.024, g + 2, w[1], e[1], 62, 0.6 * g), y1=y1, w=w, g=g: smax(q(p), (y1 + torn * (0.6 + 0.8 * zig(np.arctan2(p[:, 0] - w[0], p[:, 2] - w[2]) * 6 + g)) - p[:, 1]) * 0.7, 0.006)
             s.soft('fore' + k, f2, [e[0] - re * 1.4, y1 - 0.02, e[2] - re * 1.4], [e[0] + re * 1.4, e[1] + re + 0.02, e[2] + re * 1.4], c, 190, 34, calm=(e, re * 1.7))
             if cuff:
                 q = rw * cuff_r
@@ -214,9 +291,9 @@ class Kit:
         e, w, n = s.arms[k][1], s.wy, s.o['hand']
         for i, q in enumerate(s.S):
             if q.joint == 'fore' + k and q.tag == 'limb':
-                s.S[i] = Soft('fore' + k, lambda p, f=q.f: smax(f(p), p[:, 1] - top, 0.01), [e[0] - n, w - n * 2.25, e[2] - n * 1.1], [e[0] + n, top + 0.02, e[2] + n * 1.4], q.col, 300, 44)
+                s.S[i] = Soft('fore' + k, lambda p, f=q.f: smax(f(p), p[:, 1] - top, 0.01), [e[0] - n * 1.1, w - n * 2.9, e[2] - n * 1.25], [e[0] + n * 1.1, top + 0.02, e[2] + n * 1.5], q.col, 420, 62)
 
-    def short(s, col, r0=None, reach=0.62, flare=1.3, roll=True):
+    def short(s, col, r0=None, reach=0.62, flare=1.3, roll=True, torn=0.0):
         """A short sleeve with a rolled edge that belongs to it."""
         o = s.o
         r0 = r0 or o['at'] * 1.22
@@ -229,6 +306,9 @@ class Kit:
             def g_(p, f=f, m=m, y1=y1, g=g):
                 b = np.arctan2(p[:, 0] - m[0], p[:, 2] - m[2])
                 d = f(p) - 0.009 * np.cos(b * 5 + g) * step(a[1], y1, p[:, 1])
+                if torn:
+                    d = f(p) - 0.026 * (crease(b * 6 + p[:, 1] * 24 + g) - 0.3) * step(a[1] + 0.05, y1, p[:, 1])
+                    return smax(d, (y1 + torn * (0.5 + 0.8 * zig(b * 6 + g * 2)) - p[:, 1]) * 0.7, 0.006)
                 d = smax(d, y1 - p[:, 1], 0.02)
                 if roll:
                     d = smin(d, np.hypot(np.hypot(p[:, 0] - m[0], p[:, 2] - m[2]) - r0 * flare * 0.94, (p[:, 1] - y1 - 0.03 - 0.01 * np.sin(b * 2)) * 0.8) - 0.03, 0.03)
@@ -1363,5 +1443,7 @@ def zigzag(q, r):
     return rings(P, N)
 
 
+# Other numbers for the body: see tune() in blender_crowd.py and build() in blender_people.py
+TUNE = {}
 BOSSES = dict(foreman=foreman, tyreking=tyreking, frost=frost, ringmaster=ringmaster, dj=dj, captain=captain, queen=queen, professor=professor,
               gong=gong, purl=purl, suds=suds, mayor=mayor)
