@@ -15,6 +15,7 @@
 - `src/shared/Store.luau`: what is sold for Robux. Paste the ids from the Creator Dashboard here.
 - `src/server/Sim.luau`: the rules of a run. `Main.server.luau`: players, saving, messages.
 - Every player or team has a game of their own ("rooms" in `Main.server.luau`); up to `Data.TEAM` people in one.
+- `src/shared/Corner.luau`: "Your corner", the place of your own between runs: what can stand there (`Corner.THINGS`; every boss in the album gets a statue by itself), the plant, "Nice!". `src/server/Corners.luau` knows who is in whose corner, `src/client/CornerView.luau` draws it, `CornerParts.luau` has the simple models. `lune run test/play OUTDIR 5 1 844 390 touch smooth corner` makes pictures of it.
 - `src/server/Track.luau`: what is sent to Roblox Analytics. `Doctor.luau` and `src/client/Check.luau`: the checklist in Studio.
 - `src/client/Main.client.luau`: drawing, camera, sound. `Hud.luau`: menus and bars.
 
@@ -22,13 +23,13 @@ You can edit scripts in Studio directly. To rebuild the place from these files i
 
 The smooth models work in Studio straight away. In a published game the owner must be ID verified and turn on "Allow Mesh / Image APIs" in Game Settings > Security. The Output window says whether they are on, and why not.
 
-Checks, run from this folder: `lune run test/server 1` (also 2 to 23), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty; put `MAXED=1 ENCORE=5` in front to play an encore with the best gear), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
+Checks, run from this folder: `lune run test/server 1` (also 2 to 23, 26, `26s` and 27), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty; put `MAXED=1 ENCORE=5` in front to play an encore with the best gear), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
 
 Saving needs a published place. To test it in Studio, turn on "Enable Studio Access to API Services" in Game Settings > Security.
 
 ## Music and sounds
 
-- `audio/` holds four songs, two jingles and 26 sounds, all made for this game by `python3 tools/make-audio.py` (needs numpy and ffmpeg; `--check` measures the files).
+- `audio/` holds four songs, two jingles and 28 sounds, all made for this game by `python3 tools/make-audio.py` (needs numpy and ffmpeg; `--check` measures the files).
 - Roblox only plays uploaded files. Upload them and paste their ids in `src/shared/Audio.luau`, which says how. Until then the game plays small tunes on Roblox's own sounds.
 - `src/client/Music.luau` picks the song and fades between them. `lune run test/music` checks it.
 

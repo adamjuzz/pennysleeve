@@ -48,6 +48,8 @@ Audio.SFX = {
 	win = { id = 0, volume = 0.45 }, -- only heard while jingle_win is 0
 	lose = { id = 0, volume = 0.45 }, -- somebody is down, or a boss turns up
 	up = { id = 0, volume = 0.4 },
+	tune = { id = 0, volume = 0.3 }, -- the music box in your corner
+	quack = { id = 0, volume = 0.35 },
 }
 
 return Audio

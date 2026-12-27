@@ -7,6 +7,7 @@ local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
 local Extra = require(Shared.Extra)
+local Corner = require(Shared.Corner)
 local Pages = require(script.Parent:WaitForChild("Pages"))
 local Words = require(Shared.Words)
 local Market = game:GetService("MarketplaceService")
@@ -67,10 +68,10 @@ function Hud.icon(name, parent, props, bg)
 	Hud.fill(v, name)
 	return v
 end
-function Hud.fill(v, name)
+function Hud.fill(v, name, tint)
 	v:ClearAllChildren()
 	round(v, 8)
-	local m = Models.build(name, 1, v)
+	local m = Models.build(name, 1, v, tint)
 	local lo, hi = Vector3.new(1e9, 1e9, 1e9), Vector3.new(-1e9, -1e9, -1e9)
 	for i, p in m.parts do
 		local at, half = m.offs[i].Position, p.Size.Magnitude * (m.smooth and 0.3 or 0.36)
@@ -343,13 +344,17 @@ function Hud.new(send)
 		self.level += 1
 		showLevel()
 	end)
-	local playBtn = button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(256, 64), Text = "Play", TextSize = 36 }, function()
+	local playBtn = button(home, { Position = UDim2.fromOffset(0, 242), Size = UDim2.fromOffset(186, 64), Text = "Play", TextSize = 36 }, function()
 		if self.profile then
 			send("play", Extra.join(self.level, more.encore))
 		end
 	end)
 	local nextSub, nextPage
-	local nextBtn = button(home, { Position = UDim2.fromOffset(0, 316), Size = UDim2.fromOffset(212, 30), Text = "", TextSize = 13, BackgroundColor3 = Color3.fromHex("a8dc86"), Visible = false }, function()
+	local nextBtn = button(home, { Position = UDim2.fromOffset(0, 316), Size = UDim2.fromOffset(302, 30), Text = "", TextSize = 13, BackgroundColor3 = Color3.fromHex("a8dc86"), Visible = false }, function()
+		if nextPage == "Corner" then
+			send("corner")
+			return
+		end
 		if nextSub then
 			self.pickSub(nextSub)
 		end
@@ -357,8 +362,8 @@ function Hud.new(send)
 			open(nextPage)
 		end
 	end)
-	local homeNote = label(home, 0, 314, 214, 34, "Loading your progress", 13, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT })
-	local soundBtn = button(home, { Position = UDim2.fromOffset(220, 316), Size = UDim2.fromOffset(88, 30), Text = "Sound on", TextSize = 14, BackgroundColor3 = SAND }, function()
+	local homeNote = label(home, 0, 314, 304, 34, "Loading your progress", 13, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT })
+	local soundBtn = button(home, { Position = UDim2.fromOffset(314, 316), Size = UDim2.fromOffset(88, 30), Text = "Sound on", TextSize = 14, BackgroundColor3 = SAND }, function()
 		send("sound")
 	end)
 	self.invite = button(home, { Position = UDim2.fromOffset(314, 316), Size = UDim2.fromOffset(88, 30), Text = "Invite", TextSize = 14, BackgroundColor3 = Color3.fromHex("bfe3f0"), Visible = false }, function()
@@ -369,15 +374,24 @@ function Hud.new(send)
 
 	-- All night: endless, with the world's longest nights
 	pages.Night = make("Frame", { Name = "Night", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
-	local nightBtn = button(home, { Position = UDim2.fromOffset(264, 277), Size = UDim2.fromOffset(138, 29), Text = "All night", TextSize = 16, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
+	local nightBtn = button(home, { Position = UDim2.fromOffset(302, 242), Size = UDim2.fromOffset(100, 29), Text = "All night", TextSize = 14, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
 		open("Night")
 	end)
+	-- Your corner: a place of your own to walk around in (CornerView.luau)
+	local cornerBtn = button(home, { Position = UDim2.fromOffset(302, 277), Size = UDim2.fromOffset(100, 29), Text = "Your corner", TextSize = 14, BackgroundColor3 = Color3.fromHex("a8dc86") }, function()
+		if self.profile and self.profile.level < Corner.FROM then
+			self.toast(`Opens at level {Corner.FROM}`)
+		else
+			send("corner")
+		end
+	end)
+	local cornerDot = edge(box(cornerBtn, { Position = UDim2.new(1, -12, 0, -4), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = RED, Visible = false }, 7), 2)
 	-- Your team: who is in it, who else is here, and looking for someone to play with
 	pages.Team = make("Frame", { Name = "Team", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
 	local SKY = Color3.fromHex("bfe3f0")
 	self.invite.Parent = pages.Team
 	self.invite.Position, self.invite.Size, self.invite.Text, self.invite.TextSize = UDim2.fromOffset(264, 302), UDim2.fromOffset(138, 44), "Ask friends", 17
-	local teamBtn = button(home, { Position = UDim2.fromOffset(314, 316), Size = UDim2.fromOffset(88, 30), Text = "Team", TextSize = 14, BackgroundColor3 = SKY }, function()
+	local teamBtn = button(home, { Position = UDim2.fromOffset(194, 277), Size = UDim2.fromOffset(100, 29), Text = "Team", TextSize = 14, BackgroundColor3 = SKY }, function()
 		open("Team")
 	end)
 	label(pages.Team, 0, 0, 402, 30, "Your team", 26, PLUM)
@@ -444,7 +458,9 @@ function Hud.new(send)
 		end
 	end
 	-- A short message on top of the menu, and the question when somebody invites you
-	local toast = edge(round(text(menu, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(330, 38), BackgroundTransparency = 0, BackgroundColor3 = INK, TextSize = 16, Visible = false, ZIndex = 30 }), 12), 3)
+	local news = make("Frame", { Name = "News", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 40 }, gui) -- messages: over the menu, and over your corner when you are there
+	local nscale = make("UIScale", { Scale = 1 }, news)
+	local toast = edge(round(text(news, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(330, 38), BackgroundTransparency = 0, BackgroundColor3 = INK, TextSize = 16, Visible = false, ZIndex = 30 }), 12), 3)
 	local toastId = 0
 	function self.toast(s)
 		if self.inRun then
@@ -460,7 +476,7 @@ function Hud.new(send)
 			end
 		end)
 	end
-	local askBox = edge(box(menu, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(360, 108), BackgroundColor3 = PAPER, Visible = false, ZIndex = 31 }, 16), 4)
+	local askBox = edge(box(news, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(360, 108), BackgroundColor3 = PAPER, Visible = false, ZIndex = 31 }, 16), 4)
 	local askText = label(askBox, 12, 8, 336, 42, "", 17, INK, { TextWrapped = true })
 	local waiting = {} -- invites you have not answered; one is shown at a time
 	local function nextAsk()
@@ -499,7 +515,7 @@ function Hud.new(send)
 	end
 	-- Today: the daily challenge
 	pages.Today = make("Frame", { Name = "Today", Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, panel)
-	local todayBtn = button(home, { Position = UDim2.fromOffset(264, 242), Size = UDim2.fromOffset(138, 29), Text = "Daily challenge", TextSize = 14, BackgroundColor3 = Color3.fromHex("ff9a3d") }, function()
+	local todayBtn = button(home, { Position = UDim2.fromOffset(194, 242), Size = UDim2.fromOffset(100, 29), Text = "Daily challenge", TextSize = 12.5, BackgroundColor3 = Color3.fromHex("ff9a3d") }, function()
 		open("Today")
 	end)
 	label(pages.Today, 0, 0, 402, 32, "Daily challenge", 28, PLUM)
@@ -1166,6 +1182,8 @@ function Hud.new(send)
 		soundBtn.Text = P.mute and "Sound off" or "Sound on"
 		todayBtn.BackgroundTransparency = P.level >= Data.DAILY_FROM and 0 or 0.45
 		nightBtn.BackgroundTransparency = P.level >= Data.NIGHT_FROM and 0 or 0.45
+		cornerBtn.BackgroundTransparency = P.level >= Corner.FROM and 0 or 0.45
+		cornerDot.Visible = Corner.todo(P, os.time() + clockOff) ~= nil
 		if self.onSound then
 			self.onSound(not P.mute)
 		end
@@ -1253,6 +1271,7 @@ function Hud.new(send)
 			k = math.clamp(size.X / 460, 0.6, 1.6)
 		end
 		scale.Scale, mscale.Scale = k, math.min(k, size.X / 450, size.Y / 484)
+		nscale.Scale, news.Size = mscale.Scale, UDim2.fromScale(1 / mscale.Scale, 1 / mscale.Scale)
 		hud.Size, menu.Size = UDim2.fromScale(1 / k, 1 / k), UDim2.fromScale(1 / mscale.Scale, 1 / mscale.Scale)
 		local up = size.X < size.Y
 		local bar = 0 -- Roblox's own buttons at the top: the health bar starts below them
@@ -1461,10 +1480,15 @@ function Hud.new(send)
 	end
 	function self.setRun(on)
 		self.inRun = on
-		hud.Visible, menu.Visible = on, not on
+		hud.Visible, menu.Visible, news.Visible = on, not on and not self.away, not on
 		if on then
 			self.reset()
 		end
+	end
+	function self.setAway(away) -- in a corner: no menu, and messages stand a little lower
+		self.away = away
+		menu.Visible = not self.inRun and not self.away
+		toast.Position, askBox.Position = UDim2.new(0.5, 0, 0, away and 76 or 14), UDim2.new(0.5, 0, 0, away and 76 or 14)
 	end
 	function self.nextUp(P) -- the most useful thing to do now: words, page, part of the page
 		if P.level == 1 then
@@ -1489,6 +1513,10 @@ function Hud.new(send)
 		local extra, where = more.next(P)
 		if extra then
 			return extra, where
+		end
+		local home_ = Corner.todo(P, os.time() + clockOff)
+		if home_ then
+			return home_, "Corner"
 		elseif tabs.Gear.dot.Visible then
 			return "Make your gear better", "Gear"
 		elseif subDot.Talents.Visible then

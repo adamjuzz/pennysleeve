@@ -4,6 +4,7 @@
 local Data = require(script.Parent.Data)
 local Store = require(script.Parent.Store)
 local Extra = require(script.Parent.Extra) -- encores, the weekly event, mastery and titles
+local Corner = require(script.Parent.Corner) -- the place of your own between runs
 local Progress = {}
 local floor, min, max = math.floor, math.min, math.max
 
@@ -148,6 +149,12 @@ local WORDS = {
 	masters = function(n, have)
 		return `Mastery prizes: {have} of {n}`
 	end,
+	nices = function(n, have)
+		return `"Nice!" from visitors: {have} of {n}`
+	end,
+	blooms = function(n, have)
+		return `Flowers grown: {have} of {n}`
+	end,
 }
 function Progress.need(P, N) -- how far you are, how far you must be, in words. N: what and how much, like { "level", 7 }
 	local have = 0
@@ -158,8 +165,12 @@ function Progress.need(P, N) -- how far you are, how far you must be, in words. 
 	else
 		have = P[N[1]] or P.album[N[1]] or 0 -- a number you keep, or how many of one zombie you cleared
 	end
+	if not WORDS[N[1]] then -- a boss
+		return have, N[2], `Beat {Data.FOES[N[1]].boss}`
+	end
 	return have, N[2], WORDS[N[1]](N[2], min(have, N[2]))
 end
+Corner.need = Progress.need
 function Progress.buddyNeed(P, k)
 	return Progress.need(P, Data.BUDDIES[k].need)
 end
@@ -293,6 +304,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		P.wood += 1
 	end
 	Extra.clean(P, d, now)
+	Corner.clean(P, d, now)
 	Progress.newDay(P, now)
 	return P
 end

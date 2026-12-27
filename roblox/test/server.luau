@@ -547,6 +547,81 @@ for _, p in cur.players do p.hp, p.max, p.safe = 1e6, 1e6, 1e6 end cur.t = cur.L
 check("both are saved", F.saved.p1.enc[1] == 1 and F.saved.p1.event >= 3 and F.saved.p2.enc[1] == 0 and F.saved.p2.event >= 3 and F.saved.p1.level == 60, F.saved.p1.event)
 run(F, 6) seen.over = nil F.ask(one, "play", 1002) run(F, 1) check("the next one is open now", cur.level == 2 and cur.encore == 1)
 F.close() check("no script errors", #F.errors == 0, F.errors[1])
+elseif part == "26" then
+-- Your corner: going there, putting things down, the plant, visitors, "Nice!", and broken saves
+local V3 = roblox.Vector3
+local F, seen = world({ friends = false, saved = { p1 = { ver = 2, level = 12, coins = 1000, buddies = { duck = 1 } }, p2 = { ver = 2, level = 9, coins = 0 } } })
+local Sh = F.place:GetService("ReplicatedStorage").Shared
+local D, C, Pr = F.server(Sh.Data), F.server(Sh.Corner), F.server(Sh.Progress)
+local got = {} F.heard = function(p, what, a, b) local g = got[p] or {} got[p] = g g[what] = a if what == "cornerfx" then g[a] = b == nil and true or b end end
+F.me = F.addPlayer("One", 1) local one, two, three = F.me, F.addPlayer("Two", 2), F.addPlayer("New", 3)
+for _, p in { one, two, three } do F.ask(p, "hello") end run(F, 1)
+local function at(p) return F.root(p).CFrame.Position - C.AT end
+local function inn(p) local q = at(p) return math.abs(q.X) < 32 and math.abs(q.Z) < 22 end
+local function ask(p, ...) F.ask(p, ...) run(F, 0.2) end
+ask(three, "corner") check("opens at level 2", three:GetAttribute("Corner") == nil and not inn(three))
+ask(one, "cornerput", "1 lamp") check("only while you are there", got[one].corner == nil)
+ask(one, "corner") local m = got[one].corner
+check("in your own corner", inn(one) and one:GetAttribute("Corner") == 1 and m.mine and m.id == 1) check("not empty the first time", m.spots[6] == "bench" and m.spots[7] == "pot" and m.pals[1] == "duck")
+ask(one, "cornerput", "1 lamp") check("a lamp", got[one].corner.spots[1] == "lamp") ask(one, "cornerput", "2 lamp") check("there is one of each: it moves", got[one].corner.spots[1] == "" and got[one].corner.spots[2] == "lamp")
+ask(one, "cornerput", "3 sofa") check("not bought", got[one].corner.spots[3] == "") ask(one, "cornerput", "3 st_mayor") check("not beaten", got[one].corner.spots[3] == "")
+local coins = got[one].profile.coins ask(one, "cornerbuy", "sofa") check("a sofa costs coins", got[one].profile.coins == coins - 500 and got[one].bought == "sofa", got[one].profile.coins)
+ask(one, "cornerbuy", "sofa") ask(one, "cornerbuy", "carousel") ask(one, "cornerbuy", "lamp") check("once, and only with enough coins", got[one].profile.coins == coins - 500)
+ask(one, "cornerput", "3 sofa") check("and there it stands", got[one].corner.spots[3] == "sofa") ask(one, "cornerput", "6 ") check("taken away", got[one].corner.spots[6] == "")
+for _, junk in { { "cornerput", {} }, { "cornerput", 3 }, { "cornerput", "99 sofa" }, { "cornerput", "0 sofa" }, { "cornerput", ("x"):rep(900) }, { "cornerput" }, { "cornerbuy", {} }, { "cornerbuy", 0 / 0 }, { "cornerbuy" }, { "corner", 0 / 0 }, { "corner", "x" }, { "corner", {} }, { "corner", 99 }, { "corner", -1 }, { "cornertap", 0 / 0 }, { "cornertap", 1e9 }, { "cornertap", {} }, { "cornernice", 5 }, { "cornerwater", "x" }, { "cornerlist", {} } } do F.ask(one, table.unpack(junk)) run(F, 0.12) end
+check("junk does nothing", #F.errors == 0 and got[one].corner.spots[3] == "sofa" and inn(one), F.errors[1])
+-- the plant (the junk above watered it)
+local P = F.saved check("watered once a day", got[one].corner.grown == 1 and got[one].corner.plant == "wait") ask(one, "cornerwater") check("not twice", got[one].corner.grown == 1)
+-- nobody falls out
+F.root(one).CFrame = roblox.CFrame.new(C.AT + V3.new(0, -40, 0)) run(F, 1) check("put back after a fall", inn(one) and at(one).Y > 0) F.root(one).CFrame = roblox.CFrame.new(0, 3, 0) run(F, 1) check("a new body comes back too", inn(one))
+local walls = 0 for _, q in F.place:GetService("Workspace").CornerRoom:GetChildren() do walls += q.CanCollide and q.Transparency == 1 and 1 or 0 end check("a floor, four walls and a lid", walls == 6)
+for i, S in C.SPOTS do local B = C.ROOM check("spot " .. i .. " can be reached", S[1] > B.x0 and S[1] < B.x1 and S[2] > B.z0 and S[2] < B.z1) for j = 1, i - 1 do if (V3.new(S[1], 0, S[2]) - V3.new(C.SPOTS[j][1], 0, C.SPOTS[j][2])).Magnitude < 9 then check("spots too close", false) end end end
+-- visitors
+ask(two, "cornerlist") check("who can be visited", #got[two].corners == 1 and got[two].corners[1].id == 1 and got[two].corners[1].home == true and got[two].corners[1].nice)
+ask(two, "corner", 3) check("a beginner has no corner yet", got[two].corner == nil) ask(two, "corner", 1) check("on a visit", inn(two) and not got[two].corner.mine and got[two].corner.name == "One" and got[two].corner.can and two:GetAttribute("Corner") == 1)
+ask(two, "cornerput", "3 ") ask(two, "cornerbuy", "pinwheel") ask(two, "cornerwater") check("visitors change nothing", got[one].corner.spots[3] == "sofa")
+got[one].tap = nil ask(two, "cornertap", 3) check("the owner sees them play", got[one].tap == 3)
+local a, b = got[one].profile.coins, got[two].profile.coins ask(two, "cornernice") check("nice! pays both", got[one].profile.coins == a + 15 and got[two].profile.coins == b + 15 and got[one].profile.nices == 1 and got[one].toast:find("Two") ~= nil)
+ask(two, "cornernice") check("once a day", got[two].profile.coins == b + 15 and not got[two].corner.can) ask(one, "cornernice") check("not to yourself", got[one].profile.coins == a + 15)
+-- a run
+got[one].corner = 1 ask(one, "play", 1) check("a run takes you out", got[one].corner == nil and one:GetAttribute("Corner") == nil and one:GetAttribute("Playing") == true and not inn(one)) check("the visitor stays", inn(two))
+ask(one, "corner") check("no corner during a run", one:GetAttribute("Corner") == nil and not inn(one))
+ask(two, "cornerleave") check("back to the street", got[two].corner == nil and not inn(two) and two:GetAttribute("Corner") == nil) ask(two, "corner", 1) check("the corner of somebody who plays can be seen", inn(two))
+got[one].toast = nil ask(two, "corner") ask(two, "corner", 1) check("moving between corners", got[two].corner.id == 1)
+-- a team: when it starts, everybody leaves
+ask(one, "leave") ask(one, "stay") run(F, 8) ask(one, "ask", 2) ask(two, "yes", 1) ask(one, "corner") check("a team, in a corner", inn(one) and inn(two)) ask(one, "play", 1) check("the team starts", not inn(one) and not inn(two) and two:GetAttribute("Playing") == true)
+ask(two, "leave") ask(two, "stay") ask(one, "leave") ask(one, "stay") run(F, 9)
+ask(two, "bye") ask(two, "corner", 1) if not inn(two) then run(F, 8) ask(two, "corner", 1) end check("visiting again", inn(two))
+table.remove(F.players, table.find(F.players, one)) F.fire(F.place:GetService("Players").PlayerRemoving, one) run(F, 1)
+check("the owner left: you go home", two:GetAttribute("Corner") == nil and not inn(two) and got[two].toast == "One went home", got[two].toast) check("it is saved", F.saved.p1.corner.spots[3] == "sofa" and F.saved.p1.corner.own.sofa == true and F.saved.p1.nices == 1)
+-- the rules
+local day = 86400 local T = 20000 * day local function new(d) d.ver = 2 return Pr.clean(d, T) end
+local q = new({ level = 5, coins = 0, wood = 0 }) local n = 0 for d = 0, 40 do local ok = C.ACT.water(q, nil, T + d * day) n += ok and 1 or 0 if C.plant(q, T + d * day) == "pick" then C.ACT.water(q, nil, T + d * day) end end
+check("five days a flower", n == 41 and q.blooms == 8 and q.coins == 8 * 150 and q.wood == 2, q.blooms) q = new({ level = 5 }) C.ACT.water(q, nil, T) C.ACT.water(q, nil, T + 90 * day) check("it never wilts", q.corner.plant.n == 2)
+q = new({ level = 5, coins = 0 }) local z = new({ level = 5, coins = 0 }) for id = 1, 60 do C.nice(q, id, z, T) end check("a limit each day", q.coins == 20 * 15 and z.coins == 20 * 15 and z.nices == 20, q.coins)
+for id = 1, 30 do local w = new({ level = 5 }) C.nice(w, 9, z, T) end check("and for who gets it", z.coins == 20 * 15 and z.nices == 50, z.coins) check("a new day", C.nice(q, 1, z, T + day) == 15 and #q.corner.niceTo == 1 and z.coins == 21 * 15)
+-- saves: old, broken, made up
+for _, bad_ in { 5, "x", {}, { own = 3, spots = "x", plant = 1, niceTo = 7, seen = 1, knew = "x" }, { own = { sofa = 1, lamp = true, nope = true }, spots = { "sofa", 7, {}, "st_mayor", "bench", "bench", "nope" }, plant = { n = 1e9, day = 1e12 }, niceDay = 0 / 0, niceTo = { "x", -1, 0 / 0, 5, 5, {} }, niceGot = -5, knew = 1e9 } } do
+	local w = new({ level = 5, nices = 0 / 0, blooms = -3, corner = bad_ }) local k = w.corner check("a broken corner is mended", #k.spots == 12 and k.plant.n <= C.GROWN and k.plant.day <= 20001 and next(k.own) == nil and w.nices == 0 and w.blooms == 0 and k.niceGot >= 0 and k.knew <= C.count(w))
+	if type(bad_) == "table" and type(bad_.spots) == "table" then check("only what is yours, once", k.spots[1] == "" and k.spots[4] == "" and k.spots[5] == "bench" and k.spots[6] == "" and #k.niceTo == 1) end
+end
+local full = new({ level = 60, coins = 1e6, kills = 1e6, dailies = 99, night = 999, favs = 99, weeks = 9, masters = 20, nices = 99, blooms = 9, album = (function() local l = {} for _, e in D.ALBUM do l[e[1]] = 9999 end return l end)(), stamps = (function() local l = {} for _, e in D.ALBUM do l[e[1]] = 5 end return l end)() }) for _, X in C.THINGS do if X.cost then C.ACT.buy(full, X.k) end end
+local bought, bosses = 0, 0 for _, X in C.THINGS do bought += X.cost and 1 or 0 if X.k:sub(1, 3) == "st_" then bosses += 1 check(X.name, C.has(full, X.k)) end end check("things to collect", #C.THINGS >= 30 and bought >= 8 and bosses >= 5, `{#C.THINGS}, {bought} bought, {bosses} statues`) check("nearly all can be yours", C.count(full) >= #C.THINGS - 2, C.count(full))
+local Mo, An = F.server(Sh.Models), 0 for _, X in C.THINGS do if not Mo.list[X.model] then check("no simple model for " .. X.k, false) end for _, w in C.models(X) do if not Sh.Mesh:FindFirstChild((w:gsub("/.*", ""))) then check("no smooth model for " .. X.k, false) end end end for n_ = 0, 5 do check("plant " .. n_, Mo.list[C.STAGE[n_]] ~= nil) end
+check("no errors", #F.errors == 0, F.errors[1])
+elseif part == "26s" then
+-- Your corner on the screen, with fingers
+local G = world({ touch = true, size = roblox.Vector2.new(844, 390), saved = { p7 = { ver = 2, level = 20, coins = 5000, album = { foreman = 2 } }, p8 = { ver = 2, level = 9 } } }) G.me = G.addPlayer("Me", 7) local pal = G.addPlayer("Pal", 8) G.apply = true G.runClient() for _ = 1, 20 do G.step(1 / 30) end G.ask(pal, "hello")
+local V3, C = roblox.Vector3, G.server(G.place:GetService("ReplicatedStorage").Shared.Corner)
+local pg = G.me:FindFirstChild("PlayerGui") local scr = pg.HordeStreetCorner.Corner local function go(k) for _ = 1, k do G.step(1 / 30) end end
+local function press(s, root) for _, x in (root or scr):GetDescendants() do if x.ClassName == "TextButton" and x.Text == s then local up, on = x, true while up and up.ClassName ~= "ScreenGui" do on = on and up.Visible up = up.Parent end if on then G.fire(x.Activated) go(12) return true end end end return false end
+go(20) check("the button on the Street page", press("Your corner", pg.HordeStreet)) go(20) local menu = pg.HordeStreet.Menu check("there you are", scr.Visible and not menu.Visible and G.place:GetService("Workspace"):FindFirstChild("CornerDrawn") ~= nil)
+G.root(G.me).CFrame = roblox.CFrame.new(C.AT + V3.new(-14.5, 3, -8)) go(5) check("put something", press("Put something here")) check("the list", press("Take it away") == false) local lamp for _, x in scr:GetDescendants() do if x.ClassName == "TextLabel" and x.Text == "Street lamp" then lamp = x.Parent end end G.fire(lamp.Activated) go(12)
+local function saved() local l for _, x in scr:GetDescendants() do if x.ClassName == "TextLabel" and x.Text == "Street lamp" and x.Parent.Visible then l = x end end return l end check("the bar says so", saved() ~= nil) check("play with it", press("Play")) check("change it", press("Change") and press("Close"))
+G.fire(G.place:GetService("UserInputService").TouchTapInWorld, G.cam:WorldToViewportPoint(C.AT + V3.new(14.5, 0.5, -11)), false) go(6) check("a finger on an empty place opens the list", press("Close")) check("visit", press("Visit others") and press("Visit")) go(20)
+check("their name", (function() for _, x in scr:GetDescendants() do if x.ClassName == "TextLabel" and x.Text == "Pal" and x:GetAttribute("Raw") then return true end end end)() == true) check("nice", press("Nice!") and not press("Nice!")) for i = 1, 12 do G.tell("cornerfx", "tap", i) go(3) end
+G.ask(G.me, "play", 1) go(30) check("a run: everything is cleared away", not scr.Visible and pg.HordeStreet.Run.Visible and not menu.Visible and G.place:GetService("Workspace"):FindFirstChild("CornerDrawn") == nil)
+G.ask(G.me, "leave") G.ask(G.me, "stay") go(280) check("no errors on the screen", #G.errors == 0, G.errors[1])
 elseif part == "27" then
 -- The opening, going on from half way, wild bags, the never-give-up bar and the awards
 local F, seen = world({ saved = { p2 = { ver = 2, level = 12, beaten = 11, kills = 900 } } })
