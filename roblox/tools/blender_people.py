@@ -897,7 +897,7 @@ def build(name, rows):
                 s.part = max(0.25, float(s.keep.mean()))
                 s.near = BVHTree.FromPolygons(v.tolist(), t.tolist())
     want = o.get('tris') or (8200 if name in BOSS else 5000)
-    least = (0.72, 1.0) if name in BOSS else (0.84, 1.3)  # how coarse and how fine the exact shapes may be
+    least = (o.get('least', 0.72), 1.0) if name in BOSS else (0.84, 1.3)  # how coarse and how fine the exact shapes may be
     def everything(D):
         out, shown = [], set()
         for s in S:
@@ -912,7 +912,7 @@ def build(name, rows):
                         q = (a * A(w)[None, :, None]).sum(1) / sum(w)
                         k |= A([s.keep[s.near.find_nearest(Vector(x))[2]] for x in q])
                 else:
-                    k = seen(V, T, s.tree, 0.02)
+                    k = seen(V, T, s.tree, 0.02 if D >= 0.72 else 0.055)  # a coarse shape lies deeper inside its fine self
                 if not k.any():
                     if s.joint in shown:
                         continue
