@@ -53,9 +53,12 @@ const LOOKS = [
   { road: '#5c5f6e', line: '#ffe23e', walk: '#8f93a3', lawn: '#75695e', tuft: ['#8a8a5a', '#6f7a58', '#9a946a'], bits: ['#ffe23e', '#8fd0ff', '#c9ced8', '#4a4d5a'] },
   { road: '#80606a', line: '#ffd76a', walk: '#f0e2c8', lawn: '#5a9a62', tuft: ['#78b87a', '#4a8552', '#93cc8a'], bits: ['#e8432f', '#ffd76a', '#ffffff', '#ff8a6a'] },
 ];
+// How each street is cut. e, w: that arm of the crossing is a walking street with its own floor; plaza: a round square in the middle
+const CUT = [{}, { e: 'planks', w: 'planks' }, { plaza: 44 }, { e: 'checks', w: 'checks' }, { w: 'dance' }, { e: 'planks' }, { e: 'garden', w: 'garden' }, {}, { e: 'marble', w: 'marble', plaza: 44 }];
 LOOKS.forEach((c, i) => {
+  const cut = CUT[i], shut = x => (x > ROAD && cut.e) || (x < -ROAD && cut.w), kerb0 = cut.plaza ? Math.sqrt(cut.plaza ** 2 - ROAD ** 2) : ROAD;
   // Road markings, repairs, covers and the painted emblem in the middle
-  let m = []; const put = (g, col) => m.push(P(g, col)), dark = mixc(c.road, '#000000', 0.16), pale = mixc(c.road, '#ffffff', 0.1);
+  let m = []; const put = (g, col) => { g.computeBoundingBox(); const b = g.boundingBox, x = (b.min.x + b.max.x) / 2, z = (b.min.z + b.max.z) / 2; if (shut(x) && Math.abs(z) < ROAD + 1 || cut.plaza && Math.hypot(x, z) > 14 && Math.hypot(x, z) < cut.plaza + 3) return; m.push(P(g, col)); }, dark = mixc(c.road, '#000000', 0.16), pale = mixc(c.road, '#ffffff', 0.1);
   for (let n = 0; n < 34; n++) { const v = n % 2, a = rr(-ROAD + 3, ROAD - 3), b = rr(-END, END), g = n % 3 ? disc(v ? a : b, v ? b : a, rr(2, 5), 0.05 + n * 0.003, 9, 0.22, rr(0.5, 1)) : rect(v ? a : b, v ? b : a, rr(4, 9), rr(4, 8), 0.05 + n * 0.003, rr(-0.1, 0.1)); put(g, n % 3 === 2 ? pale : dark); }
   for (let n = 0; n < 30; n++) { let v = n % 2, x = rr(-ROAD + 2, ROAD - 2), z = rr(-END, END); for (let q = 0; q < 5; q++) { const a = rr(-0.7, 0.7), l = rr(1.2, 2.6), nx = x + Math.sin(a) * l, nz = z + Math.cos(a) * l; put(v ? rect((x + nx) / 2, (z + nz) / 2, 0.16, l, 0.165, a) : rect((z + nz) / 2, (x + nx) / 2, l, 0.16, 0.165, -a), mixc(c.road, '#000000', 0.34)); x = nx; z = nz; } }
   const em = mixc(c.road, c.line, 0.3);
@@ -75,12 +78,27 @@ LOOKS.forEach((c, i) => {
     for (const v of [0, 1]) for (const e of [-1, 1]) { const len = END - 33, mid = e * (33 + len / 2), a = s * (ROAD - 1.6); put(v ? rect(a, mid, 0.35, len, 0.2) : rect(mid, a, len, 0.35, 0.2), mixc(c.road, c.line, 0.55)); }
   }
   for (const [x, z] of [[12, -45], [-9, 62], [58, 8], [-70, -11], [-46, 10], [9, 92]]) { put(disc(x, z, 2.3, 0.2, 18), dark); put(hoop(x, z, 1.9, 0.3, 0.23, 18), mixc(c.road, '#ffffff', 0.3)); for (let q = -1; q <= 1; q++) put(rect(x, z + q * 0.8, 2.4, 0.26, 0.23), mixc(c.road, '#000000', 0.42)); }
+  const lay = (g, col) => m.push(P(g, col)), mid = mixc(c.walk, c.lawn, 0.35);
+  for (const [s, kind] of [[1, cut.e], [-1, cut.w]]) if (kind) {
+    const x0 = cut.plaza || ROAD, mx = s * (x0 + END) / 2, base = kind === 'garden' ? c.lawn : kind === 'planks' ? mixc('#8a5a3a', c.walk, 0.25) : kind === 'dance' ? mixc(c.road, '#000000', 0.25) : mixc(c.walk, '#5a3a4a', 0.32);
+    lay(rect(mx, 0, END - x0, ROAD * 2, 0.08), base);
+    if (kind === 'planks') for (let x = x0 + 1.4, n = 0; x < END; x += 2.7, n++) for (const h of [-1, 1]) lay(rect(s * x, h * 10 + (n % 2 ? 2 : -2), 2.45, h > 0 === (n % 2 > 0) ? 15.8 : 23.8, 0.14), mixc(mixc('#d9a066', c.walk, 0.3), n % 3 ? '#fff6e6' : '#8a5a3a', rr(0.02, 0.2)));
+    if (kind === 'checks') for (let x = 0; x0 + x * 8 < END; x++) for (let z = 0; z < 5; z++) lay(rect(s * (x0 + 4 + x * 8), -16 + z * 8, 7.7, 7.7, 0.14), (x + z) % 2 ? mixc(c.walk, '#ff8fc0', 0.45) : mixc(c.walk, '#fff6e6', 0.55));
+    if (kind === 'dance') for (let x = 0; x0 + x * 6.6 < END; x++) for (let z = 0; z < 6; z++) lay(rect(s * (x0 + 3.4 + x * 6.6), -16.5 + z * 6.6, 6, 6, 0.14), mixc(c.road, ['#ff5fb0', '#4bf0e0', '#ffe27a', '#8a5af0'][(x * 3 + z * 5 + (x * z) % 3) % 4], 0.42));
+    if (kind === 'marble') for (let x = 0; x0 + x * 10 < END; x++) for (let z = 0; z < 4; z++) { lay(rect(s * (x0 + 5 + x * 10), -15 + z * 10, 9.6, 9.6, 0.13), mixc(c.walk, '#ffffff', 0.35 + (x + z) % 2 * 0.3)); if ((x + z) % 2) lay(rect(s * (x0 + 5 + x * 10), -15 + z * 10, 4, 4, 0.15, 0.7854), mixc(c.walk, '#e8432f', 0.42)); }
+    if (kind === 'garden') { for (let n = 0; n < 16; n++) lay(disc(s * rr(x0 + 8, YARD), rr(-15, 15), rr(3, 7), 0.09 + n * 0.002, 11, 0.16, 0.7), n % 2 ? mixc(c.lawn, '#ffffff', 0.12) : mixc(c.lawn, '#2a4a2a', 0.1)); for (let x = x0 + 2; x < END; x += 3.1) for (const h of [-1, 1]) lay(disc(s * x, Math.sin(x * 0.07) * 7 + h * 1.7, rr(1.35, 1.8), 0.17, 9, 0.12, 0.9), mixc(c.walk, '#ffffff', rr(0, 0.25))); for (let n = 0; n < 60; n++) { const x = s * rr(x0 + 3, YARD), z = rr(12, 19) * (n % 2 ? 1 : -1); for (let q = 0; q < 4; q++) lay(blade(x + rr(-0.6, 0.6), z + rr(-0.6, 0.6), rr(0.8, 1.8), rr(0, 6.28)), c.tuft[q % 3]); lay(starF(x, z, 0.7, 0.3, 5, 0.6), c.bits[n % 4]); } }
+    if (!cut.plaza) { const g = box(1.1, 0.5, ROAD * 2, 0.12); g.translate(s * (ROAD + 0.55), 0, 0); lay(g, mixc(c.walk, '#ffffff', 0.35)); }
+  }
+  if (cut.plaza) { // rings of stone
+    const step = 5; for (let r = 14; r < cut.plaza - 1; r += step) { const n = Math.round(r * 6.2832 / 6); for (let q = 0; q < n; q++) { const a = (q + (r % 2) * 0.5) / n * 6.2832, b = a + 6.2832 / n - 0.25 / r, r1 = r + step - 0.25, pt = (t, u) => [Math.sin(t) * u, Math.cos(t) * u]; lay(flat([pt(a, r), pt(a, r1), pt((a + b) / 2, r1 * 1.002), pt(b, r1), pt(b, r)], 0.21), mixc(mixc(c.walk, r === 24 || r === 39 ? c.line : '#ffffff', r === 24 || r === 39 ? 0.55 : rr(0.05, 0.3)), '#6a5a7a', rr(0, 0.1))); } }
+    m.unshift(P(hoop(0, 0, (14 + cut.plaza) / 2, cut.plaza - 14, 0.19, 60), mixc(c.walk, '#5a3a4a', 0.3)));
+  }
   L['road' + (i + 1)] = [merge(m, false), 1];
   // One corner: kerb, paving stones, grass or sand or snow, and things lying about. It is turned to make all four
   for (let half = 0; half < 2; half++) {
     m = []; const lip = mixc(c.walk, '#ffffff', 0.35), gap = mixc(c.walk, '#5a3a4a', 0.32);
     if (!half) {
-      for (const v of [0, 1]) { const len = END - ROAD, g = box(1.1, 0.5, len, 0.12); if (v) g.rotateY(Math.PI / 2); g.translate(v ? ROAD + len / 2 : ROAD + 0.55, 0, v ? ROAD + 0.55 : ROAD + len / 2); m.push(P(g, lip)); }
+      for (const v of [0, 1]) { const len = END - kerb0, g = box(1.1, 0.5, len, 0.12); if (v) g.rotateY(Math.PI / 2); g.translate(v ? kerb0 + len / 2 : ROAD + 0.55, 0, v ? ROAD + 0.55 : kerb0 + len / 2); m.push(P(g, lip)); }
       const w = WALK - ROAD - 1.1; m.push(P(rect(ROAD + 1.1 + w / 2, (ROAD + END) / 2 + 0.55, w, END - ROAD - 1.1, 0.08), gap), P(rect((WALK + END) / 2, ROAD + 1.1 + w / 2, END - WALK, w, 0.08), gap));
       const s = w / 3; for (let a = 0; a < 3; a++) for (let b = 0; b * s < END - ROAD - 1.1; b++) { const u = ROAD + 1.1 + s * (a + 0.5), q = ROAD + 1.1 + s * (b + 0.5); m.push(P(rect(u, q, s - 0.22, s - 0.22, 0.14), mixc(mixc(c.walk, '#ffffff', rr(0, 0.16)), '#8a5a6a', rr(0, 0.12)))); if (b > 2) m.push(P(rect(q, u, s - 0.22, s - 0.22, 0.14), mixc(mixc(c.walk, '#ffffff', rr(0, 0.16)), '#8a5a6a', rr(0, 0.12)))); }
       const e = mixc(c.lawn, '#2c1a33', 0.25); m.push(P(rect(WALK + 0.3, (WALK + END) / 2, 0.6, END - WALK, 0.1), e), P(rect((WALK + END) / 2, WALK + 0.3, END - WALK, 0.6, 0.1), e));
@@ -96,7 +114,7 @@ LOOKS.forEach((c, i) => {
 });
 
 // ---------- Jointed models take the place of the web ones ----------
-const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, hose: 2.4, lantern: 3, stand: 3.3, tramp: 2.75, kite: 2.9, vacuum: 3, bee: 3.2, spark: 2.8, medal: 2.8, hatmayor: 1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
+const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, hose: 2.4, lantern: 3, stand: 3.3, fountain: 3.2, boat: 3.3, carousel: 3.2, container: 3, gazebo: 3.1, tramp: 2.75, kite: 2.9, vacuum: 3, bee: 3.2, spark: 2.8, medal: 2.8, hatmayor: 1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
 for (const [name, { geo, joints }] of Object.entries(RIGS_)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }), ...(name === 'snowball' && { up: 2.7, group: 'roll' }), ...((name === 'star' || name === 'rocket' || name === 'record' || name === 'bee' || name === 'spark' || name === 'medal') && { up: 2.2 }) }];
 
 L.workgloves = [merge([...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateZ(0.12); geo.translate(-0.42, 0, 0); return { ...q, geo }; }), ...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateY(Math.PI); geo.rotateZ(-0.12); geo.translate(0.42, 0, -0.1); return { ...q, geo }; })], false), 2.6];

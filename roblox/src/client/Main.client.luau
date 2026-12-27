@@ -142,8 +142,12 @@ local painted
 local alive = {} -- trees, balloons and the big wheel
 local dressed, wantLook, tall = {}, nil, {} -- tall: shops and trees that turn see-through when you walk behind them
 local function dress(n) -- builds the smooth street for a look the first time it is needed
+	if wantLook == n and (dressed[n] or not Meshes.on) then
+		return
+	end
 	wantLook = n
 	if not Meshes.on then
+		Street.arrange(street, Data, Models, n)
 		return
 	end
 	task.spawn(function()
@@ -156,6 +160,7 @@ local function dress(n) -- builds the smooth street for a look the first time it
 			end
 			tall, alive = {}, {}
 			Street.strip(street, false)
+			Street.arrange(street, Data, Models, n)
 			Street.paint(street, Data.LOOKS[n], Models)
 			if not Meshes.load(need) then
 				warn("Horde Street: simple street, because " .. tostring(Meshes.why))
@@ -1178,6 +1183,74 @@ local function leadStep()
 		end
 	end
 end
+-- What only happens on one street
+local SEA, SPARK = Color3.fromHex("4fb8e8"), { Color3.fromHex("ff5fb0"), Color3.fromHex("ffd23e"), Color3.fromHex("4bf0e0"), Color3.fromHex("9be05a") }
+function FX.surprise(k)
+	hud.tip("street" .. k, Data.SURPRISES[k])
+	play("bags")
+end
+function FX.hint(x, z, r, t) -- a circle that does not hurt you
+	FX.warn("circle", x, z, r, 0, t, SEA)
+end
+function FX.geyser(x, z, r)
+	ring(x, z, r, SEA, 0.6)
+	streak(x, 0, z, x, 16, z, WET, 2.6, 0.7)
+	streak(x, 0, z, x, 13, z, FOAM, 1.3, 0.55)
+	burst(x, 12, z, FOAM, 14, 20, 1.3)
+	burst(x, 1, z, WET, 10, 26, 1.2)
+	shake = max(shake, 0.35)
+	play("ice")
+end
+function FX.surf(x, z, way) -- a wave runs along the lane
+	for i = 0, lite and 6 or 11 do
+		task.delay(i * 0.035, function()
+			local at = x + way * i * (lite and 34 or 18)
+			if near(at, z) then
+				streak(at, 1.6, z - 4, at, 1.6, z + 4, WET, 3.2, 0.45)
+				streak(at + way * 2, 3, z - 3.6, at + way * 2, 3, z + 3.6, FOAM, 1.1, 0.4)
+				burst(at, 2, z, FOAM, 3, 18, 1.2)
+			end
+		end)
+	end
+	shake = max(shake, 0.35)
+	play("ice")
+end
+function FX.firework(x, z, r, i)
+	local c = SPARK[i % #SPARK + 1]
+	ring(x, z, r, c, 0.5)
+	for q = 0, 7 do
+		local a = q / 8 * TAU
+		streak(x, 2, z, x + cos(a) * r, 6, z + sin(a) * r, c, 0.5, 0.4)
+	end
+	burst(x, 4, z, c, 16, 30, 1.1)
+	shake = max(shake, 0.3)
+	play("star")
+end
+function FX.thunder(x, z, r)
+	local px, pz = x + math.random(-6, 6), z - 6
+	for y = 30, 6, -8 do
+		local nx, nz = y > 8 and x + math.random(-4, 4) or x, y > 8 and z + math.random(-3, 3) or z
+		streak(px, y, pz, nx, math.max(0, y - 8), nz, Color3.fromHex("fff6a0"), 0.9, 0.28)
+		px, pz = nx, nz
+	end
+	ring(x, z, r, Color3.fromHex("fff6a0"), 0.4)
+	burst(x, 1, z, Color3.fromHex("8fd0ff"), 12, 28, 1)
+	shake = max(shake, 0.5)
+	play("boom")
+end
+function FX.petals(x, z, r, t)
+	FX.warn("circle", x, z, r, 0, t, Color3.fromHex("ff9fc8"))
+	for i = 0, math.floor(t / 0.35) do
+		task.delay(i * 0.35, function()
+			if hud.inRun then
+				burst(x + math.random(-r, r) * 0.7, 9, z + math.random(-r, r) * 0.7, i % 2 == 0 and Color3.fromHex("ffd0e2") or Color3.fromHex("ff9fc8"), 4, 8, 1)
+			end
+		end)
+	end
+end
+function FX.tinkle(x, z)
+	burst(x, 5, z, SUN, 4, 12, 0.8)
+end
 function FX.shell(x, z)
 	ring(x, z, 5, Color3.fromHex("6fc7a4"), 0.35)
 	burst(x, 3, z, Color3.fromHex("6fc7a4"), 8, 16, 0.8)
@@ -1584,8 +1657,12 @@ local function drawStreet()
 		elseif q.kind == "cabin" then -- hangs from the wheel and swings a little
 			local a = q.phase + now * 0.14
 			at = q.base * CFrame.new(cos(a) * 10.8, sin(a) * 10.8, 0) * CFrame.Angles(0, 0, sin(now * 1.4 + q.phase * 3) * 0.09)
+		elseif q.kind == "carousel" then
+			at = q.base * CFrame.Angles(0, now * 0.5, 0)
 		elseif lite then
 			continue
+		elseif q.kind == "boat" then
+			at = q.base * CFrame.Angles(sin(now * 0.9 + q.phase) * 0.03, 0, sin(now * 1.2 + q.phase) * 0.05)
 		elseif q.kind == "balloons" then
 			at = q.base * CFrame.Angles(sin(now * 1.1 + q.phase) * 0.09, 0, cos(now * 0.9 + q.phase) * 0.09)
 		else -- trees lean with the wind; gusts come by now and then
@@ -1593,6 +1670,47 @@ local function drawStreet()
 			at = q.base * CFrame.Angles(sin(now * 1.7 + q.phase) * gust, 0, cos(now * 1.3 + q.phase) * gust)
 		end
 		pose(q.m, at)
+	end
+end
+
+-- Every street has its own air: leaves, snow, petals, rain. A small cloud of it travels with the camera
+-- colours, how many, fall speed, sideways, size
+local AIR = {
+	{ { "ff9a3d", "e8663d", "ffc64a" }, 26, 5, 5, Vector3.new(0.9, 0.12, 0.6) },
+	{ { "ffffff", "fff3cf" }, 10, 1.5, 7, Vector3.new(0.35, 0.35, 0.35) },
+	{ { "ffffff", "f6f8ff" }, 60, 8, 3, Vector3.new(0.5, 0.5, 0.5) },
+	{ { "ff8fc0", "7fdcf5", "ffd766", "c9a8ff" }, 34, 6, 2, Vector3.new(0.6, 0.1, 0.4) },
+	{ { "9fd8ff", "ff9adf" }, 40, 42, 4, Vector3.new(0.09, 2.2, 0.09) },
+	{ { "d8f2f4", "ffffff" }, 46, 48, 9, Vector3.new(0.1, 2.4, 0.1) },
+	{ { "ff9fc8", "ffd0e2", "ffffff" }, 44, 4, 6, Vector3.new(0.7, 0.1, 0.5) },
+	{ { "ffb347", "ffe23e" }, 24, -4, 3, Vector3.new(0.3, 0.3, 0.3) },
+	{ { "e8432f", "ffd76a", "ffffff" }, 30, 6, 3, Vector3.new(0.6, 0.1, 0.4) },
+}
+local air, airOf = {}, nil
+local function drawAir(x, z)
+	local n = table.find(Data.LOOKS, painted) or 1
+	local A = AIR[n]
+	if airOf ~= n then
+		airOf = n
+		local want = lite and A[2] // 3 or A[2]
+		for i = #air, want + 1, -1 do
+			air[i].p:Destroy()
+			air[i] = nil
+		end
+		for i = 1, want do
+			local q = air[i] or { p = plain("box"), x = math.random() * 110, y = math.random() * 34, z = math.random() * 90, s = math.random() * TAU }
+			air[i] = q
+			q.p.CastShadow, q.p.Color, q.p.Size, q.p.Transparency = false, Models.hex(A[1][i % #A[1] + 1]), A[5] * (0.7 + (i * 7 % 10) / 14), (n == 5 or n == 6) and 0.45 or 0.1
+			q.p.Parent = world
+		end
+	end
+	local wide = A[5].Y < 0.2
+	for _, q in air do -- where it is follows from the time, so nothing has to be kept
+		local y = (q.y - now * A[3] * (0.8 + q.s * 0.06)) % 34
+		local px = (q.x + now * A[4] + sin(now * 0.8 + q.s) * (wide and 3 or 0) - x) % 110 - 55 + x
+		local pz = (q.z - z) % 90 - 50 + z
+		table.insert(moveParts, q.p)
+		table.insert(moveTo, CFrame.new(px, y, pz) * (wide and CFrame.Angles(now * 1.6 + q.s, q.s, now * 1.1) or CFrame.Angles(0, 0, A[3] > 20 and A[4] / A[3] or 0)))
 	end
 end
 
@@ -1795,6 +1913,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	camera.Focus = CFrame.new(spot)
 	safe("things", drawThings, dt)
 	safe("street", drawStreet)
+	safe("air", drawAir, spot.X, spot.Z)
 	safe("walls", seeThrough, spot.X, spot.Z)
 	safe("bags", drawBags, dt)
 	safe("effects", drawFx, dt)

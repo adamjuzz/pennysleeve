@@ -98,7 +98,7 @@ if process.args[10] then F.ask(F.me, "move", process.args[10]) for _ = 1, 9 do F
 if process.args[11] then -- a buddy and a favour of your choice
 	local Rules, D = F.server(F.place:GetService("ServerScriptService").Sim), F.server(F.place:GetService("ReplicatedStorage").Shared.Data)
 	local old = Rules.new
-	Rules.new = function(...) local s = old(...) s.favT = 5 local add = s.addPlayer s.addPlayer = function(q, id, own, ...) own.buddy, own.buddyLv = process.args[11], 5 local p = add(q, id, own, ...) if process.args[13] == "teams" then p.inv = { nail = 3, rocket = 2, dog = 5, bird = 2 } p.items = { kit = 5, clover = 5, battery = 5, shoes = 5 } p.pending = 2 end return p end return s end
+	Rules.new = function(...) local s = old(...) s.favT = 5 if process.args[9] == "street" then s.favT, s.surpriseT = 1e9, 7.4 end local add = s.addPlayer s.addPlayer = function(q, id, own, ...) own.buddy, own.buddyLv = process.args[11], 5 local p = add(q, id, own, ...) if process.args[13] == "teams" then p.inv = { nail = 3, rocket = 2, dog = 5, bird = 2 } p.items = { kit = 5, clover = 5, battery = 5, shoes = 5 } p.pending = 2 end return p end return s end
 	table.clear(D.FAVOUR_ORDER) table.insert(D.FAVOUR_ORDER, process.args[12]) table.insert(D.FAVOUR_ORDER, process.args[12])
 end
 if process.args[15] then -- weapons of your choice: hose=5+kite=6 (6 and 7 are the final forms)

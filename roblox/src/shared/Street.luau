@@ -81,8 +81,9 @@ function Street.build(Data, Models)
 	end
 
 	-- Cars. Data.CARS also tells zombies where they are
-	for _, c in Data.CARS do
+	for i, c in Data.CARS do
 		local car = group("Car")
+		car:SetAttribute("i", i)
 		local base = CFrame.new(c.x, 0, c.z) * CFrame.Angles(0, c.a, 0)
 		local function bit(col, x, y, z, sx, sy, sz, o)
 			local p = part(car, "car", col, 0, 0, 0, sx, sy, sz, o)
@@ -107,8 +108,9 @@ function Street.build(Data, Models)
 	end
 
 	-- Trees
-	for _, t in Data.TREES do
+	for i, t in Data.TREES do
 		local tree, k = group("Tree"), 1
+		tree:SetAttribute("i", i)
 		part(tree, "trunk", "8a5a3a", t[1], 4 * k, t[2], 1.7, 8 * k, 1.7, { shape = "cyl", solid = true })
 		part(tree, "leaf", "ff9a3d", t[1], 10.5 * k, t[2], 10 * k, 7.5 * k, 10 * k, { shape = "ball" })
 		part(tree, "leaf", "ff9a3d", t[1] + 2.6 * k, 9 * k, t[2] + 1.8 * k, 6.5 * k, 5 * k, 6.5 * k, { shape = "ball" })
@@ -163,19 +165,26 @@ function Street.build(Data, Models)
 		else
 			bit("b9b3c4", -w / 5, h + 2.4, 0, 6, 3, 5)
 		end
+		return b
 	end
 	for _, q in Street.edges(Data) do
 		building(q[1], q[2], 27, 20, q[3])
 	end
-	for _, q in Data.SHOPS do
-		building(q[1], q[2] - 1, 27, 19, 0, 14)
+	for i, q in Data.SHOPS do
+		local b = building(q[1], q[2] - 1, 27, 19, 0, 14)
+		b.Name = "Shop"
+		b:SetAttribute("i", i)
 	end
-	for _, q in Data.POTS do
-		part(root, "pot", "b5563c", q[1], 1, q[2], 7, 2, 3.4, { solid = true })
-		part(root, "leaf", "ff9a3d", q[1], 2.6, q[2], 6.6, 2.6, 3.4, { shape = "ball" })
+	for i, q in Data.POTS do
+		local pot = group("Pot")
+		pot:SetAttribute("i", i)
+		part(pot, "pot", "b5563c", q[1], 1, q[2], 7, 2, 3.4, { solid = true })
+		part(pot, "leaf", "ff9a3d", q[1], 2.6, q[2], 6.6, 2.6, 3.4, { shape = "ball" })
 	end
-	for _, q in Data.BENCHES do
-		part(root, "bench", "b86a42", q[1], 1.4, q[2], 5.6, 0.4, 1.6, { ry = q[3] })
+	for i, q in Data.BENCHES do
+		local bench = group("Bench")
+		bench:SetAttribute("i", i)
+		part(bench, "bench", "b86a42", q[1], 1.4, q[2], 5.6, 0.4, 1.6, { ry = q[3] })
 	end
 
 	-- Road ends: a bus and barriers
@@ -234,6 +243,74 @@ function Street.build(Data, Models)
 	return root
 end
 
+-- Moves the part version of the street to the plan of a look. Call it only while the street is not stripped
+local first = {} -- [part] = where it was in the place file
+local AWAY = CFrame.new(0, -150, 0)
+function Street.arrange(root, Data, Models, n)
+	local M, A = Data.MAPS[n], Data.MAPS[1]
+	local function move(p, delta)
+		first[p] = first[p] or p.CFrame
+		p.CFrame = delta and delta * first[p] or AWAY
+	end
+	local function flat(q, turn)
+		return q and CFrame.new(q.x or q[1], 0, q.z or q[2]) * CFrame.Angles(0, turn and (q.a or q[3]) or 0, 0)
+	end
+	local LIST = { Car = "cars", Tree = "trees", Shop = "shops", Pot = "pots", Bench = "benches" }
+	for _, g in root:GetChildren() do
+		local list, i = LIST[g.Name], g:GetAttribute("i")
+		if list and i then
+			local turn = g.Name == "Car" or g.Name == "Bench"
+			local from, to = flat(A[list][i], turn), flat(M[list][i], turn)
+			for _, p in g:GetDescendants() do
+				if p:IsA("BasePart") then
+					move(p, from and to and to * from:Inverse())
+				end
+			end
+		end
+	end
+	local ground = root:FindFirstChild("Ground")
+	for _, p in ground and ground:GetChildren() or {} do -- walking streets have no lines, and the road stops there
+		if p.Name == "line" then
+			local x = (first[p] or p.CFrame).Position.X
+			local z = (first[p] or p.CFrame).Position.Z
+			local shut = math.abs(z) < 20 and (x > 20 and M.shut.e or x < -20 and M.shut.w)
+			move(p, not shut and CFrame.identity or nil)
+		elseif p.Name == "road" and p.Size.X > 100 then
+			local side = M.shut.e and M.shut.w and 0 or M.shut.e and -190 or M.shut.w and 190 or 0
+			move(p, (not (M.shut.e and M.shut.w)) and CFrame.new(side, 0, 0) or nil)
+		end
+	end
+	local old = root:FindFirstChild("Things")
+	if old then
+		old:Destroy()
+	end
+	local things = Instance.new("Model")
+	things.Name = "Things"
+	for _, q in M.things do
+		local base = CFrame.new(q[2], 0, q[3]) * CFrame.Angles(0, q[4], 0)
+		local r, long = Data.SIZE[q[1]], q[1] == "boat" or q[1] == "container"
+		local wall = Instance.new("Part") -- what players bump into
+		wall.Name, wall.Anchored, wall.CanCollide, wall.Transparency, wall.CastShadow = "wall", true, true, 1, false
+		if long then
+			wall.Size = Vector3.new(r * 1.7, 9, 13)
+			wall.CFrame = base * CFrame.new(0, 4.5, 0)
+		else
+			wall.Shape = Enum.PartType.Cylinder
+			wall.Size = Vector3.new(9, r * 1.9, r * 1.9)
+			wall.CFrame = base * CFrame.new(0, 4.5, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+		wall.Parent = things
+		local m = Models.build(q[1], 1, nil, q[5])
+		for i, p in m.parts do
+			p.CFrame = base * m.offs[i]
+			p.CanCollide = false
+			p.Name = "thing"
+			p.Parent = things
+		end
+	end
+	things.Parent = root
+end
+
 -- Recolours the street for a level
 function Street.paint(root, look, Models)
 	for _, p in root:GetDescendants() do
@@ -260,7 +337,8 @@ function Street.needs(Data, n)
 	add(L.tree == "tree" and "tree/" .. L.leaf or L.tree)
 	add(L.pot == "planter" and "planter/" .. L.leaf or L.pot)
 	add("planter/" .. L.leaf)
-	for _, c in Data.CARS do add("car/" .. c.c) end
+	for _, c in Data.MAPS[n].cars do add("car/" .. c.c) end
+	for _, q in Data.MAPS[n].things do add(q[5] and q[1] .. "/" .. q[5] or q[1]) end
 	if L.bulbs then add("bulbs") end
 	if L.wheel then add("wheel") for _, c in { "e35d4a", "f3c14b", "4e9bb8" } do add("cabin/" .. c) end end
 	return out
@@ -268,7 +346,7 @@ end
 
 -- Dresses the street in one look. Returns a folder, the tall things in it, and the things that move; the models must be loaded
 function Street.dress(Data, Models, n)
-	local L, H, f = Data.LOOKS[n], Data.HALF, Instance.new("Folder")
+	local L, M, H, f = Data.LOOKS[n], Data.MAPS[n], Data.HALF, Instance.new("Folder")
 	f.Name = L.name
 	local tall, alive = {}, {}
 	local function put(name, x, z, ry, s, tint, y, shadow)
@@ -286,28 +364,35 @@ function Street.dress(Data, Models, n)
 		put("pave" .. n, 0, 0, i * math.pi / 2, 1, nil, 0, false)
 		put("yard" .. n, 0, 0, i * math.pi / 2, 1, nil, 0, false)
 	end
-	for i, q in Data.SHOPS do
+	for i, q in M.shops do
 		local m = put(i == 2 and L.mark or L.shops[i % 3 + 1], q[1], q[2], 0, 1)
 		table.insert(tall, { x = q[1], z = q[2], w = 15, d = 24, parts = m.parts })
 	end
 	for i, q in Street.edges(Data) do
 		put(L.shops[i % 3 + 1], q[1], q[2], q[3], 1)
 	end
-	for _, c in Data.CARS do
+	for _, c in M.cars do
 		put("car", c.x, c.z, c.a, 1, c.c)
 	end
-	for i, t in Data.TREES do
+	for _, q in M.things do
+		local m, base = put(q[1], q[2], q[3], q[4], 1, q[5])
+		if q[1] == "carousel" or q[1] == "boat" and n == 6 then
+			table.insert(alive, { kind = q[1], m = m, base = base, phase = q[2] })
+		end
+		table.insert(tall, { x = q[2], z = q[3], w = Data.SIZE[q[1]] + 3, d = Data.SIZE[q[1]] + 9, parts = m.parts })
+	end
+	for i, t in M.trees do
 		local m, base = put(L.tree, t[1], t[2], i * 1.7, 0.9 + (i * 37 % 10) / 28, L.tree == "tree" and L.leaf or nil)
 		table.insert(alive, { kind = "tree", m = m, base = base, phase = i * 1.3 })
 		table.insert(tall, { x = t[1], z = t[2], w = 6, d = 11, parts = m.parts })
 	end
-	for _, q in Data.BENCHES do
+	for _, q in M.benches do
 		local m, base = put(L.bench, q[1], q[2], L.bench == "bench" and q[3] or q[1])
 		if L.bench == "balloons" then
 			table.insert(alive, { kind = "balloons", m = m, base = base, phase = q[1] })
 		end
 	end
-	for _, q in Data.POTS do
+	for _, q in M.pots do
 		local m, base = put(L.pot, q[1], q[2], 0, 1, L.pot == "planter" and L.leaf or nil)
 		if L.pot == "balloons" then
 			table.insert(alive, { kind = "balloons", m = m, base = base, phase = q[1] })
@@ -341,7 +426,7 @@ function Street.dress(Data, Models, n)
 		end
 	end
 	if L.wheel then
-		local x, z = Data.SHOPS[2][1], Data.SHOPS[2][2]
+		local x, z = M.shops[2][1], M.shops[2][2]
 		table.insert(alive, { kind = "wheel", m = put("wheel", x, z, math.pi / 2, 1, nil, 15.2), base = CFrame.new(x, 15.2, z) })
 		for i = 0, 7 do
 			local a = i * math.pi / 4

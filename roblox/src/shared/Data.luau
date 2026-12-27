@@ -469,11 +469,11 @@ Data.LOOKS = {
 	{ name = "Neon Row", clock = 14.4, road = "4a4c92", line = "4bf0e0", walk = "7a78c0", lawn = "3f8088", leaf = "ff5fb0", ambient = "6a6cb8", outdoor = "8088cc", haze = "2f4f96", bright = 1.7, tint = "eaf0ff",
 		tree = "palm", bench = "bench", pot = "balloons", mark = "mark4", shops = { "shop2", "shop3", "shop0" }, bulbs = true },
 	{ name = "Soggy Harbour", clock = 13.6, road = "5a7d8c", line = "fff3cf", walk = "c9a878", lawn = "4a9ab0", leaf = "5fbf8a", ambient = "7f939c", outdoor = "a9c0c8", haze = "a9d6de", bright = 2.3, tint = "eefaff",
-		tree = "palm", bench = "umbrella", pot = "planter", mark = "mark1", shops = { "shop2", "shop5", "shop2" } },
+		tree = "palm", bench = "umbrella", pot = "planter", mark = "mark1", shops = { "shop2", "shop0", "shop1" } },
 	{ name = "Blossom Park", clock = 13.8, road = "9a8a80", line = "fff6e6", walk = "ecccc0", lawn = "7fb85a", leaf = "ff9fc8", ambient = "948c8c", outdoor = "c8bcbc", haze = "ffd9e6", bright = 2.6, tint = "fff6f8",
 		tree = "tree", bench = "bench", pot = "planter", mark = "mark0", shops = { "shop1", "shop0", "shop2" } },
 	{ name = "Thunder Works", clock = 15.2, road = "5c5f6e", line = "ffe23e", walk = "8f93a3", lawn = "75695e", leaf = "8fd0ff", ambient = "7c7f94", outdoor = "9a9fb8", haze = "8a90ac", bright = 1.8, tint = "eef2ff",
-		tree = "pine", bench = "bench", pot = "planter", mark = "mark2", shops = { "shop3", "shop1", "shop5" }, bulbs = true },
+		tree = "pine", bench = "bench", pot = "planter", mark = "mark0", shops = { "shop3", "shop1", "shop0" }, bulbs = true },
 	{ name = "City Hall", clock = 15.6, road = "80606a", line = "ffd76a", walk = "f0e2c8", lawn = "5a9a62", leaf = "e35d4a", ambient = "8f7874", outdoor = "c8a898", haze = "ffd29a", bright = 2.4, tint = "fff4e2",
 		tree = "tree", bench = "bench", pot = "stall", mark = "mark4", shops = { "shop1", "shop3", "shop1" }, bulbs = true },
 }
@@ -505,25 +505,109 @@ Data.BENCHES = { { -34, 42, 1.571 }, { 34, -68, -1.571 }, { -34, -76, 1.571 }, {
 Data.POTS = { { -58, 34 }, { 62, -33 }, { -94, 34 }, { 96, 34 }, { 34, 36 }, { -36, -34 } }
 Data.LAMPS = { { -24, -24, 0 }, { 24, -24, 3.142 }, { -24, 24, 0 }, { 24, 24, 3.142 }, { -24, 78, 0 }, { 24, -80, 3.142 } }
 Data.HYDRANTS = { { 23.5, 50 }, { -23.5, -58 } }
-Data.BLOCKS = {}
-for _, c in Data.CARS do
-	local sx, sz = math.sin(c.a), math.cos(c.a)
-	for _, q in { -3.8, 0, 3.8 } do
-		table.insert(Data.BLOCKS, { c.x + sx * q, c.z + sz * q, 3.4 })
+-- One plan for every look, in the same order. Not every plan uses everything. The road from north to south stays free, and so does the middle
+-- shut: these arms of the crossing are walking streets, so no cars there. things: model, x, z, turn, colour
+local COLORS = { "7d6aa8", "4e9bb8", "f3c14b", "e35d4a", "63ab86", "f4ede4", "4e9bb8", "e35d4a" }
+local function cars(list)
+	local out = {}
+	for i, q in list do
+		out[i] = { x = q[1], z = q[2], a = q[3], c = COLORS[i] }
+	end
+	return out
+end
+Data.MAPS = {
+	{ cars = Data.CARS, trees = Data.TREES, shops = Data.SHOPS, benches = Data.BENCHES, pots = Data.POTS, things = {}, shut = {},
+		surprise = "pipes" },
+	{ cars = cars({ { -15, 44, 0.12 }, { 15.5, -46, 3.05 }, { 14, 88, 3.2 }, { -14, -86, 0.05 } }), -- the boardwalk
+		trees = { { -36, -26 }, { -36, 26 }, { 36, -26 }, { 36, 26 }, { -62, -26 }, { -62, 26 }, { 62, 26 }, { -90, -26 }, { -90, 26 }, { 90, -26 }, { 90, 26 }, { 40, -92 }, { -36, 92 }, { 38, 92 } },
+		shops = { { -58, -62 }, { 64, -62 }, { 64, 64 } },
+		benches = { { -48, 8, 0 }, { -72, -8, 0 }, { 84, 8, 0 }, { -44, 58, 0 }, { -66, 70, 0 }, { -84, 52, 0 } }, pots = { { -50, -18 }, { 34, 16 }, { -78, 18 }, { 76, -18 }, { 34, -40 }, { -34, 44 } },
+		things = { { "boat", 56, 0, 1.3 }, { "boat", -64, 90, 1.8 } }, shut = { e = true, w = true }, surprise = "wave" },
+	{ cars = cars({ { -14, 78, 0.2 }, { 15, -80, 3.0 }, { 82, 12, 1.5 }, { -84, -12, 4.6 } }), -- a round square in the snow
+		trees = { { -36, -36 }, { 36, 36 }, { -36, 36 }, { -92, -40 }, { 92, -40 }, { -92, 40 }, { 92, 42 }, { -36, -92 }, { 36, -94 }, { -34, 92 }, { 36, 92 }, { -92, 92 }, { 92, 92 }, { 94, -92 } },
+		shops = { { -66, -62 }, { 66, -62 }, { -66, 68 }, { 66, 68 } },
+		benches = { { -29, 14, 0 }, { 29, -14, 0 }, { 14, 34, 0 }, { -50, 28, 0 }, { 52, 28, 0 }, { -52, -30, 0 } }, pots = { { -58, 40 }, { 58, 42 }, { 44, 26 }, { -44, -26 } },
+		things = { { "fountain", 34, -34, 0 } }, shut = {}, surprise = "snow" },
+	{ cars = cars({ { -15, 50, 0.1 }, { 15.5, -58, 3.1 }, { -14, -90, 0 }, { 14, 90, 3.2 } }), -- the fair
+		trees = { { -34, -36 }, { 34, 38 }, { -34, 38 }, { 34, -36 }, { -92, -36 }, { 92, -36 }, { -90, 36 }, { 92, 38 }, { -36, -90 }, { 38, 92 } },
+		shops = { { -62, -66 }, { 62, -62 }, { -62, 66 } },
+		benches = { { 74, -4, 0 }, { 60, 8, 0 }, { -84, 6, 0 }, { 34, 60, 1.571 }, { 90, 62, -1.571 }, { 62, 92, 0 } }, pots = { { 40, -20 }, { 56, -20 }, { 72, -20 }, { 40, 20 }, { 56, 20 }, { 72, 20 } },
+		things = { { "carousel", -56, 0, 0 }, { "carousel", 62, 64, 1 } }, shut = { e = true, w = true }, surprise = "fireworks" },
+	{ cars = cars({ { -15, 40, 0.12 }, { 15.5, -44, 3.05 }, { 48, 14.5, 1.5 }, { 84, -13, 1.75 }, { -14, -86, 0.05 }, { 14, 88, 3.2 }, { 74, 14, 1.6 }, { 14, 56, 3.1 } }), -- a row of shops on one side
+		trees = { { -40, -26 }, { -40, 26 }, { -92, -26 }, { -92, 26 }, { 36, -34 }, { 36, 34 }, { 64, -34 }, { 64, 34 }, { 92, -34 }, { 92, 34 }, { -36, 90 }, { -36, -90 } },
+		shops = { { -58, -56 }, { 62, -66 }, { -58, 2 }, { -58, 60 } },
+		benches = { { 34, 60, 1.571 }, { 34, -60, -1.571 }, { 60, 56, 0 }, { 84, 56, 0 }, { -84, 0, 1.571 }, { -84, 60, 1.571 } }, pots = { { 50, 48 }, { 72, 70 }, { 50, 84 }, { 88, 84 }, { -86, -56 }, { 92, -60 } },
+		things = {}, shut = { w = true }, surprise = "surge" },
+	{ cars = cars({ { -15, 66, 0.1 }, { 15.5, -44, 3.05 }, { -52, -14.5, 4.6 }, { -14, -86, 0.05 }, { -84, 13, 1.4 } }), -- the quay
+		trees = { { -36, -30 }, { -38, 92 }, { 38, 94 }, { -92, 36 }, { -92, -36 }, { 40, -92 }, { 94, 94 } },
+		shops = { { -62, -62 }, { 68, -64 } },
+		benches = { { 38, 10, 0 }, { 40, -12, 0 }, { 80, -8, 0 }, { -34, 60, 1.571 }, { 34, 80, -1.571 }, { -70, 34, 0 } }, pots = { { -58, 34 }, { 36, 26 }, { 92, -32 }, { -36, -86 } },
+		things = { { "boat", 60, 3, 1.45 }, { "boat", 72, 44, 1.9 }, { "container", -48, 54, 0.2, "e35d4a" }, { "container", -62, 78, 1.5, "4e9bb8" }, { "container", -82, 58, 0, "f3c14b" }, { "container", 46, 72, 0.1, "63ab86" }, { "container", 38, -34, 1.5, "f3c14b" } }, shut = { e = true }, surprise = "crane" },
+	{ cars = cars({ { -15, 44, 0.12 }, { 15.5, -48, 3.05 }, { 14, 90, 3.2 } }), -- the park
+		trees = { { -34, -34 }, { 34, 34 }, { -34, 36 }, { 36, -32 }, { -74, 16 }, { 74, -16 }, { -80, -30 }, { 82, 32 }, { -50, 48 }, { 54, 56 }, { -84, 56 }, { 86, 74 }, { -56, 84 }, { 46, 88 } },
+		shops = { { -62, -66 }, { 62, -66 } },
+		benches = { { -32, 8, 1.571 }, { 32, -8, -1.571 }, { -66, 34, 0 }, { 66, 34, 0 }, { -34, 66, 1.571 }, { 34, 72, -1.571 } }, pots = { { -30, 20 }, { 30, 20 }, { -30, -20 }, { 30, -20 }, { -68, 64 }, { 72, 88 } },
+		things = { { "fountain", -50, -2, 0 }, { "gazebo", 50, 2, 0 }, { "gazebo", -80, 86, 0 } }, shut = { e = true, w = true }, surprise = "blossom" },
+	{ cars = cars({ { -15, 40, 0.12 }, { 84, -13, 1.75 }, { -84, 13, 1.4 }, { 14, 88, 3.2 }, { -52, -14, 4.6 } }), -- the works
+		trees = { { -92, -92 }, { 92, -92 }, { -92, 92 }, { 94, 94 }, { 36, 36 } },
+		shops = { { -62, -56 }, { 66, 62 }, { -66, 70 } },
+		benches = { { 34, -76, -1.571 }, { 86, -34, 0 }, { -34, 90, 1.571 } }, pots = { { 34, 60 }, { -36, -80 }, { -60, 34 } },
+		things = { { "container", 44, -40, 0, "e35d4a" }, { "container", 60, -56, 1.57, "f3c14b" }, { "container", 66, -78, 0.2, "4e9bb8" }, { "container", 40, -84, 1.4, "63ab86" }, { "container", -38, 42, 0.1, "f3c14b" }, { "container", -88, -60, 0, "4e9bb8" }, { "container", 46, 14, 1.5, "7d6aa8" } }, shut = {}, surprise = "lightning" },
+	{ cars = cars({ { -15, 76, 0.1 }, { 15, -78, 3.05 } }), -- everything in pairs, as a town hall likes it
+		trees = { { -34, -34 }, { 34, -34 }, { -34, 34 }, { 34, 34 }, { -62, -26 }, { 62, -26 }, { -62, 26 }, { 62, 26 }, { -90, -26 }, { 90, -26 }, { -90, 26 }, { 90, 26 }, { -36, 94 }, { 36, 94 } },
+		shops = { { -58, -62 }, { 58, -62 }, { -64, 68 }, { 64, 68 } },
+		benches = { { -29, 14, 1.571 }, { 29, 14, -1.571 }, { -29, -14, 1.571 }, { 29, -14, -1.571 }, { -72, 0, 0 }, { 72, 0, 0 } }, pots = { { -48, 18 }, { 48, 18 }, { -48, -18 }, { 48, -18 }, { -90, 0 }, { 90, 0 } },
+		things = { { "fountain", -52, 0, 0 }, { "fountain", 52, 0, 0 } }, shut = { e = true, w = true }, surprise = "money" },
+}
+Data.SIZE = { fountain = 7, carousel = 9, gazebo = 8, boat = 3.9, container = 3.3 } -- how much room the big things take
+for _, M in Data.MAPS do
+	M.blocks = {}
+	local function block(x, z, r)
+		table.insert(M.blocks, { x, z, r })
+	end
+	local function long(x, z, a, half, r)
+		for q = -1, 1 do
+			block(x + math.sin(a) * q * half, z + math.cos(a) * q * half, r)
+		end
+	end
+	for _, c in M.cars do
+		long(c.x, c.z, c.a, 3.8, 3.4)
+	end
+	for _, t in M.trees do
+		block(t[1], t[2], 1.6)
+	end
+	for _, s in M.shops do
+		block(s[1] - 7, s[2] - 1, 11)
+		block(s[1] + 7, s[2] - 1, 11)
+		block(s[1], s[2] - 1, 11)
+	end
+	for _, q in M.pots do
+		block(q[1], q[2], 2.6)
+	end
+	for _, q in M.things do
+		local r = Data.SIZE[q[1]]
+		if q[1] == "boat" or q[1] == "container" then
+			long(q[2], q[3], q[4], 3.8, r)
+		else
+			block(q[2], q[3], r)
+		end
 	end
 end
-for _, t in Data.TREES do
-	table.insert(Data.BLOCKS, { t[1], t[2], 1.6 })
+function Data.map(lv)
+	return Data.MAPS[Data.STREETS[math.clamp(math.ceil(lv / 5), 1, #Data.STREETS)]]
 end
-for _, s in Data.SHOPS do
-	for _, q in { -7, 7 } do
-		table.insert(Data.BLOCKS, { s[1] + q, s[2] - 1, 11 })
-	end
-	table.insert(Data.BLOCKS, { s[1], s[2] - 1, 11 })
-end
-for _, q in Data.POTS do
-	table.insert(Data.BLOCKS, { q[1], q[2], 2.6 })
-end
+-- Every street has something of its own that happens now and then
+Data.SURPRISES = {
+	pipes = "The pipes burst! The water only hits zombies",
+	wave = "Big wave! Run to a dry lane",
+	snow = "Snow is sliding off the roofs! It freezes zombies",
+	fireworks = "Fireworks! Lure them into the circles",
+	surge = "Power surge! Stay off the lines",
+	crane = "The crane drops its load! Something may be left over",
+	blossom = "Blossom! Stand in it to feel better",
+	lightning = "Lightning! It likes zombies best",
+	money = "The mayor throws money! Grab it",
+}
 
 -- What is written on a grocery bag: name, what it does, and a short tag
 function Data.describe(o)

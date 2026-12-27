@@ -46,6 +46,8 @@ function Sim.new(level, seed, base, day) -- base and day: only for the daily cha
 	self.favT, self.fav, self.lastFav, self.pace = level == 1 and 1e9 or 20, nil, nil, 0 -- pace: zombies cleared lately
 	self.fx, self.over, self.won, self.boss = {}, false, false, nil
 	self.numbers = 0
+	self.map = Data.map(self.daily and select(3, Data.daily(self.daily)) or level)
+	self.surpriseT = level <= 2 and not self.daily and level ~= 0 and 1e9 or 24 -- the first two levels stay simple
 	return self
 end
 
@@ -266,8 +268,9 @@ function Sim:pickKind()
 	return "walker"
 end
 
+local BLOCKS = {} -- of the street that is being played; Sim:step keeps it right
 local function push(o, r) -- out of cars and trees, and back inside the street
-	for _, b in Data.BLOCKS do
+	for _, b in BLOCKS do
 		local dx, dz = o.x - b[1], o.z - b[2]
 		local m2, want = dx * dx + dz * dz, b[3] + r
 		if m2 < want * want then
@@ -1395,12 +1398,162 @@ function MOVE.van(self, o, dt)
 	end
 	return abs(o.x) > Data.HALF + 16 or abs(o.z) > Data.HALF + 16
 end
+-- What only happens on this street. Zombies always get the worst of it
+local CALM = { dead = false }
+function Sim:whack(x, z, r, much, power) -- everybody but you
+	for _, e in self:within(x, z, r) do
+		if power then
+			self:shove(e, e.x - x, e.z - z, power, 0)
+		end
+		self:hit(e, e.T.boss and e.max * 0.02 or much * self.L.hp * Data.hpScale(max(0, self.t)))
+	end
+end
+local SURPRISE = {}
+function SURPRISE.pipes(self, p)
+	for i = 0, 3 do
+		local x: number, z: number = p.x + self:rnd(-20, 20), p.z + self:rnd(-18, 18)
+		self:show("hint", x, z, 10, 1.4 + i * 0.4)
+		table.insert(self.later, { t = 1.4 + i * 0.4, fn = function()
+			self:show("geyser", x, z, 10)
+			self:whack(x, z, 10, 45, 100)
+		end })
+	end
+end
+function SURPRISE.wave(self, p)
+	local dry, H = self.rng:NextInteger(-1, 1), Data.HALF
+	local way = self.rng:NextNumber() < 0.5 and 1 or -1
+	local mid = clamp(floor(p.z), -H + 34, H - 34)
+	for i = -3, 3 do
+		if i ~= dry then
+			local z = mid + i * 9
+			self:warn("line", -way * H, z, way * math.pi / 2, H * 2, 1.9, function()
+				self:show("surf", -way * H, z, way)
+				self:strip(CALM, -way * H, z, way * math.pi / 2, H * 2, 10)
+				for _, e in self.foes do
+					if not e.dead and abs(e.z - z) < 4.5 then
+						self:shove(e, way, 0, 100, 0)
+						self:hit(e, e.T.boss and e.max * 0.02 or 40 * self.L.hp * Data.hpScale(max(0, self.t)))
+					end
+				end
+			end)
+		end
+	end
+end
+function SURPRISE.snow(self, p)
+	for i = 0, 5 do
+		local x: number, z: number = p.x + (i == 0 and 0 or self:rnd(-26, 26)), p.z + (i == 0 and 0 or self:rnd(-22, 22))
+		self:warn("circle", x, z, 8, 0, 1.4 + i * 0.18, function()
+			self:show("ice", x, z, 8)
+			for _, e in self:within(x, z, 8) do
+				if not e.T.boss and not e.under then
+					e.ice, e.vx, e.vz, e.dance, e.fuse = 3.5, 0, 0, 0, nil
+				end
+			end
+			self:circle(CALM, x, z, 8, 8)
+		end)
+	end
+end
+function SURPRISE.fireworks(self, p)
+	for i = 0, 8 do
+		local x: number, z: number = p.x + self:rnd(-26, 26), p.z + self:rnd(-22, 22)
+		self:warn("circle", x, z, 7, 0, 1.3 + i * 0.25, function()
+			self:show("firework", x, z, 7, i)
+			self:whack(x, z, 7, 60, 50)
+			self:circle(CALM, x, z, 7, 8)
+		end)
+	end
+end
+function SURPRISE.surge(self, p)
+	for i = -1, 1 do
+		for v = 0, 1 do
+			local x: number, z: number, a = p.x - 36, p.z + i * 15 + 4, math.pi / 2
+			if v == 1 then
+				x, z, a = p.x + i * 15 + 4, p.z - 36, 0
+			end
+			self:warn("line", x, z, a, 72, 1.6, function()
+				self:show("bolt", x, z, a, 72)
+				self:strip(CALM, x, z, a, 72, 9)
+				for _, e in self.foes do
+					local dx, dz = e.x - x, e.z - z
+					local along = dx * sin(a) + dz * cos(a)
+					if not e.dead and along > 0 and along < 72 and abs(dx * cos(a) - dz * sin(a)) < 4.5 then
+						if not e.T.boss then
+							e.dance = 2.5 -- it tingles
+						end
+						self:hit(e, e.T.boss and e.max * 0.015 or 40 * self.L.hp * Data.hpScale(max(0, self.t)))
+					end
+				end
+			end)
+		end
+	end
+end
+function SURPRISE.crane(self, p)
+	for i = 0, 4 do
+		local x: number, z: number = p.x + (i == 0 and 0 or self:rnd(-24, 24)), p.z + (i == 0 and 0 or self:rnd(-20, 20))
+		self:warn("circle", x, z, 7, 0, 1.5 + i * 0.3, function()
+			self:show("slam", floor(x), floor(z), 7)
+			self:whack(x, z, 7, 80, 60)
+			self:circle(CALM, x, z, 7, 12)
+			if i % 2 == 0 then
+				self:drop("crate", x, z)
+			end
+		end)
+	end
+end
+function SURPRISE.blossom(self, p)
+	local o = { x = p.x + self:rnd(-14, 14), z = p.z + self:rnd(-12, 12) }
+	push(o, 6)
+	self:show("petals", o.x, o.z, 10, 7)
+	for i = 1, 14 do
+		table.insert(self.later, { t = i * 0.5, fn = function()
+			for _, q in self.players do
+				if not q.down and dist(q.x, q.z, o.x, o.z) < 10 then
+					q.hp = min(q.max, q.hp + q.max * 0.022)
+				end
+			end
+		end })
+	end
+end
+function SURPRISE.lightning(self, p)
+	for i = 0, 7 do
+		local e = i > 0 and #self.foes > 0 and self.foes[self.rng:NextInteger(1, #self.foes)]
+		local x: number, z: number = e and e.x or p.x, e and e.z or p.z
+		if dist(x, z, p.x, p.z) < 55 then
+			self:warn("circle", x, z, 6, 0, 1.1 + i * 0.22, function()
+				self:show("thunder", x, z, 6)
+				self:whack(x, z, 6, 90)
+				self:circle(CALM, x, z, 6, 10)
+			end)
+		end
+	end
+end
+function SURPRISE.money(self, p)
+	local x: number, z: number = p.x, p.z
+	for i = 1, 14 do
+		table.insert(self.later, { t = 0.4 + i * 0.12, fn = function()
+			local a, d = self:rnd(0, TAU), self:rnd(7, 22)
+			local o = self:drop("coin", x + sin(a) * d, z + cos(a) * d)
+			self:show("tinkle", floor(o.x), floor(o.z))
+		end })
+	end
+end
+function Sim:surprise()
+	local p = self:nearestPlayer(0, 0)
+	if not p then
+		return
+	end
+	local k = self.map.surprise
+	self:show("say", (Data.SURPRISES[k]:match("^[^!]+!") :: string))
+	self:show("surprise", k)
+	SURPRISE[k](self, p)
+end
 function Sim:callVan()
 	local p = self:nearestPlayer(0, 0)
 	if not p then
 		return
 	end
-	local across, way, lane = abs(p.z) < abs(p.x), self.rng:NextNumber() < 0.5 and 1 or -1, self:rnd(-5, 5) -- down the road nearest to you
+	local shut = self.map.shut
+	local across, way, lane = abs(p.z) < abs(p.x) and not shut.e and not shut.w, self.rng:NextNumber() < 0.5 and 1 or -1, self:rnd(-5, 5) -- down the road nearest to you
 	local far = Data.HALF + 12
 	local x, z, dx, dz = across and -way * far or lane, across and lane or -way * far, across and way or 0, across and 0 or way
 	self:show("van", x, z, atan2(dx, dz), far * 2, 2)
@@ -2722,6 +2875,11 @@ function Sim:director(dt)
 		self.vanT = self.twist == "vans" and 8 or 52
 		self:callVan()
 	end
+	self.surpriseT -= dt
+	if self.surpriseT <= 0 then
+		self.surpriseT = 36
+		self:surprise()
+	end
 	self.hordeT -= dt
 	if self.hordeT <= 0 then
 		self.hordeT = 38
@@ -2791,6 +2949,7 @@ end
 
 function Sim:step(dt)
 	self.numbers = 0
+	BLOCKS = self.map.blocks
 	self.t += dt
 	self:gridUp()
 	if self.over then

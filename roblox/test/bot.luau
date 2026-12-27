@@ -109,7 +109,7 @@ for lv = from, to do
 					local d = dirs[id] or { 0, 0 }
 					p.x = math.clamp(p.x + d[1] * sp * p.st.speed / 20, -Data.HALF + 2, Data.HALF - 2)
 					p.z = math.clamp(p.z + d[2] * sp * p.st.speed / 20, -Data.HALF + 2, Data.HALF - 2)
-					for _, b in Data.BLOCKS do local dx, dz = p.x - b[1], p.z - b[2] local m = math.sqrt(dx * dx + dz * dz) if m < b[3] + 1 then p.x, p.z = b[1] + dx / m * (b[3] + 1), b[2] + dz / m * (b[3] + 1) end end
+					for _, b in s.map.blocks do local dx, dz = p.x - b[1], p.z - b[2] local m = math.sqrt(dx * dx + dz * dz) if m < b[3] + 1 then p.x, p.z = b[1] + dx / m * (b[3] + 1), b[2] + dz / m * (b[3] + 1) end end
 				end
 				local c = 0
 				if s.grid then c = #s:within(p.x, p.z, 8) end

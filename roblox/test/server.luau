@@ -387,4 +387,43 @@ do local s = fresh(5, true) s.met = true local e = s:spawn("foreman", 15, 0) s.b
 do local s, p = fresh(20, true) local seen_ = {} for _ = 1, 40 do s:horde() seen_[s.lastShape] = true for _, e in s.foes do if not (math.abs(e.x) <= D.HALF + 1 and math.abs(e.z) <= D.HALF + 1) then ok_ = false end end s.foes = {} end local n = 0 for _ in seen_ do n += 1 end check("crowds come in five shapes, all inside", n == 5 and ok_, n) end
 ok_ = true for _, C in D.CLOTHES do ok_ = ok_ and #C == #D.LOOKS for _, l in C do for _, k in l do ok_ = ok_ and M.list[k] ~= nil end end end check("clothes for every street", ok_)
 end
+if part == "21" then
+-- Nine street plans and what happens on them
+local F = world() local Rules = F.server(F.place:GetService("ServerScriptService").Sim) local Sh = F.place:GetService("ReplicatedStorage").Shared local D, M, St = F.server(Sh.Data), F.server(Sh.Models), F.server(Sh.Street)
+local function d(ax, az, bx, bz) return math.sqrt((ax - bx) ^ 2 + (az - bz) ^ 2) end
+check("a plan for every look", #D.MAPS == #D.LOOKS)
+local wrong = {}
+for n, Q in D.MAPS do
+	local all_ = {} local function add(what, list) table.insert(all_, { n = n .. " " .. what, b = list }) end
+	local function long(x, z, a, r) local o = {} for q = -1, 1 do table.insert(o, { x + math.sin(a) * q * 3.8, z + math.cos(a) * q * 3.8, r }) end return o end
+	for i, c in Q.cars do add("car" .. i, long(c.x, c.z, c.a, 3.4)) if c.x > 20 and math.abs(c.z) < 20 and Q.shut.e or c.x < -20 and math.abs(c.z) < 20 and Q.shut.w then table.insert(wrong, n .. " car on a walking street") end end
+	for i, t in Q.trees do add("tree" .. i, { { t[1], t[2], 1.6 } }) end for i, q in Q.pots do add("pot" .. i, { { q[1], q[2], 2.6 } }) end for i, q in Q.benches do add("bench" .. i, { { q[1], q[2], 2 } }) end for i, q in D.LAMPS do add("lamp" .. i, { { q[1], q[2], 0.5 } }) end
+	for i, q in Q.shops do add("shop" .. i, { { q[1] - 7, q[2] - 1, 11 }, { q[1], q[2] - 1, 11 }, { q[1] + 7, q[2] - 1, 11 } }) end
+	for i, q in Q.things do local r = D.SIZE[q[1]] add(q[1] .. i, (q[1] == "boat" or q[1] == "container") and long(q[2], q[3], q[4], r) or { { q[2], q[3], r } }) if not M.list[q[1]] then table.insert(wrong, "no simple " .. q[1]) end end
+	for i, a in all_ do
+		for _, b in a.b do if math.abs(b[1]) - b[3] < 8 and math.abs(b[2]) < 90 then table.insert(wrong, a.n .. " blocks the road") end if d(b[1], b[2], 0, 0) < b[3] + 20 then table.insert(wrong, a.n .. " in the middle") end if math.max(math.abs(b[1]), math.abs(b[2])) + b[3] > D.HALF + 2 then table.insert(wrong, a.n .. " outside") end end
+		for j = i + 1, #all_ do for _, b in a.b do for _, c in all_[j].b do if d(b[1], b[2], c[1], c[2]) < b[3] + c[3] + 0.4 then table.insert(wrong, a.n .. " touches " .. all_[j].n) end end end end
+	end
+	if #Q.cars > #D.CARS or #Q.trees > #D.TREES or #Q.shops > #D.SHOPS or #Q.pots > #D.POTS or #Q.benches > #D.BENCHES or #Q.shops < 2 then table.insert(wrong, n .. " has too much") end
+end
+check("nothing overlaps, roads and the middle are free", #wrong == 0, table.concat(wrong, ", "):sub(1, 300))
+local function fresh(lv) local s = Rules.new(lv, 5) s:addPlayer(1, { start = "nail", hp = 5000 }, 0, 0) s.weapons = function() end s.t = 5 s.spawnT, s.favT, s.vanT, s.eliteT, s.hordeT, s.crateT, s.surpriseT = 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 local p = s.players[1] p.safe = 0 p.bagWait = 1e9 return s, p end
+local ONE = { pipes = 3, wave = 8, snow = 13, fireworks = 18, crane = 23, blossom = 28, lightning = 33, surge = 38, money = 58 }
+for k, lv in ONE do
+	local s, p = fresh(lv) local f = {} for i = 1, 60 do local e = s:spawn("walker", math.sin(i * 2.4) * (4 + i * 0.35), math.cos(i * 2.4) * (4 + i * 0.35)) e.rise = 0 e.hp, e.max = 1e5, 1e5 table.insert(f, e) end
+	p.hp = p.max * 0.5 local hp, coins = p.hp, 0 s.surpriseT = 0.1
+	local iced, danced, healed = false, false, false for _ = 1, 170 do s:step(0.05) for _, e in f do iced = iced or e.ice ~= nil danced = danced or e.dance > 1 end if k == "blossom" then for _, q in s.fx do if q[1] == "petals" then p.x, p.z = q[2], q[3] end end end p.hurt = k == "blossom" and 9 or p.hurt healed = healed or p.hp > hp end
+	for _, o in s.props do if o.k == "coin" then coins += 1 end end
+	local hit = 0 for _, e in f do if e.hp < 1e5 then hit += 1 end end
+	check("surprise: " .. k, s.map.surprise == k and (k == "snow" and iced or k == "blossom" and healed or k == "money" and coins + p.gold > 5 or hit >= 3) and (k ~= "surge" or danced), hit)
+end
+do local s = fresh(1) check("the first two levels stay simple", Rules.new(1, 1).surpriseT > 1e8 and Rules.new(2, 1).surpriseT > 1e8 and Rules.new(3, 1).surpriseT < 60 and Rules.new(0, 1).surpriseT < 60) end
+do local s, p = fresh(8) p.x, p.z = 50, 3 local ok_ = true for _ = 1, 20 do s.fx = {} s:callVan() ok_ = ok_ and math.abs(s.fx[1][2]) < 6 end check("the van keeps off walking streets", ok_) end
+do -- the part version moves along, and back
+	local root = F.place:GetService("Workspace"):FindFirstChild("Street") local car for _, g in root:GetChildren() do if g.Name == "Car" and g:GetAttribute("i") == 1 then car = g:GetChildren()[1] end end
+	local was = car.CFrame.Position St.arrange(root, D, M, 9) local there = car.CFrame.Position local n = #root.Things:GetChildren() St.arrange(root, D, M, 1) local back = car.CFrame.Position
+	check("cars move to the plan and back", math.abs(there.Z - was.Z - 36) < 1.5 and (back - was).Magnitude < 0.01 and n >= 4 and #root.Things:GetChildren() == 0, there.Z - was.Z)
+end
+F.close() check("no script errors", #F.errors == 0, #F.errors)
+end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

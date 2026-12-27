@@ -209,6 +209,11 @@ S.vacuum = { { "ball", "2fa58c", 0, 1.5, 0, 3, 2.4, 3.6 }, { "ball", "ff8a4c", 0
 S.walker2, S.walker3, S.walker4, S.runner2, S.runner3 = S.walker, S.walker, S.walker, S.runner, S.runner
 S.lantern = { { "cyl", "3f4a6a", 0, 0.3, 0, 2.4, 0.6, 2.4 }, { "cyl", "3f4a6a", 0, 3.6, 0, 0.5, 6, 0.5 }, { "ball", "ffe99a", 0, 7.4, 0, 2, 2, 2 }, { "cyl", "e8432f", 0, 8.6, 0, 2.2, 0.4, 2.2 } }
 S.stand = { { "box", "ffd23e", 0, 1.7, 2, 8.6, 3.2, 0.4 }, { "box", "c98a4b", 0, 3.4, 1.5, 9.4, 0.4, 2.4 }, { "box", "ff5d7e", 0, 8, 0, 9.8, 0.3, 5.6 }, { "box", "fff6e6", 4.2, 4, 0, 0.4, 8, 0.4 }, { "box", "fff6e6", -4.2, 4, 0, 0.4, 8, 0.4 }, { "ball", "ffd23e", 0, 9.7, 0, 3.6, 2.8, 2.8 } }
+S.fountain = { { "cyl", "e9dcc8", 0, 1, 0, 14, 2, 14 }, { "cyl", "4bc0ea", 0, 1.1, 0, 12.4, 2, 12.4 }, { "cyl", "e9dcc8", 0, 3.4, 0, 2, 5, 2 }, { "cyl", "e9dcc8", 0, 5.8, 0, 6.5, 0.7, 6.5 }, { "ball", "8fe3ff", 0, 7.8, 0, 2, 4, 2 } }
+S.boat = { { "ball", "e8432f", 0, 2.4, 0, 7.4, 5, 16 }, { "ball", "c98a4b", 0, 3.6, 0, 6.8, 1.4, 15 }, { "box", "fff6e6", 0, 5.8, -1.2, 4, 3.4, 4.4 }, { "box", "2f8fd6", 0, 7.7, -1.2, 4.8, 0.5, 5.2 }, { "cyl", "ffc31f", 0, 9, -1.8, 1.7, 2.5, 1.7 } }
+S.carousel = { { "cyl", "8a4fd0", 0, 0.6, 0, 18, 1.2, 18 }, { "cyl", "ffd23e", 0, 5.6, 0, 4, 9, 4 }, { "cyl", "ff5d7e", 0, 11, 0, 18.6, 1.4, 18.6 }, { "cyl", "fff6e6", 0, 12.6, 0, 12, 2, 12 }, { "cyl", "ff5d7e", 0, 14.4, 0, 6, 1.8, 6 } }
+S.container = { { "box", "ffffff", 0, 2.85, 0, 5.2, 5.6, 12.4 } }
+S.gazebo = { { "cyl", "e9dcc8", 0, 0.5, 0, 16, 1, 16 }, { "box", "fff6e6", 5, 5, 5, 0.6, 8, 0.6 }, { "box", "fff6e6", -5, 5, 5, 0.6, 8, 0.6 }, { "box", "fff6e6", 5, 5, -5, 0.6, 8, 0.6 }, { "box", "fff6e6", -5, 5, -5, 0.6, 8, 0.6 }, { "cyl", "ff9fc8", 0, 9.6, 0, 17, 1.4, 17 }, { "cyl", "ff9fc8", 0, 11.2, 0, 9, 2, 9 } }
 -- Weapon pictures reuse the models
 S.saw, S.boom, S.mine, S.bowl, S.bird = S.mower, S.boombox, S.banana, S.ball, S.pigeon
 Models.list = S
