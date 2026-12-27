@@ -186,7 +186,7 @@ function Sim:hurtPlayer(p, dmg, share) -- share: this much health, whatever you 
 		self:popBubble(p)
 		return
 	end
-	p.hp -= share or dmg * self.L.dmg * (1 - p.st.armor)
+	p.hp -= share or min(p.max * Data.HARD.worst, dmg * self.L.dmg * (1 - p.st.armor)) -- nothing knocks you over in one go
 	p.hurt = self.L.rest or 0.35
 	self:count(p, "ouch", 1)
 	table.insert(p.out, { "hurt" })
@@ -3905,7 +3905,7 @@ end
 require(script.Parent.Camp)(Sim, { data = function()
 	return Data
 end })
-require(script.Parent.Fun)(Sim, { push = push, SURPRISE = SURPRISE, data = function()
+require(script.Parent.Fun)(Sim, { SURPRISE = SURPRISE, data = function()
 	return Data
 end })
 return Sim

@@ -75,7 +75,7 @@ return function(Sim, api)
 	-- How much faster a zombie walks that has been around for a while. Clear them, or they catch up with you
 	function Sim:hurry(e, sp)
 		local H = api.data().HARD
-		if e.T.boss or e.thief or e.trait then
+		if e.T.boss or e.thief or e.trait or sp <= 0 then
 			return sp
 		end
 		return max(sp, min(H.top, sp + (self.t - e.born - (self.L.calm or H.calm)) * H.boil))

@@ -421,12 +421,12 @@ for lv, L in ipairs(Data.LEVELS) do
 		L.dmg *= 1 + 0.4 * math.min(1, (lv - 45) / 6)
 	end
 	if lv >= 8 and lv <= 24 then
-		L.alive = math.floor(L.alive * 1.15)
+		L.alive, L.grow = math.min(100, math.floor(L.alive * (lv > 10 and 1.3 or 1.15))), L.grow * (lv > 10 and 1.5 or 1.2)
 	elseif lv > 30 and L.goal == "hunt" then
 		L.alive = math.floor(L.alive * 0.9)
 	end
 	if L.goal == "boss" and lv > 5 then
-		L.alive, L.dmg, L.grow = math.floor(L.alive * 1.3), L.dmg * 1.25, L.grow * 1.8
+		L.alive, L.dmg, L.grow = math.min(100, math.floor(L.alive * 1.3)), L.dmg * 1.25, L.grow * 1.8
 	end
 	L.bossHp = L.bossHp and L.bossHp * (lv <= 5 and 3.5 or lv <= 10 and 7 or 13)
 end
@@ -593,6 +593,7 @@ Data.HARD = {
 	calm = 6, boil = 1.4, top = 27, -- a zombie is patient for `calm` seconds, then it walks `boil` faster every second, up to `top`
 	boss = 2.1, pause = 0.8, -- how much harder bosses hit than the numbers in Data.FOES, and how long they rest between two moves
 	meal = 0.25, lunch = 0.3, -- how much a hot meal heals, and how often there is one in a crate
+	worst = 0.45, -- the most of your health one hit can take
 	bite = 2.6, -- how hard a bump hurts; what bosses do and what they throw is not in this
 	stand = 10, -- the most health the lemonade stand can lose in a second
 	bag = 0.35, soon = 0.3, -- every thing out of a bag also makes all your weapons this much stronger, the first six by `soon` more

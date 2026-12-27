@@ -2,9 +2,8 @@
 -- wild bags for when there is nothing left to upgrade, and the silly award at the end.
 -- Several games run at once, so everything is kept in `self` or in the player `p`.
 return function(Sim, api)
-	local sin, cos, max, floor = math.sin, math.cos, math.max, math.floor
-	local TAU = math.pi * 2
-	local push, SURPRISE = api.push, api.SURPRISE
+	local max, floor = math.max, math.floor
+	local SURPRISE = api.SURPRISE
 
 	-- ---------- Going on from half way ----------
 	-- Kept when half of the job is done: what everybody had by then. After a loss Main.server may hand it to a new game
