@@ -493,329 +493,7 @@ def matrix(x, y, z, o):
     return X @ Y @ Z, A([o.get('sx', 1), o.get('sy', 1), o.get('sz', 1)], float), A([x, y, z], float)
 
 
-# ---------- the body ----------
-def body(o, joints, held):
-    """Everything a zombie is made of before it gets its own things."""
-    S = []
-    g_ = o.get
-    skin, shirt, pants, shoes = o['skin'], o['shirt'], o['pants'], o['shoes']
-    hip, w, belly, d, chest, sh = (o[k] for k in ('hip', 'w', 'belly', 'd', 'chest', 'sh'))
-    al, fl, at, ft, lt, h, hz, hy, hand = (o[k] for k in ('al', 'fl', 'at', 'ft', 'lt', 'head', 'hz', 'hy', 'hand'))
-    sleeve, bare, knee, jaw, seed = o['sleeve'], o['bareShin'], hip * 0.52, o['jaw'], g_('seed', 1)
-    F = {'tilt': 0, 'mouth': 'open', 'lids': [0.55, 0.35], 'roll': [-0.2, 0.12], 'gaze': [0.1, -0.05], 'ears': 1, 'teeth': 5, 'cheek': 1, 'nose': 1, **g_('face', {})}
-    mean = o['name'] not in BOSS  # the crowd: narrow glowing eyes under one angry brow, a wide jagged mouth, clean clothes
-    if mean:
-        F['roll'], F['lids'] = [-0.42, 0.42], [min(0.5, F['lids'][0]) * 0.55 + 0.2, min(0.5, F['lids'][-1]) * 0.55 + 0.2]
-        F['gaze'], F['mouth'] = [0, -0.03], {'open': 'open', 'frown': 'snarl', 'moan': 'open', 'smirk': 'snarl', 'wonky': 'snarl', 'grin': 'grin'}[F['mouth']]
-        F['teeth'], F['bags'], F['browSize'], F['tilt'] = 9, 0, F.get('browSize', 1) * 1.25, F['tilt'] * 0.6
-        c = rgb(o['skin'])
-        if c[0] > c[1] > c[2]:  # nobody looks like a living person
-            o['skin'] = mix(o['skin'], '#7fb45a', 0.65)
-        grey = float(rgb(o['skin']).mean())
-        skin = o['skin'] = '#%02x%02x%02x' % tuple(int(v) for v in np.clip((rgb(o['skin']) * 0.84 + grey * 0.16) * 1.02, 0, 255))  # sick, not candy
-    low, hem = dim(skin, 0.8), dim(shirt, 0.84)
-    warm = np.clip(rgb(skin) * [1.08, 0.93, 0.9] + [14, 0, 0], 0, 255)
-    heavy = jaw and o['name'] != 'spitter'
-    C = A([0, hy, hz])
-    U = lambda x, y, z: C + h * A([x, y, z], float)
-    slim = o.get('w') < 0.26
-
-    # ----- shirt: chest, belly and shoulders in one skin, a back that bends, folds, a ragged hem -----
-    H = chest - hip
-    hunch = g_('hunch', 0.05)
-    nohem = g_('noHem', False)
-    lo = hip - (0.02 if nohem else 0.07)
-    big = max(w, belly)
-    ys = [lo - 0.06, hip - 0.02, hip + H * 0.3, hip + H * 0.62, chest - 0.1, chest - 0.01, chest + 0.055]
-    rs = [w * 0.93 if nohem else big * 1.1 + 0.02, w * 0.93 if nohem else big * 1.05 + 0.01, belly * 0.99, (belly + w) * 0.5, w * 0.97, w * 0.74, 0.12]
-    trunk = turned(ys, rs, d)
-    back = ell([0, chest - 0.2, -w * d * 0.45], [w * 0.8, 0.24, w * d * 0.62 + hunch])
-    neck_r = 0.115 + h * 0.07
-    parts = [trunk, back]
-    for g in (1, -1):
-        parts.append(cone([g * w * 0.45, chest - 0.03, 0], [g * (sh - at * 0.25), chest - 0.055, 0.015], at * 1.15, at * 1.12))
-    soft = join(0.1, *parts)
-    col = [0, chest + 0.035, hz * 0.42]
-    if g_('collar', True):
-        ring = lambda p: np.hypot(np.hypot(p[:, 0], (p[:, 2] - col[2]) * 1.02) - (neck_r + 0.028), (p[:, 1] - col[1] + (p[:, 2] - col[2]) * 0.22) * 0.8) - 0.03
-        top = join(0.035, soft, ring)
-    else:
-        top = soft
-    n_f = 7
-    def shirt_f(p):
-        a = np.arctan2(p[:, 0], p[:, 2])
-        dd = top(p)
-        y = p[:, 1]
-        # folds: they hang from the shoulders, and open at the hem
-        dd = dd - 0.012 * np.cos(a * n_f + 1.3 * np.sin(y * 7 + seed)) * (1 - step(lo, lo + H * 0.55, y)) * (0.4 if nohem else 1.25)
-        dd = dd - 0.007 * np.sin((y * 0.9 + np.abs(p[:, 0]) * 1.5) * 26 + seed) * step(chest - 0.42, chest - 0.2, y) * (1 - step(chest - 0.16, chest - 0.04, y))
-        if nohem:
-            return smax(dd, lo - y, 0.02)
-        rag = lo + 0.016 * np.sin(a * 2 + seed)
-        return smax(dd, rag - y, 0.02)
-    def shirt_c(V):
-        t = 1 - step(lo + 0.02, lo + 0.13, V[:, 1])
-        dirt = 0.22 * step(0.4, 0.8, np.sin(V[:, 0] * 13 + seed) * np.sin(V[:, 1] * 11 + seed * 2) * np.sin(V[:, 2] * 12 + 1)) if mean else 0 * t
-        return rgb(shirt) * (1 - 0.2 * t[:, None] * (0 if nohem else 1)) * (1 - dirt)[:, None]
-    X = max(big * 1.2 + 0.03, sh)
-    zz = big * d * 1.2 + 0.1
-    S.append(Soft('body', shirt_f, [-X, lo - 0.02, -zz], [X, chest + 0.13, zz], shirt_c, 480, 46, 'big'))
-    if not nohem:
-        S[-1].under = lo + 0.09
-
-    # ----- hips -----
-    ys = [hip - 0.17, hip - 0.1, hip - 0.02, hip + 0.045]
-    slack = 1 if nohem else 0.95
-    r0 = [w * 0.6, w * 0.86, w * 0.965 * slack, w * 0.955 * slack]
-    seat = turned(ys, r0, d)
-    belt = lambda p: np.hypot(np.hypot(p[:, 0], p[:, 2] / d) - w * 0.955 * slack, (p[:, 1] - hip - 0.03) * 0.8) - 0.022
-    S.append(Soft('body', join(0.02, seat, belt), [-w * 1.1, hip - 0.18, -w * d * 1.1], [w * 1.1, hip + 0.07, w * d * 1.1], pants, 170, 30, 'big'))
-
-    # ----- neck -----
-    nb, nt = A([0, chest - 0.06, 0.0]), A([0, chest + 0.12, hz * 0.62])
-    S.append(Soft('body', cone(nb, nt, neck_r * 1.05, neck_r * 0.92), nb - neck_r * 1.2, nt + neck_r * 1.2, lambda V: rgb(skin) * 0.9, 90, 22))
-
-    # ----- head -----
-    eyes = g_('eyes', 1)
-    E = []
-    if eyes:
-        spec = eyes if isinstance(eyes, list) else [[-0.37, 0.1, 0.78, 0.27], [0.37, 0.1, 0.78, 0.27]] if mean else [[-0.4, 0.13, 0.77, 0.355], [0.4, 0.13, 0.77, 0.3]]
-        E = [(U(*e[:3]), h * e[3]) for e in spec]
-    m_y, bend, slant, m_w, m_h = {'open': (-0.45, 0.10, 0.0, 0.47, 0.19), 'grin': (-0.42, 0.34, 0.0, 0.56, 0.15), 'frown': (-0.40, -0.30, 0.0, 0.46, 0.14), 'wonky': (-0.44, 0.12, 0.28, 0.48, 0.17), 'moan': (-0.47, 0.0, 0.0, 0.30, 0.27), 'smirk': (-0.44, 0.22, -0.3, 0.46, 0.12), 'snarl': (-0.38, -0.22, 0.1, 0.52, 0.17)}[F['mouth']]
-    has_mouth = g_('mouth', True) is not False
-    curve = lambda x: m_y + bend * x * x + slant * x  # height of the lips, in heads
-    def lips(p, grow, z, depth):
-        q = (p - C) / h
-        q = np.stack([q[:, 0] / (m_w + grow), (q[:, 1] - curve(q[:, 0])) / (m_h + grow), (q[:, 2] - z) / depth], 1)
-        a = np.linalg.norm(q, axis=1)
-        return (a - 1) * h * min(m_h + grow, depth) * 0.8
-    skull = ell(U(0, 0.0, 0), [h * 0.98, h * 0.95, h])
-    chin = ell(U(0, -0.47, 0.3), [h * 0.78, h * 0.42, h * 0.72])
-    cheeks = [ell(U(g * 0.5, -0.2, 0.66), h * A([0.27, 0.22, 0.24])) for g in (1, -1)]
-    ridge = path([[*U(-0.62, 0.36, 0.66), h * 0.1], [*U(-0.2, 0.42, 0.9), h * 0.12], [*U(0.2, 0.42, 0.9), h * 0.12], [*U(0.62, 0.36, 0.66), h * 0.1]])
-    ears = []
-    for g in (1, -1):
-        rot = matrix(0, 0, 0, {'rz': g * -0.28, 'ry': g * 0.45})[0]
-        e = ell(U(g * 1.0, 0.02, -0.06), h * A([0.11, 0.34, 0.24]) * F['ears'], rot)
-        e = cut(e, ell(U(g * 1.1, 0.03, 0.02), h * A([0.07, 0.2, 0.13]) * F['ears'], rot), h * 0.07)
-        if g == (1 if seed % 2 else -1):  # a bite out of one ear
-            e = cut(e, ell(U(g * 1.16, 0.33, -0.1), h * A([0.2, 0.09, 0.13])), h * 0.03)
-        ears.append(e)
-    nose = join(h * 0.08, ell(U(0.01, -0.13, 1.0), h * A([0.15, 0.13, 0.15]) * F['nose']), cone(U(0, 0.1, 0.93), U(0.01, -0.08, 1.0), h * 0.06, h * 0.08))
-    lip = lambda p: smax(lips(p, 0.09, 0.93, 0.2), -(p[:, 2] - C[2] - h * 0.3), 0.02)
-    face = [skull, *cheeks] + ([] if jaw else [chin])
-    if eyes:
-        face.append(ridge)
-    if has_mouth and not jaw:
-        face.append(lip)
-    face = join(h * 0.22, *face)
-    if has_mouth and jaw:
-        face = join(h * 0.12, face, lambda p: np.maximum(lips(p, 0.09, 0.9, 0.2), (C[1] + h * m_y - p[:, 1])))
-    if F['nose']:
-        face = join(h * 0.07, face, nose)
-    if F['ears']:
-        face = join(h * 0.06, face, *ears)
-    for c, r in E:
-        face = cut(face, ell(c, r * 1.02), h * 0.05)
-    if F.get('crown'):  # flat under a hat that sits deep
-        face = (lambda f: lambda p: smax(f(p), p[:, 1] - C[1] - h * F['crown'], h * 0.1))(face)
-    if has_mouth:
-        hole = lambda p: lips(p, 0.0, 0.95, 0.34)
-        face = cut(face, hole, h * 0.05)
-    def head_c(V):
-        q = (V - C) / h
-        out = np.tile(rgb(skin), (len(V), 1))
-        def tint(c, t):
-            nonlocal out
-            out = out + (rgb(c) - out) * np.clip(t, 0, 1)[:, None]
-        for c, r in E:
-            t = np.linalg.norm(V - c, axis=1)
-            tint(dim(skin, 0.42 if mean else 0.7), (0.95 if mean else 0.75) * (1 - step(r * 1.05, r * (1.75 if mean else 1.55), t)))
-        if F['cheek']:
-            for g in (1, -1):
-                tint(warm, 0.75 * (1 - step(0.12, 0.42, np.linalg.norm((q - [g * 0.6, -0.25, 0.75]) * [1, 1.15, 0.7], axis=1))))
-        tint(warm, 0.8 * (1 - step(0.1, 0.26, np.linalg.norm(q - [0.01, -0.13, 1.06], axis=1))))
-        tint(low, 0.7 * step(0.97, 1.12, np.abs(q[:, 0])))
-        if has_mouth:
-            tint(dim(skin, 0.72), 0.65 * (1 - step(0.0, 0.1, lips(V, 0.03, 0.95, 0.4) / h)) * step(0.5, 0.75, q[:, 2]))
-        tint(low, 0.6 * (1 - step(-0.95, -0.6, q[:, 1])))
-        if mean:
-            tint(dim(skin, 0.72), 0.7 * step(0.45, 0.8, np.sin(q[:, 0] * 5 + seed) * np.sin(q[:, 1] * 6 + seed * 2) * np.sin(q[:, 2] * 5 + 1)))
-        return out
-    e = 1.32
-    S.append(Soft('head', face, U(-e, -1.0, -1.05), U(e, 1.05, 1.25), head_c, 760, 56, 'big'))
-    J = 'jaw' if jaw else 'head'
-    if has_mouth:
-        back_ = lambda p: smax(lips(p, 0.06, 0.62, 0.26), -(p[:, 2] - C[2] - h * 0.3), 0.01)
-        S.append(Soft('head', back_, U(-0.75, -0.95, 0.25), U(0.75, 0.1, 1.0), lambda V: mix(MOUTH, '#1d0714', step(0.25, 0.0, ((V - C) / h)[:, 1] - m_y)[:, None]), 70, 26))
-        if F['mouth'] in ('open', 'moan', 'wonky') and not o.get('noTongue'):
-            S.append(Hard(J, lambda D: move(ball(h * 0.2, D * 0.8), U(0.05, m_y - m_h * 0.75, 0.82), [1.0, 0.45, 0.75]), '#c9506a'))
-        rows = [(-0.62, 0.105, -1), (-0.1, 0.085, -1), (0.45, 0.12, -1), (-0.38, 0.09, 1), (0.3, 0.1, 1), (0.02, 0.08, 1)][:F['teeth']]
-        if mean:
-            rows = [(-0.7, 0.085, -1), (-0.42, 0.11, -1), (-0.12, 0.075, -1), (0.14, 0.08, -1), (0.44, 0.115, -1), (0.72, 0.08, -1), (-0.5, 0.1, 1), (-0.18, 0.075, 1), (0.16, 0.08, 1), (0.5, 0.11, 1)]
-        for x, r, s_ in rows:
-            x = x * m_w
-            y = curve(x) - s_ * m_h * 0.92 * math.sqrt(max(0.1, 1 - (x / m_w) ** 2))
-            z = 0.99 - 0.55 * x * x - (0.03 if s_ > 0 else 0)
-            if s_ > 0 and jaw:
-                z -= 0.02
-            L = r * (1.9 if s_ < 0 else 1.7)
-            a, b = U(x, y, z), U(x * 1.02, y + s_ * L, z + 0.03)
-            pts = [[*(a - (b - a) * 0.35), h * r], [*(a + (b - a) * 0.45), h * r * 0.92], [*b, h * r * (0.1 if mean else 0.45)]]
-            S.append(Hard(J if s_ > 0 else 'head', lambda D, pts=pts: tooth(pts, D), BONE))
-    if jaw:
-        # a jaw of its own, that can drop: a bowl with a lip, and dark inside
-        bowl = join(h * 0.12, ell(U(0, -0.56, 0.36), [h * 0.8, h * 0.4, h * 0.72]), lambda p: lips(p, 0.09, 0.88, 0.2))
-        if has_mouth:
-            under = lambda p: smax(bowl(p), (p[:, 1] - (C[1] + h * (curve((p[:, 0]) / h) - m_h * 0.1))), h * 0.05)
-            under = cut(under, lambda p: lips(p, 0.0, 0.9, 0.42), h * 0.05)
-        else:
-            under = lambda p: smax(bowl(p), p[:, 1] - (C[1] - h * 0.34), h * 0.06)
-        S.append(Soft('jaw', under, U(-1.0, -1.1, -0.45), U(1.0, 0.1, 1.2), lambda V: head_c(V) * 0.96, 260, 40))
-    gz = F['gaze']
-    for i, (c, r) in enumerate(E):
-        side = -1 if c[0] < 0 else 1
-        S.append(Hard('head', lambda D, c=c, r=r: move(ball(r, D * 0.95), c, [1, 1, 0.94]), g_('glow', '#ffe14a') if mean else '#fffbe4'))
-        look = A([gz[0] * (1 if i else 0.4) - side * (0.05 if mean else 0.12), gz[1] * (1 if i else -0.6) - 0.02, 1.0])
-        px = g_('pupil', '#c3202f')
-        S.append(Hard('head', lambda D, c=c, r=r, look=look: disc(c, r, look, 0.34 if mean else 0.47, D, 1.0, 14), px))
-        S.append(Hard('head', lambda D, c=c, r=r, look=look: disc(c, r, look, 0.17 if mean else 0.25, D, 1.035, 11), INK))
-        S.append(Hard('head', lambda D, c=c, r=r, look=look: disc(c, r, look + [-0.17, 0.2, 0], 0.11, D, 1.05, 7), '#ffffff'))
-        op, ro = F['lids'][i % len(F['lids'])], -F['roll'][i % len(F['roll'])]
-        if op < 0.95:
-            S.append(Hard('head', lambda D, c=c, r=r, op=op, ro=ro: lid(c, r, [math.sin(ro), math.cos(ro), -0.12], op, D), dim(skin, 0.86)))
-        if heavy or F.get('bags'):
-            S.append(Hard('head', lambda D, c=c, r=r: lid(c, r, [0, -1, -0.05], 0.72, D * 0.8), dim(skin, 0.76)))
-        if F.get('brow', 1):
-            t = -side * ro
-            y0 = c[1] + r * (1.0 + 0.32 * op)
-            bw = max(r * 0.85, h * 0.26)
-            pts = []
-            for u, th in ((-1, 0.55), (-0.35, 1), (0.35, 1), (1, 0.5)):
-                x = c[0] * 0.94 + u * bw
-                y = y0 - math.sin(ro) * u * bw * 1.1 + r * 0.1 * (1 - u * u)
-                pts.append(surface(face, A([x, y, C[2] + h * 0.6]), h * 0.03) + [h * 0.085 * th * F.get('browSize', 1)])
-            S.append(Hard('head', lambda D, pts=pts: tube(pts, min(D * 0.85, 0.69 if D < 1 else 2)), g_('brow') or dim(skin, 0.6)))
-
-    if g_('hair'):
-        S += hair(o['hair'], C, h, face, seed)
-
-    # ----- arms -----
-    for k, g in (('L', 1), ('R', -1)):
-        x, y, z = g * sh, chest - 0.04, 0.02
-        ex, ey = g * (sh + 0.02), y - al
-        wy = ey - fl
-        er = ft * 1.08
-        cuff = y - al * (0.86 if sleeve >= 1 else 0.6)
-        rag = 0.5 + 0.5 * (g + 1)
-        if sleeve:
-            s_out = join(0.06, ell([x, y - 0.005, z], [at * 1.24, at * 1.18, at * 1.24]), cone([x, y, z], [ex, cuff - 0.05, z], at * 1.14, at * 1.38))
-            def sl(p, s_out=s_out, cx=ex, cuff=cuff, rag=rag):
-                a = np.arctan2(p[:, 0] - cx, p[:, 2] - z)
-                dd = s_out(p) - 0.008 * np.cos(a * 5 + p[:, 1] * 22) * (1 - step(cuff, y, p[:, 1]))
-                dd = smax(dd, cuff + 0.006 * np.sin(a + rag * 3 + seed) - p[:, 1], 0.014)
-                return dd
-            r = at * 1.55
-            S.append(Soft('arm' + k, sl, [min(x, ex) - r, cuff - 0.02, z - r], [max(x, ex) + r, y + at * 1.4, z + r], lambda V, cuff=cuff: rgb(shirt) * (1 - 0.18 * (1 - step(cuff + 0.02, cuff + 0.08, V[:, 1])))[:, None], 150, 34, 'big'))
-            S[-1].under = cuff + 0.06
-        a0 = at * (1.3 if not sleeve else 0.95)
-        upper = join(0.05, cone([x, y - 0.005, z], [ex, ey, z], a0 if sleeve else at * 0.95, er * 0.9), ell([x + g * at * 0.15, y - al * 0.42, z + at * 0.12], [at * 0.95, al * 0.3, at * 0.98]))
-        if not sleeve:
-            upper = join(0.05, upper, ell([x, y - 0.01, z], at * 1.22))
-        r = at * 1.45
-        top_y = y + at * 1.3 if not sleeve else cuff + 0.06
-        S.append(Soft('arm' + k, (lambda p, u=upper: np.maximum(u(p), p[:, 1] - cuff - 0.06)) if sleeve else upper, [min(x, ex) - r, ey - er * 1.1, z - r], [max(x, ex) + r, top_y, z + r], skin if sleeve else (lambda V: np.tile(rgb(skin), (len(V), 1))), 70 if sleeve else 130, 30, 'limb'))
-        S[-1].calm = ([ex, ey, z], er * 1.9)
-
-        # forearm and hand in one skin
-        wr = ft * o.get('wrist', 0.85) * 0.93
-        fore = join(0.05, cone([ex, ey, z], [ex, wy, z], er, wr), ell([ex + g * ft * 0.12, ey - fl * 0.3, z - 0.005], [ft * 1.13, fl * 0.34, ft * 1.16]))
-        n = hand
-        palm = ell([ex, wy - n * 0.38, z], [n * 0.46, n * 0.72, n * 0.72])
-        fist = k in held
-        fingers = []
-        for f in (-1, 0, 1):
-            zf = z + f * n * 0.47
-            if fist:
-                fingers.append(path([[ex + g * n * 0.32, wy - n * 0.45, zf, n * 0.25], [ex + g * n * 0.42, wy - n * 0.95, zf, n * 0.25], [ex - g * n * 0.05, wy - n * 1.22, zf, n * 0.24], [ex - g * n * 0.45, wy - n * 0.92, zf, n * 0.22]]))
-            else:
-                L = 1.95 if f == 0 else 1.78
-                sp = 1 + 0.35 * (f != 0)
-                fingers.append(path([[ex + g * n * 0.05, wy - n * 0.7, zf, n * 0.24], [ex + g * n * 0.12, wy - n * 1.25, z + f * n * 0.5 * sp, n * 0.235], [ex - g * n * (0.12 + 0.1 * (f + 1)), wy - n * L * (1.12 if mean else 1), z + f * n * 0.5 * sp + n * 0.08, n * (0.07 if mean else 0.2)]]))
-        if fist:
-            thumb = path([[ex - g * n * 0.05, wy - n * 0.2, z + n * 0.5, n * 0.24], [ex - g * n * 0.45, wy - n * 0.5, z + n * 0.72, n * 0.22], [ex - g * n * 0.35, wy - n * 0.95, z + n * 0.62, n * 0.2]])
-        else:
-            thumb = path([[ex, wy - n * 0.2, z + n * 0.42, n * 0.25], [ex - g * n * 0.12, wy - n * 0.55, z + n * 0.95, n * 0.225], [ex - g * n * 0.3, wy - n * 1.05, z + n * 1.12, n * (0.08 if mean else 0.2)]])
-        paw = join(n * 0.16, join(n * 0.35, fore, palm), join(n * 0.05, *fingers), thumb)
-        gl = g_('glove')  # colour, how far up the arm
-        def paw_c(V, wy=wy):
-            t = step(wy - n * 1.1, wy - n * 1.8, V[:, 1])[:, None]
-            return rgb(skin) * (1 - 0.2 * t)
-        r = max(ft * 1.35, n * 0.8)
-        if gl:
-            fat = 0.02
-            mitt = o.get('mitten')
-            if mitt:
-                paw = join(n * 0.3, join(n * 0.35, fore, palm), path([[ex, wy - n * 0.6, z, n * 0.55], [ex - g * n * 0.05, wy - n * 1.25, z + 0.01, n * 0.52]]), thumb)
-            cy = wy + gl[1]
-            wide = np.interp(cy, [wy, ey - fl * 0.3], [wr, ft * 1.2]) + 0.02
-            cuff_ = cone([ex, cy, z], [ex, wy, z], wide * 1.12, wr + 0.012)
-            glove = lambda p, paw=paw, cuff_=cuff_, cy=cy: smax(smin(paw(p) - fat, cuff_(p), 0.03), p[:, 1] - cy, 0.012)
-            S.append(Soft('fore' + k, glove, [ex - r - 0.05, wy - n * 2.4, z - max(r, n * 1.1) - 0.04], [ex + r + 0.05, cy + 0.02, z + max(r, n * 1.4) + 0.04], gl[0], 260, 46, 'big'))
-            S.append(Soft('fore' + k, lambda p, fore=fore, cy=cy: np.maximum(fore(p), cy - 0.06 - p[:, 1]), [ex - r, cy - 0.07, z - r], [ex + r, ey + er * 1.1, z + r], skin, 80, 26, 'limb'))
-            S[-1].calm = ([ex, ey, z], er * 1.9)
-        else:
-            S.append(Soft('fore' + k, paw, [ex - r, wy - n * 2.5, z - max(r, n * 1.1)], [ex + r, ey + er * 1.1, z + max(r, n * 1.4)], paw_c, 340, 50, 'limb'))
-            S[-1].calm = ([ex, ey, z], er * 1.9)
-
-        # ----- legs -----
-        lx, kx = g * w * 0.52, g * w * 0.54
-        b = bare == 2 or bare == 1 and g > 0
-        thigh = join(0.05, cone([lx, hip, 0], [kx, knee, 0], lt * 1.16, lt * 0.99), ell([lx, hip - (hip - knee) * 0.35, 0.01], [lt * 1.14, (hip - knee) * 0.5, lt * 1.16]))
-        fold = lambda f, amp=0.006: (lambda p: f(p) - amp * np.sin(p[:, 1] * 62 + np.arctan2(p[:, 0] - kx, p[:, 2]) * 1.0 + seed) * (0.4 + 0.6 * np.sin(p[:, 1] * 17 + g)))
-        r = lt * 1.35
-        S.append(Soft('leg' + k, fold(thigh), [lx - r, knee - lt, -r], [lx + r, hip + lt * 1.25, r], pants, 100, 26, 'limb'))
-        S[-1].calm = ([kx, knee, 0], lt * 1.6)
-        s = o.get('foot') or 1
-        tuck = not b and lt < 0.115 * s  # thin legs go into the shoe, wide ones over it
-        end = knee - 0.04 * hip if b else 0.19 * s if tuck else 0.13 * max(1, s * 0.9)
-        cuffy = cone([kx, knee, 0], [kx, end - 0.06, 0], lt * 0.985, lt * 1.18 if b else min(lt * 0.85, 0.09 * s) if tuck else max(lt * 1.2, 0.136 * s))
-        def leg(p, kx=kx, end=end, cuffy=cuffy, b=b):
-            a = np.arctan2(p[:, 0] - kx, p[:, 2])
-            dd = cuffy(p) - 0.007 * np.sin(p[:, 1] * 58 + a) * (1 - step(knee - 0.03, knee, p[:, 1])) - 0.006 * np.cos(a * 5 + seed)* (1 - step(end, end + 0.1, p[:, 1]))
-            dd = smax(dd, end + 0.006 * np.sin(a + seed + g) - p[:, 1], 0.014)
-            return dd
-        r = max(lt * 1.4, 0.16 * s)
-        S.append(Soft('shin' + k, leg, [kx - r, end - 0.03, -r], [kx + r, knee + lt * 1.05, r], lambda V, end=end: rgb(pants) * (1 - 0.18 * (1 - step(end + 0.01, end + 0.07, V[:, 1])))[:, None], 120, 32, 'limb'))
-        S[-1].calm = ([kx, knee, 0], lt * 1.6)
-        S[-1].under = end + 0.05
-        yaw = g * F.get('toes', 0.2)
-        spin = lambda m, kx=kx, yaw=yaw: yawed(m, kx, 0.0, yaw)
-        if b:
-            calf = join(0.04, cone([kx, end + 0.06, 0], [kx, 0.13 * s, -0.005], lt * 0.72, lt * 0.52), ell([kx, 0.14 * s + (knee - 0.14 * s) * 0.58, -lt * 0.14], [lt * 0.68, (knee - 0.1) * 0.27, lt * 0.72]))
-            S.append(Soft('shin' + k, calf, [kx - lt, 0.1 * s, -lt], [kx + lt, end + 0.1, lt], skin, 80, 26))
-            sock = o.get('sock')
-            if end > 0.29 * s:
-                S.append(Hard('shin' + k, lambda D, kx=kx, r=lt * 0.66, s=s: move(turn_profile([(r * 0.98, 0, 1, 0), (r * 1.15, 0.055 * s, 1, 0.1), (r * 1.15, 0.085 * s, 1, 0.3), (r * 0.9, 0.095 * s, 0.1, 1)], sides(D, r, 9, 7, 14)), [kx, 0.16 * s, -0.004]), sock or '#f4efe2'))
-        # a shoe with a heel, a waist and a round toe, on a sole that follows it
-        toe = ell([kx + g * 0.004, 0.088 * s, 0.175 * s], A([0.122, 0.078, 0.118]) * s)
-        heel = ell([kx, 0.092 * s, -0.035 * s], A([0.098, 0.088, 0.1]) * s)
-        inst = cone([kx, 0.165 * s, -0.012 * s], [kx, 0.098 * s, 0.15 * s], 0.088 * s, 0.07 * s)
-        shoe = join(0.055 * s, toe, heel, inst)
-        rim = lambda p, kx=kx: np.hypot(np.hypot(p[:, 0] - kx, p[:, 2] + 0.012 * s) - 0.085 * s, (p[:, 1] - 0.212 * s) * 0.8) - 0.022 * s
-        shoe = join(0.02, shoe, rim)
-        S.append(Soft('shin' + k, (lambda p, f=shoe: smax(f(p), 0.032 - p[:, 1], 0.01)), [kx - 0.15 * s, 0.02, -0.16 * s], [kx + 0.15 * s, 0.27 * s, 0.32 * s], lambda V: rgb(shoes) * (0.86 + 0.14 * step(0.05, 0.12 * s, V[:, 1]))[:, None], 190, 34))
-        S[-1].turn = spin
-        S.append(Hard('shin' + k, lambda D, kx=kx, s=s, g=g: sole(kx, s, g, D), g_('sole') or dim(shoes, 0.6)))
-        S[-1].turn = spin
-        if o.get('laces', not b or True) and s < 1.45 and o['name'] != 'frog':
-            for i in range(2 if o['name'] in BOSS else 1):
-                yy, zz_ = (0.166 - 0.032 * i) * s, (0.098 + 0.05 * i) * s
-                S.append(Hard('shin' + k, lambda D, kx=kx, yy=yy, zz=zz_, s=s: tube([[kx - 0.052 * s, yy - 0.016 * s, zz, 0.011 * s], [kx, yy, zz + 0.012 * s, 0.012 * s], [kx + 0.052 * s, yy - 0.016 * s, zz, 0.011 * s]], min(D, 0.69), 1, 4), g_('lace') or '#f6efe0'))
-                S[-1].turn = spin
-    return S, F
-
-
+# ---------- parts of the body; the body itself is in blender_crowd.py ----------
 def tooth(pts, D):
     n = 6 if D > 0.95 else 5
     a = np.arange(n) / n * 2 * math.pi
@@ -1132,14 +810,16 @@ def build(name, rows):
             wy = o['chest'] - 0.04 - o['al'] - o['fl']
             if q['y'] < wy + 0.02 or q['o'].get('hold'):
                 held.add(q['joint'][-1])
-    crowd = None
-    if name not in BOSS:
-        import blender_crowd as crowd
-        crowd.tune(o)
-        parts = [q for q in parts if not (name in crowd.DROP and crowd.DROP[name](q))]
-    S, F = (crowd or sys.modules[__name__]).body(o, joints, held)
-    if name in BOSS:  # bosses get their clothes, hats and tools from tools/blender_bosses.py; rigs.js only knows roughly where they are
+    import blender_crowd as crowd
+    if name in BOSS:  # calmer numbers for the big ones; a function in blender_bosses.TUNE may say otherwise. Their clothes are their own, so no holes here
         import blender_bosses
+        for k, v in {**dict(gaunt=0.6, headSize=0.86, leg=1.14, arm=1.05, lean=0.08, rips=[], knee='', bone=''), **blender_bosses.TUNE.get(name, {})}.items():
+            o[k] = v
+    crowd.tune(o)
+    if name not in BOSS:
+        parts = [q for q in parts if not (name in crowd.DROP and crowd.DROP[name](q))]
+    S, F = crowd.body(o, joints, held)
+    if name in BOSS:  # bosses get their clothes, hats and tools from tools/blender_bosses.py; rigs.js only knows roughly where they are
         if name in blender_bosses.BOSSES:
             parts = []
     if o.get('bare'):  # joints that are only what rigs.js says
@@ -1272,18 +952,21 @@ def build(name, rows):
         R = matrix(0, 0, 0, {'rz': ti, 'ry': F.get('look', 0)})[0]
         c = A(joints['head'][1])
         out = [(j, ((m[0] - c) @ R.T + c, m[1] @ R.T, m[2], m[3]) if j in kids else m) for j, m in out]
-    if name not in BOSS:  # a smaller head, pushed forward: less of a doll
-        kids, more = {'head'}, True
-        while more:
-            more = {j for j, (up, _) in joints.items() if up in kids} - kids
-            kids |= more
-        c, k_ = A(joints['head'][1]), o['headSize']
-        out = [(j, ((m[0] - c) * k_ + c + [0, -0.012, 0.035], *m[1:]) if j in kids else m) for j, m in out]
-        bend = crowd.warp(o, joints)
-        out = [(j, (bend(j, m[0]), *m[1:])) for j, m in out]
-        for j in rows:  # the joints move along. From the numbers of rigs.js, so doing it twice changes nothing
-            at = bend(j, [joints[j][1]])[0] * SCALE
-            rows[j] = re.sub(r'pivot = \{[^}]*\}', 'pivot = { %.3f, %.3f, %.3f }' % tuple(at), rows[j])
+    # a smaller head, pushed forward: less of a doll
+    kids, more = {'head'}, True
+    while more:
+        more = {j for j, (up, _) in joints.items() if up in kids} - kids
+        kids |= more
+    c, k_ = A(joints['head'][1]), o['headSize']
+    out = [(j, ((m[0] - c) * k_ + c + [0, -0.012, 0.035], *m[1:]) if j in kids else m) for j, m in out]
+    bend = crowd.warp(o, joints)
+    out = [(j, (bend(j, m[0]), *m[1:])) for j, m in out]
+    for j in rows:  # the joints move along. From the numbers of rigs.js, so doing it twice changes nothing
+        at = A(joints[j][1], float)
+        if j in kids and j != 'head':
+            at = (at - c) * k_ + c + [0, -0.012, 0.035]
+        at = bend(j, [at])[0] * SCALE
+        rows[j] = re.sub(r'pivot = \{[^}]*\}', 'pivot = { %.3f, %.3f, %.3f }' % tuple(at), rows[j])
     pieces = []
     for j, row in rows.items():
         V, N, T, C, k = [], [], [], [], 0
