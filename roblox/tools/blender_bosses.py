@@ -198,11 +198,7 @@ class Kit:
             if o.get('glove'):
                 s.S = [q for q in s.S if not (q.joint == 'fore' + k and q.tag == 'limb')]
             y1 = w[1] + end
-            for i, q in enumerate(s.S):  # the bare arm inside the sleeve would come through at the elbow: keep the hand
-                if q.joint == 'fore' + k and q.tag == 'limb':
-                    n, top = o['hand'], y1 + 0.05
-                    h_ = Soft('fore' + k, lambda p, f=q.f, top=top: smax(f(p), p[:, 1] - top, 0.01), [e[0] - n, w[1] - n * 2.25, e[2] - n * 1.1], [e[0] + n, top + 0.02, e[2] + n * 1.4], q.col, 300, 44)
-                    s.S[i] = h_
+            s.hand(k, y1 + 0.05)
             low = join(0.05, cone(e, w, re * 0.94, rw), ell(e + [g * re * 0.12, -o['fl'] * 0.34, -0.01], [re * 0.98, o['fl'] * 0.32, re * 1.0]))
             f2 = lambda p, low=low, y1=y1, w=w, g=g: smax(low(p) - 0.008 * np.sin(p[:, 1] * 50 - (p[:, 0] - w[0]) * g * 26) * step(w[1] + o['fl'] * 0.75, w[1] + o['fl'] * 0.45, p[:, 1]), y1 - p[:, 1], 0.012)
             s.soft('fore' + k, f2, [e[0] - re * 1.4, y1 - 0.02, e[2] - re * 1.4], [e[0] + re * 1.4, e[1] + re + 0.02, e[2] + re * 1.4], c, 190, 34, calm=(e, re * 1.7))
@@ -212,6 +208,13 @@ class Kit:
                 s.spin('fore' + k, [[q * 0.62, 0.03], [q * 0.86, 0.004], [q, 0.0], [q * 1.03, 0.02], [q * 0.93, cuff_h * 0.94], [q * 0.86, cuff_h], [rw * 0.8, cuff_h - 0.004]], cuff, [w[0], y1 - 0.025, w[2]], 18, bevel=0)
                 if trim:
                     s.ring('fore' + k, [w[0], y1 - 0.025 + cuff_h * 0.93, w[2]], q * 0.93, 0.014, trim, rot(PI / 2))
+
+    def hand(s, k, top):
+        """The bare arm inside a sleeve would come through: keep only what is below top."""
+        e, w, n = s.arms[k][1], s.wy, s.o['hand']
+        for i, q in enumerate(s.S):
+            if q.joint == 'fore' + k and q.tag == 'limb':
+                s.S[i] = Soft('fore' + k, lambda p, f=q.f: smax(f(p), p[:, 1] - top, 0.01), [e[0] - n, w - n * 2.25, e[2] - n * 1.1], [e[0] + n, top + 0.02, e[2] + n * 1.4], q.col, 300, 44)
 
     def short(s, col, r0=None, reach=0.62, flare=1.3, roll=True):
         """A short sleeve with a rolled edge that belongs to it."""
@@ -598,7 +601,7 @@ def ringmaster(k):
     o, C, h = k.o, k.C, k.h
     k.drop('body', 'Soft', 1)
     f = trunk(k, [0.60, 0.72, 0.86, 1.02, 1.2, 1.36, 1.44, 1.475], [0.27, 0.315, 0.30, 0.305, 0.365, 0.33, 0.24, 0.11], 0.86, 0, hunch=0.02)
-    k.soft('body', f, [-0.6, 0.58, -0.4], [0.6, 1.52, 0.4], '#fff3df', 260, 40)
+    k.soft('body', lambda p: smax(f(p), 0.755 - 0.05 * step(0.16, 0.0, np.abs(p[:, 0])) - p[:, 1], 0.02), [-0.6, 0.66, -0.4], [0.6, 1.52, 0.4], '#ffd9a0', 260, 44)
     over = lambda p: f(p) - 0.032
     # the coat: closed at the breast, cut away in front, two long tails behind
     front = lambda p: np.where(p[:, 2] > -0.02, np.abs(p[:, 0]) - (0.045 + 0.30 * step(1.0, 0.72, p[:, 1]) + 0.12 * step(1.12, 1.38, p[:, 1])), 1)
@@ -922,7 +925,7 @@ def queen(k):
         u = (y / pitch - a / (2 * PI)) % 1.0
         coil = 0.055 * np.sqrt(np.clip(1 - (2 * u - 1) ** 2, 0, 1)) - 0.012 * (np.abs(np.sin(a * 11 + y * 14)) > 2)
         return smax(smax(base - coil, y - 1.10, 0.05), -0.06 - y + 0.42 * np.clip(q[:, 2] / 0.5, -1, 1), 0.05)
-    k.soft('head', hive, hc + A([-0.62, -0.5, -0.62]), hc + A([0.62, 1.16, 0.62]), lambda V: mix('#f0a035', '#ffd070', step(0.0, 1.0, ((V - hc) @ R)[:, 1])[:, None]), 950, 66)
+    k.soft('head', hive, hc + A([-0.62, -0.5, -0.62]), hc + A([0.62, 1.16, 0.62]), lambda V: mix('#f0a035', '#ffd070', step(0.0, 1.0, ((V - hc) @ R)[:, 1])[:, None]), 1050, 66, calm=(hc, 3.0))
     # honey runs down over it
     dome = lambda p: hive(p) - 0.0
     for a, y0, y1, w_ in ((0.35, 0.60, 0.20, 0.05), (-0.55, 0.62, 0.36, 0.045), (-0.1, 0.66, 0.42, 0.05), (1.1, 0.60, 0.30, 0.045), (-1.3, 0.6, 0.22, 0.05)):
@@ -1146,6 +1149,7 @@ def purl(k):
             y0, y1 = e[1] - 0.29 + y0 + 0.02, e[1] - 0.29 + y1 + 0.02
             k.soft('fore' + kk, (lambda p, arm=arm, y0=y0, y1=y1: smax(arm(p) - 0.022 * np.sqrt(np.clip(1 - ((p[:, 1] - (y0 + y1) / 2) / ((y1 - y0) / 2)) ** 2, 0, 1)), np.abs(p[:, 1] - (y0 + y1) / 2) - (y1 - y0) / 2 - 0.006, 0.012)), [e[0] - 0.23, y0 - 0.03, e[2] - 0.23], [e[0] + 0.23, y1 + 0.03, e[2] + 0.23], K[(3 - i) % 5], 130, 30)
         k.soft('fore' + kk, lambda p, arm=arm, e=e: smax(arm(p), e[1] - 0.10 - p[:, 1], 0.01), e - A([0.23, 0.14, 0.23]), e + A([0.23, 0.2, 0.23]), '#ff8a4c', 110, 28, calm=(e, 0.28))
+        k.hand(kk, e[1] - 0.22)
         # needles
         x, y, c = e[0] + g * 0.0, k.wy - 0.13, '#4bd5f0' if g > 0 else '#ffd23e'
         k.tube('fore' + kk, [[x, y, -0.18, 0.040], [x, y, 0.5, 0.040], [x, y, 0.95, 0.036], [x, y, 1.16, 0.006]], c, 1.3, 8)
