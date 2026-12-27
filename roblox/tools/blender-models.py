@@ -6,10 +6,9 @@
 #   2. round things that are too coarse are subdivided, so their outline is round too
 #   3. the shade where things meet is baked into the colours, so nothing looks pasted on
 # The files in src/shared/Mesh keep their format and joints; only the shape and colours get better.
-import base64, glob, math, os, re, struct, sys
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from concurrent.futures.process import BrokenProcessPool
-from multiprocessing import get_context
+import base64, glob, math, os, re, struct, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+CLEAN = dict(os.environ)  # before Blender changes it
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector
@@ -363,21 +362,31 @@ def one(path):
 
 if __name__ == '__main__':
     names = sys.argv[1:]
-    paths = [os.path.join(DIR, n + '.luau') for n in names] or sorted(glob.glob(DIR + '/*.luau'))
-    a = b = 0
-    left = {os.path.basename(p)[:-5]: p for p in paths}
+    if names[:1] == ['--one']:  # a helper process: makes these and says so
+        for n in names[1:]:
+            print('made', *one(os.path.join(DIR, n + '.luau')), flush=True)
+        sys.exit()
+    left = names or sorted(os.path.basename(p)[:-5] for p in glob.glob(DIR + '/*.luau'))
+    count, a, b = len(left), 0, 0
+
+    def helper(batch):
+        q = subprocess.run([sys.executable, os.path.abspath(__file__), '--one', *batch], env=CLEAN, capture_output=True, text=True)
+        return [l.split()[1:] for l in q.stdout.split('\n') if l.startswith('made ')], q.stderr if q.returncode else ''
+
     for again in range(4):  # Blender sometimes falls over: whatever is missing then is made in a fresh process
-        try:
-            with ProcessPoolExecutor(int(os.environ.get('JOBS', min(4, os.cpu_count() or 1))), mp_context=get_context('spawn'), max_tasks_per_child=20) as pool:
-                for job in as_completed([pool.submit(one, p) for p in left.values()]):
-                    name, x, y = job.result()
-                    left.pop(name)
-                    a, b = a + x, b + y
-                    if names or y > 6000:
+        size = 6 if again == 0 else 1
+        with ThreadPoolExecutor(int(os.environ.get('JOBS', min(4, os.cpu_count() or 1)))) as pool:
+            for made, wrong in pool.map(helper, [left[i:i + size] for i in range(0, len(left), size)]):
+                for name, x, y in made:
+                    left = [n for n in left if n != name]
+                    a, b = a + int(x), b + int(y)
+                    if names or int(y) > 6000:
                         print(name, x, '->', y, flush=True)
-        except BrokenProcessPool:
-            print('again:', len(left), 'left')
+                if wrong:
+                    print(wrong[-600:], file=sys.stderr)
         if not left:
             break
-    assert not left, 'not made: ' + ' '.join(left)
-    print(len(paths), 'models,', a, 'triangles before,', b, 'after')
+        print('again:', *left)
+    if left:
+        sys.exit('not made: ' + ' '.join(left))
+    print(count, 'models,', a, 'triangles before,', b, 'after')
