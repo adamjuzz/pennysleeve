@@ -386,12 +386,18 @@ local function useRevive(player)
 	end
 end
 
+local looking, match = {}, nil -- looking: [player] = true: happy to play with anyone
 local function toLobby(R)
 	R.phase, R.sim = "lobby", nil
 	for _, player in R.crew do
 		player:SetAttribute("Playing", false)
 		pcall(lie, player, false)
 		Msg:FireClient(player, "lobby")
+	end
+	for _, player in table.clone(R.crew) do
+		if looking[player] then
+			match(player)
+		end
 	end
 end
 local function start(R, level, base)
@@ -558,7 +564,6 @@ end)
 
 -- ---------- Making a team ----------
 local invites = {} -- [player] = { [who asked] = when }
-local looking = {} -- [player] = true: happy to play with anyone
 local crewDirty = false
 local function dropOut(player) -- leaves a game that goes on: what was earned so far stays theirs
 	local P, p, sim = profiles[player], mine(player)
@@ -620,7 +625,7 @@ local function alone(player)
 	player:SetAttribute("Room", newRoom(player).id)
 	player:SetAttribute("Playing", false)
 end
-local function match(player) -- somebody else who is looking? The one with the lower level leads, so nobody is dragged ahead
+function match(player) -- somebody else who is looking? The one with the lower level leads, so nobody is dragged ahead
 	local P, best, far = profiles[player], nil, 1e9
 	for other in looking do
 		local Q, R = profiles[other], roomOf[other]
@@ -631,7 +636,7 @@ local function match(player) -- somebody else who is looking? The one with the l
 			end
 		end
 	end
-	if not best or #roomOf[player].crew > 1 then
+	if not best or #roomOf[player].crew > 1 or mine(player) then
 		return
 	end
 	local low, high = player, best
