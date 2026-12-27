@@ -1329,10 +1329,11 @@ function Hud.new(send)
 			end
 			return
 		end
-		showBanner(s)
+		showBanner(s, rank == 0)
 	end
-	function showBanner(s)
+	function showBanner(s, small)
 		since = os.clock()
+		banner.TextSize = small and 22 or upright and 30 or 36
 		bannerId += 1
 		local id = bannerId
 		bannerOn = true
