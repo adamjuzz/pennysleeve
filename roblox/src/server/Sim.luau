@@ -21,7 +21,8 @@ local function dist(ax, az, bx, bz)
 end
 
 -- `solo` starts right away; `seed` makes a run repeatable for tests
-function Sim.new(level, seed, base, day) -- base and day: only for the daily challenge
+-- base and day: only for the daily challenge. encore: what Extra.encore returns, or nil
+function Sim.new(level, seed, base, day, encore)
 	local self = setmetatable({}, Sim)
 	self.level, self.L = level, Data.LEVELS[level]
 	self.base = level
@@ -50,6 +51,10 @@ function Sim.new(level, seed, base, day) -- base and day: only for the daily cha
 	self.numbers = 0
 	self.map = Data.map(self.daily and select(3, Data.daily(self.daily)) or level)
 	self.surpriseT = level <= 2 and not self.daily and level ~= 0 and 1e9 or 24 -- the first two levels stay simple
+	self.encore, self.twists = 0, {} -- twists: the ones that came by
+	if encore then -- a level of long ago, but nothing is simple any more
+		self.encore, self.L, self.tier, self.favT, self.surpriseT = encore.n, encore.L, encore.tier, 20, 24
+	end
 	return self
 end
 
@@ -398,6 +403,9 @@ function Sim:kill(e, p)
 	for _, q in self.players do -- the album counts what the whole team clears
 		if not q.quit then
 			q.album[e.k] = (q.album[e.k] or 0) + 1
+			if e.trait then
+				q.album["elite_" .. e.trait] = (q.album["elite_" .. e.trait] or 0) + 1
+			end
 		end
 	end
 	self:show("pop", e.id)
@@ -2631,6 +2639,7 @@ end
 
 function Sim:setTwist(T, mix)
 	self.twist, self.twistName = T.k, T.name
+	self.twists[T.k] = true
 	self:show("twist", T.name, T.text)
 	mix.bomber = T.k == "fuses" and 5 or mix.bomber
 	if T.k == "big" then
@@ -2837,7 +2846,11 @@ function Sim:director(dt)
 	if L.twist and not self.twist then
 		self:setTwist(Data.twist(L.twist), L.mix)
 	end
-	if L.twist == "disco" then
+	if L.extra and self.twist ~= L.extra and self:progress() > 0.5 then -- an encore brings a second rule half way
+		L.mix.bomber = self.twist == "fuses" and 0.5 or L.mix.bomber
+		self:setTwist(Data.twist(L.extra), L.mix)
+	end
+	if L.twist == "disco" or L.extra == "disco" then
 		self:party(dt)
 	end
 	self:jobStep(dt)

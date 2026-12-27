@@ -11,6 +11,7 @@
 - Buddies are `Data.BUDDIES` and `HELP` in `Sim.luau`. Street favours are `Data.FAVOURS` and `FAV`.
 - Special moves are `Data.MOVES` and `SPECIAL` in `Sim.luau`. The album is `Data.ALBUM` with `Progress.STAMPS`.
 - All night, the endless mode, is `Data.LEVELS[0]`, `Data.TWISTS` and `Sim:night`. The world list is the ordered store `HordeStreet-night-v1`.
+- `src/shared/Extra.luau`: reasons to come back. Encores (the 60 levels again, tougher, after level 60), the weekly event, mastery goals and titles. `src/client/Pages.luau` shows them. The save keeps them in `enc`, `week`, `event`, `eventGot`, `weeks`, `evoWins`, `elites`, `mastery`, `titles` and `title`.
 - `src/shared/Store.luau`: what is sold for Robux. Paste the ids from the Creator Dashboard here.
 - `src/server/Sim.luau`: the rules of a run. `Main.server.luau`: players, saving, messages.
 - Every player or team has a game of their own ("rooms" in `Main.server.luau`); up to `Data.TEAM` people in one.
@@ -21,7 +22,7 @@ You can edit scripts in Studio directly. To rebuild the place from these files i
 
 The smooth models work in Studio straight away. In a published game the owner must be ID verified and turn on "Allow Mesh / Image APIs" in Game Settings > Security. The Output window says whether they are on, and why not.
 
-Checks, run from this folder: `lune run test/server 1` (also 2 to 23), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
+Checks, run from this folder: `lune run test/server 1` (also 2 to 23), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty; put `MAXED=1 ENCORE=5` in front to play an encore with the best gear), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
 
 Saving needs a published place. To test it in Studio, turn on "Enable Studio Access to API Services" in Game Settings > Security.
 

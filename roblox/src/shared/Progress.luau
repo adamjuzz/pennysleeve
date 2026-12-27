@@ -3,6 +3,7 @@
 -- What Robux can buy is in Store.luau.
 local Data = require(script.Parent.Data)
 local Store = require(script.Parent.Store)
+local Extra = require(script.Parent.Extra) -- encores, the weekly event, mastery and titles
 local Progress = {}
 local floor, min, max = math.floor, math.min, math.max
 
@@ -137,6 +138,15 @@ local WORDS = {
 	dailies = function(n, have)
 		return n == 1 and "Win a daily challenge" or `Daily challenges won: {have} of {n}`
 	end,
+	encores = function(n)
+		return `Finish Encore {n}`
+	end,
+	weeks = function(n, have)
+		return `Weekly events finished: {have} of {n}`
+	end,
+	masters = function(n, have)
+		return `Mastery prizes: {have} of {n}`
+	end,
 }
 function Progress.need(P, N) -- how far you are, how far you must be, in words. N: what and how much, like { "level", 7 }
 	local have = 0
@@ -176,8 +186,8 @@ Progress.SPIN = {
 	{ k = "bolts", n = 10, odds = 22 }, { k = "gold", n = 1, odds = 5 }, { k = "revives", n = 1, odds = 8 }, { gear = 4, odds = 1 },
 }
 Progress.GIFTS = { { k = "coins", n = 100 }, { k = "bolts", n = 10 }, { k = "wood", n = 1 }, { k = "coins", n = 250 }, { k = "bolts", n = 20 }, { k = "wood", n = 2 }, { k = "gold", n = 1 } }
-Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revive" }
-Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey", revives = "kit" }
+Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revive", event = "event stamp" }
+Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey", revives = "kit", event = "medal" }
 
 local function vip(P)
 	return P.passes and P.passes.vip and 2 or 1
@@ -281,6 +291,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		P.worn.jacket = addGear(P, "vest", 1).id
 		P.wood += 1
 	end
+	Extra.clean(P, d, now)
 	Progress.newDay(P, now)
 	return P
 end
@@ -289,6 +300,7 @@ function Progress.newDay(P, now)
 	if P.day ~= day then
 		P.day, P.quests, P.claimed, P.spun = day, { 0, 0, 0 }, { false, false, false }, 0
 	end
+	Extra.newWeek(P, now)
 end
 
 -- ---------- What it all adds up to in a run ----------
@@ -328,19 +340,7 @@ local function pick(odds, rng)
 	end
 	return 1
 end
-local function give(P, got, k, n)
-	if n < 1 then
-		return
-	end
-	P[k] += n
-	for _, e in got do
-		if e.k == k then
-			e.n += n
-			return
-		end
-	end
-	table.insert(got, { k = k, n = n })
-end
+local give = Extra.give
 local function giveGear(P, got, q, rng, slotTool)
 	local k
 	repeat
@@ -375,11 +375,13 @@ function Progress.count(P, album, favs) -- what a run adds to the album, and fav
 	for k, n in album or {} do
 		if P.album[k] then
 			P.album[k] += n
+		else
+			Extra.count(P, k, n)
 		end
 	end
 end
--- r: level, won, done (0-1), coins picked up, coinMult, kills, hp (0-1 at the end)
-function Progress.finish(P, r, now, rng)
+-- What one run pays. Progress.finish, below, is the one to call
+local function pay(P, r, now, rng)
 	Progress.newDay(P, now)
 	r.coinMult *= Progress.friendBonus(P) * (1 + 0.1 * math.clamp((r.team or 1) - 1, 0, 3)) -- 10% more for everyone in your team
 	local guest = r.level > P.level -- helping on a level you have not reached: paid like your own level, and it does not open anything
@@ -426,18 +428,38 @@ function Progress.finish(P, r, now, rng)
 		end
 		return { got = got, ups = ups, rank = P.rank, first = first }
 	end
+	if (r.encore or 0) > 0 then -- an old level, tougher: the story's stars and levels stay as they are
+		local mine = Extra.encoreOpen(P, r.encore) -- somebody who came along with a friend is paid for the plain level
+		local got, lv, n, done = {}, mine and r.level or min(r.level, P.level), r.encore, r.won and 1 or 0.35 * math.clamp(r.done, 0, 1)
+		local coins, more = Extra.encorePay(lv, n)
+		local first = r.won and mine and P.enc[n] == lv - 1
+		give(P, got, "coins", floor((r.coins + (mine and coins or Data.pay(lv)) * done + (first and more or 0)) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
+		give(P, got, "bolts", floor((3 + lv / 2 + (mine and n * 2 or 0)) * done + 0.5))
+		P.kills += r.kills
+		if first then
+			P.enc[n] = lv
+			give(P, got, Data.LEVELS[lv].goal == "boss" and "gold" or "wood", 1)
+			if lv == Extra.LAST then
+				P.encores += 1
+				P.titles["enc" .. n] = true
+				give(P, got, "gold", 3)
+			end
+		end
+		if r.won then -- the first win brings something good, after that it is what the plain level gives
+			giveGear(P, got, pick(first and { 0, 58 - 2 * n, 40, 2 + 2 * n, 0 } or { 0, 15 + lv, lv > 8 and 3 + lv / 2 or 0, 0, 0 }, rng), rng)
+		end
+		local ups = rankUp(P, got, floor((20 + lv * 6) * (1 + 0.1 * n) * done))
+		for i, k in { 1, r.kills, r.won and 1 or 0 } do
+			P.quests[i] = min(Progress.QUESTS[i].need, P.quests[i] + k)
+		end
+		return { got = got, ups = ups, rank = P.rank, opened = first and (lv < Extra.LAST or n < Extra.ENCORES) }
+	end
 	local got, lv, done = {}, min(r.level, P.level), r.won and 1 or math.clamp(r.done, 0, 1)
 	give(P, got, "coins", floor(r.coins + Data.pay(lv) * (r.won and 1 or 0.35 * done) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
 	give(P, got, "bolts", floor((3 + lv / 2) * (r.won and 1 or done * 0.6) + 0.5))
 	P.kills += r.kills
 	local opened, had = false, P.stars[lv]
 	local stars = guest and had or r.won and (r.hp >= 0.5 and 3 or 2) or done >= 0.5 and 1 or 0
-	local pair = r.won and (r.team or 1) > 1 and P.teamDay ~= floor(now / 86400)
-	if pair then -- the first win of the day with somebody else
-		P.teamDay = floor(now / 86400)
-		give(P, got, "wood", 1)
-		give(P, got, "coins", 60)
-	end
 	if stars > had then
 		P.stars[lv] = stars
 		for s = had + 1, stars do
@@ -472,7 +494,21 @@ function Progress.finish(P, r, now, rng)
 	for i, n in { 1, r.kills, r.won and 1 or 0 } do
 		P.quests[i] = min(Progress.QUESTS[i].need, P.quests[i] + n)
 	end
-	return { got = got, stars = not guest and P.stars[lv] or nil, opened = opened, ups = ups, rank = P.rank, guest = guest or nil, team = pair or nil }
+	return { got = got, stars = not guest and P.stars[lv] or nil, opened = opened, ups = ups, rank = P.rank, guest = guest or nil }
+end
+-- r: level, won, done (0-1), coins picked up, coinMult, kills, hp (0-1 at the end), secs, album, favs,
+-- encore (0 or nil: the normal game), evo (the final forms you had), twists (the ones that came by)
+function Progress.finish(P, r, now, rng)
+	local out = pay(P, r, now, rng)
+	local pair = r.won and (r.team or 1) > 1 and P.teamDay ~= floor(now / 86400)
+	if pair then -- the first win of the day with somebody else
+		P.teamDay = floor(now / 86400)
+		give(P, out.got, "wood", 1)
+		give(P, out.got, "coins", 60)
+	end
+	out.team = pair or nil
+	Extra.after(P, r, now, out.got)
+	return out
 end
 
 -- ---------- What a player may ask for. Each returns a list of what they got, or nil if it is not allowed ----------
@@ -541,7 +577,7 @@ function Progress.bought(P, key, receipt)
 	end
 	return got
 end
-local ACT = {}
+local ACT = table.clone(Extra.ACT)
 Progress.ACT = ACT
 function ACT.talent(P)
 	local T = Progress.TALENTS[P.talents + 1]

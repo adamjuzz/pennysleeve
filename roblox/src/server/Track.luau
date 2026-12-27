@@ -27,27 +27,27 @@ function Track.step(player, P, n)
 		P.dirty = true
 	end
 end
-local function mode(level)
-	return level == 0 and "Night" or level == -1 and "Daily" or "Levels"
+local function mode(level, encore)
+	return (encore or 0) > 0 and `Encore {encore}` or level == 0 and "Night" or level == -1 and "Daily" or "Levels"
 end
-function Track.start(player, level, name)
+function Track.start(player, level, name, encore)
 	try(function()
-		Service:LogProgressionStartEvent(player, mode(level), math.max(level, 1), name)
+		Service:LogProgressionStartEvent(player, mode(level, encore), math.max(level, 1), name)
 	end)
 end
 -- r: won, level, done (0 to 1), secs, team
 function Track.finish(player, r, name, goal)
 	try(function()
 		if r.won or r.level == 0 then
-			Service:LogProgressionCompleteEvent(player, mode(r.level), math.max(r.level, 1), name)
+			Service:LogProgressionCompleteEvent(player, mode(r.level, r.encore), math.max(r.level, 1), name)
 		else
-			Service:LogProgressionFailEvent(player, mode(r.level), math.max(r.level, 1), name)
+			Service:LogProgressionFailEvent(player, mode(r.level, r.encore), math.max(r.level, 1), name)
 		end
 	end)
 	try(function()
 		Service:LogCustomEvent(player, r.won and "Won " .. goal or "Lost " .. goal, math.floor(r.secs or 0))
 	end)
-	if not r.won and r.level > 0 then -- how close it was tells you if a level is too hard
+	if not r.won and r.level > 0 and (r.encore or 0) == 0 then -- how close it was tells you if a level is too hard
 		try(function()
 			Service:LogCustomEvent(player, `Lost level {r.level}`, math.floor((r.done or 0) * 100))
 		end)

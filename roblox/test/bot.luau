@@ -1,4 +1,5 @@
 -- Plays the rules without any graphics, to check that levels can be won. lune run test/bot FROM TO [PLAYERS]
+-- ENCORE=2 plays the levels of that encore. MAXED=1 plays them with the best gear and every talent
 local process = require("@lune/process")
 local Fake = require("./fake")
 local F = Fake.new({})
@@ -6,6 +7,8 @@ local RS = F.place:GetService("ReplicatedStorage")
 local Data = F.start(RS.Shared.Data, "b")
 local Sim = F.start(F.place:GetService("ServerScriptService").Sim, "b").init(Data)
 local Progress = F.start(RS.Shared.Progress, "b")
+local Extra = F.start(RS.Shared.Extra, "b")
+local encore, maxed = tonumber(process.env.ENCORE) or 0, process.env.MAXED == "1"
 local from, to, n = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or 5, tonumber(process.args[3]) or 1
 -- One profile that grows the way a player's does: open crates, merge, wear the best, upgrade, learn talents
 local clock = 1.8e9
@@ -92,12 +95,22 @@ if process.args[5] then -- start as someone who has already reached this level
 	P.level, P.talents, P.coins, P.bolts = lv, math.min(lv, 20), lv * 300, lv * 20
 	P.wood = lv * 2
 end
+if maxed then
+	P.level, P.beaten, P.talents, P.gear, P.worn = 60, 60, #Progress.TALENTS, {}, {}
+	for i, k in { "nail", "hardhat", "boxgloves", "vest", "toolbelt", "wellies" } do
+		table.insert(P.gear, { id = 1000 + i, k = k, q = 5, l = 50 })
+		P.worn[Progress.GEAR[k].slot] = 1000 + i
+	end
+elseif encore > 0 then
+	P.level, P.beaten = 60, 60
+end
+for n = 1, encore do P.enc[n] = n < encore and 60 or from - 1 end
 for lv = from, to do
 	local tries, notes = 0, {}
 	repeat
 		tries += 1
 		spend()
-		local s = Sim.new(lv, lv * 100 + tries + 10000 * (tonumber(process.args[4]) or 0), P.level, tonumber(process.args[4]) or 0) -- level -1: the luck number is the day
+		local s = Sim.new(lv, lv * 100 + tries + 10000 * (tonumber(process.args[4]) or 0), P.level, tonumber(process.args[4]) or 0, Extra.encore(lv, encore)) -- level -1: the luck number is the day
 		for i = 1, n do s:addPlayer(i, Progress.power(P), i * 4, 0) end
 		local sp, dirs, kicks = Data.WALK, {}, 0
 		local peak = 0
@@ -128,9 +141,9 @@ for lv = from, to do
 		for _ in p.evo do evos += 1 end
 		for k, v in p.inv do table.insert(inv, k .. v) end
 		clock += 900
-		Progress.finish(P, { level = lv, won = s.won, done = s.L.goal == "boss" and math.clamp(s.t / 90, 0, 1) or s:progress(), secs = s.t, coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max }, clock, rng)
+		Progress.finish(P, { encore = s.encore, evo = p.evo, twists = s.twists, album = p.album, level = lv, won = s.won, done = s.L.goal == "boss" and math.clamp(s.t / 90, 0, 1) or s:progress(), secs = s.t, coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max }, clock, rng)
 		if s.won or tries >= 8 or lv == 0 then
-			print(`L{lv} {s.L.goal} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} {table.concat(inv, " ")} | rank {P.rank} talents {P.talents} strength {Progress.score(P)} coins {P.coins} bolts {P.bolts} gear {gearText()} {table.concat(notes, ",")}`)
+			print(`{encore > 0 and `E{encore} ` or ""}L{lv} {s.L.goal} {s.L.twist or ""} {s.L.extra or ""} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} {table.concat(inv, " ")} | rank {P.rank} talents {P.talents} strength {Progress.score(P)} coins {P.coins} bolts {P.bolts} gear {gearText()} {table.concat(notes, ",")}`)
 			if s.won or lv == 0 then break end
 		else
 			table.insert(notes, `lost {math.floor(s.t)}s@{math.floor(s:progress() * 100)}`)

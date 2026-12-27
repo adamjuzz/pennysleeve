@@ -10,6 +10,7 @@ local Net = require(Shared.Net)
 local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
+local Extra = require(Shared.Extra)
 local Policy = game:GetService("PolicyService")
 local Market = game:GetService("MarketplaceService")
 local STUDIO = RunService:IsStudio()
@@ -156,6 +157,9 @@ local function tellProfile(player, note)
 		end
 		if player:GetAttribute("Hat") ~= P.hat then -- everyone's device puts it on
 			player:SetAttribute("Hat", P.hat)
+		end
+		if player:GetAttribute("Title") ~= P.title then
+			player:SetAttribute("Title", P.title)
 		end
 	end
 end
@@ -362,7 +366,7 @@ local function join(player, place)
 	sim:addPlayer(player.UserId, own, x, z)
 	player:SetAttribute("Playing", true)
 	news(player)
-	Track.start(player, sim.level, Data.LEVELS[sim.level].name)
+	Track.start(player, sim.level, Data.LEVELS[sim.level].name, sim.encore)
 end
 
 local function canOffer(sim, p, P) -- may this fallen player still get back up?
@@ -401,7 +405,8 @@ local function toLobby(R)
 	end
 end
 local function start(R, level, base)
-	local sim = Sim.new(level, nil, base, math.floor(os.time() / 86400))
+	local lv, encore = Extra.split(level)
+	local sim = Sim.new(lv, nil, base, math.floor(os.time() / 86400), Extra.encore(lv, encore))
 	function sim.wait()
 		for _, player in R.crew do
 			local P, p = profiles[player], sim.players[player.UserId]
@@ -432,14 +437,14 @@ local function stop(R)
 			local data = {
 				level = sim.level, base = sim.base, won = sim.won, done = sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
 				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max, secs = (p.quitAt or sim.t) - p.since, album = p.album, favs = p.favs,
-				team = team, gaveUp = p.quit,
+				team = team, gaveUp = p.quit, encore = sim.encore, evo = p.evo, twists = sim.twists,
 			}
 			local r = Progress.finish(P, data, os.time(), rng)
 			if r.record then
 				task.spawn(sendNight, player, r.secs)
 			end
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team })
 			tellProfile(player)
 			Track.finish(player, data, Data.LEVELS[sim.level].name, sim.L.goal)
 			Track.coins(player, P.coins - had, P.coins, "Run")
@@ -864,7 +869,7 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 				sim:tellBags(p)
 			end
 		end
-	elseif what == "play" and type(arg) == "number" and arg == math.floor(arg) and (arg >= 1 and arg <= P.level or arg == 0 and P.level >= Data.NIGHT_FROM or arg == -1 and P.level >= Data.DAILY_FROM) then
+	elseif what == "play" and type(arg) == "number" and arg == math.floor(arg) and (arg >= 1 and arg <= P.level or arg == 0 and P.level >= Data.NIGHT_FROM or arg == -1 and P.level >= Data.DAILY_FROM or Extra.mayPlay(P, arg)) then
 		local R = roomOf[player]
 		if R.lead ~= player then -- the leader picks the level and starts
 			Msg:FireClient(R.lead, "toast", `{player.DisplayName} wants to play`)
