@@ -83,7 +83,9 @@ function Fake.new(opt)
 	m("UserInputService", "GetLastInputType", function() return { Name = F.pad and "Gamepad1" or "Keyboard" } end)
 	function F.picked() return svc("GuiService").SelectedObject end
 	m("ContextActionService", "BindAction", function(_, _, fn) F.action = fn end)
-	m("Sound", "Play", function(s) F.sounds[s.Name] = (F.sounds[s.Name] or 0) + 1 end)
+	m("Sound", "Play", function(s) F.sounds[s.Name] = (F.sounds[s.Name] or 0) + 1 F.playing[s] = true if F.onPlay then F.onPlay(s) end end)
+	F.playing = {}
+	m("Sound", "Stop", function(s) F.playing[s] = nil end)
 	m("TweenService", "Create", function(_, o, _, goal) return { Play = function() for k, v in goal do o[k] = v end end } end)
 	m("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
 		assert(#parts == #cfs)
@@ -222,6 +224,11 @@ function Fake.new(opt)
 			local n = 100
 			s.Source = s.Source:gsub("id = 0", function() n += 1 return "id = " .. n end)
 		end
+		if opt.audio and s.Name == "Audio" and not F.audioIn then -- pretend the songs and sounds were uploaded
+			F.audioIn = true
+			local n = 1000
+			s.Source = s.Source:gsub("id = 0", function() n += 1 return "id = " .. n end)
+		end
 		local e = table.clone(env)
 		e.script = s
 		e.require = function(q)
@@ -236,6 +243,9 @@ function Fake.new(opt)
 		local k = "s" .. q:GetFullName()
 		cache[k] = cache[k] or start(q, "s")
 		return cache[k]
+	end
+	function F.client(q) -- the client's own copy
+		return cache["c" .. q:GetFullName()]
 	end
 	function F.use(q) -- the same copy the scripts get
 		if cache["g" .. q:GetFullName()] == nil then cache["g" .. q:GetFullName()] = start(q, "g") end

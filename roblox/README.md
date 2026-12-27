@@ -25,6 +25,12 @@ Checks, run from this folder: `lune run test/server 1` (also 2 to 23), and `lune
 
 Saving needs a published place. To test it in Studio, turn on "Enable Studio Access to API Services" in Game Settings > Security.
 
+## Music and sounds
+
+- `audio/` holds four songs, two jingles and 26 sounds, all made for this game by `python3 tools/make-audio.py` (needs numpy and ffmpeg; `--check` measures the files).
+- Roblox only plays uploaded files. Upload them and paste their ids in `src/shared/Audio.luau`, which says how. Until then the game plays small tunes on Roblox's own sounds.
+- `src/client/Music.luau` picks the song and fades between them. `lune run test/music` checks it.
+
 ## Models and animation
 
 - `tools/rigs.js` makes the jointed models: the zombies, bosses, birds, mower, robot, boombox and nail gun. After a change run `node tools/export-models.js` and `./build.sh`.

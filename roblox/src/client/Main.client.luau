@@ -100,12 +100,16 @@ local sounds, lastPlayed = {}, {}
 local group = Instance.new("SoundGroup") -- one switch for everything
 group.Name = "HordeStreet"
 group.Parent = SoundService
+local Music = require(script.Parent:WaitForChild("Music"))
+Music.start(group)
+Music.mode("menu")
 hud.onSound = function(on)
 	group.Volume = on and 1 or 0
+	Music.on(on)
 end
 for k, s in SOUNDS do
 	sounds[k] = {}
-	for i = 3, #s do -- one for each note, so a tune does not cut itself off
+	for i = 3, Music.effect(k) and 0 or #s do -- your uploaded sound (Shared/Audio) replaces these. Otherwise one for each note, so a tune does not cut itself off
 		local o = Instance.new("Sound")
 		o.Name, o.SoundId, o.Volume, o.PlaybackSpeed = k, "rbxasset://sounds/" .. s[1], s[2], s[i]
 		o.SoundGroup = group
@@ -117,6 +121,7 @@ local function play(k)
 	local list, now = sounds[k], os.clock()
 	if list and now - (lastPlayed[k] or 0) > 0.07 then
 		lastPlayed[k] = now
+		Music.play(k)
 		if #list == 1 then
 			list[1].PlaybackSpeed = SOUNDS[k][3] * (0.93 + math.random() * 0.14)
 		end
@@ -1413,6 +1418,7 @@ function ON.start(r)
 	painted = painted or nil
 	paint(r.look or r.level)
 	hud.setRun(true)
+	Music.run(r.level)
 	foldChat()
 	for _, player in Players:GetPlayers() do
 		if withMe(player) then
@@ -1439,6 +1445,7 @@ end
 function ON.me(m)
 	if hud.inRun then
 		hud.setMe(m)
+		Music.run(nil, m.boss)
 		aim = m.aim
 		if guide then
 			teach(m)
@@ -1530,11 +1537,15 @@ end
 function ON.over(r)
 	sweep()
 	hud.setOver(r)
-	play(r.won and "win" or "lose")
+	Music.mode("menu")
+	if not Music.jingle(r.won and "win" or "lose") then
+		play(r.won and "win" or "lose")
+	end
 end
 function ON.lobby()
 	sweep()
 	hud.lobby()
+	Music.mode("menu")
 end
 Players.PlayerRemoving:Connect(function(player)
 	local w = worn[player.UserId]
@@ -1978,6 +1989,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("mark", drawMark)
 	safe("aim", aimStep)
 	safe("leaders", leadStep)
+	safe("music", Music.step, now, dt)
 	if frame % 20 == 0 then
 		safe("others", hideOthers)
 		if check then
