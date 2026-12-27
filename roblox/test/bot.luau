@@ -66,6 +66,14 @@ local function steer(s, p, slow)
 		ax += dx / d * 1.3
 		az += dz / d * 1.3
 	end
+	local j = s.job
+	if j then -- the job of the level
+		local dx, dz = j.x - p.x, j.z - p.z
+		local d = math.sqrt(dx * dx + dz * dz) + 0.1
+		local pull = d > j.r * 0.75 and (p.hp > p.max * 0.35 and 2 or 0.8) or 0
+		ax += dx / d * pull
+		az += dz / d * pull
+	end
 	local m = math.sqrt(ax * ax + az * az)
 	if m < 0.05 then return 0, 0 end
 	return ax / m, az / m

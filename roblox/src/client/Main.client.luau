@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end, 45) then
@@ -303,12 +303,18 @@ local TIPS = {
 	frog = "Frog suits jump at you. Step out of the circle before they land",
 	sheet = "You cannot hit a bedsheet while you can see through it. Wait a moment",
 	spitter = "Spitters keep their distance. Step out of the way of the slime",
+	brute = "The big mover lowers his head before he charges. Step out of the line",
 	bomber = "When a red circle appears, a bomber is about to blow. Get out of it",
 }
 local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, trench = 1, nurse = 1, dj = 2, gran = 1, cook = 1, frog = 1, sheet = 1, captain = 2, queen = 2, professor = 2, mayor = 2.1 }
 local now = 0
 local focus = Vector3.zero -- where the camera looks
 
+local function dressed_(name, id) -- the plain zombies dress for the street they are on
+	local C = Data.CLOTHES[name]
+	local list = C and C[table.find(Data.LOOKS, painted) or 1]
+	return list and list[id % #list + 1] or name
+end
 Snap.OnClientEvent:Connect(function(b)
 	if not hud.inRun then
 		return
@@ -321,9 +327,9 @@ Snap.OnClientEvent:Connect(function(b)
 		end
 		if e and (e.kind ~= name or abs(e.s - s) > 0.01) then
 			put(e.m)
-			e.m, e.kind, e.s = get(name, s * (HEAVY[name] or 1)), name, s
+			e.m, e.kind, e.s = get(dressed_(name, id), s * (HEAVY[name] or 1)), name, s
 		elseif not e then
-			e = { id = id, kind = name, s = s, x = x, z = z, rot = rot, born = now, v = 0, gone = 0, bank = 0, m = get(name, s * (HEAVY[name] or 1)), hp = 100, phase = id * 1.7 }
+			e = { id = id, kind = name, s = s, x = x, z = z, rot = rot, born = now, v = 0, gone = 0, bank = 0, m = get(dressed_(name, id), s * (HEAVY[name] or 1)), hp = 100, phase = id * 1.7 }
 			things[id] = e
 		end
 		e.tx, e.tz, e.trot, e.seen = x, z, rot, now
@@ -1021,6 +1027,157 @@ local function drawMark()
 	end
 	beam.CFrame = CFrame.new(e and e.x or mark.x, 36, e and e.z or mark.z) * CFrame.Angles(0, 0, math.pi / 2)
 end
+-- Where this level wants you: a circle on the ground, a light above it, and an arrow at your feet when it is far away
+local aim, aimParts
+local function aimStep()
+	local on = hud.inRun and aim
+	if not aimParts then
+		if not on then
+			return
+		end
+		aimParts = {}
+		for i = 1, 5 do
+			local q = plain(i <= 2 and "cyl" or i == 3 and "cyl" or "box", true)
+			q.CastShadow = false
+			q.Transparency = i == 1 and 0.72 or i == 3 and 0.55 or 0.3
+			q.Parent = world
+			aimParts[i] = q
+		end
+	end
+	local c = on and (aim.bad and RED or SUN)
+	for i, q in aimParts do
+		if not on then
+			q.CFrame = AWAY
+		else
+			q.Color = c
+		end
+	end
+	if not on then
+		return
+	end
+	local flat = CFrame.Angles(0, 0, math.pi / 2)
+	aimParts[1].Size = Vector3.new(0.1, aim.r * 2, aim.r * 2)
+	aimParts[1].CFrame = CFrame.new(aim.x, 0.16, aim.z) * flat
+	local d = aim.r * 2 * (aim.u or 0)
+	aimParts[2].Size = Vector3.new(0.1, max(0.1, d), max(0.1, d))
+	aimParts[2].CFrame = d > 0.1 and CFrame.new(aim.x, 0.2, aim.z) * flat or AWAY
+	aimParts[3].Size = Vector3.new(60, 1.2, 1.2)
+	local r = rootOf(me)
+	local far = r and (r.Position * Vector3.new(1, 0, 1) - Vector3.new(aim.x, 0, aim.z)).Magnitude or 0
+	aimParts[3].CFrame = far > aim.r and CFrame.new(aim.x, 40, aim.z) * flat or AWAY
+	if r and far > aim.r + 5 then
+		local at = r.Position
+		local a = math.atan2(aim.x - at.X, aim.z - at.Z)
+		local tip = CFrame.new(at.X, 0.5, at.Z) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, 8 + sin(now * 6) * 0.6)
+		for g = -1, 1, 2 do
+			local q = aimParts[g < 0 and 4 or 5]
+			q.Size = Vector3.new(0.8, 0.15, 3.2)
+			q.CFrame = tip * CFrame.Angles(0, g * -0.75, 0) * CFrame.new(0, 0, -1.5)
+		end
+	else
+		aimParts[4].CFrame, aimParts[5].CFrame = AWAY, AWAY
+	end
+end
+function FX.lit(x, z)
+	ring(x, z, 34, SUN, 0.8)
+	burst(x, 8, z, SUN, 26, 30, 1.2)
+	play("up")
+	shake = max(shake, 0.3)
+end
+-- Elites and angry bosses: a coloured ring under the feet, and a name with a health bar
+local leaders = {}
+local function leadOff(id)
+	local q = leaders[id]
+	if q then
+		q.ring:Destroy()
+		if q.bubble then
+			q.bubble:Destroy()
+		end
+		if q.l then
+			q.l:Destroy()
+		end
+		leaders[id] = nil
+	end
+end
+function FX.bubble(id, on)
+	local q = leaders[id]
+	if not q then
+		return
+	end
+	if q.bubble then
+		q.bubble:Destroy()
+		q.bubble = nil
+		local e = things[id]
+		if e then
+			burst(e.x, 4, e.z, Color3.fromHex("8fe3ff"), 14, 20, 1)
+			play("ice")
+		end
+	end
+	if on then
+		q.bubble = plain("ball", false)
+		q.bubble.Color, q.bubble.Transparency, q.bubble.CastShadow = Color3.fromHex("8fe3ff"), 0.6, false
+		q.bubble.Parent = world
+	end
+end
+local function lead(id, name, color)
+	leadOff(id)
+	local c = Models.hex(color)
+	local q = { t = now, ring = plain("cyl", true) }
+	q.ring.Color, q.ring.Transparency, q.ring.CastShadow, q.ring.CFrame = c, 0.45, false, AWAY
+	q.ring.Parent = world
+	if name then
+		q.l = Hud.make("TextLabel", { Text = name, BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, TextSize = 17, TextColor3 = c, TextStrokeColor3 = Color3.fromHex("2c1a33"), TextStrokeTransparency = 0, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(110, 20), Visible = false }, hud.labels)
+		local back = Hud.make("Frame", { Position = UDim2.fromOffset(20, 21), Size = UDim2.fromOffset(70, 7), BackgroundColor3 = Color3.fromHex("2c1a33"), BorderSizePixel = 0 }, q.l)
+		q.fill = Hud.make("Frame", { Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), BackgroundColor3 = c, BorderSizePixel = 0 }, back)
+	end
+	leaders[id] = q
+end
+function FX.elite(id, name, color, bubble)
+	lead(id, name, color)
+	if bubble then
+		FX.bubble(id, true)
+	end
+	for _, T in Data.TRAITS do
+		if T.name == name then
+			hud.tip("elite" .. name, T.text)
+		end
+	end
+end
+function FX.rage(id, name)
+	lead(id, nil, "e8432f")
+	leaders[id].hot = true
+	hud.banner(`{name} is angry!`)
+	play("lose")
+	shake = max(shake, 0.7)
+end
+local function leadStep()
+	for id, q in leaders do
+		local e = things[id]
+		if not hud.inRun or not e and now - q.t > 1.5 then
+			leadOff(id)
+		elseif e then
+			q.t = now
+			local s = e.m.scale
+			local d = (q.hot and 9 or 5.4 * s) * (1 + sin(now * 5) * 0.06)
+			q.ring.Size = Vector3.new(0.12, d, d)
+			q.ring.CFrame = e.away and AWAY or CFrame.new(e.x, 0.22, e.z) * CFrame.Angles(0, 0, math.pi / 2)
+			if q.bubble then
+				q.bubble.Size = Vector3.one * s * (6.6 + sin(now * 4) * 0.2)
+				q.bubble.CFrame = e.away and AWAY or CFrame.new(e.x, 3 * s, e.z)
+			end
+			if q.l then
+				local v, seen = camera:WorldToViewportPoint(Vector3.new(e.x, 7 * s, e.z))
+				q.l.Visible = seen
+				q.l.Position = UDim2.fromOffset(v.X, v.Y)
+				q.fill.Size = UDim2.new(math.clamp(e.hp / 100, 0, 1), -2, 1, -2)
+			end
+			if q.hot and (q.puff or 0) < now and not e.away then -- steam
+				q.puff = now + (lite and 0.25 or 0.12)
+				burst(e.x, 6.5 * s, e.z, Color3.fromHex("ffd9cf"), 1, 10, 1)
+			end
+		end
+	end
+end
 function FX.shell(x, z)
 	ring(x, z, 5, Color3.fromHex("6fc7a4"), 0.35)
 	burst(x, 3, z, Color3.fromHex("6fc7a4"), 8, 16, 0.8)
@@ -1152,12 +1309,22 @@ function ON.start(r)
 	end
 	guide = hud.profile and hud.profile.level == 1 and r.level == 1 and 1 or nil
 	guideAt = nil
+	aim = nil
 	hud.banner(Data.goalText(r.level))
+	local job = Data.LEVELS[r.level].goal
+	if job == "light" then
+		hud.tip("light", "Follow the arrow and stay in the circle until the lantern burns")
+	elseif job == "push" then
+		hud.tip("push", "The van only rolls while you walk next to it. Follow the arrow")
+	elseif job == "guard" then
+		hud.tip("guard", "They want the lemonade. Stay close and keep them off the stand")
+	end
 	hud.tip("move", UserInputService.TouchEnabled and "Drag on the left to move. Your weapons fire by themselves" or "Move with WASD or the arrow keys. Your weapons fire by themselves")
 end
 function ON.me(m)
 	if hud.inRun then
 		hud.setMe(m)
+		aim = m.aim
 		if guide then
 			teach(m)
 		end
@@ -1633,6 +1800,8 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	safe("effects", drawFx, dt)
 	safe("pots", drawPots, dt)
 	safe("mark", drawMark)
+	safe("aim", aimStep)
+	safe("leaders", leadStep)
 	if frame % 20 == 0 then
 		safe("hats", drawHats)
 	end

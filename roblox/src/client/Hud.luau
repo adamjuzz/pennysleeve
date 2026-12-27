@@ -294,7 +294,7 @@ function Hud.new(send)
 	label(home, 0, 0, 402, 48, "HORDE STREET", 42, Color3.fromHex("e8432f"))
 	local card = box(home, { Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(402, 176), BackgroundColor3 = SAND }, 16)
 	local lvStreet = label(card, 56, 8, 290, 20, "", 16, PLUM, { Font = BODY })
-	local lvName = label(card, 56, 28, 290, 40, "", 34)
+	local lvName = label(card, 52, 28, 298, 40, "", 27)
 	local lvGoal = label(card, 56, 68, 290, 22, "", 17, INK, { Font = BODY })
 	local starText = {}
 	for i, s in { "Half way", "Win", "Win with half health" } do
@@ -311,7 +311,7 @@ function Hud.new(send)
 		self.level = math.clamp(self.level, 1, P.level)
 		local lv = self.level
 		local L = Data.LEVELS[lv]
-		lvName.Text, lvStreet.Text, lvGoal.Text = `Level {lv}`, Data.look(lv).name .. (L.late and ", overtime" or L.hard and ", night shift" or "") .. `. Your strength: {Progress.score(P)}`, Data.goalText(lv)
+		lvName.Text, lvStreet.Text, lvGoal.Text = `{lv}. {L.name}`, Data.look(lv).name .. (L.late and ", overtime" or L.hard and ", night shift" or "") .. `. Your strength: {Progress.score(P)}`, Data.goalText(lv) .. (L.twist and `. {Data.twist(L.twist).name}!` or "")
 		local gain = { `{20 + lv * 4} coins`, L.goal == "boss" and "Golden key" or "Wooden key", `{6 + lv // 2} bolts` }
 		for i, s in starText do
 			local have = (P.stars[lv] or 0) >= i

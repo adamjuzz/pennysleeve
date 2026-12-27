@@ -18,7 +18,7 @@ Data.KINDS = {
 	"gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel",
 	"trench", "nurse", "dj", "record",
 	"gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal",
-	"tramp", "kite", "vacuum",
+	"tramp", "kite", "vacuum", "lantern", "stand",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -338,6 +338,68 @@ for i = 1, 20 do
 	end
 	Data.LEVELS[40 + i] = L
 end
+-- Every level has its own job. s: survive, k: clear zombies, h: hunt elites, l: light the lanterns, p: push the van, g: guard the stand, b: boss
+local JOBS = "sklhbkghpbskhgbphlkb" .. "klsgbhpksbghlkbsphgb" .. "pgklbshgpblkshbgplkb"
+local NAMES = {
+	"Wake-up call", "Rush for bread", "Lights on", "Big and ugly", "Hard hats only", "Small fry", "Lemonade stand", "Grumpy grans", "Push the van", "Tyre trouble",
+	"Snowed in", "Black ice", "Pie fight", "Hot lemonade", "Cold shoulder", "Engine trouble", "Heavyweights", "Fairy lights", "Short fuses", "Last ticket",
+	"Night shift", "The lighthouse", "High tide", "Fish and lemonade", "Abandon ship", "Spring hunt", "Flat battery", "Flower power", "Picnic crashers", "The beehive",
+	"Break time", "Overtime pay", "Power cut", "Loose screws", "Blown fuse", "Rush hour", "Tow truck", "Big spenders", "Happy hour", "Last song",
+	"The long way home", "Lemon aid", "Full house", "Sunset lights", "Double trouble", "White night", "Giant steps", "Cold drinks", "Winter tyres", "Snow and circus",
+	"Harbour lights", "Man overboard", "Storm warning", "Big fish", "Honey and salt", "Town fair", "Motorcade", "Bright ideas", "Everybody out", "The last vote",
+}
+local RULES = { [6] = "tiny", [12] = "ice", [16] = "disco", [17] = "big", [19] = "fuses", [21] = "pay", [23] = "vans", [28] = "tiny", [29] = "disco", [32] = "giant", [34] = "fuses", [36] = "rush", [38] = "pay", [41] = "vans", [43] = "tiny", [46] = "ice", [47] = "giant", [52] = "ice", [53] = "vans", [54] = "giant", [57] = "disco", [59] = "rush" }
+local GOALS = { s = "survive", k = "kills", h = "hunt", l = "light", p = "push", g = "guard", b = "boss" }
+Data.STAND_HP = 440 -- how many bites the lemonade stand can take
+Data.PUSH = 150 -- how far the van has to go
+for lv, L in ipairs(Data.LEVELS) do
+	L.name, L.twist = NAMES[lv], RULES[lv]
+	L.goal = GOALS[JOBS:sub(lv, lv)]
+	if L.goal == "survive" then
+		L.need = lv == 1 and 60 or math.min(150, 70 + lv * 3)
+	elseif L.goal == "kills" then
+		L.need = math.floor((lv <= 20 and 106 + lv * 42 or 620 + lv * 5) * (L.twist == "tiny" and 1.3 or 1) / 10) * 10
+	elseif L.goal == "hunt" then
+		L.need = lv < 8 and 3 or lv < 13 and 5 or lv < 40 and 6 or 7
+	elseif L.goal == "light" then
+		L.need = lv < 10 and 3 or lv < 50 and 4 or 5
+	elseif L.goal == "push" then
+		L.need = Data.PUSH
+	elseif L.goal == "guard" then
+		L.need = math.min(90, 63 + lv)
+	end
+	if L.goal == "hunt" and lv > 20 then
+		L.alive = math.floor(L.alive * 0.88)
+	end
+	if L.goal == "light" or L.goal == "push" or L.goal == "guard" then -- you cannot run wherever you like, so the crowd is thinner
+		L.alive = math.floor(L.alive * 0.78)
+		L.hp *= lv > 40 and L.goal == "guard" and 0.64 or lv > 20 and 0.78 or 1
+	end
+	L.dmg *= lv > 20 and 0.88 or 1 -- elites and movers have learnt a lot; this makes up for it
+end
+function Data.twist(k)
+	for _, T in Data.TWISTS do
+		if T.k == k then
+			return T
+		end
+	end
+	return nil
+end
+-- What makes an elite special. Each one has a name you can see, and one trick
+Data.TRAITS = {
+	stomp = { name = "Stomper", color = "ff8a1f", text = "Stompers jump on the spot. Get out of the circle" },
+	split = { name = "Splitter", color = "9be05a", text = "A splitter falls apart into four small ones" },
+	bubble = { name = "Bubble", color = "4bd5f0", text = "Pop the bubble first. It comes back after a while" },
+	caller = { name = "Loudmouth", color = "ff5fb0", text = "The loudmouth keeps calling friends. Get that one first" },
+	dash = { name = "Bull", color = "e8432f", text = "The bull lowers his head, then he charges. Step aside" },
+}
+Data.TRAIT_ORDER = { "stomp", "split", "bubble", "caller", "dash" }
+Data.CAN_LEAD = { walker = true, runner = true, brute = true, lid = true, gran = true, cook = true, frog = true } -- who can be an elite
+-- Who walks where: the plain zombies dress for the street. One list per look, in the same order as LOOKS
+Data.CLOTHES = {
+	walker = { { "walker", "walker3", "walker2" }, { "walker2", "walker2", "walker" }, { "walker4", "walker4", "walker" }, { "walker", "walker2", "walker4" }, { "walker", "walker2" }, { "walker2", "walker3", "walker" }, { "walker3", "walker", "walker2" }, { "walker", "walker3" }, { "walker", "walker4", "walker3" } },
+	runner = { { "runner", "runner3" }, { "runner", "runner2" }, { "runner3", "runner" }, { "runner2", "runner" }, { "runner2", "runner3" }, { "runner", "runner3" }, { "runner", "runner2" }, { "runner3", "runner2" }, { "runner", "runner2", "runner3" } },
+}
 -- All night: no end, a twist every minute, a boss every second one. It opens at level 5 and is played as "level 0"
 Data.NIGHT_FROM = 5
 Data.LEVELS[0] = { goal = "night", alive = 34, hp = 1.15, dmg = 0.95, mix = { walker = 4, runner = 1.5 } }
@@ -351,6 +413,8 @@ Data.TWISTS = {
 	{ k = "vans", name = "Van parade", text = "stay off the yellow lines and enjoy the show" },
 	{ k = "ice", name = "Slippery street", text = "everything you hit slides twice as far" },
 	{ k = "disco", name = "Street party", text = "the zombies cannot help dancing" },
+	{ k = "tiny", name = "Small fry", text = "tiny zombies, and far too many of them" },
+	{ k = "giant", name = "Giants", text = "fewer zombies, but every one is huge" },
 }
 -- The daily challenge: a street and two twists, the same for everyone in the world until midnight UTC. Played as "level -1"
 Data.DAILY_FROM = 3
@@ -373,6 +437,12 @@ function Data.goalText(lv)
 		return `Clear {L.need} zombies`
 	elseif L.goal == "hunt" then
 		return `Find and beat {L.need} elites`
+	elseif L.goal == "light" then
+		return `Light {L.need} lanterns`
+	elseif L.goal == "push" then
+		return "Get the ice cream van moving"
+	elseif L.goal == "guard" then
+		return `Guard the stand for {L.need} seconds`
 	end
 	if L.goal == "daily" then
 		return `Survive for {Data.DAILY_SECS} seconds`

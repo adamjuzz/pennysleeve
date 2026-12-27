@@ -398,7 +398,18 @@ end
 function THING.record(_, e, now)
 	return V(0, 2.2, 0) * A(sin(now * 8 + e.phase) * 0.14, now * 15, 0) * V(0, -2.2, 0)
 end
+function THING.lantern(_, e, now)
+	local lit = (e.a or 0) >= 100
+	return V(0, 0, 0) * A(0, 0, lit and 0 or sin(now * 30) * 0.012 * ((e.a or 0) > 0 and 1 or 0))
+end
+function THING.stand(_, e, now)
+	local t = now - (e.aAt or -9)
+	return A(0, 0, (e.a or 100) < 100 and t < 0.25 and sin(now * 45) * 0.04 or 0)
+end
 function THING.van(_, e, now)
+	if e.v < 20 then -- broken down: it rolls, or it coughs
+		return A(0, -pi / 2, 0) * A(0, 0, e.a == 1 and sin(now * 14) * 0.025 or max(0, sin(now * 2.2) - 0.9) * sin(now * 50) * 0.15)
+	end
 	return V(0, abs(sin(now * 21)) * 0.3, 0) * A(0, -pi / 2, 0) * A(sin(now * 13) * 0.03, 0, sin(now * 9) * 0.02 + 0.02)
 end
 function THING.boombox(J, e, now)

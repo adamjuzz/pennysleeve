@@ -35,6 +35,10 @@ function Sim.new(level, seed, base, day) -- base and day: only for the daily cha
 		self.L.mix = table.clone(self.L.mix)
 		self.minute, self.twist = 0, nil
 	end
+	if self.L.goal ~= "night" and not self.daily then
+		self.L = table.clone(self.L) -- a rule may change the crowd
+		self.L.mix = table.clone(self.L.mix)
+	end
 	self.rng = Random.new(seed or os.clock() * 1000)
 	self.t, self.done, self.kills, self.streak, self.streakT = -2.5, 0, 0, 0, 0
 	self.foes, self.props, self.players, self.warns, self.later, self.lures = {}, {}, {}, {}, {}, {}
@@ -80,6 +84,11 @@ function Sim:addPlayer(id, own, x, z)
 	end
 	for _, q in self.players do
 		self:showGear(q)
+	end
+	for _, e in self.foes do -- a late player also sees who the elites are
+		if e.trait then
+			self:show("elite", e.id, Data.TRAITS[e.trait].name, Data.TRAITS[e.trait].color, e.bub ~= nil)
+		end
 	end
 	return p
 end
@@ -185,7 +194,37 @@ function Sim:spawn(kind, x, z, opt)
 	local scale = (opt and opt.s) or (T.boss and 1 or self:rnd(0.94, 1.08))
 	local hp = T.boss and (self.L.bossHp or T.hp) * self:crowd() or T.hp * self.L.hp * Data.hpScale(max(0, self.t)) * ((opt and opt.hp) or 1)
 	local e = { id = self:id(), kind = Data.KIND_ID[kind], k = kind, T = T, x = x, z = z, vx = 0, vz = 0, rot = self:rnd(0, TAU), hp = hp, max = hp, r = T.r * scale, s = scale, sp = T.sp * self:rnd(0.9, 1.1), rise = 0.7, bite = 0, nails = 0, dance = 0, skid = 0, elite = opt and opt.elite, act = 2, cool = {} }
+	e.side = self:rnd(-1, 1) -- nobody walks in a straight line, so they come from everywhere
+	if (self.twist == "tiny" or self.twist == "giant") and not T.boss and not e.elite then
+		local big = self.twist == "giant"
+		e.s *= big and 1.5 or 0.66
+		e.r *= big and 1.45 or 0.75
+		e.sp *= big and 0.82 or 1.08
+		e.hp *= big and 2 or 0.55
+		e.max, e.punch = e.hp, big and 1.3 or 0.65
+	end
 	table.insert(self.foes, e)
+	return e
+end
+-- An elite: bigger, tougher, and with a trick of its own
+function Sim:elite(x, z)
+	local k = self:pickKind()
+	if not Data.CAN_LEAD[k] or self.tier <= 6 then
+		k = "walker"
+	end
+	local hard = self.tier > 6
+	local e = self:spawn(k, x, z, { hp = (hard and 270 or 120) / Data.FOES[k].hp * self:crowd(), s = k == "brute" and 1.45 or 1.7, elite = true })
+	local last = self.lastTrait
+	repeat
+		e.trait = Data.TRAIT_ORDER[self.rng:NextInteger(1, #Data.TRAIT_ORDER)]
+	until e.trait ~= last
+	self.lastTrait, e.trick = e.trait, 2.5
+	if e.trait == "bubble" then
+		e.bub = e.max * 0.3
+	end
+	local N = Data.TRAITS[e.trait]
+	self:show("elite", e.id, N.name, N.color, e.bub ~= nil)
+	self:show("say", `Elite: {N.name}`)
 	return e
 end
 
@@ -309,6 +348,14 @@ function Sim:hit(e, dmg, p)
 	if e.dead or e.under then
 		return
 	end
+	if e.bub then -- the bubble takes it
+		e.bub -= dmg * (p and p.st.atk or 1)
+		if e.bub <= 0 then
+			e.bub, e.trick = nil, 8
+			self:show("bubble", e.id, false)
+		end
+		return
+	end
 	local double = false
 	if (e.ice or 0) > 0 then
 		dmg *= 3
@@ -358,6 +405,14 @@ function Sim:kill(e, p)
 			local o = { x = e.x + g * 1.6, z = e.z }
 			push(o, 1.5)
 			self:spawn("runner", o.x, o.z, { s = 0.74, hp = 0.6 }).rise = 0.5
+		end
+	end
+	if e.trait == "split" then
+		self:show("split", floor(e.x), floor(e.z))
+		for i = 1, 4 do
+			local o = { x = e.x + sin(i * 1.57) * 3, z = e.z + cos(i * 1.57) * 3 }
+			push(o, 1.5)
+			self:spawn(e.k, o.x, o.z, { s = 0.85, hp = 1.5 }).rise = 0.5
 		end
 	end
 	if e.k == "bomber" then
@@ -1221,6 +1276,9 @@ function MOVE.vacuum(self, o, dt, p)
 	end
 end
 
+function MOVE.lantern() end -- these are moved by jobStep
+function MOVE.job() end
+function MOVE.stand() end
 function MOVE.rocket(self, o, dt, p)
 	if o.wait > 0 then
 		o.wait -= dt
@@ -1545,7 +1603,10 @@ function Sim:favours(dt)
 		local k
 		repeat
 			k = Data.FAVOUR_ORDER[self.rng:NextInteger(1, #Data.FAVOUR_ORDER)]
-		until k ~= self.lastFav
+			if self.job and k == "lamp" then -- one place to stand is enough
+				k = "clear"
+			end
+		until k ~= self.lastFav or self.job
 		local F = Data.FAVOURS[k]
 		f = { k = k, t = F.secs, need = F.need, done = 0 }
 		self.fav, self.lastFav = f, k
@@ -2057,6 +2118,80 @@ function ACT.medals(self, e, p) -- five at you, then a ring with room between
 end
 
 -- ---------- One tick ----------
+-- Head down, a line on the ground, and then straight ahead. True while that goes on
+function Sim:bull(e, p, d, a, dt)
+	if e.charge and e.charge > 0 then
+		e.charge -= dt
+		return true
+	elseif e.wind then
+		e.wind -= dt
+		if e.wind <= 0 then
+			e.wind, e.charge = nil, 0.55
+		end
+		return true
+	end
+	e.trick = (e.trick or self:rnd(1, 4)) - dt
+	if e.trick <= 0 and d > 7 and d < 24 then
+		e.trick, e.wind = self:rnd(5, 7), 0.85
+		e.rot = atan2(p.x - e.x, p.z - e.z)
+		self:show("act", e.id, "charge", 0.85)
+		self:show("warn", "line", floor(e.x * 10) / 10, floor(e.z * 10) / 10, e.rot, 24, 0.85)
+		return true
+	end
+	return false
+end
+function Sim:trick(e, p, d, a, dt) -- what elites do. True: it stands still or charges
+	if e.trait == "dash" then
+		return self:bull(e, p, d, a, dt)
+	end
+	e.hold = (e.hold or 0) - dt
+	e.trick -= dt
+	if e.trick <= 0 then
+		if e.trait == "stomp" and d < 15 then
+			e.trick, e.hold = 3.6, 1
+			self:show("act", e.id, "shout", 1)
+			self:warn("circle", e.x, e.z, 9, 0, 1, function()
+				if not e.dead then
+					self:show("slam", floor(e.x), floor(e.z), 9)
+					self:circle(e, e.x, e.z, 9, e.T.dmg * 1.6)
+				end
+			end)
+		elseif e.trait == "caller" and #self.foes < 125 then
+			e.trick, e.hold = 7, 0.8
+			self:show("act", e.id, "shout", 0.8)
+			self:show("hype", floor(e.x), floor(e.z), 12)
+			for i = 1, 5 do
+				local o = { x = e.x + sin(i * 1.26) * 5, z = e.z + cos(i * 1.26) * 5 }
+				push(o, 1.5)
+				self:spawn("walker", o.x, o.z)
+			end
+		elseif e.trait == "bubble" then
+			e.trick = 9
+			if not e.bub then
+				e.bub = e.max * 0.18
+				self:show("bubble", e.id, true)
+			end
+		end
+	end
+	return e.hold > 0
+end
+function Sim:rage(e) -- half way down, a boss loses its temper
+	e.angry, e.hold, e.act = true, 1.2, 1.6
+	self:show("rage", e.id, e.T.boss)
+	self:show("act", e.id, "shout", 1.1)
+	self:warn("circle", e.x, e.z, 13, 0, 1.1, function()
+		if e.dead then
+			return
+		end
+		self:show("slam", floor(e.x), floor(e.z), 13)
+		self:circle(e, e.x, e.z, 13, e.T.dmg)
+		for i = 1, min(8, 125 - #self.foes) do -- friends come up around it
+			local o = { x = e.x + sin(i * 0.785) * 9, z = e.z + cos(i * 0.785) * 9 }
+			push(o, 1.5)
+			self:spawn("walker", o.x, o.z)
+		end
+	end)
+end
 function Sim:foeStep(e, dt)
 	if e.rise > 0 then
 		e.rise -= dt
@@ -2094,6 +2229,18 @@ function Sim:foeStep(e, dt)
 			local m = dist(e.x, e.z, o.x, o.z)
 			if m < 38 and not o.gone then
 				p, d, lure = o, m, true
+			end
+		end
+	end
+	local job = self.job
+	if job and job.k == "stand" and not e.T.boss and not lure and e.id % 2 == 0 then -- every second one wants lemonade
+		local m = dist(e.x, e.z, job.x, job.z)
+		if d > 7 and not e.thief then
+			p, d, lure = job, max(0, m - 3.5), true
+			if m < e.r + 5.5 and e.bite <= 0 and e.dance <= 0 and not e.under then
+				e.bite = 0.9
+				job.hits += (e.T.heavy and 3 or 1) * (e.elite and 2 or 1) * (e.punch or 1)
+				job.calm = 3
 			end
 		end
 	end
@@ -2142,7 +2289,16 @@ function Sim:foeStep(e, dt)
 		e.rot += dt * 7
 	elseif p and fast < 26 then
 		local a = atan2(p.x - e.x, p.z - e.z)
-		if e.thief then -- runs away from you, and turns before the end of the street
+		if not e.T.boss and d > 9 and not e.trait then -- spread out on the way, runners the most
+			a += e.side * (e.k == "runner" and 0.95 or 0.6) * min(1, (d - 9) / 20)
+		end
+		if e.trait and self:trick(e, p, d, a, dt) then
+			sp = (e.charge or 0) > 0 and 40 or 0
+			a = e.rot
+		elseif e.k == "brute" and not e.trait and self.tier >= 9 and not lure and self:bull(e, p, d, a, dt) then
+			sp = (e.charge or 0) > 0 and 36 or 0
+			a = e.rot
+		elseif e.thief then -- runs away from you, and turns before the end of the street
 			local ax, az = (e.x - p.x) / max(d, 1) - (e.x / Data.HALF) ^ 3 * 1.6, (e.z - p.z) / max(d, 1) - (e.z / Data.HALF) ^ 3 * 1.6
 			a = atan2(ax, az) + sin(self.t * 1.3) * 0.5
 			sp = d < 34 and 17 or 5
@@ -2155,13 +2311,19 @@ function Sim:foeStep(e, dt)
 			elseif e.hold > 0 then
 				sp = 0
 				a = e.rot
+			elseif not e.angry and e.hp < e.max * 0.5 then
+				self:rage(e)
+				sp = 0
 			else
+				if e.angry then
+					sp *= 1.12
+				end
 				e.act -= dt
 				if e.act <= 0 then
 					local m = e.T.moves
 					e.turn = (e.turn or 0) % #m + 1
 					self:show("act", e.id, m[e.turn], WIND[m[e.turn]])
-					e.act = ACT[m[e.turn]](self, e, p) * (e.hp < e.max * 0.4 and 0.75 or 1)
+					e.act = ACT[m[e.turn]](self, e, p) * (e.angry and 0.72 or 1)
 				end
 			end
 		elseif e.k == "spitter" then
@@ -2171,7 +2333,9 @@ function Sim:foeStep(e, dt)
 				if e.act <= 0 then
 					e.act = 2.6
 					self:show("act", e.id, "spit", 0.5)
-					self:throw("glob", e.x, e.z, a, 24, e.T.dmg, 2.4)
+					for q = self.level > 40 and -1 or 0, self.level > 40 and 1 or 0 do -- three at once in overtime
+						self:throw("glob", e.x, e.z, a + q * 0.3, 24, e.T.dmg * (self.level > 40 and 0.6 or 1), 2.4)
+					end
 				end
 			end
 		elseif e.k == "mole" then -- digs towards you, comes up close, digs again when you get away
@@ -2288,7 +2452,7 @@ function Sim:foeStep(e, dt)
 		end
 		if d < e.r + 2 and e.bite <= 0 and e.k ~= "bomber" and not e.under and not lure and not e.thief then
 			e.bite = 0.8
-			self:hurtPlayer(p, e.T.dmg * (e.elite and 1.5 or 1))
+			self:hurtPlayer(p, e.T.dmg * (e.elite and 1.5 or 1) * (e.punch or 1))
 		end
 	end
 	for _, q in self:within(e.x, e.z, e.r) do -- keep some room between them
@@ -2360,6 +2524,145 @@ function Sim:night(dt) -- a new minute: more of everything, and another twist
 	end
 end
 
+-- A crowd arrives together, and not always in the same way
+local SHAPES = { "wall", "ring", "sides", "line", "band" }
+function Sim:horde()
+	local p = self:nearestPlayer(0, 0)
+	if not p then
+		return
+	end
+	local a, k = self:rnd(0, TAU), self:pickKind()
+	if k ~= "walker" and k ~= "bomber" then
+		k = "runner"
+	end
+	local shape
+	repeat
+		shape = self.tier < 4 and "wall" or SHAPES[self.rng:NextInteger(1, #SHAPES)]
+	until shape ~= self.lastShape or shape == "wall"
+	self.lastShape = shape
+	local n = floor(8 + min(self.tier, 40))
+	self:show("say", shape == "ring" and "They are all around you!" or shape == "sides" and "From both sides!" or shape == "line" and "Here comes a parade" or shape == "band" and "The coach brought a team" or "Here comes a crowd")
+	for i = 1, n do
+		local q: number, far: number = a + (i % 6 - 2.5) * 0.11, 46 + i // 6 * 4
+		if shape == "ring" then -- with one way out
+			q, far = a + 0.45 + i / n * (TAU - 0.9), 36
+		elseif shape == "sides" then
+			q += i % 2 * math.pi
+		elseif shape == "line" then
+			q, far = a + sin(i * 0.5) * 0.12, 36 + i * 2.4
+		end
+		local o = { x = clamp(p.x + sin(q) * far, -Data.HALF + 2, Data.HALF - 2), z = clamp(p.z + cos(q) * far, -Data.HALF + 2, Data.HALF - 2) }
+		push(o, 2)
+		local e = self:spawn(shape == "band" and i == 1 and "coach" or shape == "band" and self.tier >= 9 and i <= 3 and "brute" or k, o.x, o.z)
+		if shape == "line" then
+			e.side = 0
+		end
+	end
+end
+
+-- The jobs of a level: lanterns to light, a van to push, a stand to guard. self.job is the thing it is about
+function Sim:jobStep(dt)
+	local L, job = self.L, self.job
+	if L.goal == "light" then
+		if not job then
+			local o = { x = 0, z = 0 }
+			o.x, o.z = self:spot(26, 46)
+			o.x, o.z = clamp(o.x, -78, 78), clamp(o.z, -78, 78)
+			push(o, 5)
+			self.job = { id = self:id(), kind = Data.KIND_ID.lantern, k = "lantern", x = floor(o.x), z = floor(o.z), rot = 0, s = 1, a = 0, r = 10, on = 0 }
+			table.insert(self.props, self.job)
+			return
+		end
+		local near = 0
+		for _, p in self.players do
+			if not p.down and dist(p.x, p.z, job.x, job.z) < job.r then
+				near += 1
+			end
+		end
+		if near > 0 then
+			job.on += dt * (1 + (near - 1) * 0.25)
+		end
+		job.u = min(1, job.on / 11)
+		job.a = floor(job.u * 100)
+		if job.u >= 1 then
+			self.done += 1
+			self:show("lit", job.x, job.z)
+			self:drop(self.done % 2 == 1 and "toolbox" or "meal", job.x, job.z + 5)
+			for _, e in self:within(job.x, job.z, 34) do -- so bright that they dance
+				if not e.T.boss and not e.under then
+					e.dance = 3
+				end
+			end
+			if self.done < L.need then
+				self:show("say", self.done == L.need - 1 and "One lantern left" or `{L.need - self.done} lanterns left`)
+			end
+			self.job = nil -- it stays on the street, lit
+		end
+	elseif L.goal == "push" then
+		if not job then
+			local p = self:nearestPlayer(0, 0)
+			local way = p and p.z > 0 and -1 or 1
+			self.job = { id = self:id(), kind = Data.KIND_ID.van, k = "job", x = 0, z = -way * Data.PUSH / 2, way = way, rot = way > 0 and 0 or math.pi, s = 1, a = 0, r = 13, u = 0 }
+			table.insert(self.props, self.job)
+			return
+		end
+		local near = 0
+		for _, p in self.players do
+			if not p.down and dist(p.x, p.z, job.x, job.z) < job.r then
+				near += 1
+			end
+		end
+		job.a = near > 0 and 1 or 0
+		if near > 0 and self.done < L.need then
+			local go = min(L.need - self.done, 2.5 * (1 + (near - 1) * 0.2) * dt)
+			self.done += go
+			job.z += job.way * go
+			local quarter = floor(self.done / L.need * 4)
+			if quarter > (job.quarter or 0) then
+				job.quarter = quarter
+				if quarter < 4 then
+					self:show("say", quarter == 2 and "Half way there" or quarter == 3 and "Nearly home" or "It moves!")
+					self:drop(quarter == 2 and "toolbox" or "meal", job.x + 7, job.z)
+				end
+			end
+		end
+		job.u = self.done / L.need
+		for _, e in self:within(job.x, job.z, 5) do -- nobody walks through it
+			local dx, dz = e.x - job.x, e.z - job.z
+			local m = max(0.1, sqrt(dx * dx + dz * dz))
+			e.x, e.z = job.x + dx / m * (5 + e.r), job.z + dz / m * (5 + e.r)
+		end
+	elseif L.goal == "guard" then
+		if not job then
+			local hp = Data.STAND_HP * (1 + (self:crowd() - 1) * 0.7)
+			self.job = { id = self:id(), kind = Data.KIND_ID.stand, k = "stand", x = 0, z = 0, rot = 0, s = 1, a = 100, r = 16, hp = hp, max = hp, u = 0, calm = 0, hits = 0 }
+			table.insert(self.props, self.job)
+			return
+		end
+		job.hp -= min(job.hits, 7 * dt) -- however many there are, it takes them a while
+		job.hits = max(0, min(job.hits, 7) - 7 * dt)
+		job.calm -= dt
+		if job.calm <= 0 then -- somebody repairs it when it is quiet
+			job.hp = min(job.max, job.hp + job.max * 0.02 * dt)
+		end
+		job.a = clamp(math.ceil(job.hp / job.max * 100), 0, 100)
+		if job.a < 50 and not job.told then
+			job.told = true
+			self:show("say", "The stand needs you!")
+		end
+		job.u = clamp(self.t / L.need, 0, 1)
+		if job.hp <= 0 then
+			self:show("boom", job.x, job.z, 10)
+			self:show("say", "The stand is broken")
+			self:finish(false)
+		end
+	end
+end
+function Sim:aim() -- where to go, for the arrow and the circle
+	local j = self.job
+	return j and { x = j.x, z = j.z, r = j.r, u = j.k ~= "stand" and j.u or nil, bad = j.k == "stand" and j.a < 40 } or nil
+end
+
 function Sim:director(dt)
 	local L, t = self.L, self.t
 	if L.goal == "night" then
@@ -2374,7 +2677,18 @@ function Sim:director(dt)
 			self:setTwist(two, L.mix)
 		end
 	end
-	local grow = clamp(0.4 + t / 55, 0.4, 1)
+	if L.twist and not self.twist then
+		self:setTwist(Data.twist(L.twist), L.mix)
+	end
+	if L.twist == "disco" then
+		self:party(dt)
+	end
+	self:jobStep(dt)
+	if not self.last and L.goal ~= "boss" and L.goal ~= "night" and self.level > 1 and self:progress() > 0.8 then -- everybody at once
+		self.last, self.hordeT = true, 0
+		self:show("say", "Last push!")
+	end
+	local grow = clamp(0.4 + t / 55, 0.4, 1) * (self.last and 1.15 or 1) * (self.twist == "tiny" and 1.35 or self.twist == "giant" and 0.6 or 1)
 	local want = min(120, L.alive * grow * self:crowd())
 	self.spawnT -= dt
 	if #self.foes < want and self.spawnT <= 0 then
@@ -2387,9 +2701,14 @@ function Sim:director(dt)
 	self.eliteT -= dt
 	if self.eliteT <= 0 and not self.boss then
 		self.eliteT = self.twist == "big" and 9 or L.goal == "hunt" and 13 or 32
-		local x, z = self:spot(34, 48)
-		self:spawn(self.tier > 6 and self.rng:NextNumber() < 0.5 and "brute" or "walker", x, z, { hp = (self.tier > 6 and 7 or 12) * self:crowd(), s = 1.7, elite = true })
-		self:show("say", "An elite is on the street")
+		local n = 0
+		for _, e in self.foes do
+			n += e.elite and not e.dead and 1 or 0
+		end
+		if n < 3 then -- never a whole gang of them
+			local x, z = self:spot(34, 48)
+			self:elite(x, z)
+		end
 	end
 	self.crateT -= dt
 	if self.crateT <= 0 then
@@ -2406,20 +2725,7 @@ function Sim:director(dt)
 	self.hordeT -= dt
 	if self.hordeT <= 0 then
 		self.hordeT = 38
-		self:show("say", "Here comes a crowd")
-		local a, k = self:rnd(0, TAU), self:pickKind()
-		if k ~= "walker" and k ~= "bomber" then
-			k = "runner"
-		end
-		local p = self:nearestPlayer(0, 0)
-		if p then
-			for i = 1, floor(8 + self.tier) do
-				local q = a + (i % 6 - 2.5) * 0.11
-				local o = { x = p.x + sin(q) * (46 + i // 6 * 4), z = p.z + cos(q) * (46 + i // 6 * 4) }
-				push(o, 2)
-				self:spawn(k, o.x, o.z)
-			end
-		end
+		self:horde()
 	end
 	if L.goal == "boss" and not self.boss and not self.met and t >= L.at then
 		self.met = true
@@ -2464,6 +2770,12 @@ function Sim:progress()
 		return min(1, self.done / need), `{min(self.done, need)} / {need} cleared`
 	elseif L.goal == "hunt" then
 		return min(1, self.done / L.need), `{min(self.done, L.need)} / {L.need} elites`
+	elseif L.goal == "light" then
+		return min(1, (self.done + (self.job and self.job.u or 0)) / L.need), `{self.done} / {L.need} lanterns`
+	elseif L.goal == "push" then
+		return min(1, self.done / L.need), self.job and self.job.a == 0 and "Go to the van" or `{floor(self.done / L.need * 100)}% of the way`
+	elseif L.goal == "guard" then
+		return clamp(self.t / L.need, 0, 1), `{max(0, math.ceil(L.need - max(0, self.t)))}s left  Stand {self.job and self.job.a or 100}%`
 	elseif L.goal == "night" and not self.boss then
 		local t = max(0, self.t)
 		return t % 60 / 60, Data.clock(floor(t)) .. (self.twistName and `  {self.twistName}` or "")

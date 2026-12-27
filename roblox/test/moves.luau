@@ -26,6 +26,7 @@ for ri, r in rows do
 		if move == "hit" then e.hitAt = 0 end
 		if Animate.LINGER[move] then e.act, e.actAt, e.actLen = move, 0, ({ charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, fuse = 0.75, spit = 0.5, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, shout = 0.7, toss = 0.6, leap = 0.95, arms = 0.8, heal = 0.7, scratch = 0.9, floor = 1, crowd = 0.9 })[move] end
 		local at
+		if kind:match("%d$") then e.kind = kind:gsub("%d$", "") end -- another outfit, the same walk
 		if move:sub(1, 4) == "fall" then
 			at = Animate.fall(J, { m = m, big = big, style = tonumber(move:sub(5)) }, t)
 		elseif Animate.GAIT[kind] then
