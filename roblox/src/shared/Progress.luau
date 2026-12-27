@@ -20,6 +20,7 @@ Progress.GEAR = {
 	nail = { slot = "tool", stat = "atk", v = 0.05 }, saw = { slot = "tool", stat = "atk", v = 0.05 }, boom = { slot = "tool", stat = "atk", v = 0.05 },
 	mine = { slot = "tool", stat = "atk", v = 0.05 }, bowl = { slot = "tool", stat = "atk", v = 0.05 }, bird = { slot = "tool", stat = "atk", v = 0.05 },
 	rocket = { slot = "tool", stat = "atk", v = 0.05 }, dog = { slot = "tool", stat = "atk", v = 0.05 },
+	hose = { slot = "tool", stat = "atk", v = 0.05 }, tramp = { slot = "tool", stat = "atk", v = 0.05 }, kite = { slot = "tool", stat = "atk", v = 0.05 }, vacuum = { slot = "tool", stat = "atk", v = 0.05 },
 	hardhat = { name = "Hard hat", slot = "hat", stat = "hp", v = 0.05, perk = "armor", pv = 0.04 },
 	woolhat = { name = "Woolly hat", slot = "hat", stat = "hp", v = 0.05, perk = "regen", pv = 0.002 },
 	workgloves = { name = "Work gloves", slot = "gloves", stat = "atk", v = 0.03, perk = "haste", pv = 0.05 },
@@ -288,7 +289,7 @@ end
 
 -- ---------- What it all adds up to in a run ----------
 function Progress.power(P)
-	local s = { atk = 0, hp = 0, armor = 0, regen = 0, haste = 0, crit = 0, dur = 0, area = 0, speed = 0, coin = 0, roll = 0, life = 0, move = Progress.move(P), buddy = P.buddy ~= "" and P.buddy or nil, buddyLv = P.buddies[P.buddy], start = "nail", startLevel = 1 }
+	local s = { level = P.level, atk = 0, hp = 0, armor = 0, regen = 0, haste = 0, crit = 0, dur = 0, area = 0, speed = 0, coin = 0, roll = 0, life = 0, move = Progress.move(P), buddy = P.buddy ~= "" and P.buddy or nil, buddyLv = P.buddies[P.buddy], start = "nail", startLevel = 1 }
 	for i = 1, P.talents do
 		local T = Progress.TALENTS[i]
 		s[T.stat] += T.v
@@ -340,7 +341,7 @@ local function giveGear(P, got, q, rng, slotTool)
 	local k
 	repeat
 		k = ALL[rng:NextInteger(1, #ALL)]
-	until slotTool == nil or (Progress.GEAR[k].slot == "tool") == slotTool
+	until (slotTool == nil or (Progress.GEAR[k].slot == "tool") == slotTool) and (Progress.GEAR[k].slot ~= "tool" or Data.weaponOpen(k, P.level)) -- no weapon that is still locked
 	if #P.gear >= Progress.MAX_GEAR then -- a full wardrobe turns new things into bolts
 		give(P, got, "bolts", 4 * 2 ^ (q - 1))
 	else

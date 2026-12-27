@@ -85,7 +85,7 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 		end
 		assert(hit, "no button " .. want) F.fire(hit.Activated) for _ = 1, 45 do F.step(1 / 30) end
 	end
-	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Moves") dump("moves") press("Buddies") press("Adopt") press("Feed") dump("buddies") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
+	press("Gear") dump("gear") press("Upgrade") press("Skills") press("Learn for") dump("talents") press("Weapons") dump("weapons") press("Moves") dump("moves") press("Buddies") press("Adopt") press("Feed") dump("buddies") press("Album") dump("album") press("Crates") dump("crates") press("Open (") dump("found") press("Continue")
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
 	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night") press("Back") press("Daily challenge") dump("today") press("Back") press("Skills") press("Hats") F.ask(F.me, "hat", "propeller") for _ = 1, 45 do F.step(1 / 30) end dump("hats")
 end
@@ -100,6 +100,11 @@ if process.args[11] then -- a buddy and a favour of your choice
 	local old = Rules.new
 	Rules.new = function(...) local s = old(...) s.favT = 5 local add = s.addPlayer s.addPlayer = function(q, id, own, ...) own.buddy, own.buddyLv = process.args[11], 5 local p = add(q, id, own, ...) if process.args[13] == "teams" then p.inv = { nail = 3, rocket = 2, dog = 5, bird = 2 } p.items = { kit = 5, clover = 5, battery = 5, shoes = 5 } p.pending = 2 end return p end return s end
 	table.clear(D.FAVOUR_ORDER) table.insert(D.FAVOUR_ORDER, process.args[12]) table.insert(D.FAVOUR_ORDER, process.args[12])
+end
+if process.args[15] then -- weapons of your choice: hose=5+kite=6 (6 and 7 are the final forms)
+	local Sim = F.server(F.place:GetService("ServerScriptService").Sim)
+	local old = Sim.new
+	Sim.new = function(...) local s = old(...) local add = s.addPlayer s.addPlayer = function(q, ...) local p = add(q, ...) p.inv = {} for _, t in process.args[15]:split("+") do local k, n = table.unpack(t:split("=")) p.inv[k] = math.min(5, tonumber(n)) if tonumber(n) > 5 then p.evo[k] = tonumber(n) - 5 end end q:stats(p) q:showGear(p) return p end return s end
 end
 if process.args[14] then F.me:SetAttribute("Hat", process.args[14]) end
 F.ask(F.me, "play", level)

@@ -53,7 +53,7 @@ function Sim:id()
 	return self.nextId
 end
 -- Something for every client to show or play
-local SMALL = { n = true, s = true, nail = true, beat = true, star = true } -- may be skipped when a lot goes on; warnings never are
+local SMALL = { n = true, s = true, nail = true, beat = true, star = true, water = true, chain = true, suck = true } -- may be skipped when a lot goes on; warnings never are
 function Sim:show(...)
 	if #self.fx < (SMALL[(...)] and 90 or 400) then
 		table.insert(self.fx, { ... })
@@ -437,10 +437,10 @@ function Sim:options(p, inv, items)
 		local have = inv[k]
 		if have then
 			if have < 5 then
-				table.insert(out, { type = "weapon", k = k, w = W.weight * (1.3 + have * 0.9) })
+				table.insert(out, { type = "weapon", k = k, w = W.weight * (2 + have * 1.3) })
 			end
-		elseif nw < Data.SLOTS then
-			table.insert(out, { type = "weapon", k = k, w = W.weight * 1.3 })
+		elseif nw < Data.SLOTS and Data.weaponOpen(k, p.own.level) then
+			table.insert(out, { type = "weapon", k = k, w = W.weight * (W.at and p.own.level == W.at and 4 or 1.3) }) -- just opened: you get to try it
 		end
 	end
 	for k in Data.ITEMS do
@@ -635,7 +635,7 @@ end
 function Sim:weapon(p, k)
 	local W, lv, path = Data.WEAPONS[k], p.inv[k], p.evo[k]
 	local E, out = path and W.evo[path], {}
-	for _, q in { "dmg", "n", "cd", "r", "pierce" } do
+	for _, q in { "dmg", "n", "cd", "r", "pierce", "jump" } do
 		local v = E and E[q]
 		if v == nil and W[q] then
 			v = W[q][lv]
@@ -754,8 +754,133 @@ function FIRE.rocket(self, p, w)
 	return true
 end
 
+-- A line of water: pushes everyone in it away and leaves them wet
+function Sim:spray(p, x, z, a, w)
+	local sx, cz, wide = sin(a), cos(a), w.path == 2 and 2.4 or 1.7
+	self:show("water", floor(x * 10) / 10, floor(z * 10) / 10, floor(a * 100) / 100, floor(w.r), wide)
+	for _, e in self:within(x + sx * w.r / 2, z + cz * w.r / 2, w.r / 2 + 1) do
+		local dx, dz = e.x - x, e.z - z
+		if dx * sx + dz * cz > -1 and abs(dx * cz - dz * sx) < wide + e.r then
+			e.wet = 3
+			local power = w.path == 2 and 24 or 13
+			if abs(e.vx) + abs(e.vz) < power then
+				self:shove(e, sx, cz, power, w.dmg * 0.4)
+			end
+			self:hit(e, w.dmg, p)
+		end
+	end
+end
+function FIRE.hose(self, p, w)
+	local e = self:nearestFoe(p.x, p.z, min(w.r, 34))
+	if not e then
+		return false
+	end
+	local a = w.path == 1 and self.t * 1.3 or atan2(e.x - p.x, e.z - p.z)
+	for i = 1, w.n do
+		self:spray(p, p.x, p.z, a + (i - 1) / w.n * TAU, w)
+	end
+	self:show("s", "spray", p.x, p.z)
+	return true
+end
+-- Up in the air and down again somewhere else. f: { p, dmg, r, left = more bounces after this one, wet }
+function Sim:fling(e, x, z, f)
+	if e.T.boss or e.dead or e.rise > 0 or e.air then
+		return
+	end
+	local o = { x = x, z = z }
+	push(o, 1.5)
+	e.air, e.tox, e.toz, e.flung, e.vx, e.vz, e.skid = 0.8, o.x, o.z, f, 0, 0, 0
+	self:show("act", e.id, "leap", 0.8)
+end
+function Sim:land(e, f)
+	self:show("hop", floor(e.x), floor(e.z), f.r)
+	for _, q in self:within(e.x, e.z, f.r) do
+		if f.wet then
+			q.wet = 3
+		end
+		self:hit(q, f.dmg, f.p)
+	end
+	if f.left > 0 and not e.dead then
+		local a = self:rnd(0, TAU)
+		self:fling(e, e.x + sin(a) * 8, e.z + cos(a) * 8, { p = f.p, dmg = f.dmg, r = f.r, left = f.left - 1, wet = f.wet })
+	end
+end
+function Sim:bounce(p, w) -- what a landing from the trampoline does
+	local wet = p.team.park ~= nil
+	return { p = p, dmg = w.dmg * (wet and 1.3 or 1), r = w.r * (wet and 1.35 or 1), left = w.path == 2 and 2 or 0, wet = wet }
+end
+function FIRE.tramp(self, p, w)
+	local used = {}
+	for i = 1, w.n do
+		local e = self:nearestFoe(p.x, p.z, 34, used)
+		if not e then
+			return i > 1
+		end
+		for _, q in self:within(e.x, e.z, 7) do
+			used[q] = true
+		end
+		used[e] = true
+		local o = { x = p.x + (e.x - p.x) * 0.75, z = p.z + (e.z - p.z) * 0.75 }
+		push(o, 2.5)
+		self:own(p, "tramp", "tramp", o.x, o.z, { life = 6 * p.st.dur, w = w, a = 0, rot = self:rnd(0, TAU), s = w.path == 1 and 2.5 or w.path == 2 and 0.9 or 1, arm = 0.35 })
+	end
+	self:show("s", "slip", p.x, p.z)
+	return true
+end
+-- Lightning from one zombie to the next
+function Sim:chain(p, x, z, e, dmg, jump)
+	local pts, used = { floor(x), floor(z) }, {} -- where it starts, then every zombie
+	for _ = 1, jump do
+		used[e] = true
+		table.insert(pts, floor(e.x))
+		table.insert(pts, floor(e.z))
+		local ex, ez = e.x, e.z
+		self:hit(e, dmg * (p.team.wires and e.wet and 2 or 1), p)
+		e = self:nearestFoe(ex, ez, 12, used)
+		if not e then
+			break
+		end
+	end
+	self:show("chain", pts)
+end
+function Sim:thick(p, r, reach, used) -- somebody in the middle of a crowd: the best of a few
+	local list, best, most = {}, nil, -1
+	for _, e in self.foes do
+		if not e.dead and not e.under and e.rise <= 0 and not used[e] and dist(e.x, e.z, p.x, p.z) < reach then
+			table.insert(list, e)
+		end
+	end
+	for _ = 1, min(7, #list) do
+		local e = list[self.rng:NextInteger(1, #list)]
+		local c = #self:within(e.x, e.z, r)
+		if c > most then
+			best, most = e, c
+		end
+	end
+	return best
+end
+function FIRE.vacuum(self, p, w)
+	local used = {}
+	for i = 1, w.n do
+		local e = self:thick(p, w.r, 27, used)
+		if not e then
+			return i > 1
+		end
+		for _, q in self:within(e.x, e.z, w.r * 0.8) do
+			used[q] = true
+		end
+		used[e] = true
+		local o = { x = e.x, z = e.z }
+		push(o, 2)
+		local life = 3.4 * p.st.dur
+		self:own(p, "vacuum", "vacuum", o.x, o.z, { life = life, full = life, w = w, tick = 0.3, a = 0, spark = 0.4, rot = atan2(e.x - p.x, e.z - p.z), s = w.path == 1 and 1.9 or w.path == 2 and 0.8 or 1 })
+	end
+	self:show("s", "suck", p.x, p.z)
+	return true
+end
+
 local MOVE = {}
-local ALWAYS = { saw = "mower", bird = "pigeon", dog = "dog" }
+local ALWAYS = { saw = "mower", bird = "pigeon", dog = "dog", kite = "kite" }
 function Sim:weapons(p, dt)
 	if p.down then
 		return
@@ -780,6 +905,8 @@ function Sim:weapons(p, dt)
 					o.s = w.r / 3.2 * (w.path == 2 and 0.9 or 1)
 				elseif k == "dog" then
 					o.s = w.path == 1 and 2.4 or w.path == 2 and 0.7 or 1
+				elseif k == "kite" then
+					o.s = w.path == 1 and 1.35 or w.path == 2 and 0.8 or 1
 				else
 					o.kind = Data.KIND_ID[w.path == 1 and "gull" or "pigeon"]
 				end
@@ -978,6 +1105,119 @@ function MOVE.bird(self, o, dt, p)
 			e.dance = max(e.dance, 0.5)
 		end
 		self:hit(e, w.dmg, p)
+	end
+end
+
+function MOVE.tramp(self, o, dt, p)
+	o.life -= dt
+	o.arm -= dt
+	if o.arm > 0 then
+		return
+	end
+	for _, e in self:within(o.x, o.z, 2.3 * o.s) do
+		if not e.air and e.rise <= 0 and (e.cool[o.id] or -9) < self.t then
+			e.cool[o.id] = self.t + 1.5
+			o.a = (o.a + 1) % 200
+			self:show("s", "boing", floor(o.x), floor(o.z))
+			if e.T.boss then
+				self:hit(e, o.w.dmg, p)
+				continue
+			end
+			-- away from you, onto somebody if there is anybody
+			local a, far = atan2(e.x - p.x, e.z - p.z) + self:rnd(-0.6, 0.6), self:rnd(8, 13)
+			local x, z = e.x + sin(a) * far, e.z + cos(a) * far
+			local q = self:nearestFoe(x, z, 9, { [e] = true })
+			if q then
+				x, z = q.x, q.z
+			end
+			self:fling(e, x, z, self:bounce(p, o.w))
+		end
+	end
+	return o.life <= 0
+end
+function MOVE.kite(self, o, dt, p)
+	local w = o.w
+	if not w then
+		return
+	end
+	local a = self.t * 0.7 + (o.i or 1) / w.n * TAU
+	local far = 7 + sin(self.t * 0.9 + (o.i or 1)) * 2.5
+	local dx, dz = p.x + sin(a) * far - o.x, p.z + cos(a) * far - o.z
+	local u = min(1, dt * 3)
+	o.x += dx * u
+	o.z += dz * u
+	o.rot = a + math.pi / 2
+	o.cd -= dt
+	if o.cd <= 0 then
+		local e = self:nearestFoe(o.x, o.z, 32)
+		if e then
+			o.cd = w.cd / (1 + p.st.haste)
+			self:chain(p, o.x, o.z, e, w.dmg, w.jump)
+		else
+			o.cd = 0.15
+		end
+	end
+end
+function MOVE.vacuum(self, o, dt, p)
+	local w = o.w
+	o.life -= dt
+	o.tick -= dt
+	o.a = floor(clamp(1 - o.life / o.full, 0, 1) * 100)
+	if w.path == 2 then
+		local e = self:nearestFoe(o.x, o.z, 40)
+		if e then
+			local turn = (atan2(e.x - o.x, e.z - o.z) - o.rot + math.pi) % TAU - math.pi
+			o.rot += clamp(turn, -5 * dt, 5 * dt)
+			o.x = clamp(o.x + sin(o.rot) * 11 * dt, -Data.HALF, Data.HALF)
+			o.z = clamp(o.z + cos(o.rot) * 11 * dt, -Data.HALF, Data.HALF)
+		end
+	else
+		o.rot += dt * 1.6
+	end
+	local hurts = o.tick <= 0
+	if hurts then
+		o.tick = 0.35
+		self:show("suck", floor(o.x), floor(o.z), floor(w.r))
+	end
+	for _, e in self:within(o.x, o.z, w.r) do
+		if not e.T.boss and not e.air and e.rise <= 0 then
+			local dx, dz = o.x - e.x, o.z - e.z
+			local m = sqrt(dx * dx + dz * dz)
+			if m > 1.5 then
+				local go = min(m - 1.5, ((e.T.heavy or e.elite) and 7 or 18) * dt)
+				e.x += dx / m * go
+				e.z += dz / m * go
+			end
+		end
+		if hurts then
+			self:hit(e, w.dmg, p)
+		end
+	end
+	if p.team.static then
+		o.spark -= dt
+		if o.spark <= 0 then
+			o.spark = 0.7
+			local e = self:nearestFoe(o.x, o.z, 16)
+			if e then
+				local q = self:weapon(p, "kite")
+				self:chain(p, o.x, o.z, e, q.dmg, min(q.jump, 6))
+			end
+		end
+	end
+	if o.life <= 0 then -- the bag bursts
+		local r = w.path == 1 and 13 or 7.5
+		self:show("puff", floor(o.x), floor(o.z), r)
+		local got = self:within(o.x, o.z, r)
+		for i, e in got do
+			self:hit(e, w.dmg * 4, p)
+			if p.team.blow and i <= 14 then
+				local a = self:rnd(0, TAU)
+				self:fling(e, o.x + sin(a) * self:rnd(5, 11), o.z + cos(a) * self:rnd(5, 11), self:bounce(p, self:weapon(p, "tramp")))
+			else
+				self:shove(e, e.x - o.x, e.z - o.z, 50, w.dmg)
+			end
+		end
+		return true
 	end
 end
 
@@ -1836,6 +2076,12 @@ function Sim:foeStep(e, dt)
 		e.z += (e.toz - e.z) * step
 		if e.air <= 0 then
 			e.air = nil
+			local f = e.flung
+			if f then -- it did not mean to jump
+				e.flung = nil
+				self:land(e, f)
+				return
+			end
 			self:show("hop", floor(e.x), floor(e.z), 4.5)
 			self:circle(e, e.x, e.z, 5, e.T.dmg * (e.elite and 1.5 or 1))
 		end
@@ -1854,6 +2100,15 @@ function Sim:foeStep(e, dt)
 	local sp = e.sp * (1 + min(0.25, max(0, self.t) / 600))
 	if self.twist == "rush" and not e.T.boss then
 		sp *= 1.2
+	end
+	if e.wet then
+		e.wet -= dt
+		if not e.T.boss then
+			sp *= 0.7
+		end
+		if e.wet <= 0 then
+			e.wet = nil
+		end
 	end
 	if e.hype then -- a coach is shouting at them
 		e.hype -= dt
@@ -1978,6 +2233,7 @@ function Sim:foeStep(e, dt)
 				local far = min(d, 20)
 				local o = { x = e.x + sin(a) * far, z = e.z + cos(a) * far }
 				push(o, e.r)
+				e.flung = nil
 				e.air, e.tox, e.toz, e.rot = 0.95, o.x, o.z, a
 				self:show("act", e.id, "leap", 0.95)
 				self:show("warn", "circle", floor(o.x * 10) / 10, floor(o.z * 10) / 10, 4.5, 0, 0.95)

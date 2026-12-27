@@ -408,6 +408,26 @@ function THING.boombox(J, e, now)
 	J.body = V(0, sin(min(1, b * 1.7) * pi) * 0.75, 0) * A(-hit * 0.1, 0, (now * 2.1 // 1 % 2 == 0 and 1 or -1) * sin(min(1, b * 1.7) * pi) * 0.13)
 	return CFrame.identity
 end
+function THING.tramp(J, e, now)
+	if e.a ~= e.hopped then -- somebody just bounced
+		e.hopped, e.hopAt = e.a, now
+	end
+	local t = now - (e.hopAt or -9)
+	J.mat = V(0, t < 0.7 and -cos(t * 26) * (0.7 - t) * 0.9 or 0, 0)
+	local u = clamp((now - e.born) / 0.35, 0, 1)
+	return V(0, sin(u * pi) * 3.5, 0) * A((1 - u) * -3, 0, 0)
+end
+function THING.kite(J, e, now)
+	J.tail, J.tip = A(sin(now * 3.1 + e.phase) * 0.22, sin(now * 2.3 + e.phase) * 0.4, 0), A(sin(now * 3.1 + e.phase - 1) * 0.3, sin(now * 2.3 + e.phase - 1) * 0.6, 0)
+	return V(0, 10 + sin(now * 1.7 + e.phase) * 0.8, 0) * A(-0.12 + sin(now * 2.2 + e.phase) * 0.1, 0, sin(now * 1.4 + e.phase) * 0.22 - clamp(e.bank, -1, 1) * 0.3)
+end
+function THING.vacuum(J, e, now)
+	local full = (e.a or 0) / 100
+	J.mouth = V(0, 0, sin(now * 37) * 0.1) * A(0, sin(now * 7) * 0.25, 0)
+	J.bag = V(0, full * 0.6 + abs(sin(now * (14 + full * 22))) * (0.1 + full * 0.35), 0) * A(0, 0, sin(now * 23) * full * 0.16)
+	J.body = A(sin(now * 41) * 0.02, 0, sin(now * 33) * (0.02 + full * 0.05))
+	return CFrame.identity
+end
 function THING.pigeon(J, e, now)
 	local big = e.kind == "gull"
 	local q = now * (big and 13 or 23) + e.phase

@@ -18,12 +18,14 @@ Data.KINDS = {
 	"gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel",
 	"trench", "nurse", "dj", "record",
 	"gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal",
+	"tramp", "kite", "vacuum",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
 	Data.KIND_ID[k] = i
 end
 
+-- `at`: the level that opens it. The others are there from the start
 Data.WEAPONS = {
 	nail = {
 		name = "Nail gun", weight = 1.2,
@@ -97,7 +99,48 @@ Data.WEAPONS = {
 			{ name = "The whole litter", text = "Seven puppies that never get tired", dmg = 52, n = 7, cd = 0.45, r = 3.6 },
 		},
 	},
+	hose = {
+		name = "Garden hose", weight = 1, at = 4,
+		dmg = { 8, 10, 12, 13, 16 }, n = { 1, 1, 1, 2, 2 }, cd = { 0.3, 0.3, 0.28, 0.28, 0.26 }, r = { 14, 15.5, 17, 17, 19 },
+		text = { "Pushes a whole line of zombies back. Wet zombies are slow", "Stronger, and reaches further", "Stronger, and reaches further", "A second hose, the other way", "Stronger, and reaches further" },
+		evo = {
+			{ name = "Fire hydrant", text = "Six jets that turn around you", dmg = 24, n = 6, cd = 0.28, r = 18 },
+			{ name = "Pressure washer", text = "One jet that reaches across the whole street", dmg = 62, n = 1, cd = 0.22, r = 44 },
+		},
+	},
+	tramp = {
+		name = "Trampoline", weight = 1, at = 8,
+		dmg = { 18, 21, 24, 27, 31 }, n = { 1, 1, 2, 2, 3 }, cd = { 5, 4.6, 4.8, 4.5, 4.4 }, r = { 4.5, 5, 5, 5.5, 5.5 },
+		text = { "Zombies step on it, fly up, and land on their friends", "Harder landings", "A second trampoline", "Harder landings", "A third trampoline" },
+		evo = {
+			{ name = "Bouncy castle", text = "Enormous. Every landing shakes the street", dmg = 55, n = 1, cd = 4.6, r = 9 },
+			{ name = "Popcorn", text = "Five of them, and every zombie bounces three times", dmg = 38, n = 5, cd = 4.4, r = 5 },
+		},
+	},
+	kite = {
+		name = "Storm kite", weight = 1, at = 12,
+		dmg = { 38, 41, 45, 49, 54 }, n = { 1, 1, 1, 1, 2 }, cd = { 1.5, 1.4, 1.3, 1.2, 1.2 }, jump = { 4, 5, 6, 7, 7 },
+		text = { "Lightning jumps from zombie to zombie", "One more jump", "One more jump, more damage", "One more jump, more damage", "A second kite" },
+		evo = {
+			{ name = "Thunderstorm", text = "One bolt runs through sixteen zombies", dmg = 95, n = 1, cd = 0.8, jump = 16 },
+			{ name = "Kite festival", text = "Six kites, all over the sky", dmg = 62, n = 6, cd = 1.2, jump = 5 },
+		},
+	},
+	vacuum = {
+		name = "Vacuum cleaner", weight = 1, at = 17,
+		dmg = { 6, 7, 9, 10, 12 }, n = { 1, 1, 1, 1, 2 }, cd = { 7, 6.6, 6.2, 5.8, 5.8 }, r = { 10, 11, 12, 13, 13 },
+		text = { "Pulls zombies into a heap. Then the bag bursts", "Pulls from further away", "Pulls from further away", "Pulls from further away", "A second vacuum cleaner" },
+		evo = {
+			{ name = "Spring cleaning", text = "Pulls in half the street, with a very big burst", dmg = 25, n = 1, cd = 5, r = 23 },
+			{ name = "Cleaning crew", text = "Four that drive around looking for zombies", dmg = 18, n = 4, cd = 5.6, r = 10 },
+		},
+	},
 }
+Data.WEAPON_ORDER = { "nail", "saw", "boom", "mine", "bowl", "bird", "rocket", "dog", "hose", "tramp", "kite", "vacuum" }
+function Data.weaponOpen(k, level) -- level: the highest one this player may play
+	local at = Data.WEAPONS[k].at
+	return not at or level == nil or level >= at
+end
 
 Data.ITEMS = {
 	coffee = { name = "Espresso", text = "Weapons reload 8% faster", stat = "haste", v = 0.08 },
@@ -121,6 +164,10 @@ Data.TEAMS = {
 	{ k = "salad", a = "saw", b = "mine", name = "Fruit salad", text = "Mowers drop banana skins as they drive" },
 	{ k = "lane", a = "mine", b = "bowl", name = "Slippery lane", text = "Bowling balls leave banana skins behind" },
 	{ k = "back", a = "bowl", b = "saw", name = "Second go", text = "Bowling balls turn round and roll back" },
+	{ k = "wires", a = "hose", b = "kite", name = "Wet wires", text = "Lightning hits wet zombies twice as hard" },
+	{ k = "static", a = "kite", b = "vacuum", name = "Static", text = "Vacuum cleaners give off lightning" },
+	{ k = "blow", a = "vacuum", b = "tramp", name = "Blow out", text = "The bursting bag throws everyone up in the air" },
+	{ k = "park", a = "tramp", b = "hose", name = "Water park", text = "Every landing is a big wet splash" },
 }
 function Data.teams(inv) -- the ones you have right now
 	local out = {}

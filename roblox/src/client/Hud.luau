@@ -567,9 +567,9 @@ function Hud.new(send)
 	end
 	self.pickSub = pickSub
 	local subDot = {}
-	for n, k in { "Talents", "Moves", "Buddies", "Album", "Hats" } do
+	for n, k in { "Talents", "Weapons", "Moves", "Buddies", "Album", "Hats" } do
 		subs[k] = make("Frame", { Name = k, Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(402, 312), BackgroundTransparency = 1, Visible = k == skillTab }, skills)
-		subBtn[k] = button(skills, { Position = UDim2.fromOffset((n - 1) * 81.5, 0), Size = UDim2.fromOffset(76, 30), Text = k, TextSize = 14, BackgroundColor3 = k == skillTab and SUN or SAND }, function()
+		subBtn[k] = button(skills, { Position = UDim2.fromOffset((n - 1) * 67.6, 0), Size = UDim2.fromOffset(64, 30), Text = k, TextSize = 12, BackgroundColor3 = k == skillTab and SUN or SAND }, function()
 			pickSub(k)
 		end)
 		subDot[k] = edge(box(subBtn[k], { Position = UDim2.new(1, -12, 0, -4), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = RED, Visible = false }, 7), 2)
@@ -608,6 +608,33 @@ function Hud.new(send)
 			local ok = P.rank >= T.rank
 			learn.Text = ok and `Learn for {T.cost} coins` or `Needs rank {T.rank}`
 			learn.BackgroundColor3 = ok and P.coins >= T.cost and SUN or DULL
+		end
+	end
+
+	-- Weapons: what you can find in the bags, what each one turns into, and who works with whom
+	local armRows = {}
+	local arms = make("ScrollingFrame", { Size = UDim2.fromOffset(406, 312), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, #Data.WEAPON_ORDER * 83) }, subs.Weapons)
+	for i, k in Data.WEAPON_ORDER do
+		local W, mates = Data.WEAPONS[k], {}
+		for _, T in Data.TEAMS do
+			if T.a == k or T.b == k then
+				table.insert(mates, Data.WEAPONS[T.a == k and T.b or T.a].name)
+			end
+		end
+		local f = box(arms, { Position = UDim2.fromOffset(0, (i - 1) * 83), Size = UDim2.fromOffset(394, 78), BackgroundColor3 = SAND }, 12)
+		Hud.icon(k, f, { Position = UDim2.fromOffset(6, 12), Size = UDim2.fromOffset(52, 52), BackgroundTransparency = 1 })
+		label(f, 64, 4, 200, 20, W.name, 17, INK, { TextXAlignment = LEFT })
+		label(f, 64, 23, 324, 16, W.text[1], 11, PLUM, { Font = BODY, TextXAlignment = LEFT })
+		label(f, 64, 39, 324, 16, `Becomes: {W.evo[1].name} or {W.evo[2].name}`, 11, PLUM, { Font = BODY, TextXAlignment = LEFT })
+		label(f, 64, 55, 324, 16, `Teams up with: {table.concat(mates, " and ")}`, 11, PLUM, { Font = BODY, TextXAlignment = LEFT })
+		armRows[k] = { f = f, note = label(f, 268, 4, 118, 20, "", 14, PLUM, { TextXAlignment = Enum.TextXAlignment.Right }) }
+	end
+	local function showWeapons()
+		for k, q in armRows do
+			local open_ = Data.weaponOpen(k, self.profile.level)
+			q.note.Text = open_ and "Open" or `From level {Data.WEAPONS[k].at}`
+			q.note.TextColor3 = open_ and Color3.fromHex("2f8f4a") or PLUM
+			q.f.BackgroundColor3 = open_ and SAND or DULL
 		end
 	end
 
@@ -992,6 +1019,7 @@ function Hud.new(send)
 			showGear()
 		elseif current == "Skills" then
 			showTalents()
+			showWeapons()
 			showMoves()
 			showBuddies()
 			showAlbum()
@@ -1252,7 +1280,12 @@ function Hud.new(send)
 		end
 		return nil
 	end
-	local function newMove(lv) -- did this level open a special move or a buddy?
+	local function newMove(lv) -- did this level open a weapon, a special move or a buddy?
+		for _, W in Data.WEAPONS do
+			if W.at == lv then
+				return ` New weapon: {W.name}. Look for it in the bags.`
+			end
+		end
 		for _, B in Data.BUDDIES do
 			if B.need[1] == "level" and B.need[2] == lv then
 				return ` {B.name} wants to join you. Look under Skills, Buddies.`

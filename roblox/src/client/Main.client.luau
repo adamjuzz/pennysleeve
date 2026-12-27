@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end, 45) then
@@ -91,6 +91,7 @@ local TICK, JUMP, LAND, SPLASH, BANG, RISE, OUCH = "volume_slider.ogg", "action_
 local SOUNDS = {
 	shot = { LAND, 0.16, 2.6 }, pop = { SPLASH, 0.16, 2.3 }, boom = { BANG, 0.4, 1 }, star = { BANG, 0.26, 1.6 }, coin = { TICK, 0.5, 1.7, 2.2 }, take = { TICK, 0.6, 1.2, 1.5, 1.9 },
 	bags = { TICK, 0.6, 1.5, 1.2, 1.5 }, hurt = { OUCH, 0.4, 1.1 }, slip = { JUMP, 0.4, 1.5 }, clang = { LAND, 0.4, 1.7 }, bark = { LAND, 0.35, 2.1 }, launch = { JUMP, 0.4, 1.9 }, horn = { TICK, 0.8, 0.6, 0.6 }, shout = { JUMP, 0.3, 0.7 },
+	spray = { SPLASH, 0.07, 2.6 }, boing = { JUMP, 0.3, 1.25 }, zap = { BANG, 0.13, 2.7 }, suck = { JUMP, 0.35, 0.45 },
 	ice = { SPLASH, 0.35, 1.6 }, roll = { LAND, 0.4, 0.6 }, beat = { LAND, 0.4, 0.75 }, crack = { LAND, 0.5, 1.1 }, kick = { JUMP, 0.6, 0.65 }, win = { TICK, 0.8, 1, 1.26, 1.5, 2 }, lose = { TICK, 0.8, 1, 0.8, 0.6 }, up = { RISE, 0.5, 1 },
 }
 local sounds, lastPlayed = {}, {}
@@ -411,6 +412,28 @@ local function nail(x, z, a, id)
 	table.insert(nails, { p = p, x = x, z = z, a = a, t = id and 0.5 or 0.3 })
 end
 
+local beams, freeBeams = {}, {} -- straight lines that fade: water and lightning
+local function streak(x1, y1, z1, x2, y2, z2, c, wide, life)
+	local p = table.remove(freeBeams)
+	if not p then
+		if #beams > (lite and 40 or 90) then
+			return
+		end
+		p = plain("box", true)
+		p.CastShadow = false
+		p.Parent = world
+	end
+	local from, to = Vector3.new(x1, y1, z1), Vector3.new(x2, y2, z2)
+	local len = (to - from).Magnitude
+	if len < 0.1 then
+		table.insert(freeBeams, p)
+		return
+	end
+	p.Color, p.Size, p.Transparency = c, Vector3.new(wide, wide, len), 0.1
+	p.CFrame = CFrame.lookAt((from + to) / 2, to)
+	table.insert(beams, { p = p, t = 0, life = life })
+end
+
 -- Numbers that float up from hits
 local texts, freeTexts = {}, {}
 local function number(x, z, n, big)
@@ -434,6 +457,9 @@ local CARRY = {
 	bowl = { "ball", 0.36, CFrame.new(1.2, -1.55, 0.6) },
 	mine = { "banana", 0.45, CFrame.new(-1.15, -0.9, 0.1) * CFrame.Angles(0, 0, 1.2) },
 	rocket = { "rocket", 0.6, CFrame.new(-0.55, -0.9, 0.85) * CFrame.Angles(0, 0, 0.35) },
+	hose = { "hose", 0.5, CFrame.new(-0.62, 0.35, 0.85) * CFrame.Angles(-math.pi / 2, 0, 0) },
+	tramp = { "tramp", 0.36, CFrame.new(0, -0.35, 1.1) * CFrame.Angles(math.pi / 2, 0, 0) },
+	vacuum = { "vacuum", 0.34, CFrame.new(0.6, -0.4, 1.05) * CFrame.Angles(0, math.pi, 0) },
 	bird = { "pigeon", 0.55, CFrame.new(-1.05, -1.15, 0) * CFrame.Angles(0, math.pi, 0) },
 }
 local function wornBy(id)
@@ -719,6 +745,60 @@ function FX.bolt(x, z, a, len)
 	along(x, z, a, len, Color3.fromHex("fff6a0"), 9)
 	shake = max(shake, 0.4)
 	play("star")
+end
+local WET, FOAM = Color3.fromHex("5cc8f5"), Color3.fromHex("e4f9ff")
+function FX.water(x, z, a, len, wide)
+	if not near(x, z) then
+		return
+	end
+	local dx, dz = sin(a), cos(a)
+	for i = 0, 2 do -- an arc: up a little, then down
+		local d, e = len * i / 3 + 1.2 * (1 - i / 2), len * (i + 1) / 3
+		local h, g = ({ 2.6, 3.1, 2.2 })[i + 1], ({ 3.1, 2.2, 0.4 })[i + 1]
+		streak(x + dx * d, h, z + dz * d, x + dx * e, g, z + dz * e, WET, wide * (0.34 + i * 0.12), 0.34)
+		if not lite then
+			streak(x + dx * d, h + 0.3, z + dz * d, x + dx * e, g + 0.3, z + dz * e, FOAM, wide * 0.16, 0.26)
+		end
+	end
+	burst(x + dx * len, 0.8, z + dz * len, FOAM, 3, 9, 0.8)
+	burst(x + dx * len * 0.55, 2, z + dz * len * 0.55, WET, 1, 8, 0.6)
+end
+local BOLT = Color3.fromHex("fff27a")
+function FX.chain(pts)
+	local x, y, z = pts[1], 10, pts[2]
+	if not near(x, z) then
+		return
+	end
+	for i = 3, #pts - 1, 2 do
+		local tx, tz = pts[i], pts[i + 1]
+		local mx, mz, my = (x + tx) / 2 + math.random() * 3 - 1.5, (z + tz) / 2 + math.random() * 3 - 1.5, (y + 3) / 2 + math.random() * 1.6
+		streak(x, y, z, mx, my, mz, BOLT, 0.42, 0.24)
+		streak(mx, my, mz, tx, 3, tz, WHITE, 0.32, 0.2)
+		if i < 12 then
+			burst(tx, 3, tz, BOLT, 2, 14, 0.6)
+		end
+		x, y, z = tx, 3, tz
+	end
+	play("zap")
+end
+local DUST = Color3.fromHex("d9c9b0")
+function FX.suck(x, z, r) -- a ring that closes
+	ring(x, z, 1, DUST, 0.6, r, 0.62)
+	if near(x, z) then
+		for _ = 1, lite and 2 or 4 do
+			local a = math.random() * TAU
+			streak(x + sin(a) * r * 0.9, 1.6, z + cos(a) * r * 0.9, x + sin(a) * r * 0.4, 1.8, z + cos(a) * r * 0.4, DUST, 0.22, 0.3)
+		end
+	end
+end
+function FX.puff(x, z, r)
+	ring(x, z, r, DUST, 0.45)
+	burst(x, 3, z, DUST, 18, 24, 1.8)
+	burst(x, 4, z, Color3.fromHex("ff8a4c"), 6, 26, 1)
+	if near(x, z) then
+		play("boom")
+		shake = max(shake, 0.4)
+	end
 end
 function FX.decree(x, z, r, t)
 	hud.banner("Get into the green circle")
@@ -1378,6 +1458,17 @@ local function drawFx(dt)
 			local d = r.r * 2 * (r.from + (1 - r.from) * (1 - (1 - u) ^ 3))
 			r.p.Size, r.p.Transparency = Vector3.new(0.12, d, d), r.clear + (1 - r.clear) * u
 			r.p.CFrame = CFrame.new(r.x, 0.14 + i * 0.004, r.z) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+	end
+	for i = #beams, 1, -1 do
+		local b = beams[i]
+		b.t += dt
+		if b.t >= b.life then
+			b.p.CFrame = AWAY
+			table.insert(freeBeams, b.p)
+			table.remove(beams, i)
+		else
+			b.p.Transparency = 0.1 + 0.9 * (b.t / b.life) ^ 2
 		end
 	end
 	for i = #nails, 1, -1 do
