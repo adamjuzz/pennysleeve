@@ -363,6 +363,7 @@ def one(path):
 
 if __name__ == '__main__':
     names = sys.argv[1:]
+    sys.path[:] = [p for p in sys.path if 'scripts' + os.sep not in p + os.sep]  # Blender's own folders would hide bpy from the new processes
     paths = [os.path.join(DIR, n + '.luau') for n in names] or sorted(glob.glob(DIR + '/*.luau'))
     a = b = 0
     left = {os.path.basename(p)[:-5]: p for p in paths}

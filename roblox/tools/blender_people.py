@@ -1113,16 +1113,16 @@ def build(name, rows):
             if q['y'] < wy + 0.02 or q['o'].get('hold'):
                 held.add(q['joint'][-1])
     S, F = body(o, joints, held)
+    if name in BOSS:  # bosses get their clothes, hats and tools from tools/blender_bosses.py; rigs.js only knows roughly where they are
+        import blender_bosses
+        if name in blender_bosses.BOSSES:
+            parts = []
     if o.get('bare'):  # joints that are only what rigs.js says
         S = [s for s in S if s.joint not in o['bare']]
     extra, flat = own(parts)
     S += extra
     if name in BOSS:  # tools/blender_bosses.py may change or add shapes: shapes(name, o, joints, S) gives the new list
-        try:
-            import blender_bosses
-            S = blender_bosses.shapes(name, o, joints, S)
-        except ModuleNotFoundError:
-            pass
+        S = blender_bosses.shapes(name, o, joints, S)
     # patches and buttons: each lies on what was there before it
     ground = {}
     for s in S:
@@ -1187,12 +1187,13 @@ def build(name, rows):
                 keep = seen(v, t, tree, 0.004)
                 s.raw = compact(v, t[keep]) if keep.any() else (v, t[:0])
     want = o.get('tris') or (8200 if name in BOSS else 3500)
+    least = (0.72, 1.0) if name in BOSS else (0.84, 1.3)
     def everything(D):
         out = []
         for s in S:
             if isinstance(s, Soft) and not len(s.raw[1]):
                 continue
-            V, N, T, C = s.mesh(D if isinstance(s, Soft) else np.clip(D, 0.84, 1.3))
+            V, N, T, C = s.mesh(D if isinstance(s, Soft) else np.clip(D, *least))
             if isinstance(s, Hard) and len(T):
                 k = seen(V, T, s.tree, 0.02)
                 if not k.any():
@@ -1221,7 +1222,7 @@ def build(name, rows):
         best = everything(D * 0.93)
     out, n = best
     if os.environ.get('COUNT'):
-        print(name, round(D, 2), [(s.joint, type(s).__name__, s.want if isinstance(s, Soft) else 0, len(s.mesh(D)[2])) for s in S])
+        print(name, round(D, 2), ' '.join(f'{s.joint}{"~" if isinstance(s, Soft) else ""}{len(s.mesh(D if isinstance(s, Soft) else np.clip(D, *least))[2])}' for s in S))
     # the head hangs a little to one side
     ti = F['tilt']
     if ti:
