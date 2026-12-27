@@ -4,17 +4,17 @@
 import math, os, re, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import sculpt, buddies, toys, gear
+import sculpt, buddies, toys, gear, blender_friends as friends
 
 ROUGH = re.compile(r'^(walker|runner|brute|spitter|bomber|foreman|tyreking|lid|mole|coach|frost|ringmaster|trench|nurse|dj|gran|cook|frog|sheet|captain|queen|professor|mayor|courier|trolley|paster|washer|ladder|hush|gong|purl|suds)\d?$')
 GROUND = re.compile(r'^(road|pave|yard|corner)')
-SHAPES, SCALE = {**buddies.SHAPES, **toys.SHAPES, **gear.SHAPES}, {**buddies.SCALE, **toys.SCALE, **gear.SCALE}
-BUDGET = {'tortoise': 3500, **toys.BUDGET, **gear.BUDGET}
+SHAPES, SCALE = {**buddies.SHAPES, **toys.SHAPES, **gear.SHAPES, **friends.SHAPES}, {**buddies.SCALE, **toys.SCALE, **gear.SCALE, **friends.SCALE}
+LIFT, BUDGET = {**toys.LIFT, **friends.LIFT}, {'tortoise': 3500, **toys.BUDGET, **gear.BUDGET, **friends.BUDGET}
 SEEN = {}
 
 
 def ours(name):
-    return not ROUGH.match(name) and not GROUND.match(name)
+    return name in SHAPES or not ROUGH.match(name) and not GROUND.match(name)
 
 
 def sculpted(name, joint):
@@ -26,6 +26,7 @@ def sculpted(name, joint):
     all_, k = SEEN[name], SCALE[name]
     extra = all_.get('extra', {})
     left = BUDGET.get(name, 3900) - sum(len(q[2]) for l in extra.values() for q in l)
+    left = max(left, 75 * sum(len(s) for j, s in all_.items() if j != 'extra'))
     weight = {j: sum((float(np.prod(np.sort(f.hi - f.lo)[1:])) ** 0.55) * (w[0] if w else 1) for f, _, *w in s) for j, s in all_.items() if j != 'extra'}
     if all_.get(joint):
         V, N, T, C = sculpt.build(all_[joint], left * weight[joint] / sum(weight.values()))
@@ -34,7 +35,7 @@ def sculpted(name, joint):
     for v, n, t, c in extra.get(joint, []):
         T = np.vstack([T, t + len(V)])
         V, N, C = np.vstack([V, v]), np.vstack([N, n]), np.vstack([C, c])
-    return V * k + [0, toys.LIFT.get(name, 0), 0], N, T, C
+    return V * k + [0, LIFT.get(name, 0), 0], N, T, C
 
 
 RAYS = [(math.sqrt(1 - y * y) * math.cos(i * 2.39996), y, math.sqrt(1 - y * y) * math.sin(i * 2.39996)) for i in range(40) for y in (1 - (i + 0.5) / 40,)]

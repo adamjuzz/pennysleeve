@@ -246,7 +246,7 @@ def one(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rows = [l for l in text.split('\n') if 'data = "' in l]
     pieces, before = [], 0
-    flat, crowd = bool(GROUND.match(name)), name in CROWD
+    flat, crowd = bool(GROUND.match(name)) and name not in things.SHAPES, name in CROWD
     folk = name in people.names()
     if folk:
         before = sum(len(read(re.search(r'data = "([^"]*)"', r).group(1))[3]) for r in rows)

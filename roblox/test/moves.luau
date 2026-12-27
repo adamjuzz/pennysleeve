@@ -1,5 +1,5 @@
 -- Draws moves as rows of frames, to check the animation. lune run test/moves OUT.json kind:move,kind:move,... [columns] [side|front|game]
--- moves: walk, stop, corner, claw, rise, dance, hit, kicked, fall0-3, or a boss act (charge, girders, tyres ...), or "go" and "jump" for weapons and buddies
+-- moves: walk, stop, corner, claw, rise, dance, hit, kicked, fall0-3, or a boss act (charge, girders, tyres ...), or "go", "jump" and "idle" for weapons and buddies
 -- "kind#5:walk" is number 5 of its kind: many have their own habits. Everything is played from the start at 60 frames a second
 local process, roblox = require("@lune/process"), require("@lune/roblox")
 local Fake = require("./fake")
@@ -17,7 +17,7 @@ for _, r in rows do table.insert(need, (split(r))) end
 assert(F.use(SH.Meshes).load(need))
 local COLS, view = tonumber(process.args[3]) or 10, process.args[4] or "side"
 local gap, deep = 8, 8.5 -- every row has its own floor, one above the other
-local LEN = { walk = 0.6, stop = 0.7, corner = 1, claw = 0.8, rise = 0.75, hit = 0.55, kicked = 0.6, dance = 1.7, go = 0.5, jump = 0.8 }
+local LEN = { idle = 6.2, walk = 0.6, stop = 0.7, corner = 1, claw = 0.8, rise = 0.75, hit = 0.55, kicked = 0.6, dance = 1.7, go = 0.5, jump = 0.8 }
 local ACT = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, fuse = 0.75, spit = 0.5, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, shout = 0.7, toss = 0.6, leap = 0.95, arms = 0.8, heal = 0.7, scratch = 0.9, floor = 1, crowd = 0.9, deliver = 0.7, trolley = 1, dizzy = 1.8, hush = 2.5, hands = 0.7, chime = 0.9, gong = 0.9, yarn = 0.8, stitch = 0.7, cage = 1, bubbles = 0.8, spin = 0.8, socks = 0.7, anchor = 0.8, cannons = 1.1, tide = 1.4, swarm = 0.8, comb = 1, zap = 0.9, decree = 1.9, stamps = 0.8, medals = 0.8 }
 local BIG = { brute = 1.2 }
 for k, T in D.FOES do if T.boss then BIG[k] = 1.45 end end
@@ -39,7 +39,7 @@ for ri, r in rows do
 		now += dt
 		local t = now - start
 		local v = sp
-		if act and move ~= "spit" and move ~= "shout" and move ~= "heal" and move ~= "toss" or move == "claw" or move == "dance" or move == "rise" or move == "hit" or fall then v = 0 end
+		if act and move ~= "spit" and move ~= "shout" and move ~= "heal" and move ~= "toss" or move == "idle" or move == "claw" or move == "dance" or move == "rise" or move == "hit" or fall then v = 0 end
 		if move == "charge" and t > 0.9 and t < 1.75 then v = 52 end
 		if move == "stop" and t > 0.1 then v = 0 end
 		if move == "kicked" and t > 0 and t < 0.25 then v = -45 end
