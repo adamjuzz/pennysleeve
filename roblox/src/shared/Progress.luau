@@ -72,9 +72,9 @@ local EXTRA = {
 	{ "haste", 0.05, "Practice", "Weapons reload 5% faster" }, { "roll", 1, "Street hero", "Fuller grocery bags" }, { "crit", 0.05, "Sharp eyes", "+5% double hits" }, { "life", 1, "Third wind", "Get back up once more per run" },
 }
 Progress.TALENTS = {}
-for i = 1, 60 do
+for i = 1, 90 do
 	local kind = (i - 1) % 5
-	local e = kind == 4 and EXTRA[i // 5] or (kind == 0 or kind == 2) and { "atk", 0.04, "Stronger arm", "+4% damage" } or kind == 1 and { "hp", 0.07, "Thicker coat", "+7% health" } or { "armor", 0.012, "Shin pads", "1.2% less damage taken" }
+	local e = kind == 4 and EXTRA[(i // 5 - 1) % 12 + 1] or (kind == 0 or kind == 2) and { "atk", 0.04, "Stronger arm", "+4% damage" } or kind == 1 and { "hp", 0.07, "Thicker coat", "+7% health" } or { "armor", 0.012, "Shin pads", "1.2% less damage taken" }
 	Progress.TALENTS[i] = { stat = e[1], v = e[2], name = e[3], text = e[4], cost = 30 + i * 9, rank = (i + 1) // 2, big = kind == 4 }
 end
 
@@ -123,6 +123,9 @@ local WORDS = {
 	end,
 	trench = function(n, have)
 		return `Trench coats cleared: {have} of {n}`
+	end,
+	mayor = function()
+		return "Beat Mayor Mould"
 	end,
 	dj = function()
 		return "Beat DJ Moan"
@@ -211,6 +214,9 @@ function Progress.clean(d, now) -- never trust a save blindly
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
+	if P.beaten >= P.level and P.level < top then -- finished the game before there were more levels
+		P.level = min(top, P.beaten + 1)
+	end
 	for _, H in Data.HATS do
 		if type(d.hats) == "table" and d.hats[H.k] == true then
 			P.hats[H.k] = true

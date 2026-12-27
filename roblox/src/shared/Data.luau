@@ -17,6 +17,7 @@ Data.KINDS = {
 	"lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van",
 	"gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel",
 	"trench", "nurse", "dj", "record",
+	"gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -183,6 +184,7 @@ Data.HATS = {
 	{ k = "crown", name = "Street crown", need = { "level", 30 } },
 	{ k = "detective", name = "Detective hat", need = { "trench", 60 } },
 	{ k = "phones", name = "Headphones", need = { "dj", 1 } },
+	{ k = "mayor", name = "Golden hat", need = { "mayor", 1 } },
 }
 -- Street favours: small jobs in the middle of a run. Each one pays a toolbox
 Data.FAVOURS = {
@@ -195,7 +197,8 @@ Data.FAVOUR_ORDER = { "parcels", "lamp", "clear", "thief" }
 -- The album: who, how many for each of the three stamps
 Data.ALBUM = {
 	{ "walker", "Walker" }, { "runner", "Runner" }, { "spitter", "Spitter" }, { "brute", "Brute" }, { "bomber", "Bomber" }, { "lid", "Bin man" }, { "mole", "Mole" }, { "coach", "Coach" }, { "trench", "Trench coat" }, { "nurse", "Nurse" },
-	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" }, { "dj", "DJ Moan" },
+	{ "gran", "Grumpy gran" }, { "cook", "Cook" }, { "frog", "Frog suit" }, { "sheet", "Bedsheet" },
+	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" }, { "captain", "Capt. Soggy" }, { "queen", "Honeywax" }, { "professor", "Prof. Sparks" }, { "dj", "DJ Moan" }, { "mayor", "Mayor Mould" },
 }
 Data.FOES = {
 	walker = { hp = 10, sp = 8, dmg = 6, r = 1.5, xp = 1 },
@@ -210,11 +213,20 @@ Data.FOES = {
 	-- Only on the night shift (level 21 and up). trench: two zombies in one coat, so be ready for the second fight. nurse: patches the others up
 	trench = { hp = 30, sp = 7.6, dmg = 9, r = 1.8, xp = 3 },
 	nurse = { hp = 34, sp = 8.5, dmg = 5, r = 1.6, xp = 6 },
+	-- gran: finish her off quickly, half hurt she runs. cook: keep moving, the pie lands where you stand. frog: step out of the circle. sheet: wait until it is solid
+	gran = { hp = 26, sp = 5, dmg = 11, r = 1.6, xp = 3 },
+	cook = { hp = 32, sp = 7, dmg = 10, r = 1.9, xp = 5 },
+	frog = { hp = 20, sp = 7, dmg = 9, r = 1.6, xp = 3 },
+	sheet = { hp = 15, sp = 9, dmg = 7, r = 1.6, xp = 3 },
 	foreman = { hp = 3200, sp = 10, dmg = 18, r = 4, xp = 0, heavy = true, boss = "The Foreman", moves = { "charge", "girders" } },
 	tyreking = { hp = 6500, sp = 9.5, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Tyre King", moves = { "tyres", "burst", "charge" } },
 	frost = { hp = 8000, sp = 9, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Mister Frost", moves = { "snowballs", "spikes", "charge" } },
 	ringmaster = { hp = 10000, sp = 10, dmg = 20, r = 3.8, xp = 0, heavy = true, boss = "The Ringmaster", moves = { "juggle", "vanish", "hat" } },
 	dj = { hp = 12000, sp = 9, dmg = 20, r = 4.2, xp = 0, heavy = true, boss = "DJ Moan", moves = { "scratch", "floor", "crowd" } },
+	captain = { hp = 10000, sp = 8.5, dmg = 12.5, r = 4.2, xp = 0, heavy = true, boss = "Captain Soggy", moves = { "anchor", "cannons", "tide" } },
+	queen = { hp = 10000, sp = 10, dmg = 15, r = 3.8, xp = 0, heavy = true, boss = "Madame Honeywax", moves = { "swarm", "comb", "charge" } },
+	professor = { hp = 11000, sp = 8, dmg = 11, r = 3.8, xp = 0, heavy = true, boss = "Professor Sparks", moves = { "zap", "arms", "vanish" } },
+	mayor = { hp = 14000, sp = 8.5, dmg = 20, r = 4.8, xp = 0, heavy = true, boss = "Mayor Mould", moves = { "decree", "stamps", "medals", "crowd" } },
 }
 
 -- goal: survive (seconds) | kills | hunt (elites) | boss
@@ -227,17 +239,17 @@ Data.LEVELS = {
 	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, mix = { walker = 3, runner = 1.5 } },
 	{ goal = "kills", need = 420, alive = 48, hp = 1.25, dmg = 1.1, mix = { walker = 4, runner = 2, bomber = 0.6 } },
 	{ goal = "survive", need = 100, alive = 49, hp = 1.35, dmg = 1.1, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4, lid = 0.4 } },
-	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6, lid = 0.6 } },
+	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6, lid = 0.4, gran = 0.5 } },
 	{ goal = "kills", need = 560, alive = 60, hp = 1.55, dmg = 1.25, mix = { walker = 5, runner = 3, spitter = 0.4, brute = 0.4, mole = 0.5 } },
-	{ goal = "boss", boss = "tyreking", at = 60, bossHp = 6500, alive = 56, hp = 1.65, dmg = 1.3, mix = { walker = 4, runner = 2, bomber = 0.5 } },
+	{ goal = "boss", boss = "tyreking", at = 60, bossHp = 6500, alive = 56, hp = 1.65, dmg = 1.3, mix = { walker = 4, runner = 2, bomber = 0.5, gran = 0.4 } },
 	{ goal = "survive", need = 110, alive = 62, hp = 1.85, dmg = 1.4, mix = { walker = 4, runner = 3, brute = 0.4, mole = 0.7 } },
 	{ goal = "kills", need = 640, alive = 66, hp = 2, dmg = 1.45, mix = { walker = 4, runner = 4, bomber = 0.7, coach = 0.15 } },
-	{ goal = "hunt", need = 6, alive = 66, hp = 2.15, dmg = 1.5, mix = { walker = 5, runner = 2, spitter = 0.45, lid = 0.25, coach = 0.08 } },
+	{ goal = "hunt", need = 6, alive = 66, hp = 2.15, dmg = 1.5, mix = { walker = 5, runner = 2, cook = 0.4, lid = 0.25, coach = 0.08 } },
 	{ goal = "survive", need = 125, alive = 70, hp = 2.3, dmg = 1.6, mix = { runner = 5, walker = 3, bomber = 0.7, mole = 0.7 } },
-	{ goal = "boss", boss = "frost", at = 60, bossHp = 7000, alive = 60, hp = 2.5, dmg = 1.7, mix = { walker = 4, runner = 2, brute = 0.5, lid = 0.5 } },
-	{ goal = "kills", need = 720, alive = 70, hp = 2.6, dmg = 1.65, mix = { walker = 5, runner = 3, spitter = 0.6, brute = 0.5, coach = 0.15 } },
+	{ goal = "boss", boss = "frost", at = 60, bossHp = 7000, alive = 60, hp = 2.5, dmg = 1.7, mix = { walker = 4, runner = 2, brute = 0.5, cook = 0.25 } },
+	{ goal = "kills", need = 720, alive = 70, hp = 2.6, dmg = 1.65, mix = { walker = 5, runner = 3, frog = 0.8, brute = 0.5, coach = 0.15 } },
 	{ goal = "hunt", need = 7, alive = 76, hp = 2.9, dmg = 1.85, mix = { walker = 4, runner = 4, bomber = 0.8, mole = 0.4, lid = 0.25 } },
-	{ goal = "survive", need = 140, alive = 80, hp = 3.1, dmg = 1.95, mix = { walker = 5, runner = 4, spitter = 0.3, brute = 0.35, lid = 0.12 } },
+	{ goal = "survive", need = 140, alive = 80, hp = 3.1, dmg = 1.95, mix = { walker = 5, runner = 4, sheet = 0.8, brute = 0.35, lid = 0.12 } },
 	{ goal = "kills", need = 900, alive = 84, hp = 3.3, dmg = 2.05, mix = { runner = 5, walker = 4, bomber = 0.8, brute = 0.5, mole = 0.6, coach = 0.12 } },
 	{ goal = "boss", boss = "ringmaster", at = 75, bossHp = 10000, alive = 56, hp = 3.1, dmg = 2, mix = { walker = 4, runner = 3, spitter = 0.6, brute = 0.6, bomber = 0.6 } },
 }
@@ -247,24 +259,43 @@ for i = 1, 20 do
 	local L = table.clone(B)
 	L.hard, L.hp, L.dmg, L.alive = true, 3.2 + i * 0.22, 2 + i * 0.1, math.min(84, B.alive + (B.goal == "boss" and 10 or 26))
 	L.mix = table.clone(Data.LEVELS[math.max(i, 7)].mix)
-	L.mix.brute = (L.mix.brute or 0) + 0.4
+	L.mix.brute = (L.mix.brute or 0) + (B.goal == "boss" and 0 or 0.25)
 	if B.goal == "boss" then
-		L.bossHp = 9000 + i * 900
+		L.bossHp = 5500 + i * 1075
 	end
 	L.mix.trench = i % 2 == 1 and 0.6 or 0.3 -- somebody new on the night shift
 	if i >= 3 and i % 5 ~= 0 then
 		L.mix.nurse = i % 2 == 0 and 0.2 or 0.1
 	end
-	if i == 20 then
-		L.boss = "dj"
-	end
+	L.boss = B.boss and ({ "captain", "queen", "professor", "dj" })[i // 5]
 	Data.LEVELS[20 + i] = L
+end
+-- Levels 41 to 60: overtime. Everybody turns up, the bosses come in pairs, and the mayor waits at the end
+Data.DUOS = { { "foreman", "tyreking" }, { "frost", "ringmaster" }, { "captain", "queen" }, { "mayor" } }
+for i = 1, 20 do
+	local B = Data.LEVELS[20 + i]
+	local L = table.clone(B)
+	L.late, L.hp, L.dmg, L.alive = true, 7 + i * 0.27, 3.8 + i * 0.1, 80
+	L.mix = table.clone(B.mix)
+	for k, o in { gran = 0, cook = 1, frog = 2, sheet = 3 } do -- two of the four on every level
+		if (i + o) % 4 < 2 then
+			L.mix[k] = k == "cook" and 0.35 or 0.7
+		end
+	end
+	if B.goal == "boss" then
+		L.alive = 70
+		L.boss, L.duo = Data.DUOS[i // 5][1], Data.DUOS[i // 5][2]
+		L.bossHp = 20000 + i * 1200
+	elseif B.goal == "survive" then
+		L.need = math.min(150, B.need + 25)
+	end
+	Data.LEVELS[40 + i] = L
 end
 -- All night: no end, a twist every minute, a boss every second one. It opens at level 5 and is played as "level 0"
 Data.NIGHT_FROM = 5
 Data.LEVELS[0] = { goal = "night", alive = 34, hp = 1.15, dmg = 0.95, mix = { walker = 4, runner = 1.5 } }
-Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 }, { 6, "trench", 0.5 }, { 7, "nurse", 0.12 } } -- after how many minutes, who, how many
-Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster", "dj" }
+Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 }, { 6, "trench", 0.5 }, { 7, "nurse", 0.12 }, { 3, "gran", 0.4 }, { 4, "cook", 0.2 }, { 5, "frog", 0.5 }, { 6, "sheet", 0.4 } } -- after how many minutes, who, how many
+Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster", "captain", "queen", "professor", "dj", "mayor" }
 Data.TWISTS = {
 	{ k = "pay", name = "Pay day", text = "zombies drop far more coins" },
 	{ k = "rush", name = "Rush hour", text = "they run faster, but groceries come sooner" },
@@ -282,7 +313,7 @@ function Data.daily(day) -- first twist, second twist, and a level whose street 
 	local n = #Data.TWISTS
 	local a = day % n
 	local b = (a + 1 + day // n % (n - 1)) % n
-	return Data.TWISTS[a + 1], Data.TWISTS[b + 1], day % #Data.LOOKS == 4 and Data.NEON or day % #Data.LOOKS * 5 + 1
+	return Data.TWISTS[a + 1], Data.TWISTS[b + 1], day % #Data.STREETS * 5 + 1
 end
 function Data.clock(s)
 	return string.format("%d:%02d", s // 60, s % 60)
@@ -302,7 +333,7 @@ function Data.goalText(lv)
 	if L.goal == "night" then
 		return "Hold out as long as you can"
 	end
-	return `Beat {Data.FOES[L.boss].boss}`
+	return `Beat {Data.FOES[L.boss].boss}` .. (L.duo and ` and {Data.FOES[L.duo].boss}` or "")
 end
 function Data.pay(lv)
 	return 40 + lv * 14
@@ -320,11 +351,18 @@ Data.LOOKS = {
 		tree = "balloons", bench = "bench", pot = "stall", mark = "mark4", shops = { "shop3", "shop2", "shop3" }, bulbs = true, wheel = true },
 	{ name = "Neon Row", clock = 14.4, road = "4a4c92", line = "4bf0e0", walk = "7a78c0", lawn = "3f8088", leaf = "ff5fb0", ambient = "6a6cb8", outdoor = "8088cc", haze = "2f4f96", bright = 1.7, tint = "eaf0ff",
 		tree = "palm", bench = "bench", pot = "balloons", mark = "mark4", shops = { "shop2", "shop3", "shop0" }, bulbs = true },
+	{ name = "Soggy Harbour", clock = 13.6, road = "5a7d8c", line = "fff3cf", walk = "c9a878", lawn = "4a9ab0", leaf = "5fbf8a", ambient = "7f939c", outdoor = "a9c0c8", haze = "a9d6de", bright = 2.3, tint = "eefaff",
+		tree = "palm", bench = "umbrella", pot = "planter", mark = "mark1", shops = { "shop2", "shop5", "shop2" } },
+	{ name = "Blossom Park", clock = 13.8, road = "9a8a80", line = "fff6e6", walk = "ecccc0", lawn = "7fb85a", leaf = "ff9fc8", ambient = "948c8c", outdoor = "c8bcbc", haze = "ffd9e6", bright = 2.6, tint = "fff6f8",
+		tree = "tree", bench = "bench", pot = "planter", mark = "mark0", shops = { "shop1", "shop0", "shop2" } },
+	{ name = "Thunder Works", clock = 15.2, road = "5c5f6e", line = "ffe23e", walk = "8f93a3", lawn = "75695e", leaf = "8fd0ff", ambient = "7c7f94", outdoor = "9a9fb8", haze = "8a90ac", bright = 1.8, tint = "eef2ff",
+		tree = "pine", bench = "bench", pot = "planter", mark = "mark2", shops = { "shop3", "shop1", "shop5" }, bulbs = true },
+	{ name = "City Hall", clock = 15.6, road = "80606a", line = "ffd76a", walk = "f0e2c8", lawn = "5a9a62", leaf = "e35d4a", ambient = "8f7874", outdoor = "c8a898", haze = "ffd29a", bright = 2.4, tint = "fff4e2",
+		tree = "tree", bench = "bench", pot = "stall", mark = "mark4", shops = { "shop1", "shop3", "shop1" }, bulbs = true },
 }
-Data.NEON = 36 -- the last five levels have a street of their own; the others take turns
+Data.STREETS = { 1, 2, 3, 4, 6, 7, 8, 5, 1, 3, 6, 9 } -- which look levels 1 to 5 have, 6 to 10, and so on
 function Data.look(lv)
-	local n = #Data.LOOKS
-	return Data.LOOKS[lv >= Data.NEON and n or (math.ceil(math.max(lv, 1) / 5) - 1) % (n - 1) + 1]
+	return Data.LOOKS[Data.STREETS[math.clamp(math.ceil(lv / 5), 1, #Data.STREETS)]]
 end
 
 Data.THANKS = 1 -- how thankful the neighbours are for one zombie

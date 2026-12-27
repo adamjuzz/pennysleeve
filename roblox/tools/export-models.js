@@ -48,6 +48,10 @@ const LOOKS = [
   { road: '#7d83ad', line: '#ffffff', walk: '#e3e4f4', lawn: '#e2e6f8', tuft: ['#b9c4ea', '#cdd6f4', '#a9b6e2'], bits: ['#ffffff', '#f6f8ff', '#cfd8f4', '#ffffff'] },
   { road: '#4a4078', line: '#ff9fd0', walk: '#957bc0', lawn: '#5b55a0', tuft: ['#7a72c8', '#6a62b4', '#8f7fe0'], bits: ['#ff8fc0', '#7fdcf5', '#ffd766', '#c9a8ff'] },
   { road: '#4a4c92', line: '#4bf0e0', walk: '#7a78c0', lawn: '#3f8088', tuft: ['#3f8f8f', '#357a86', '#52ab9f'], bits: ['#ff5fb0', '#ffe27a', '#4bf0e0', '#ff8fd0'] },
+  { road: '#5a7d8c', line: '#fff3cf', walk: '#c9a878', lawn: '#4a9ab0', tuft: ['#6cc0c4', '#3f8a9c', '#8fd8d0'], bits: ['#ffffff', '#d8f2f4', '#f6dca0', '#9adbe0'] },
+  { road: '#9a8a80', line: '#fff6e6', walk: '#ecccc0', lawn: '#7fb85a', tuft: ['#9bd06e', '#66a048', '#b4dd82'], bits: ['#ff9fc8', '#ffd0e2', '#ffffff', '#ff7fb0'] },
+  { road: '#5c5f6e', line: '#ffe23e', walk: '#8f93a3', lawn: '#75695e', tuft: ['#8a8a5a', '#6f7a58', '#9a946a'], bits: ['#ffe23e', '#8fd0ff', '#c9ced8', '#4a4d5a'] },
+  { road: '#80606a', line: '#ffd76a', walk: '#f0e2c8', lawn: '#5a9a62', tuft: ['#78b87a', '#4a8552', '#93cc8a'], bits: ['#e8432f', '#ffd76a', '#ffffff', '#ff8a6a'] },
 ];
 LOOKS.forEach((c, i) => {
   // Road markings, repairs, covers and the painted emblem in the middle
@@ -60,6 +64,10 @@ LOOKS.forEach((c, i) => {
   if (i === 1) { put(starF(0, 0, 10.4, 0.18, 4, 0.22), em); put(starF(0, 0, 5, 0.184, 8, 0.5), mixc(c.road, c.line, 0.45)); }
   if (i === 2) for (let n = 0; n < 6; n++) { const a = n / 6 * 6.2832; put(rect(Math.sin(a) * 5, Math.cos(a) * 5, 0.7, 10, 0.18, a), em); for (const s of [-1, 1]) put(rect(Math.sin(a) * 7.6 + Math.sin(a + s * 0.8) * 1.3, Math.cos(a) * 7.6 + Math.cos(a + s * 0.8) * 1.3, 0.6, 3, 0.183, a + s * 0.8), em); }
   if (i === 4) for (let a = -4; a < 4; a++) for (let b = -4; b < 4; b++) if (Math.hypot(a + 0.5, b + 0.5) < 4.3) put(rect(a * 2.6 + 1.3, b * 2.6 + 1.3, 2.3, 2.3, 0.18), mixc(c.road, ['#ff5fb0', '#4bf0e0', '#ffe27a', '#8a5af0'][(a + b * 3 + 40) % 4], 0.6)); // a dance floor
+  if (i === 5) { put(hoop(0, -6.6, 2.2, 0.9, 0.18), em); put(rect(0, 1.6, 1.2, 12.4, 0.18), em); put(rect(0, -2.4, 7, 1.1, 0.18), em); for (const s of [-1, 1]) for (let n = 0; n < 5; n++) { const a = s * (0.2 + n * 0.27); put(rect(Math.sin(a) * 7.6, Math.cos(a) * 7.6, 2.4, 1.2, 0.184, a), em); } } // an anchor
+  if (i === 6) for (const [x, z] of [[0, 0], ...[0, 1, 2, 3, 4, 5].map(n => [Math.sin(n * 1.0472) * 6.6, Math.cos(n * 1.0472) * 6.6])]) { put(starF(x, z, 3.3, 0.18, 5, 0.62), mixc(c.road, '#ff9fc8', 0.55)); put(disc(x, z, 1, 0.19), mixc(c.road, '#ffe27a', 0.6)); }
+  if (i === 7) { put(flat([[2.5, -10], [-5.5, 1.5], [-0.8, 1.5], [-3, 10], [5.8, -2.4], [1.2, -2.4]].reverse(), 0.18), mixc(c.road, c.line, 0.55)); }
+  if (i === 8) { put(starF(0, 0, 9.6, 0.18, 5), mixc(c.road, c.line, 0.5)); put(starF(0, 0, 6, 0.186, 5), mixc(c.road, '#e8432f', 0.45)); }
   if (i === 3) put(starF(0, 0, 10.6, 0.18), em);
   for (let q = -END; q < END; q += 10) if (Math.abs(q) > WALK + 5) { put(rect(0, q, 0.7, 5, 0.2), c.line); put(rect(q, 0, 5, 0.7, 0.2), c.line); }
   for (const s of [-1, 1]) {
@@ -88,8 +96,8 @@ LOOKS.forEach((c, i) => {
 });
 
 // ---------- Jointed models take the place of the web ones ----------
-const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
-for (const [name, { geo, joints }] of Object.entries(RIGS_)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }), ...(name === 'snowball' && { up: 2.7, group: 'roll' }), ...((name === 'star' || name === 'rocket' || name === 'record') && { up: 2.2 }) }];
+const SCALE = { mower: 3.6, robot: 1.9, boombox: 3.6, pigeon: 3.6, gull: 5, nail: 2.5, meal: 3, banana: 3.6, tyre: 2.5, woodkey: 2.7, goldkey: 2.7, dog: 2.7, rocket: 2.6, snowball: 3.4, star: 2.7, board: 2.2, gnome: 4.4, record: 3.1, bee: 3.2, spark: 2.8, medal: 2.8, hatmayor: 1, hatphones: 1, hatdetective: 1, ...Object.fromEntries(['cone', 'pan', 'party', 'lamp', 'bananas', 'propeller', 'fish', 'nightcap', 'crown'].map(k => ['hat' + k, 1])), cat: 2.6, hedgehog: 2.9, raccoon: 2.6, tortoise: 2.7, duck: 2.8, parcel: 2.6, soda: 2.4, pot: 2.6 };
+for (const [name, { geo, joints }] of Object.entries(RIGS_)) L[name] = [geo, SCALE[name] || 2.9, { joints, ...(name === 'nail' && { at: [0, 0.16, -0.24] }), ...(name === 'tyre' && { up: 2.25, group: 'roll' }), ...(name === 'snowball' && { up: 2.7, group: 'roll' }), ...((name === 'star' || name === 'rocket' || name === 'record' || name === 'bee' || name === 'spark' || name === 'medal') && { up: 2.2 }) }];
 
 L.workgloves = [merge([...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateZ(0.12); geo.translate(-0.42, 0, 0); return { ...q, geo }; }), ...GEO.icons.g_work.map(q => { const geo = q.geo.clone(); geo.rotateY(Math.PI); geo.rotateZ(-0.12); geo.translate(0.42, 0, -0.1); return { ...q, geo }; })], false), 2.6];
 

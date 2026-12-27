@@ -19,7 +19,7 @@ You can edit scripts in Studio directly. To rebuild the place from these files i
 
 The smooth models work in Studio straight away. In a published game the owner must be ID verified and turn on "Allow Mesh / Image APIs" in Game Settings > Security. The Output window says whether they are on, and why not.
 
-Checks, run from this folder: `lune run test/server 1` (also 2 to 17), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
+Checks, run from this folder: `lune run test/server 1` (also 2 to 18), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
 
 Saving needs a published place. To test it in Studio, turn on "Enable Studio Access to API Services" in Game Settings > Security.
 

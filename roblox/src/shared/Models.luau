@@ -190,6 +190,18 @@ S.dj = zombie({ skin = "7fd0a0", hair = "ff5fb0", shirt = "2b2350", shirtDark = 
 S.record = { { "cyl", "1c1430", 0, 2.2, 0, 2.4, 0.2, 2.4 }, { "cyl", "4bf0e0", 0, 2.2, 0, 1, 0.24, 1 } }
 S.hatphones = { { "box", "ffe27a", 0, 0.15, 0, 1.5, 0.15, 0.25 }, { "box", "ff5fb0", 0.75, -0.5, 0, 0.3, 0.8, 0.7 }, { "box", "ff5fb0", -0.75, -0.5, 0, 0.3, 0.8, 0.7 } }
 S.hatdetective = { { "cyl", "7a5230", 0, 0, 0, 2.1, 0.1, 2.1 }, { "cyl", "7a5230", 0, 0.35, 0, 1.35, 0.65, 1.35 }, { "cyl", "e8432f", 0, 0.14, 0, 1.4, 0.18, 1.4 } }
+S.gran = zombie({ skin = "c4d99a", hair = "e6e3ee", shirt = "b58ad0", shirtDark = "fff6e6", pants = "7a4a6a" }, 1, { { "ball", "e6e3ee", 0, 5.9, -0.3, 1.1, 1, 1.1 }, { "box", "e8432f", 1.3, 1.4, 0.3, 0.5, 0.9, 1 } })
+S.cook = zombie({ skin = "f0b48a", hair = "ffffff", shirt = "fffaf0", shirtDark = "e8432f", pants = "5a6a8a" }, 1.3, { { "cyl", "ffffff", 0, 6.1, 0, 2, 1.5, 2 }, { "ball", "ffffff", 0, 6.9, 0, 2.6, 1.3, 2.6 } })
+S.frog = zombie({ skin = "d7e07a", hair = "3fae5a", shirt = "3fae5a", shirtDark = "f4ee9a", pants = "3fae5a" }, 1.1, { { "ball", "fffdf4", 0.7, 5.8, 0.2, 0.9, 0.9, 0.9 }, { "ball", "fffdf4", -0.7, 5.8, 0.2, 0.9, 0.9, 0.9 } })
+S.sheet = zombie({ skin = "f4f2ff", hair = "f4f2ff", shirt = "f4f2ff", shirtDark = "dcd8f4", pants = "dcd8f4" }, 1.15, { { "cyl", "f4f2ff", 0, 1.6, 0, 2.7, 2.2, 2.5 } })
+S.captain = zombie({ skin = "7fc7b8", hair = "2f4f8a", shirt = "2f4f8a", shirtDark = "ffc31f", pants = "e8e2d0" }, 1.6, { { "cyl", "fffaf0", 0, 6.2, 0, 3.2, 0.7, 3.2 }, { "ball", "57a85a", 0, 3.6, 1.4, 1.8, 2, 0.9 }, { "box", "8390a5", -2, 2.2, 1.6, 0.4, 0.4, 3.4 } })
+S.queen = zombie({ skin = "b7d977", hair = "f0ab3c", shirt = "ffc62e", shirtDark = "3a2a3a", pants = "3a2a3a" }, 1.35, { { "ball", "f0ab3c", 0, 6.6, 0, 2, 2.6, 2 }, { "ball", "ffc62e", 0, 2, -1.8, 2.2, 2, 2.8 }, { "ball", "cfeffa", 2.2, 4.4, -1, 2.6, 1.6, 0.3 }, { "ball", "cfeffa", -2.2, 4.4, -1, 2.6, 1.6, 0.3 } })
+S.professor = zombie({ skin = "a9d6c8", hair = "ffffff", shirt = "f4f6ff", shirtDark = "4bd5f0", pants = "4a5a8a" }, 1.2, { { "ball", "ffffff", 0, 6, 0, 3.4, 1.8, 2.8 }, { "cyl", "ff9a3d", 0, 4.6, -1.6, 1, 2.4, 1 }, { "ball", "8fe9ff", 0, 6.4, -1.6, 1.4, 1.4, 1.4 } })
+S.mayor = zombie({ skin = "8fbf6a", hair = "f4f2ff", shirt = "5a2a5a", shirtDark = "fff6e6", pants = "33283c" }, 2, { { "cyl", "c9a23e", 0, 5.6, 0, 3.6, 0.2, 3.6 }, { "cyl", "ffc62e", 0, 6.7, 0, 2.5, 2.1, 2.5 }, { "cyl", "a8703c", -2.6, 2, 1.8, 1.8, 0.8, 1.8 } })
+S.bee = { { "ball", "ffc62e", 0, 2.2, 0, 1.4, 1.4, 2 }, { "ball", "33283c", 0, 2.2, 1, 1, 1, 1 }, { "box", "cfeffa", 0, 3, 0, 2.4, 0.1, 0.9 } }
+S.spark = { { "ball", "8fe9ff", 0, 2.2, 0, 1.4, 1.4, 1.4 }, { "box", "fff6a0", 0, 2.2, 0, 2.4, 0.3, 0.3 }, { "box", "fff6a0", 0, 2.2, 0, 0.3, 0.3, 2.4 } }
+S.medal = { { "cyl", "ffc31f", 0, 2.2, 0, 2.4, 0.3, 2.4 }, { "cyl", "e8432f", 0, 2.2, 0, 1.1, 0.36, 1.1 } }
+S.hatmayor = { { "cyl", "c9a23e", 0, 0, 0, 2.2, 0.12, 2.2 }, { "cyl", "ffc62e", 0, 0.6, 0, 1.5, 1.1, 1.5 }, { "cyl", "5a2a5a", 0, 0.18, 0, 1.54, 0.22, 1.54 } }
 -- Weapon pictures reuse the models
 S.saw, S.boom, S.mine, S.bowl, S.bird = S.mower, S.boombox, S.banana, S.ball, S.pigeon
 Models.list = S

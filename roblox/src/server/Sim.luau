@@ -374,7 +374,13 @@ function Sim:kill(e, p)
 	elseif self.rng:NextNumber() < (self.twist == "pay" and 0.14 or 0.03) then
 		self:drop("coin", e.x, e.z)
 	end
-	if e == self.boss then
+	if e == self.pal or e == self.boss and self.pal then -- one of the two is beaten
+		self.boss, self.pal = e == self.pal and self.boss or self.pal, nil
+		self:show("boom", e.x, e.z, 18)
+		self:show("say", `{e.T.boss} is beaten. One to go`)
+		self:drop("toolbox", e.x, e.z)
+		self:drop("meal", e.x, e.z + 4)
+	elseif e == self.boss then
 		self.boss = nil
 		self:show("boom", e.x, e.z, 18)
 		if self.L.goal == "night" then -- the night goes on
@@ -1106,6 +1112,7 @@ function Sim:callVan()
 end
 
 -- Things zombies throw
+local BREAKS = { glob = true, star = true, record = true, bee = true, spark = true, medal = true } -- gone once it has hit somebody
 function MOVE.glob(self, o, dt)
 	o.x += o.dx * o.sp * dt
 	o.z += o.dz * o.sp * dt
@@ -1116,7 +1123,7 @@ function MOVE.glob(self, o, dt)
 	for _, p in self.players do
 		if not p.down and dist(o.x, o.z, p.x, p.z) < o.r + 1.3 then
 			self:hurtPlayer(p, o.dmg)
-			if o.k == "glob" or o.k == "star" or o.k == "record" then
+			if BREAKS[o.k] then
 				return true
 			end
 		end
@@ -1124,6 +1131,16 @@ function MOVE.glob(self, o, dt)
 	return o.life <= 0 or abs(o.x) > Data.HALF or abs(o.z) > Data.HALF
 end
 MOVE.tyre, MOVE.snowball, MOVE.star, MOVE.record = MOVE.glob, MOVE.glob, MOVE.glob, MOVE.glob
+MOVE.spark, MOVE.medal = MOVE.glob, MOVE.glob
+function MOVE.bee(self, o, dt) -- turns after you, but not sharply
+	local p = self:nearestPlayer(o.x, o.z)
+	if p then
+		local want = atan2(p.x - o.x, p.z - o.z)
+		o.rot += clamp((want - o.rot + math.pi) % TAU - math.pi, -1.7 * dt, 1.7 * dt)
+		o.dx, o.dz = sin(o.rot), cos(o.rot)
+	end
+	return MOVE.glob(self, o, dt)
+end
 
 function Sim:throw(k, x, z, a, sp, dmg, life)
 	table.insert(self.props, { id = self:id(), kind = Data.KIND_ID[k], k = k, x = x, z = z, dx = sin(a), dz = cos(a), rot = a, sp = sp, dmg = dmg, life = life, r = k == "tyre" and 2.4 or k == "snowball" and 2.8 or 1, s = 1 })
@@ -1417,7 +1434,7 @@ function Sim:warn(kind, x, z, a, b, t, fn)
 	table.insert(self.later, { t = t, fn = fn })
 end
 local ACT = {}
-local WIND = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, scratch = 0.9, floor = 1, crowd = 0.9 } -- how long each one takes to wind up, for the animation
+local WIND = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, scratch = 0.9, floor = 1, crowd = 0.9, anchor = 0.8, cannons = 1.1, tide = 1.4, swarm = 0.8, comb = 1, zap = 0.9, arms = 0.8, decree = 1.9, stamps = 0.8, medals = 0.8 } -- how long each one takes to wind up, for the animation
 function ACT.charge(self, e, p)
 	local a = atan2(p.x - e.x, p.z - e.z)
 	e.rot, e.hold = a, 0.9
@@ -1616,6 +1633,188 @@ function ACT.crowd(self, e) -- calls the fans, and everybody goes faster
 	end })
 	return 3.4
 end
+-- Everybody on a strip of road is hit
+function Sim:strip(e, x, z, a, len, dmg)
+	for _, q in self.players do
+		local dx, dz = q.x - x, q.z - z
+		local along, side = dx * sin(a) + dz * cos(a), dx * cos(a) - dz * sin(a)
+		if not e.dead and not q.down and along > -1 and along < len + 1 and abs(side) < 4.4 then
+			self:hurtPlayer(q, dmg)
+		end
+	end
+end
+function Sim:circle(e, x, z, r, dmg)
+	for _, q in self.players do
+		if not e.dead and not q.down and dist(x, z, q.x, q.z) < r then
+			self:hurtPlayer(q, dmg)
+		end
+	end
+end
+function ACT.anchor(self, e, p) -- the anchor comes round, strip by strip
+	local a, g = atan2(p.x - e.x, p.z - e.z), self.rng:NextNumber() < 0.5 and 1 or -1
+	e.hold = 1.9
+	for i = 0, 6 do
+		local q = a + g * (i - 3) * 0.32
+		self:warn("line", e.x, e.z, q, 42, 0.8 + i * 0.13, function()
+			self:strip(e, e.x, e.z, q, 42, e.T.dmg)
+			if i % 2 == 0 and not e.dead then
+				self:show("slam", floor(e.x + sin(q) * 24), floor(e.z + cos(q) * 24), 5)
+			end
+		end)
+	end
+	return 4.2
+end
+function ACT.cannons(self, e, p) -- cannonballs out of nowhere
+	e.hold = 1.2
+	for i = 0, 7 do
+		local x: number, z: number = p.x + (i == 0 and 0 or self:rnd(-22, 22)), p.z + (i == 0 and 0 or self:rnd(-20, 20))
+		self:warn("circle", x, z, 6, 0, 1.1 + i * 0.12, function()
+			self:show("slam", floor(x), floor(z), 6)
+			self:circle(e, x, z, 6, e.T.dmg)
+		end)
+	end
+	return 3.6
+end
+function ACT.tide(self, e, p) -- waves across the whole street with one dry lane, and then from the other side
+	e.hold = 3
+	for wave = 0, 1 do
+		table.insert(self.later, { t = 0.05 + wave * 1.7, fn = function()
+			if e.dead then
+				return
+			end
+			local dry, cx: number, cz: number = self.rng:NextInteger(-1, 1), p.x, p.z
+			for i = -2, 2 do
+				if i ~= dry then
+					local x, z, a = cx - 34, cz + i * 9, math.pi / 2
+					if wave == 1 then
+						x, z, a = cx + i * 9, cz - 34, 0
+					end
+					self:warn("line", x, z, a, 68, 1.4, function()
+						self:show("splash", floor(x), floor(z), a, 68)
+						self:strip(e, x, z, a, 68, e.T.dmg)
+					end)
+				end
+			end
+		end })
+	end
+	return 5
+end
+function ACT.swarm(self, e) -- bees that come after you for a while
+	e.hold = 1
+	table.insert(self.later, { t = 0.8, fn = function()
+		if not e.dead then
+			for i = 1, 9 do
+				self:throw("bee", e.x, e.z, i / 9 * TAU, 16, e.T.dmg * 0.5, 5)
+			end
+		end
+	end })
+	return 4
+end
+function ACT.comb(self, e, p) -- a honeycomb closes around you: first the edge, then the middle
+	e.hold = 1.6
+	local x: number, z: number = p.x, p.z
+	for i = 0, 6 do
+		local a = i / 6 * TAU
+		local ox: number, oz: number = i < 6 and x + sin(a) * 11 or x, i < 6 and z + cos(a) * 11 or z
+		self:warn("circle", ox, oz, 5.7, 0, i < 6 and 1 or 1.9, function()
+			self:show("splat", floor(ox), floor(oz), 5.7)
+			self:circle(e, ox, oz, 5.7, e.T.dmg * 0.9)
+		end)
+	end
+	return 4
+end
+function ACT.zap(self, e, p) -- lightning in a cross, then in an X, then in a cross
+	e.hold = 2.6
+	for n = 0, 2 do
+		table.insert(self.later, { t = 0.05 + n * 0.85, fn = function()
+			if e.dead then
+				return
+			end
+			for k = 0, 1 do
+				local a = (n % 2) * math.pi / 4 + k * math.pi / 2
+				local x, z = p.x - sin(a) * 30, p.z - cos(a) * 30
+				self:warn("line", x, z, a, 60, 0.85, function()
+					self:show("bolt", floor(x), floor(z), a, 60)
+					self:strip(e, x, z, a, 60, e.T.dmg * 0.8)
+				end)
+			end
+		end })
+	end
+	return 4.6
+end
+function ACT.arms(self, e) -- two turning arms of sparks. Walk round with them
+	e.hold = 3.4
+	self:warn("circle", e.x, e.z, 6, 0, 0.8, function() end)
+	local a, g = self:rnd(0, TAU), self.rng:NextNumber() < 0.5 and 1 or -1
+	for i = 0, 17 do
+		table.insert(self.later, { t = 0.8 + i * 0.14, fn = function()
+			if not e.dead then
+				for k = 0, 1 do
+					self:throw("spark", e.x, e.z, a + g * i * 0.2 + k * math.pi, 18, e.T.dmg * 0.55, 3)
+				end
+			end
+		end })
+	end
+	return 5
+end
+function ACT.decree(self, e) -- the whole street is closed, except for a green circle near each of you
+	e.hold = 2.2
+	local safe = {}
+	for _, q in self.players do
+		if not q.down then
+			local a = self:rnd(0, TAU)
+			local o = { x = clamp(q.x + sin(a) * 13, -Data.HALF + 9, Data.HALF - 9), z = clamp(q.z + cos(a) * 13, -Data.HALF + 9, Data.HALF - 9) }
+			push(o, 3)
+			table.insert(safe, o)
+			self:show("decree", floor(o.x), floor(o.z), 7, 1.9)
+		end
+	end
+	table.insert(self.later, { t = 1.9, fn = function()
+		for _, q in self.players do
+			local ok = e.dead or q.down
+			for _, o in safe do
+				ok = ok or dist(floor(o.x), floor(o.z), q.x, q.z) < 7.6
+			end
+			if not ok then
+				self:hurtPlayer(q, e.T.dmg * 1.2)
+			end
+		end
+		if not e.dead then
+			self:show("slam", floor(e.x), floor(e.z), 16)
+		end
+	end })
+	return 4.4
+end
+function ACT.stamps(self, e, p) -- the stamp follows your feet. Do not stop
+	e.hold = 2.4
+	for i = 0, 5 do
+		table.insert(self.later, { t = 0.05 + i * 0.36, fn = function()
+			if e.dead then
+				return
+			end
+			local x: number, z: number = p.x, p.z
+			self:warn("circle", x, z, 5.6, 0, 0.8, function()
+				self:show("slam", floor(x), floor(z), 5.6)
+				self:circle(e, x, z, 5.6, e.T.dmg * 0.9)
+			end)
+		end })
+	end
+	return 4.6
+end
+function ACT.medals(self, e, p) -- five at you, then a ring with room between
+	e.hold = 1.8
+	local a = atan2(p.x - e.x, p.z - e.z)
+	for ring = 0, 1 do
+		table.insert(self.later, { t = 0.8 + ring * 0.7, fn = function()
+			if not e.dead then
+				for i = 1, ring == 0 and 5 or 14 do
+					self:throw("medal", e.x, e.z, ring == 0 and a + (i - 3) * 0.24 or i / 14 * TAU, 23, e.T.dmg * 0.6, 3)
+				end
+			end
+		end })
+	end
+	return 3.8
+end
 
 -- ---------- One tick ----------
 function Sim:foeStep(e, dt)
@@ -1627,6 +1826,18 @@ function Sim:foeStep(e, dt)
 		e.ice -= dt
 		if e.ice <= 0 then
 			e.ice = nil
+		end
+		return
+	end
+	if e.air then -- a frog in the middle of a jump
+		e.air -= dt
+		local step = min(1, dt / max(dt, e.air + dt))
+		e.x += (e.tox - e.x) * step
+		e.z += (e.toz - e.z) * step
+		if e.air <= 0 then
+			e.air = nil
+			self:show("hop", floor(e.x), floor(e.z), 4.5)
+			self:circle(e, e.x, e.z, 5, e.T.dmg * (e.elite and 1.5 or 1))
 		end
 		return
 	end
@@ -1733,6 +1944,50 @@ function Sim:foeStep(e, dt)
 						q.hype = 2.4
 					end
 				end
+			end
+		elseif e.k == "gran" then -- slow, until you hurt her
+			if e.mad then
+				sp *= 3
+			elseif e.hp < e.max * 0.6 then
+				e.mad = true
+				self:show("act", e.id, "shout", 0.6)
+				self:show("mad", floor(e.x), floor(e.z))
+			end
+		elseif e.k == "cook" then
+			e.act -= dt
+			if d < 30 then
+				sp *= d < 16 and -0.5 or d < 24 and 0 or 1
+				if e.act <= 0 and not lure then
+					e.act = 3.4
+					self:show("act", e.id, "toss", 0.6)
+					local x, z = p.x, p.z
+					self:warn("circle", x, z, 4.6, 0, 1.2, function()
+						self:show("splat", floor(x), floor(z), 4.6)
+						for _, q in self.players do
+							if not q.down and dist(x, z, q.x, q.z) < 4.6 then
+								self:hurtPlayer(q, e.T.dmg)
+							end
+						end
+					end)
+				end
+			end
+		elseif e.k == "frog" then
+			e.act -= dt
+			if e.act <= 0 and d < 34 and d > 5 then
+				e.act = 2.4 + self:rnd(0, 0.8)
+				local far = min(d, 20)
+				local o = { x = e.x + sin(a) * far, z = e.z + cos(a) * far }
+				push(o, e.r)
+				e.air, e.tox, e.toz, e.rot = 0.95, o.x, o.z, a
+				self:show("act", e.id, "leap", 0.95)
+				self:show("warn", "circle", floor(o.x * 10) / 10, floor(o.z * 10) / 10, 4.5, 0, 0.95)
+				return
+			end
+		elseif e.k == "sheet" then -- there, not there, there
+			e.act -= dt
+			if e.act <= 0 then
+				e.under = not e.under or nil
+				e.act = e.under and 1.7 or 2.6
 			end
 		elseif e.k == "nurse" then -- keeps behind the others and patches them up
 			e.act -= dt
@@ -1914,7 +2169,17 @@ function Sim:director(dt)
 		self.met = true
 		local x, z = self:spot(30, 40)
 		self.boss = self:spawn(L.boss, x, z)
-		self:show("boss", self.boss.T.boss)
+		if L.duo then -- two at once, each with a bit more than half the health
+			x, z = self:spot(30, 40)
+			self.pal = self:spawn(L.duo, x, z)
+			self.pal.act = 4 -- they take turns
+			for _, e in { self.boss, self.pal } do
+				e.hp, e.max = e.hp * 0.55, e.max * 0.55
+				e.T = table.clone(e.T) -- and three quarters of the punch
+				e.T.dmg *= 0.75
+			end
+		end
+		self:show("boss", self.boss.T.boss .. (self.pal and ` and {self.pal.T.boss}` or ""))
 	end
 end
 
@@ -1947,7 +2212,11 @@ function Sim:progress()
 		local t = max(0, self.t)
 		return t % 60 / 60, Data.clock(floor(t)) .. (self.twistName and `  {self.twistName}` or "")
 	elseif self.boss then
-		return clamp(self.boss.hp / self.boss.max, 0, 1), self.boss.T.boss
+		local b, q = self.boss, self.pal
+		if q then
+			return clamp((b.hp + q.hp) / (b.max + q.max), 0, 1), `{b.T.boss} and {q.T.boss}`
+		end
+		return clamp(b.hp / b.max, 0, 1) * (self.L.duo and 0.5 or 1), b.T.boss
 	end
 	return clamp(self.t / L.at, 0, 1), `Boss in {max(0, math.ceil(L.at - max(0, self.t)))}s`
 end

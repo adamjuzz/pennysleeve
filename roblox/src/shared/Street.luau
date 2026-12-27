@@ -322,7 +322,7 @@ function Street.dress(Data, Models, n)
 		glow.Anchored, glow.CanCollide, glow.CanQuery, glow.Transparency, glow.Size = true, false, false, 1, Vector3.one
 		glow.CFrame = CFrame.new(q[1] + math.cos(q[3]) * 2.6, 8.8, q[2])
 		local light = Instance.new("PointLight")
-		light.Color, light.Range, light.Brightness = Models.hex(n == 4 and "ff9adf" or n == 5 and "4bf0e0" or "ffcf8a"), 30, n >= 4 and 1.6 or 0.6
+		light.Color, light.Range, light.Brightness = Models.hex(n == 4 and "ff9adf" or n == 5 and "4bf0e0" or "ffcf8a"), 30, (n == 4 or n == 5) and 1.6 or 0.6
 		light.Parent = glow
 		glow.Parent = f
 	end

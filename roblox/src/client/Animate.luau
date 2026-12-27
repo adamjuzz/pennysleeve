@@ -17,6 +17,14 @@ local GAIT = {
 	mole = { leg = 1.16, amp = 0.6, knee = 0.7, lean = 0.3, sway = 0.16, arm = -1.0, arm2 = -1.0, fore = -0.5, wild = 0.4, limp = 0, head = 0.14, wide = 0.25 },
 	coach = { leg = 1.62, amp = 0.6, knee = 0.9, lean = 0.08, sway = 0.07, arm = -0.3, arm2 = -0.5, fore = -0.9, wild = 0.4, limp = 0, head = 0.1, hop = 0.15 },
 	frost = { leg = 1.33, amp = 0.45, knee = 0.45, lean = 0.08, sway = 0.24, arm = -0.45, arm2 = -0.45, fore = -0.6, wild = 0.35, limp = 0, head = 0.1, wide = 0.45 },
+	gran = { leg = 1.4, amp = 0.34, knee = 0.4, lean = 0.36, sway = 0.12, arm = -0.7, arm2 = -1.2, fore = -0.9, wild = 0.25, limp = 0.1, head = 0.1 },
+	cook = { leg = 1.45, amp = 0.45, knee = 0.6, lean = 0, sway = 0.17, arm = -0.4, arm2 = -1.4, fore = -1.1, wild = 0.12, limp = 0, head = 0.1, wide = 0.2 },
+	frog = { leg = 1.33, amp = 0.5, knee = 1, lean = 0.2, sway = 0.1, arm = -0.5, arm2 = -0.5, fore = -0.8, wild = 0.4, limp = 0, head = 0.12, wide = 0.4, hop = 0.7 },
+	sheet = { leg = 1.5, amp = 0.35, knee = 0.4, lean = 0.05, sway = 0.2, arm = -1.5, arm2 = -1.5, fore = -0.3, wild = 0.2, limp = 0, head = 0.14, wide = 0.25, hop = 0.35 },
+	captain = { leg = 1.74, amp = 0.48, knee = 0.55, lean = 0.04, sway = 0.22, arm = -0.4, arm2 = -0.7, fore = -0.8, wild = 0.35, limp = 0.25, head = 0.1, wide = 0.2 },
+	queen = { leg = 1.8, amp = 0.5, knee = 0.7, lean = 0.06, sway = 0.18, arm = -0.6, arm2 = -0.6, fore = -1.2, wild = 0.3, limp = 0, head = 0.12, wide = 0.3, hop = 0.5 },
+	professor = { leg = 1.97, amp = 0.55, knee = 0.8, lean = 0.22, sway = 0.1, arm = -0.9, arm2 = -0.9, fore = -1.0, wild = 0.45, limp = 0, head = 0.2, wide = 0.15 },
+	mayor = { leg = 1.62, amp = 0.38, knee = 0.4, lean = -0.05, sway = 0.2, arm = -0.3, arm2 = -0.6, fore = -0.6, wild = 0.25, limp = 0, head = 0.06, wide = 0.3 },
 	trench = { leg = 1.8, amp = 0.32, knee = 0.45, lean = 0.02, sway = 0.24, arm = -0.6, arm2 = -0.4, fore = -0.9, wild = 0.2, limp = 0, head = 0.22, wide = 0.12 },
 	nurse = { leg = 1.62, amp = 0.55, knee = 0.8, lean = 0.12, sway = 0.08, arm = -0.6, arm2 = -0.3, fore = -0.8, wild = 0.3, limp = 0, head = 0.12, hop = 0.12 },
 	dj = { leg = 1.74, amp = 0.5, knee = 0.6, lean = -0.04, sway = 0.16, arm = -0.6, arm2 = -0.6, fore = -1.1, wild = 0.4, limp = 0, head = 0.16, wide = 0.3, hop = 0.35 },
@@ -162,8 +170,34 @@ end
 function ACTS.crowd(J, t, len, s, p)
 	return ACTS.burst(J, t, len, s, p)
 end
-Animate.LINGER = { heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.35, spikes = 0.45, juggle = 1.1, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
+function ACTS.toss(J, t, len, s, p) -- the pie goes up and over
+	local wind, go = ease(t / (len * 0.55)), ease((t - len * 0.55) / 0.12)
+	local back = 1 - ease((t - len) / 0.3)
+	arms(J, -0.4, mix(-1.4 + wind * 1.9, -2.5, go) * back - 1.4 * (1 - back), -1.1, mix(-1.6, -0.2, go), 0.2)
+	J.body, J.head = A(mix(-0.3 * wind, 0.35, go) * back, 0, 0), A(-0.2, 0, 0)
+	legs(J, -0.3 * wind * back, 0.3 * wind * back, 0.3, 0.1, p.wide)
+	return V(0, go * back * 0.3 * s, 0)
+end
+function ACTS.leap(J, t, len, s) -- up like a real one, legs behind, and down flat
+	local u = clamp(t / len, 0, 1)
+	local up = sin(u * pi)
+	arms(J, mix(0.6, -2.4, u), mix(0.6, -2.4, u), -0.3, -0.3, 0.5)
+	J.body, J.head = A(mix(-0.35, 0.75, u), 0, 0), A(mix(0.2, -0.6, u), 0, 0)
+	legs(J, 0.9 * up, 0.9 * up, 0.3 + 0.9 * (1 - up), 0.3 + 0.9 * (1 - up), 0.4)
+	return V(0, up * 4.4 * s, 0)
+end
+function ACTS.arms(J, t, len, s, p) -- both arms out, and round and round
+	local u = ease(t / 0.3) * (1 - ease((t - len - 2.3) / 0.3))
+	arms(J, -1.55 * u, -1.55 * u, -0.1, -0.1, 1.2 * u)
+	J.body, J.head, J.jaw = A(-0.15 * u, 0, sin(t * 40) * 0.05 * u), A(-0.35 * u, 0, sin(t * 34) * 0.08), A(0.6 * u, 0, 0)
+	legs(J, 0.15 * u, -0.15 * u, 0.1, 0.1, p.wide)
+	return A(0, max(0, t - 0.3) * 6 * u, 0)
+end
+Animate.LINGER = { toss = 0.3, leap = 0, arms = 2.6, heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.35, spikes = 0.45, juggle = 1.1, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.35, tyres = 0.4, burst = 0.45, fuse = 0.6, spit = 0 }
 
+for new, old in { anchor = "tyres", cannons = "girders", tide = "girders", swarm = "burst", comb = "hat", zap = "spikes", decree = "hat", stamps = "girders", medals = "tyres" } do -- same movement, other trouble
+	ACTS[new], Animate.LINGER[new] = ACTS[old], Animate.LINGER[old]
+end
 local function dance(J, e, now, s)
 	local style, b = e.id % 3, now * 7.4 + e.phase * 0.05
 	local f, g = sin(b), abs(sin(b))
@@ -197,7 +231,7 @@ function Animate.foe(J, e, now, dt, near)
 	if e.kind == "mole" then
 		J.mound = V(0, -4 * s, 0)
 	end
-	if e.under then -- only the soil shows, and only for the mole
+	if e.under and e.kind ~= "sheet" then -- only the soil shows, and only for the mole
 		J.mound = V(sin(now * 31) * 0.12, 5.9 * s + abs(sin(now * 17)) * 0.25, 0) * A(sin(now * 23) * 0.1, now * 2, 0)
 		return V(0, -6 * s, 0)
 	end
@@ -350,6 +384,16 @@ function THING.gnome(_, e, now) -- sings with its whole body
 end
 function THING.star(_, e, now)
 	return V(0, sin(now * 6 + e.phase) * 0.3, 0) * A(0, now * 7, 0) * V(0, 2.2, 0) * A(0, 0, now * 9) * V(0, -2.2, 0)
+end
+function THING.bee(_, e, now)
+	return V(0, 2.2 + sin(now * 9 + e.phase) * 0.4, 0) * A(0, 0, sin(now * 31 + e.phase) * 0.22) * V(0, -2.2, 0)
+end
+function THING.spark(_, e, now)
+	local k = floor(now * 18 + e.phase)
+	return V(sin(k * 7.1) * 0.15, 2.2 + sin(k * 3.7) * 0.15, 0) * A(k * 1.3, now * 9, k * 0.7) * V(0, -2.2, 0)
+end
+function THING.medal(_, e, now)
+	return V(0, 2.2, 0) * A(0, now * 5, 0) * A(now * 13 + e.phase, 0, 0) * V(0, -2.2, 0)
 end
 function THING.record(_, e, now)
 	return V(0, 2.2, 0) * A(sin(now * 8 + e.phase) * 0.14, now * 15, 0) * V(0, -2.2, 0)

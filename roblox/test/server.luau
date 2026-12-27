@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 17
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 18
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -100,7 +100,7 @@ P.giftDay = 0 for d = 1, 9 do A.gift(P, nil, now + d * 86400) end check("gift we
 P.patrolAt = now local c = P0.patrol(P, now + 1e6) check("patrol stops at 8 hours", c == P0.patrol(P, now + 8 * 3600), c)
 for _, junk in { 5, "x", { gear = "x", stars = 3, worn = 1, quests = "" }, { ver = 2, gear = { 1, { k = "zzz" }, { k = "nail", q = 99, l = 1e9, id = "a" } }, worn = { tool = {} }, coins = 0 / 0, rank = -5 } } do P0.clean(junk, now) P0.score(P0.clean(junk, now)) end
 check("broken saves load", true)
-local r = P0.finish(P0.clean(nil, now), { level = 40, won = true, done = 1, coins = 5, coinMult = 1, kills = 9, hp = 1 }, now, rng) check("last level pays", r.stars == 3 and not r.opened)
+local r = P0.finish(P0.clean(nil, now), { level = 60, won = true, done = 1, coins = 5, coinMult = 1, kills = 9, hp = 1 }, now, rng) check("last level pays", r.stars == 3 and not r.opened)
 end
 if part == "6" then
 -- Robux: ids come out as 101 revive, 102 starter, 103 revives, 104 coins1 ... 108 double, 109 vip
@@ -327,8 +327,27 @@ do -- the dance floor: standing still on one tile hurts on two of the four beats
 	for _, dancer in { false, true } do local s, p = fresh(40) s.weapons = function() end local boss = s:spawn("dj", 60, 60) boss.sp = 0 boss.act = 1e9 s.boss = boss p.x, p.z = 6, 6 local hurt = 0 s.hurtPlayer = function() hurt += 1 end s:step(0.05) local acts = boss.T.moves boss.turn = 1 boss.act = 0 local last = nil
 		for _ = 1, 20 * 5.5 do s:step(0.05) for _, f in s.fx do if f[1] == "floor" then last = f end end s.fx = {} if dancer and last then local bad_ = (0 + 0 + last[4]) % 2 == 0 p.x = bad_ and 18 or 6 p.z = 6 end end
 		check(dancer and "dancing keeps you safe" or "standing still does not", dancer and hurt == 0 or not dancer and hurt == 2, hurt) end end
-check("the last street", D.look(36).name == "Neon Row" and D.look(40).name == "Neon Row" and D.look(35).name ~= "Neon Row" and D.look(20).name == "Midnight Fair" and D.look(21).name == "Sunset Avenue" and D.look(0) ~= nil)
+check("the last street", D.look(36).name == "Neon Row" and D.look(40).name == "Neon Row" and D.look(35).name ~= "Neon Row" and D.look(20).name == "Midnight Fair" and D.look(21).name == "Soggy Harbour" and D.look(60).name == "City Hall" and D.look(99) ~= nil and D.look(0) ~= nil)
 check("nobody new before level 21", D.LEVELS[20].mix.trench == nil and D.LEVELS[21].mix.trench > 0 and D.LEVELS[21].mix.nurse == nil and D.LEVELS[24].mix.nurse > 0)
 local P = Pr.clean({ ver = 2, level = 40, album = { dj = 1, trench = 12 } }, 0) check("headphones for beating the boss", Pr.ACT.hat(P, "phones") ~= nil and P.hat == "phones") check("detective hat not yet", Pr.ACT.hat(P, "detective") == nil) check("words", select(3, Pr.need(P, { "trench", 60 })) == "Trench coats cleared: 12 of 60")
+end
+if part == "18" then
+-- Four more zombies, four more bosses, levels 41 to 60
+local F = world() local Rules = F.server(F.place:GetService("ServerScriptService").Sim) local D = F.server(F.place:GetService("ReplicatedStorage").Shared.Data) local Pr = F.server(F.place:GetService("ReplicatedStorage").Shared.Progress)
+local function fresh(lv) local s = Rules.new(lv, 7) s:addPlayer(1, { start = "nail", hp = 5000 }, 0, 0) s.director = function() end s.weapons = function() end s.t = 5 s.players[1].safe = 0 return s, s.players[1] end
+local function count(s, what) local n = 0 for _, f in s.fx do if f[1] == what then n += 1 end end return n end
+do local s, p = fresh(8) local e = s:spawn("gran", 30, 0) e.rise = 0 for _ = 1, 20 do s:step(0.05) end local slow = 30 - e.x e.hp = e.max * 0.5 local x = e.x for _ = 1, 20 do s:step(0.05) end check("a hurt gran runs", x - e.x > slow * 2 and count(s, "mad") == 1, `{slow} then {x - e.x}`) end
+do local s, p = fresh(13) local e = s:spawn("cook", 20, 0) e.rise, e.act = 0, 0 local hp = p.hp s:step(0.05) check("the cook aims where you stand", count(s, "warn") == 1) for _ = 1, 30 do s:step(0.05) end check("a pie in the face", p.hp < hp) hp = p.hp e.act = 0 s:step(0.05) p.x = -12 for _ = 1, 30 do s:step(0.05) end check("walk away and it misses", p.hp == hp) end
+do local s, p = fresh(16) local e = s:spawn("frog", 18, 0) e.rise, e.act = 0, 0 s:step(0.05) check("the frog jumps", e.air ~= nil) for _ = 1, 22 do s:step(0.05) end check("and lands on you", e.air == nil and count(s, "hop") == 1 and p.hp < p.max and math.abs(e.x) < 3, e.x) end
+do local s, p = fresh(18) local e = s:spawn("sheet", 40, 0) e.rise, e.act = 0, 0 s:step(0.05) local hp = e.hp s:gridUp() s:hit(e, 5, p) check("nothing hits a see-through sheet", e.under and e.hp == hp) for _ = 1, 36 do s:step(0.05) end s:hit(e, 5, p) check("until it is back", not e.under and e.hp < hp) end
+for _, k in { "captain", "queen", "professor", "mayor" } do local s, p = fresh(30) s.boss = s:spawn(k, 25, 0) local seen, props = {}, 0 for _ = 1, 20 * 30 do p.hp = p.max s:step(0.05) props = math.max(props, #s.props) for _, f in s.fx do if f[1] == "act" and f[2] == s.boss.id then seen[f[3]] = true end end s.fx = {} end local all = true for _, m in s.boss.T.moves do all = all and seen[m] end check(k .. ": every move", all and props < 70 and #s.foes < 130, props) end
+do -- the green circle, and the dry lane
+	for _, clever in { false, true } do local s, p = fresh(60) local b = s:spawn("mayor", 60, 60) b.sp, b.act, b.rise, s.boss = 0, 0, 0, b local hurt = 0 s.hurtPlayer = function() hurt += 1 end s:step(0.05) for _, f in s.fx do if f[1] == "decree" and clever then p.x, p.z = f[2], f[3] end end for _ = 1, 42 do s:step(0.05) end check(clever and "the circle is safe" or "outside it is not", hurt == (clever and 0 or 1), hurt) end end
+do local s, p = fresh(45) s.director = nil s.t = 100 s.spawnT, s.eliteT, s.hordeT, s.crateT, s.vanT, s.favT = 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 s:step(0.05) check("two bosses at level 45", s.boss and s.pal and s.boss.k == "foreman" and s.pal.k == "tyreking") local _, text = s:progress() check("both names", text == "The Foreman and Tyre King", text) local one_, other = s.boss, s.pal s:kill(one_, p) check("one down is not a win", not s.over and s.boss == other and s.pal == nil) check("the bar shows half", s:progress() <= 0.5) s:kill(other, p) check("both down is", s.over and s.won) end
+do local s, p = fresh(45) s.director = nil s.t = 100 s:step(0.05) local other = s.pal s:kill(other, p) check("the other order works too", not s.over and s.boss and s.pal == nil) s:kill(s.boss, p) check("and wins", s.won) end
+check("sixty levels", #D.LEVELS == 60 and D.LEVELS[60].boss == "mayor" and D.LEVELS[60].duo == nil and D.LEVELS[25].boss == "captain" and D.goalText(50) == "Beat Mister Frost and The Ringmaster", D.goalText(50))
+local ok_ = true for i, L in D.LEVELS do for k in L.mix or {} do ok_ = ok_ and D.FOES[k] ~= nil and D.KIND_ID[k] ~= nil end if i > 0 then ok_ = ok_ and D.look(i) ~= nil and #D.goalText(i) > 5 end end for _, T in D.FOES do for _, m in T.moves or {} do ok_ = ok_ and type(m) == "string" end end check("every level is complete", ok_)
+check("who finished level 40 goes on", Pr.clean({ ver = 2, level = 40, beaten = 40 }, 0).level == 41) check("who did not, does not", Pr.clean({ ver = 2, level = 40, beaten = 39 }, 0).level == 40) check("and 60 is the end", Pr.clean({ ver = 2, level = 60, beaten = 60 }, 0).level == 60)
+local P = Pr.clean({ ver = 2, level = 60, album = { mayor = 1 } }, 0) check("the golden hat", Pr.ACT.hat(P, "mayor") ~= nil)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

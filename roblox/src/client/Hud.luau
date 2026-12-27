@@ -311,7 +311,7 @@ function Hud.new(send)
 		self.level = math.clamp(self.level, 1, P.level)
 		local lv = self.level
 		local L = Data.LEVELS[lv]
-		lvName.Text, lvStreet.Text, lvGoal.Text = `Level {lv}`, Data.look(lv).name .. (L.hard and ", night shift" or "") .. `. Your strength: {Progress.score(P)}`, Data.goalText(lv)
+		lvName.Text, lvStreet.Text, lvGoal.Text = `Level {lv}`, Data.look(lv).name .. (L.late and ", overtime" or L.hard and ", night shift" or "") .. `. Your strength: {Progress.score(P)}`, Data.goalText(lv)
 		local gain = { `{20 + lv * 4} coins`, L.goal == "boss" and "Golden key" or "Wooden key", `{6 + lv // 2} bolts` }
 		for i, s in starText do
 			local have = (P.stars[lv] or 0) >= i
@@ -696,17 +696,18 @@ function Hud.new(send)
 	end
 	-- Album: everyone you have met. Tap a full one for its reward
 	local album = {}
+	local albumList = make("ScrollingFrame", { Size = UDim2.fromOffset(406, 312), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, math.ceil(#Data.ALBUM / 5) * 104) }, subs.Album)
 	for i, e in Data.ALBUM do
-		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 5 * 81.2, (i - 1) // 5 * 104), Size = UDim2.fromOffset(77, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, subs.Album)
+		local f = make("TextButton", { Position = UDim2.fromOffset((i - 1) % 5 * 79, (i - 1) // 5 * 104), Size = UDim2.fromOffset(74, 99), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, albumList)
 		round(f, 12)
 		f.Activated:Connect(function()
 			send("stamp", e[1])
 		end)
-		Hud.icon(e[1], f, { Position = UDim2.fromOffset(15, 2), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1, Active = false })
-		label(f, 0, 49, 77, 15, e[2], 11)
-		local q = { f = f, n = label(f, 2, 64, 73, 22, "", 10, PLUM, { Font = BODY, TextWrapped = true }), dots = {} }
+		Hud.icon(e[1], f, { Position = UDim2.fromOffset(13, 2), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1, Active = false })
+		label(f, 0, 49, 74, 15, e[2], 11)
+		local q = { f = f, n = label(f, 1, 64, 72, 22, "", 10, PLUM, { Font = BODY, TextWrapped = true }), dots = {} }
 		for s = 1, 3 do
-			q.dots[s] = box(f, { Position = UDim2.fromOffset(8 + (s - 1) * 21, 88), Size = UDim2.fromOffset(18, 7), BackgroundColor3 = DULL }, 4)
+			q.dots[s] = box(f, { Position = UDim2.fromOffset(6 + (s - 1) * 21, 88), Size = UDim2.fromOffset(18, 7), BackgroundColor3 = DULL }, 4)
 		end
 		album[e[1]] = q
 	end

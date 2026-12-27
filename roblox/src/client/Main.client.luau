@@ -50,7 +50,7 @@ do
 	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
 	note.Parent = gui
 	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	if Meshes.load(names, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
 	end, 45) then
@@ -244,7 +244,16 @@ local function chill(m, on) -- frozen zombies turn blue, inside a block of ice
 		p.Color = on and COLD or m.colors[i]
 	end
 end
+local function fade(m, on) -- a bedsheet you can see through
+	m.ghost = on or nil
+	for _, p in m.parts do
+		p.Transparency = on and 0.72 or 0
+	end
+end
 local function put(m)
+	if m.ghost then
+		fade(m, false)
+	end
 	if m.cold then
 		chill(m, false)
 	end
@@ -280,18 +289,22 @@ local function poseRig(m, base)
 	end
 end
 
-local ZOMBIE = { walker = 1, runner = 1.5, brute = 0.7, spitter = 1, bomber = 1.6, foreman = 0.7, tyreking = 0.65, lid = 0.9, mole = 1.2, coach = 1.1, frost = 0.6, ringmaster = 0.9, trench = 0.8, nurse = 1.3, dj = 0.8 }
-local BOSS = { foreman = true, tyreking = true, frost = true, ringmaster = true, dj = true }
+local ZOMBIE = { walker = 1, runner = 1.5, brute = 0.7, spitter = 1, bomber = 1.6, foreman = 0.7, tyreking = 0.65, lid = 0.9, mole = 1.2, coach = 1.1, frost = 0.6, ringmaster = 0.9, trench = 0.8, nurse = 1.3, dj = 0.8, gran = 1.2, cook = 0.8, frog = 1.5, sheet = 1.2, captain = 0.6, queen = 1.1, professor = 1, mayor = 0.5 }
+local BOSS = { foreman = true, tyreking = true, frost = true, ringmaster = true, dj = true, captain = true, queen = true, professor = true, mayor = true }
 local TIPS = {
 	lid = "The bin lid stops nails from the front. Use your special move, or get behind it",
 	mole = "Moles dig towards you. Keep moving, and watch for the soil",
 	coach = "The coach makes the others run faster. Get that one first",
 	trench = "That is not a tall man. When the coat falls, two small ones run out",
 	nurse = "The nurse patches the others up. Get that one first",
+	gran = "Grumpy gran is slow until she gets hurt. Then she runs, so finish her off",
+	cook = "The cook throws pies at the spot where you stand. Keep moving",
+	frog = "Frog suits jump at you. Step out of the circle before they land",
+	sheet = "You cannot hit a bedsheet while you can see through it. Wait a moment",
 	spitter = "Spitters keep their distance. Step out of the way of the slime",
 	bomber = "When a red circle appears, a bomber is about to blow. Get out of it",
 }
-local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, trench = 1, nurse = 1, dj = 2 }
+local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, trench = 1, nurse = 1, dj = 2, gran = 1, cook = 1, frog = 1, sheet = 1, captain = 2, queen = 2, professor = 2, mayor = 2.1 }
 local now = 0
 local focus = Vector3.zero -- where the camera looks
 
@@ -327,6 +340,9 @@ Snap.OnClientEvent:Connect(function(b)
 				if name == "mole" then
 					e.born = now
 				end
+			end
+			if name == "sheet" and e.under ~= (e.m.ghost or false) then
+				fade(e.m, e.under)
 			end
 			if TIPS[name] and not BOSS[name] and abs(x - focus.X) < 32 and abs(z - focus.Z) < 26 then
 				hud.tip(name, TIPS[name])
@@ -578,7 +594,7 @@ local function rootOf(player)
 	local c = player and player.Character
 	return c and c:FindFirstChild("HumanoidRootPart")
 end
-local BLOOD = { lid = Color3.fromHex("a5cf62"), mole = Color3.fromHex("a98468"), coach = Color3.fromHex("8fcf8a"), frost = Color3.fromHex("eef7ff"), ringmaster = Color3.fromHex("ffd23e"), trench = Color3.fromHex("c79a62"), nurse = Color3.fromHex("a8dcc0"), dj = Color3.fromHex("ff5fb0"), walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
+local BLOOD = { lid = Color3.fromHex("a5cf62"), mole = Color3.fromHex("a98468"), coach = Color3.fromHex("8fcf8a"), frost = Color3.fromHex("eef7ff"), ringmaster = Color3.fromHex("ffd23e"), trench = Color3.fromHex("c79a62"), nurse = Color3.fromHex("a8dcc0"), dj = Color3.fromHex("ff5fb0"), gran = Color3.fromHex("b58ad0"), cook = Color3.fromHex("fff6e6"), frog = Color3.fromHex("3fae5a"), sheet = Color3.fromHex("f4f2ff"), captain = Color3.fromHex("7fc7b8"), queen = Color3.fromHex("ffc62e"), professor = Color3.fromHex("8fe9ff"), mayor = Color3.fromHex("ffc62e"), walker = Color3.fromHex("8fd45e"), runner = Color3.fromHex("a6d957"), brute = Color3.fromHex("5f9e6a"), spitter = Color3.fromHex("c27fd0"), bomber = Color3.fromHex("f2b04a") }
 local FX = {}
 local safe
 function FX.pop(id)
@@ -673,6 +689,41 @@ function FX.split(x, z)
 	if near(x, z) then
 		play("slip")
 	end
+end
+function FX.mad(x, z)
+	ring(x, z, 5, RED, 0.35)
+	burst(x, 5, z, RED, 9, 16, 1)
+	if near(x, z) then
+		play("shout")
+	end
+end
+function FX.hop(x, z, r)
+	ring(x, z, r, Color3.fromHex("9be05a"), 0.3)
+	burst(x, 0.6, z, SOIL, 5, 14, 0.9)
+	if near(x, z) then
+		play("kick")
+	end
+end
+local function along(x, z, a, len, c, n) -- something splashes up along a strip
+	for i = 0, lite and n // 2 or n do
+		local d = len * i / (lite and n // 2 or n)
+		burst(x + sin(a) * d, 1, z + cos(a) * d, c, 3, 20, 1.3)
+	end
+end
+function FX.splash(x, z, a, len)
+	along(x, z, a, len, Color3.fromHex("9fe4ff"), 8)
+	shake = max(shake, 0.4)
+	play("ice")
+end
+function FX.bolt(x, z, a, len)
+	along(x, z, a, len, Color3.fromHex("fff6a0"), 9)
+	shake = max(shake, 0.4)
+	play("star")
+end
+function FX.decree(x, z, r, t)
+	hud.banner("Get into the green circle")
+	FX.warn("circle", x, z, r, 0, t, Color3.fromHex("39e06a"))
+	play("horn")
 end
 local MINT = Color3.fromHex("6df0b8")
 function FX.heal(x, z, fx, fz) -- a green trail from the nurse to the one who feels better
@@ -1219,7 +1270,7 @@ local function drawThings(dt)
 			local r = (e.kind == "ball" and 1.7 or e.kind == "tyre" and 2.2 or 2.7) * m.scale
 			local hop = max(0, 1 - (now - e.born) / 0.4)
 			pose(m, base * CFrame.new(0, hop * abs(sin(hop * 9)) * 2.5, 0), { roll = CFrame.new(0, r, 0) * CFrame.Angles((e.gone / r) % TAU, 0, 0) * CFrame.new(0, -r, 0) })
-		elseif e.under and (not m.smooth or e.kind ~= "mole") then
+		elseif e.under and e.kind ~= "sheet" and (not m.smooth or e.kind ~= "mole") then
 			pose(m, AWAY)
 		elseif not m.smooth then
 			plainPose(e, m)
@@ -1237,7 +1288,7 @@ local function drawThings(dt)
 			table.clear(J)
 			poseRig(m, base * Animate.foe(J, e, e.still or now, e.still and 0 or dt + (e.owed or 0), near))
 			e.owed = nil
-			if e.under and (e.soil or 0) < now then
+			if e.under and e.kind ~= "sheet" and (e.soil or 0) < now then
 				e.soil = now + (lite and 0.24 or 0.12)
 				burst(e.x, 0.5, e.z, SOIL, 1, 9, 0.9)
 			end
