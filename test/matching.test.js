@@ -137,6 +137,12 @@ test('sold: every grade of the same card, without raw copies or other cards', as
   const r = await sold({ fetch: f.fetch, cache: new Cache() }).grades(umbreon, 'regular');
   assert.deepEqual(r.sales.map((s) => [s.grader, s.grade, s.price]), [['CGC', '9.5', 700], ['PSA', '9', 500]]);
 });
+test('sold: a busy price service is asked again, but not for ever', async () => {
+  let n = 0;
+  const run = (bad) => { n = 0; return sold({ cache: new Cache(), fetch: async () => { if (++n <= bad) { if (n % 2) throw new TypeError('Failed to fetch'); return new Response('busy', { status: 504 }); } return new Response(JSON.stringify({ tcgplayer_id: 246723, sales: [sale('Umbreon VMAX 215/203 PSA 10', 100, '10')] })); } }).graded(umbreon, PSA10); };
+  assert.equal((await run(2)).count, 1); assert.equal(n, 3);
+  await assert.rejects(run(9), { code: 'UPSTREAM' }); assert.equal(n, 3);
+});
 test('sold: without the same id, name and set must both agree', async () => {
   const run = async (c, top) => (await sold({ fetch: fake({ ...top, sales: [sale(`${c.base} ${c.number}/${c.setTotal} PSA 10`, 50, '10')] }).fetch, cache: new Cache() }).graded(c, PSA10)).count;
   assert.equal(await run(umbreon, { name: 'Umbreon VMAX', set_name: 'Evolving Skies' }), 1);
