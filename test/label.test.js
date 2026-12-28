@@ -15,6 +15,9 @@ const LABELS = [
   ['2002 POKEMON LEGENDARY COLL. #3 CHARIZARD-REVERSE FOIL MINT 9', 'Charizard', '3', 'Legendary Collection'],
   ['2023 POKEMON JAPANESE SV2a #201\nCHARIZARD ex GEM MT\nPOKEMON 151 10\nSPECIAL ART RARE', 'Charizard ex', '201', '151 (Japanese)'],
   ['2021 POKEMON JAPANESE SWORD & SHIELD EEVEE HEROES #095\nUMBREON VMAX MINT 9', 'Umbreon VMAX', '95', 'Eevee Heroes (Japanese)'],
+  // shortened names, just as PSA prints them
+  ['2019 P.M. SM BLACK STAR #SM193\nFA/GARCH. & GIRAT.GX MINT\nPROMO-PWR.PRTNRSHP.TINS 9\n120905307', 'Garchomp & Giratina GX', 'SM193', 'SM Promos'],
+  ['2019 P.M. SUN & MOON #165\nFA/GNGR. & MIMIKYU GX MINT\nTEAM UP 9', 'Gengar & Mimikyu GX', '165', 'Team Up'],
   ['2023 POKEMON SVP EN #085 PIKACHU WITH GREY FELT HAT GEM MT 10', 'Pikachu with Grey Felt Hat', '85', 'Promo'],
 ];
 test('a graded label finds its card without the picture', { skip: !fs.existsSync(file) && 'needs the downloaded card list' }, () => {

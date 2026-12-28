@@ -124,6 +124,13 @@ test('sold: looks up by product id and filters sales', async () => {
   assert.equal(r.average, 1050);
   assert.deepEqual(r.history.map((s) => s.price), [1000, 1100]);
 });
+test('sold: other auction houses are listed but never set the value', async () => {
+  const f = fake({ tcgplayer_id: 246723, sales: [sale('Umbreon VMAX #215 PSA 10', 1000, '10'), sale('2021 Pokemon Evolving Skies Umbreon VMAX PSA 10', 9000, '12', { platform: 'Fanatics Collect', url: 'https://www.fanaticscollect.com/x' })] });
+  const r = await sold({ fetch: f.fetch, cache: new Cache() }).graded(umbreon, PSA10);
+  assert.deepEqual(r.sales.map((s) => [s.price, s.from]), [[9000, 'Fanatics Collect'], [1000, 'eBay']]);
+  assert.equal(r.average, 1000);
+  assert.deepEqual(r.history.map((s) => s.price), [1000]);
+});
 test('sold: without the same id, name and set must both agree', async () => {
   const run = async (c, top) => (await sold({ fetch: fake({ ...top, sales: [sale(`${c.base} ${c.number}/${c.setTotal} PSA 10`, 50, '10')] }).fetch, cache: new Cache() }).graded(c, PSA10)).count;
   assert.equal(await run(umbreon, { name: 'Umbreon VMAX', set_name: 'Evolving Skies' }), 1);

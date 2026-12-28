@@ -969,7 +969,15 @@
     var k = Math[v.classList.contains('whole') ? 'min' : 'max'](a.width / vw, a.height / vh), w = Math.min(vw, a.width / k), t = Math.min(vh, a.height / k), s = Math.min(1, 2600 / Math.max(w, t));
     var c = document.createElement('canvas');
     c.width = Math.round(w * s); c.height = Math.round(t * s);
-    c.getContext('2d').drawImage(v, (vw - w) / 2, (vh - t) / 2, w, t, 0, 0, c.width, c.height);
+    // A hand is never quite still: of a few pictures in a row, the sharpest one is kept.
+    var ink = c.getContext('2d'), test = document.createElement('canvas'), tw = test.width = Math.round(w * s * 0.4), th = test.height = Math.round(t * s * 0.4), look = test.getContext('2d', { willReadFrequently: true }), best = -1;
+    for (var turn = 0; turn < 4 && cam.state === 'live'; turn++) {
+      if (turn) await new Promise(function (go) { setTimeout(go, 45); });
+      look.drawImage(v, (vw - w) / 2 + w * 0.3, (vh - t) / 2 + t * 0.12, w * 0.4, t * 0.4, 0, 0, tw, th);
+      var D = look.getImageData(0, 0, tw, th).data, sharp = 0;
+      for (var y = 0; y < th; y += 3) for (var x = 4; x < tw; x += 2) { var at = (y * tw + x) * 4, d = D[at + 1] - D[at - 3]; sharp += d * d; }
+      if (sharp > best * 1.03) { best = sharp; ink.drawImage(v, (vw - w) / 2, (vh - t) / 2, w, t, 0, 0, c.width, c.height); }
+    }
     return new Promise(function (done) { c.toBlob(function (b) { if (b) b.canvas = c; done(b); }, 'image/jpeg', 0.85); });
   }
   $('shoot').addEventListener('click', async function () {
@@ -1030,16 +1038,19 @@
     if (photo.src) URL.revokeObjectURL(photo.src);
     photo.src = URL.createObjectURL(file);
     if (route.name === 'scan') showScan(); else go('#/scan');
-    var none = 'Couldn’t read that one. Hold still and tap again.';
+    var none = 'Couldn’t read that one. Hold still, a little farther back, and tap again.';
     try {
       if (file.type && file.type.indexOf('image/') !== 0) throw new Error('not a photo');
-      var hit = null;
+      var hit = null, part = null;
       for (var turn = 0; file && !hit && turn < 3; turn++) {
         try { hit = await whichCard(file, !again || turn === 2); } catch (e) { if (!again || turn === 2 || e && e.code === 'TIMEOUT') throw e; }
         if (scan !== mine) return;
+        // A slab whose grade didn't come through: look again, and keep what this look did find.
+        if (hit && again && turn < 2 && (hit.got.slab ? !(hit.got.slab.grade && hit.got.slab.grader) : part)) { part = hit.got.slab || !part ? hit : part; hit = null; }
         if (!hit) file = again && turn < 2 ? await again() : null;
       }
       if (scan !== mine) return;
+      hit = hit && (hit.got.slab || !part) ? hit : part;
       if (!hit) throw Object.assign(new Error(none), { code: 'NONE' });
       var got = hit.got, cards = hit.cards;
       var card = cards[0], stamp = !!(got.stamp && got.stamp.found);
@@ -1540,7 +1551,8 @@
           change(past.filter(function (s) { return !s.odd; }), Math.min(n, 5))
         ].filter(Boolean)));
         $('say').textContent = label + ' estimate ' + money(est.price) + ', ' + est.level + ' confidence';
-      } else kids.push(quiet('No estimate for these sales.'));
+      } else if (value !== null) kids.push(bigPrice(value, [h('p', {}, soldNote(mid, label + ' '))]));
+      else kids.push(quiet('No estimate for these sales.'));
       var grid = h('div'), all = mergeSales(past, sales), last = all.slice().sort(function (a, b) { return b.t - a.t; })[0];
       var showStats = function (rows, span) {
         var prices = rows.map(function (s) { return s.price; }), when = span ? 'past ' + span : '';
@@ -1596,7 +1608,7 @@
   }
   // o.card: whose picture goes with the sales. o.sort: a dropdown kept somewhere else on the screen.
   function salesList(rows, o) {
-    var shown = 10, box = h('div'), c = o.card || {};
+    var shown = o.sort ? rows.length : 10, box = h('div'), c = o.card || {};
     var order = {
       newest: function (a, b) { return b.t - a.t; },
       highest: function (a, b) { return b.price - a.price || b.t - a.t; },

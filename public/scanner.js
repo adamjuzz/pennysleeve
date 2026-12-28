@@ -779,7 +779,7 @@
 
   // words: [{ t, c, x, y, h }] in label fractions. Adds up the clues; a slab needs several that agree.
   function parseLabel(words, red, only) {
-    var out = { grader: red ? 'PSA' : null, words: {}, numbers: {}, plus: {}, clues: red ? 2 : 0, cert: false }, rows = [];
+    var out = { grader: red ? 'PSA' : null, words: {}, numbers: {}, faint: {}, plus: {}, clues: red ? 2 : 0, cert: false }, rows = [];
     // a logo read letter by letter: "S G C"
     var letters = words.filter(function (w) { return /^[ACGPS]{1,2}$/.test(w.t) && w.c > 45; });
     letters.forEach(function (w) {
@@ -796,7 +796,7 @@
       if (/^(CENTERING|CORNERS|EDGES|SURFACE)$/.test(t) && w.c > 45) out.sub = (out.sub || 0) + 1;
       if (co && w.c > 45 && !out.grader) { out.grader = co; out.weak = co === 'TAG' || co === 'ACE'; }
       if (co && w.c > 45 && co === out.grader) out.named = true;
-      if (/^\d{7,10}$/.test(t) && w.c > 40) out.cert = true;
+      if (/^\d{7,10}$/.test(t) && w.c > 40) { out.cert = true; if (t.length === 8 || t.length === 9) out.psaCert = true; }
       if (/^P[O0]K[EÉ]M[O0]N$/.test(t)) out.pokemon = true;
       if (!only && w.x < 0.6) return; // grades are on the right
       var row = rows.find(function (r) { return Math.abs(r.y - w.y) < Math.max(r.h, w.h) * 0.5; });
@@ -812,10 +812,16 @@
       [[/PRISTINE|PERFECT/, 'PRISTINE'], [/\bGEM ?-?(MT|MINT)|^GEM$/, 'GEM MT'], [/\bNM ?[-\/.]? ?(MT|MINT)/, 'NM-MT'], [/\bEX(CELLENT)? ?[-\/.]? ?(MT|MINT)/, 'EX-MT'], [/\bVG ?[-\/.]? ?EX/, 'VG-EX'],
         [/NEAR ?MINT ?[-\/.]? ?MINT/, 'NM-MT'], [/NEAR ?MINT|^NM\b/, 'NM'], [/\bMINT\b/, 'MINT'], [/^(EX|EXCELLENT)\b/, 'EX'], [/^(VG|VERY GOOD)\b/, 'VG'], [/^GOOD\b/, 'GOOD'], [/^(PR|POOR)\b/, 'PR']
       ].some(function (o) { if (o[0].test(plain)) word = o[1]; return !!word; });
+      // A long name can run right up to a short grade: "FELT HAT NM"
+      if (!word) {
+        var end = r.t.filter(function (w) { return w.x > (only ? 0.6 : 0.8); }).map(function (w) { return w.t; }).join(' ');
+        [[/^NM$/, 'NM'], [/^EX$/, 'EX'], [/^VG$/, 'VG'], [/^GOOD$/, 'GOOD'], [/^PR$/, 'PR']].some(function (o) { if (o[0].test(end)) word = o[1]; return !!word; });
+      }
       if (word && /(MINT|MT|NM|EX|VG) ?\+/.test(plain)) out.plus[word] = true;
       if (word && conf >= 30) out.words[word] = Math.max(out.words[word] || 0, conf + (word.length < 3 ? -20 : 0));
       r.t.forEach(function (w) {
         var t = w.t.replace(/^[IL1][O0Q]$/, '10').replace(/^([1-9])[,-]?5$/, '$1.5');
+        if (/^(10|[1-9](\.5)?)$/.test(t) && w.c >= 5) out.faint[t] = true;
         if (/^(10|[1-9](\.5)?)$/.test(t) && w.c >= 35) out.numbers[t] = Math.max(out.numbers[t] || 0, w.c + w.h * 100);
       });
     });
@@ -829,10 +835,11 @@
       if (a.plus[w]) fits = fits.filter(function (f) { return /5$/.test(f); });
       var hit = nums.find(function (n) { return fits.indexOf(n) >= 0; });
       if (hit) { grade = hit; agree = true; word = w; }
+      else if (a.grader === 'PSA' && a.words[w] >= 25 && fits.some(function (f) { return a.faint[f]; })) { grade = fits.find(function (f) { return a.faint[f]; }); agree = true; word = w; } // a faint number next to the word that goes with it
       else if (a.plus[w] && fits.length === 1 && nums.indexOf(fits[0].charAt(0)) >= 0) { grade = fits[0]; agree = true; word = w; } // the point of 8.5 was lost, the + wasn't
       return agree;
     });
-    if (!agree && word && (a.grader === 'PSA' || a.grader === 'BGS' && word !== 'GEM MT') && PSA_WORD[word] && !a.plus[word] && a.words[word] >= 60 && words.length === 1) grade = PSA_WORD[word]; // these words belong to one grade only
+    if (!agree && word && (a.grader === 'PSA' || a.grader === 'BGS' && word !== 'GEM MT') && PSA_WORD[word] && !/^(NM|EX|VG)$/.test(word) && !a.plus[word] && a.words[word] >= 60 && words.length === 1) grade = PSA_WORD[word]; // these words belong to one grade only
     else if (!agree && !word && nums.length === 1 && a.twice && a.twice[nums[0]] && nums[0].length > 1) grade = nums[0]; // a single digit with no word next to it is too easy to misread
     var clues = (a.clues || 0) + (a.named ? a.weak ? 1 : 2 : 0) + (a.cert ? 2 : 0) + (a.sub > 1 ? 2 : 0) + (agree ? 2 : word ? 1 : 0) + (a.pokemon ? 1 : 0);
     return { grader: a.grader, grade: grade, agree: agree, clues: clues };
@@ -854,8 +861,9 @@
       if (!sum) sum = a;
       else {
         if (!sum.grader || sum.weak && a.named && !a.weak) { sum.grader = a.grader || sum.grader; sum.weak = a.weak; }
-        ['named', 'cert', 'pokemon', 'sub', 'number'].forEach(function (k) { sum[k] = sum[k] || a[k]; });
+        ['named', 'cert', 'psaCert', 'pokemon', 'sub', 'number'].forEach(function (k) { sum[k] = sum[k] || a[k]; });
         Object.keys(a.plus).forEach(function (k) { sum.plus[k] = true; });
+        Object.keys(a.faint).forEach(function (k) { sum.faint[k] = true; });
         sum.twice = sum.twice || {};
         Object.keys(a.numbers).forEach(function (t) { if (sum.numbers[t]) sum.twice[t] = true; });
         ['words', 'numbers'].forEach(function (k) { Object.keys(a[k]).forEach(function (t) { sum[k][t] = (sum[k][t] ? 15 : 0) + Math.max(sum[k][t] || 0, a[k][t]); }); });
@@ -865,7 +873,13 @@
       if (enough && (i >= 3 || !more || sum.number)) break;
       if (i === 1 && best.clues < 2) return null; // nothing that belongs on a label
     }
-    if (best.clues < 5 && !(red && best.clues >= 4)) return null;
+    // Glare can hide PSA's red frame and logo. Its 8 or 9 digit number, under a grade with the word PSA uses for it, is just as telling.
+    if (!sum.grader && sum.psaCert && (sum.number || sum.pokemon)) {
+      sum.grader = 'PSA';
+      var again = judge(sum);
+      if (again.agree) { best = again; best.clues += 2; } else sum.grader = null;
+    }
+    if (best.clues < 5 && !(red && best.clues >= 3)) return null;
     return { grader: best.grader, grade: best.grade, number: sum.number || null, text: text.join('\n').slice(0, 600), score: Math.min(1, Math.round(best.clues / 9 * 100) / 100) };
   }
 
