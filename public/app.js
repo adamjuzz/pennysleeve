@@ -1225,7 +1225,7 @@
     var want = [r.card.id, r.grader, r.grade, r.printing].join('|');
     if (r.asked === want) return; // already shown, or on its way
     r.asked = want; r.sold = null;
-    var ebay = 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [r.card.lang === 'jp' ? 'Japanese' : '', cleanName(r.card).replace(/[()]/g, ''), numberText(r.card), /1st edition|reverse/i.test(r.printing) ? r.printing : '', r.grader + ' ' + r.grade].join(' ').replace(/\s+/g, ' ').trim(), LH_Sold: '1', LH_Complete: '1' });
+    var ebay = 'https://www.ebay.com/sch/i.html?' + new URLSearchParams({ _nkw: [r.card.lang === 'jp' ? 'Japanese' : '', /\//.test(numberText(r.card)) ? cleanName(r.card).replace(/\s*\(.*?\)/g, '') : cleanName(r.card).replace(/[()]/g, ''), numberText(r.card), /1st edition|reverse/i.test(r.printing) ? r.printing : '', r.grader + ' ' + r.grade].join(' ').replace(/\s+/g, ' ').trim(), LH_Sold: '1', LH_Complete: '1' });
     function current() { return scan === r && r.asked === want; }
     function say(big, small, link) { if (current()) fill(r.ui.price, [big && h('b', {}, big), h('span', {}, small), link && ext(ebay, { class: 'link' }, 'See sold on eBay')]); }
     fill(r.ui.sales, r.grade && r.grader ? ghosts(3) : []);
@@ -1240,6 +1240,7 @@
       else if (isNum(m.price)) { r.sold = { price: m.price, at: at, from: 'sold' }; say(money(m.price), soldNote(m, r.grader + ' ' + r.grade + ' '), true); }
       else say('', 'No recent ' + r.grader + ' ' + r.grade + ' sales', true);
       if (r.sold) showResult();
+      if (rows.length < 10) moreSales(r, rows, ebay, current);
     } catch (e) {
       if (!current()) return;
       fill(r.ui.sales, []);
@@ -1247,6 +1248,20 @@
       say('', e.code === 'LIMIT' ? 'This month’s free lookups are used up.' : 'Graded prices didn’t load.', true);
       r.asked = null; // the next change asks again
     }
+  }
+
+  // Hardly any sales in this grade: the full eBay list one tap away, and the same card's sales in other grades.
+  async function moreSales(r, rows, ebay, current) {
+    var label = r.grader + ' ' + r.grade, sort = r.ui.sort, first = rows.length ? sort.onchange : null, box = h('div', {}, ghosts(2));
+    r.ui.sales.append(h('div', { class: 'on-ebay' }, ext(ebay, { class: 'btn main' }, 'See all ' + label + ' sold on eBay')), box);
+    try {
+      var d = await api('grades', { id: r.card.id, printing: r.printing }, null, 300000);
+      if (!current()) return;
+      var other = list(d.sales).filter(function (s) { return s.grader + ' ' + s.grade !== label; }).map(function (s) { return Object.assign({ t: Date.parse(s.date) || 0 }, s); });
+      fill(box, other.length ? [h('h2', { class: 'other' }, 'Other grades'), salesList(other, { card: r.card, sort: sort })] : []);
+      var second = sort.onchange;
+      if (other.length) sort.onchange = function () { if (first) first(); second(); };
+    } catch (e) { fill(box, []); }
   }
 
   /* ---------- card page ---------- */
@@ -1621,7 +1636,7 @@
       var sorted = rows.slice().sort(order[select.value || 'newest']);
       fill(box, [h('ol', {}, sorted.slice(0, shown).map(function (s) {
         var body = [picture([c.image, c.imageLarge]), h('span', { class: 'mid' }, [
-          h('span', { class: 'src' }, (s.from || 'eBay') + (s.odd ? ' - left out' : '')), h('span', { class: 'title' }, s.title || nameLine(c)),
+          h('span', { class: 'src' }, (s.from || 'eBay') + (s.grade ? ' - ' + s.grader + ' ' + s.grade : '') + (s.odd ? ' - left out' : '')), h('span', { class: 'title' }, s.title || nameLine(c)),
           h('span', { class: 'ends' }, [h('span', {}, [h('span', { class: 'k' }, [SALE_TYPES[s.type] || 'Sold', s.condition].filter(Boolean).join(' - ')), h('span', { class: 'when' }, day(s.date))]), pair('Price', money(s.price))])
         ])];
         return h('li', { class: 'row sale' }, safeUrl(s.url) ? ext(s.url, {}, body) : h('div', {}, body));

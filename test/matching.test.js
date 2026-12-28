@@ -131,6 +131,12 @@ test('sold: other auction houses are listed but never set the value', async () =
   assert.equal(r.average, 1000);
   assert.deepEqual(r.history.map((s) => s.price), [1000]);
 });
+test('sold: every grade of the same card, without raw copies or other cards', async () => {
+  const f = fake({ tcgplayer_id: 246723, sales: [sale('Umbreon VMAX 215/203 PSA 9', 500, '10', { grade: 'PSA 9' }), sale('Umbreon VMAX 215/203 CGC 9.5', 700, '12', { grader: 'CGC', grade: '9.5' }),
+    sale('Umbreon VMAX 215/203', 300, '13', { grader: null, grade: null }), sale('Umbreon VMAX 095/203 PSA 9', 20, '14', { grade: '9' }), sale('Umbreon VMAX 215/203 PSA 8', 20, '14', { grade: '9' })] });
+  const r = await sold({ fetch: f.fetch, cache: new Cache() }).grades(umbreon, 'regular');
+  assert.deepEqual(r.sales.map((s) => [s.grader, s.grade, s.price]), [['CGC', '9.5', 700], ['PSA', '9', 500]]);
+});
 test('sold: without the same id, name and set must both agree', async () => {
   const run = async (c, top) => (await sold({ fetch: fake({ ...top, sales: [sale(`${c.base} ${c.number}/${c.setTotal} PSA 10`, 50, '10')] }).fetch, cache: new Cache() }).graded(c, PSA10)).count;
   assert.equal(await run(umbreon, { name: 'Umbreon VMAX', set_name: 'Evolving Skies' }), 1);

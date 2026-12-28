@@ -221,7 +221,7 @@
     if (jp.state !== 'waiting' && jp.state !== 'loading') return false;
     if (path === 'search') return /\b(jp|jpn|japan\w*)\b|\b(sv|sm|s|m|xy|bw|cp|dp|pt|l)\d+[a-z+]{1,2}\b|\/\s*[a-z]{1,4}-p\b/i.test(p.q || '');
     if (path === 'prices') return String(p.ids || '').split(',').some(function (id) { return id && !c.has(id); });
-    if (path === 'card' || path === 'graded' || path === 'recent') return !c.has(String(p.id));
+    if (path === 'card' || path === 'graded' || path === 'recent' || path === 'grades') return !c.has(String(p.id));
     if (path === 'set') return !c.hasSet(String(p.id));
     return path === 'sets' && p.lang === 'jp';
   }
@@ -250,7 +250,7 @@
   async function api(path, p) {
     if (path === 'status') return { demo: false, sources: { prices: true, ebay: false }, conditionPrices: false, catalog: Object.assign({ japanese: jp.state }, state) };
     if (path === 'live') throw new ApiError('NO_KEY', 'eBay listings aren’t set up yet.');
-    var paid = path === 'graded' || path === 'recent';
+    var paid = path === 'graded' || path === 'recent' || path === 'grades';
     if (paid || path === 'card' && !p.quick) await keyReady; // a key kept elsewhere on the phone comes back first
     if (paid && !keyNow()) throw new ApiError('NO_KEY', 'Sold prices need your free key.');
     var c;
@@ -263,6 +263,7 @@
     if (path === 'set') return s.set(p.id, p.sort, p.offset);
     if (path === 'prices') return s.prices(p.ids);
     if (path === 'recent') return s.recent(p.id, p.printing);
+    if (path === 'grades') return s.grades(p.id, p.printing);
     if (path === 'graded') return s.graded(p.id, p.grader, p.grade, p.printing);
     if (path === 'card') {
       if (p.quick) return s.card(p.id, true);
