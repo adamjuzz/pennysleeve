@@ -239,7 +239,7 @@ do -- balloons: there, gone, and they stay gone
 	check("floaty: up in the air", at.Position.Y > 1.5 and J.balloons.Position.Magnitude < 3, at.Position.Y)
 	e.hp = 45
 	for i = 1, 60 do J = {} at = Animate.foe(J, e, 1 + i / 60, 1 / 60, 99) end
-	check("floaty: down on the street", at.Position.Y < 0.3 and J.balloons.Position.Y < -100, at.Position.Y)
+	check("floaty: down on the street", at.Position.Y < 0.3 and at.Position.Y > -3 and J.balloons.Position.Y < -100, at.Position.Y)
 	e.hp = 90
 	Animate.foe(J, e, 2.1, 1 / 60, 99)
 	check("floaty: burst is burst", J.balloons.Position.Y < -100)

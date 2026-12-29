@@ -92,11 +92,11 @@ local GAIT = {
 	purl = { amp = 0.52, knee = 0.55, lean = 0.02, sway = 0.26, arm = -0.55, arm2 = -0.55, fore = -0.9, wild = 0.35, limp = 0, head = 0.12, wide = 0.35, heavy = 0.08 },
 	suds = { amp = 0.48, knee = 0.6, lean = -0.05, sway = 0.2, arm = -0.45, arm2 = -0.45, fore = -0.9, wild = 0.35, limp = 0, head = 0.1, wide = 0.4, heavy = 0.1 },
 	mutt = { amp = 0.46, knee = 1, lean = 0, sway = 0, arm = 0, arm2 = 0, fore = 0, wild = 0, limp = 0, head = 0.1 }, -- on four legs: see OWN
-	gobbler = { amp = 0.62, knee = 0.8, lean = 0.05, sway = 0, arm = 0, arm2 = 0, fore = -0.15, wild = 0.1, limp = 0, head = 0, wide = 0.1, two = 0.9 },
-	lamppost = { amp = 0.5, knee = 0.45, lean = 0.1, sway = 0.12, arm = -0.2, arm2 = -0.35, fore = -0.4, wild = 0.3, limp = 0.1, head = 0.1, heavy = 0.08 },
+	gobbler = { amp = 0.48, knee = 0.8, lean = 0.05, sway = 0, arm = 0, arm2 = 0, fore = -0.15, wild = 0.1, limp = 0, head = 0, wide = 0.1, two = 0.9 },
+	lamppost = { amp = 0.5, knee = 0.45, lean = 0.04, sway = 0.08, arm = -0.2, arm2 = -0.35, fore = -0.4, wild = 0.3, limp = 0.1, head = 0.06, heavy = 0.08 },
 	angler = { amp = 0.55, knee = 0.65, lean = 0.08, sway = 0.12, arm = -0.3, arm2 = -0.7, fore = -0.6, wild = 0.25, limp = 0, head = 0.12, wide = 0.15 },
 	heap = { amp = 0.5, knee = 0.55, lean = 0.16, sway = 0.26, arm = -0.35, arm2 = -0.35, fore = -0.6, wild = 0.4, limp = 0, head = 0.1, wide = 0.45, heavy = 0.14 },
-	floaty = { amp = 0.58, knee = 0.8, lean = 0.2, sway = 0.16, arm = -1.0, arm2 = -0.6, fore = -0.4, wild = 0.35, limp = 0.2, head = 0.16 }, -- when the balloons are gone
+	floaty = { amp = 0.58, knee = 0.8, lean = 0.2, sway = 0.16, arm = -1.0, arm2 = -0.6, fore = -0.4, wild = 0.35, limp = 0.2, head = 0.16 }, -- see OWN
 }
 Animate.GAIT = GAIT
 
@@ -657,7 +657,7 @@ end
 function STYLE.gobbler(e: any, f: any, a: number, go: number, now: number, idle: number) -- shut, and as straight as a bin. Standing still it sits on the street, and now and then the lid goes up a little
 	P[HX], P[HY], P[HZ] = -(max(0, sin(idle * 0.6)) ^ 8) * 0.14 * (1 - go), 0, 0
 	P[BX], P[BY], P[BZ] = P[BX] * 0.5, 0, P[BZ] * 0.5 + sin(a * 1) * 0.03 * go
-	P[Y] -= (1 - go) * f.leg * 0.45
+	P[Y] -= (1 - go) * f.leg * 0.18 -- its wheels may not go into the street
 	P[ALZ], P[ARZ], P[JAW] = 0.06, 0.06, 0
 end
 function STYLE.lamppost(e: any, f: any, a: number, go: number, now: number, idle: number) -- stiff as a pole, and the lamp on top follows late
@@ -1547,6 +1547,16 @@ local function snapping(e: any, f: any, s: number, now: number) -- rears up on i
 	paw(f, P, ALX, G[3].out, G[3].up + wind * 0.55 * k, G[3].fwd + wind * 0.4 * k)
 	paw(f, P, ARX, -G[4].out, G[4].up + wind * 0.35 * k, G[4].fwd + wind * 0.2 * k)
 end
+OWN.lamppost = { -- so tall that a little is a lot: only the arms chop, one after the other
+	claw = function(e: any, f: any, s: number, now: number)
+		local k, q = f.reach, now * 4.2 + e.phase
+		local l, r = max(0, sin(q)), max(0, -sin(q))
+		to(ALX, -0.5 - l * 1.7, k) to(ARX, -0.5 - r * 1.7, k) to(FL, -0.35 - l * 0.4, k) to(FR, -0.35 - r * 0.4, k)
+		P[BX] += (0.07 + sin(q * 2) * 0.03) * k
+		P[BY] += sin(q) * 0.12 * k
+		P[HX] += 0.16 * k
+	end,
+}
 OWN.mutt = {
 	walk = gallop, claw = snapping, acts = {},
 	rise = function(e: any, f: any, u: number) -- digs itself out, nose first, and shakes off the soil
@@ -1610,10 +1620,23 @@ function ACTS.pounce(t: number, len: number, w: number, f: any) -- low at the fr
 end
 -- Under its balloons: no feet on the ground, everything dangles
 local HIGH = 2.3
+-- Without them it lies on its belly: its feet are not made to stand on. It drags itself along with its arms
+local function crawl(e: any, f: any, q: number, go: number)
+	rest(0.1)
+	local l, r = sin(q), sin(q + pi)
+	hip(0, 0.7 - f.leg, 0)
+	P[AIR] = 1
+	body(1.32, l * 0.16 * go, l * 0.1 * go)
+	head(-0.75 + sin(q * 2) * 0.06, l * -0.15 * go, sin(q * 0.5) * 0.12, 0.2)
+	arms(-2.35 - l * 0.6 * go, -2.35 - r * 0.6 * go, -0.25 - max(0, -l) * 0.5 * go, -0.25 - max(0, -r) * 0.5 * go, 0.3)
+	feet(-1.35 + l * 0.12 * go, -1.35 + r * 0.12 * go, 0.15 + max(0, r) * 0.15 * go, 0.15 + max(0, l) * 0.15 * go)
+end
 local function drift(e: any, f: any, p: any, s: number, now: number, dt: number, dash: boolean, again: boolean)
 	if burstYet(e, f) then
-		f.high = 0
-		return walk(e, f, p, s, now, dt, dash, again)
+		f.high, f.walks, f.L.on, f.R.on = 0, false, false, false
+		f.w = (f.w + abs(f.v) / s * dt * 0.16) % 1
+		crawl(e, f, f.w * TAU, clamp(abs(f.v) / 2, 0, 1))
+		return 0, 0
 	end
 	local P, S, q = P, f.S, now * 1.5 + e.phase
 	local go, slack = clamp(f.v / 8, -1, 1), loose(f)
@@ -1630,13 +1653,46 @@ local function drift(e: any, f: any, p: any, s: number, now: number, dt: number,
 end
 OWN.floaty = {
 	walk = drift,
+	claw = function(e: any, f: any, s: number, now: number) -- on the street it grabs at your ankles, from up there it only waves
+		local k, q = f.reach * (f.popped and 1 or 0.4), now * 7 + e.phase
+		P[ALX] += sin(q) * 0.35 * k
+		P[ARX] -= sin(q) * 0.35 * k
+		P[JAW] += abs(sin(q)) * 0.3 * k
+	end,
+	rise = function(e: any, f: any, u: number) -- the balloons come up first and pull it out
+		rest(0.05)
+		f.high = mix(-9.5, HIGH, ease(u) * (1 + bump(u - 0.6, 0.4) * 0.05))
+		hip(0, f.high, 0)
+		P[AIR] = 1
+		body(0.1, sin(u * 9) * 0.25 * (1 - u), sin(u * 12) * 0.12 * (1 - u))
+		head(0.1, 0, sin(u * 12) * -0.15 * (1 - u), 0.3)
+		arms(-2.85, -0.7 - (1 - u) * 1.4, -0.15, -0.9, 0.12)
+		feet(-0.1, 0.1, 0.1, 0.1)
+	end,
+	acts = {
+		dizzy = function(t: number, len: number, w: number, f: any, e: any) -- flat on its belly, and its head goes round
+			crawl(e, f, 0, 0)
+			local u, q = 1 - ease((t - len + 0.3) / 0.3), t * 6
+			P[HX] += cos(q) * 0.2 * u
+			P[HY] += sin(q) * 0.3 * u
+			P[HZ] += sin(q) * 0.4 * u
+			P[ALX] += 0.35 * u
+			P[Y] += bump(t - 0.1, 0.25) * 0.35
+		end,
+	},
 	dance = function(e: any, f: any, b: number)
+		if burstYet(e, f) then -- lying down: beats the street with its hands
+			crawl(e, f, 0, 0)
+			P[ALX] -= max(0, sin(b)) * 0.5
+			P[ARX] -= max(0, -sin(b)) * 0.5
+			P[HZ] += sin(b) * 0.3
+			return
+		end
 		local list = SUITS.floaty
 		DANCES[list[(e.id or 0) % #list + 1]](b)
-		if not burstYet(e, f) then -- up there as well
-			P[Y] += HIGH
-			P[AIR] = 1
-		end
+		P[Y] += HIGH -- up there as well
+		P[AIR] = 1
+		feet(sin(b) * 0.3, -sin(b) * 0.3, 0.15 + max(0, sin(b)) * 0.3, 0.15 + max(0, -sin(b)) * 0.3)
 	end,
 }
 

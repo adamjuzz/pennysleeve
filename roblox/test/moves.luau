@@ -32,7 +32,7 @@ for ri, r in rows do
 	local len = act and act + math.min(1.6, Animate.LINGER[move]) + 0.15 or fall and (big and 1.7 or 0.78) or LEN[move]
 	local sp = D.FOES[kind] and D.FOES[kind].sp or 18
 	local start = move == "rise" and 0 or 1.2 -- time to get going first
-	local e = { m = m, kind = kind, id = id, phase = id * 1.7, born = move == "rise" and 0 or -9, v = 0, gone = 0, bank = 0, x = 0, z = 0, rot = 0, a = 0 }
+	local e = { m = m, kind = kind, id = id, phase = id * 1.7, hp = move == "dizzy" and 40 or 100, born = move == "rise" and 0 or -9, v = 0, gone = 0, bank = 0, x = 0, z = 0, rot = 0, a = 0 }
 	local now, c, d = 0, 0, nil
 	while c < COLS do
 		local dt = 1 / 60

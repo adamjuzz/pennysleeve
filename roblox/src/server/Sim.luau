@@ -3197,7 +3197,7 @@ function ODD.floaty(self, e, p, d, a, dt, sp, lure)
 	if stars(e, dt) then
 		return 0, e.rot
 	elseif not e.fly then
-		return sp, a
+		return sp * 0.75, a -- crawls
 	end
 	e.bite = 0.3 -- up there it cannot reach you
 	e.act -= dt
