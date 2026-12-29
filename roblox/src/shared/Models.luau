@@ -43,18 +43,20 @@ local function rag(c, x, top, z, w, h, d, side, up, g)
 	return { "wedge", c, x, up and top + h / 2 or top - h / 2, z, d, h, w, { ry = R * side, rx = up and 0 or math.pi, g = g } }
 end
 
--- One zombie. c: skin, shirt, pants, and
---   shoe, eye, sleeve (colours), bare: no shoe on one foot, ribs: a hole in the shirt, hem = false: no torn edge
---   arms: how the left and the right one are held ("reach", "hang", "low", "up"), arm: how thick they are
+-- One zombie, the simple version of tools/figs/NAME.py. c: skin, shirt, pants, and
+--   hip, top: how high the legs and the shoulders end. lean: how far the chest hangs forward. round = true: one fat ball for a body
+--   shoe, shoe2 (the right one), bare: no shoe on the right foot, shorts: bare legs under them, leg: how thick the legs are
+--   sleeve, fore, glove (colours of the upper arm, the lower arm and the hand). right: another sleeve, fore, glove or arm for the right side
+--   arms: how the left and the right one are held ("reach", "hang", "low", "up"), arm: how thick they are, hold: pieces in the left and the right hand
 --   head, hx, hy, hz: how big the head is and where. hat: pieces measured from the middle of the head
 --   crowd: there are dozens of these at a time, so a tooth less
---   face = false: no mouth, eyes = false: no eyes. big: a boss, with more teeth, claws and cloth
+--   face = false: no mouth, eyes = false: no eyes, look = false: no pupils. big: a boss, with more teeth and claws
 -- fat: how wide the body is. extra: more pieces
-local POSES = {
-	reach = { { 0.12, 2.95, 0.75 }, { 0.0, 3.0, 1.95 }, { -0.15, 2.7, 2.65 } },
-	hang = { { 0.22, 2.75, 0.3 }, { 0.3, 1.65, 0.75 }, { 0.12, 0.9, 1.0 } },
-	low = { { 0.25, 2.7, 0.35 }, { 0.1, 1.95, 1.35 }, { -0.1, 1.5, 1.95 } },
-	up = { { 0.35, 3.5, 0.55 }, { 0.4, 4.7, 0.85 }, { 0.2, 5.4, 1.15 } },
+local POSES = { -- elbow, wrist and finger tips, from the shoulder
+	reach = { { 0.12, -0.95, 0.6 }, { 0.0, -0.9, 1.8 }, { -0.12, -1.2, 2.5 } },
+	hang = { { 0.2, -1.2, 0.1 }, { 0.28, -2.2, 0.5 }, { 0.14, -2.95, 0.75 } },
+	low = { { 0.22, -1.15, 0.2 }, { 0.12, -1.9, 1.15 }, { -0.05, -2.4, 1.75 } },
+	up = { { 0.75, 0.55, 0.3 }, { 0.95, 1.95, 0.5 }, { 0.8, 2.85, 0.8 } },
 }
 local function zombie(c, fat, extra)
 	local f, skin, shirt, big = fat or 1, c.skin, c.shirt, c.big
@@ -65,83 +67,81 @@ local function zombie(c, fat, extra)
 		table.insert(m, q)
 		return q
 	end
-	-- a bent back: the chest hangs over the belly, one shoulder lower than the other
-	local deep = 0.75 + f * 0.3
-	add({ "box", dim(shirt, 0.82), 0, 2.4, -0.12, 1.3 * f, 1.25, 0.95 * deep, { rx = 0.1 } })
-	add({ "box", shirt, 0.04, 3.35, 0.02, 1.72 * f, 1.35, 1.15 * deep, { rx = 0.38, rz = 0.07 } })
-	if c.hem ~= false then
-		local low = dim(shirt, 0.66)
-		add(rag(low, 0.34 * f, 1.95, 0, 0.68 * f, 0.85, 1.0 * deep, 1))
-		if not c.ribs or big then
-			add(rag(low, -0.34 * f, 1.95, 0, 0.7 * f, 0.55, 1.02 * deep, -1))
-		end
+	-- a bent back: the chest hangs over the belly
+	local deep, hip, top, lean = 0.75 + f * 0.3, c.hip or 2.2, c.top or 4, c.lean or 0.15
+	local span = top - hip
+	if c.round then
+		add({ "ball", shirt, 0, hip + span * 0.42, lean * 0.6, 2.05 * f, span * 1.5, 1.7 * f, { rx = 0.12 } })
+	else
+		add({ "box", c.belly or dim(shirt, 0.84), 0, hip + span * 0.22, 0, 1.4 * f, span * 0.65, 0.95 * deep, { rx = lean * 0.4 } })
+		add({ "box", shirt, 0, hip + span * 0.72, lean, 1.75 * f, span * 0.64, 1.12 * deep, { rx = 0.1 + lean * 0.5, rz = 0.05 } })
 	end
-	if c.ribs then -- the shirt is torn open
-		local x, z = -0.36 * f, 0.62 * deep
-		add({ "box", dim(skin, 0.34), x, 3.02, z - 0.12, 0.72 * f, 0.95, 0.3, { rx = 0.3, rz = 0.2 } })
-		for i = 0, 1 do
-			add({ "box", "e6dcb8", x, 3.24 - i * 0.36, z + 0.02 - i * 0.1, 0.62 * f, 0.14, 0.3, { rx = 0.3, rz = 0.28 } })
-		end
-	end
-	-- the head: square bones, a heavy brow and a jaw that hangs open
-	local k, hx, hy, hz = c.head or 1, c.hx or 0.06, (c.hy or 4.6) - 0.16, c.hz or 0.72
+	-- the head: square bones, bulging eyes and a wide mouth full of teeth
+	local k, hx, hy, hz = c.head or 1.15, c.hx or 0, c.hy or 4.7, c.hz or 0.9
 	local function face(q)
 		q[3], q[4], q[5] = hx + q[3] * k, hy + q[4] * k, hz + q[5] * k
 		q[6], q[7], q[8] = q[6] * k, q[7] * k, q[8] * k
 		return add(q)
 	end
-	local both = {}
-	face({ "box", skin, 0, 0.08, -0.05, 1.3, 1.0, 1.2, { rx = 0.08, rz = -0.05 } })
+	face({ "box", skin, 0, 0.08, -0.05, 1.3, 1.0, 1.2, { rx = 0.08 } })
 	if c.eyes ~= false then
-		flip(both, { "box", dim(skin, 0.5), 0.34, 0.24, 0.56, 0.68, 0.24, 0.34, { rz = 0.38, g = "body" } })
-		flip(both, { "box", c.eye or "ffdf3a", 0.33, 0.02, 0.57, 0.32, 0.22, 0.12, { rz = 0.3, neon = true, g = "body" } })
+		for i, x in { 0.32, -0.32 } do -- one eye is bigger than the other
+			local r = i == 1 and 0.42 or 0.52
+			face({ "ball", c.eye or "ffe14a", x, 0.12, 0.56, r, r, 0.36 })
+			if c.look ~= false then
+				face({ "ball", c.look or "2a1a3a", x * 0.86, 0.1, 0.72, 0.17, 0.2, 0.1 })
+			end
+		end
 	end
 	if c.face ~= false then
-		face({ "box", dim(skin, 0.3), 0.02, -0.48, 0.0, 1.02, 0.34, 1.02 })
-		face({ "box", dim(skin, 0.8), 0.06, -0.78, 0.1, 1.08, 0.36, 1.14, { rx = 0.16, rz = 0.08 } })
-		face(rag("f4ecd0", big and 0.16 or 0.3, -0.36, 0.5, 0.26, 0.34, 0.16, 1))
+		face({ "box", "3a1430", 0, -0.46, 0.02, 1.08, 0.36, 1.1 })
+		face({ "box", "fff6dc", 0, -0.35, 0.56, 0.8, 0.14, 0.1 })
+		face({ "box", dim(skin, 0.86), 0, -0.74, 0.06, 1.12, 0.26, 1.16, { rx = 0.12 } })
 		if not c.crowd then
-			face(rag("f4ecd0", big and -0.42 or -0.26, -0.62, 0.62, 0.26, big and 0.4 or 0.3, 0.16, -1, true))
+			face(rag("fff6dc", -0.3, -0.62, 0.62, 0.24, 0.32, 0.14, -1, true))
 		end
 		if big then
-			face(rag("f4ecd0", -0.14, -0.36, 0.5, 0.24, 0.26, 0.16, -1))
-			face(rag("f4ecd0", 0.46, -0.62, 0.62, 0.3, 0.52, 0.16, 1, true))
+			face(rag("fff6dc", 0.34, -0.62, 0.62, 0.26, 0.42, 0.14, 1, true))
 		end
-	end
-	for _, q in both do
-		q[9].g = "body"
-		face(q)
 	end
 	for _, q in c.hat or {} do
 		face(q)
 	end
 	-- long arms, each held in its own way
-	local thick = c.arm or 1
 	for i, how in c.arms or { "reach", "hang" } do
-		local s, g, p = i == 1 and 1 or -1, i == 1 and "arm" or "arm2", POSES[how]
-		local x0 = 0.98 * f + (thick - 1) * 0.2
+		local own = i == 2 and c.right or {}
+		local thick = own.arm or c.arm or 1
+		local s, g, p, long = i == 1 and 1 or -1, i == 1 and "arm" or "arm2", POSES[how], top / 4
+		local x0, y0, z0 = 0.95 * f + (thick - 1) * 0.3, top - 0.15, lean
 		local function at(q)
-			return { s * (x0 + q[1]), q[2], q[3] }
+			return { s * (x0 + q[1]), y0 + q[2] * long, z0 + q[3] * long }
 		end
 		local elbow, wrist, tip = at(p[1]), at(p[2]), at(p[3])
-		local up = c.sleeve or dim(shirt, 0.9)
-		add(limb("box", up, { s * (x0 - 0.1), i == 1 and 3.95 or 3.8, 0.15 }, elbow, 0.62 * thick, 0.66 * thick, g))
-		add(limb("box", c.glove or skin, elbow, wrist, 0.42 * thick, 0.44 * thick, g))
-		local claw = dim(c.glove or skin, 0.62)
+		local fore = own.fore or c.fore or skin
+		local hand = own.glove or c.glove or dim(fore, 0.84)
+		add(limb(c.puff and "ball" or "box", own.sleeve or c.sleeve or dim(shirt, 0.92), { s * (x0 - 0.1), y0 + (c.puff and 0.35 or 0.1), z0 - 0.05 }, elbow, (c.puff and 0.95 or 0.64) * thick, (c.puff and 0.95 or 0.68) * thick, g))
+		add(limb("box", fore, elbow, wrist, 0.44 * thick, 0.46 * thick, g))
 		if big then
-			add(spike(claw, { wrist[1] + 0.2 * thick, wrist[2], wrist[3] }, { tip[1] + 0.3 * thick, tip[2], tip[3] }, 0.24 * thick, 0.44 * thick, g))
-			add(spike(claw, { wrist[1] - 0.2 * thick, wrist[2], wrist[3] }, { tip[1] - 0.2 * thick, tip[2], tip[3] }, 0.24 * thick, 0.44 * thick, g))
+			add(spike(hand, { wrist[1] + 0.2 * thick, wrist[2], wrist[3] }, { tip[1] + 0.3 * thick, tip[2], tip[3] }, 0.3 * thick, 0.5 * thick, g))
+			add(spike(hand, { wrist[1] - 0.2 * thick, wrist[2], wrist[3] }, { tip[1] - 0.2 * thick, tip[2], tip[3] }, 0.3 * thick, 0.5 * thick, g))
 		else
-			add(spike(claw, wrist, tip, 0.52 * thick, 0.42 * thick, g))
+			add(spike(hand, wrist, tip, 0.58 * thick, 0.46 * thick, g))
+		end
+		for _, q in c.hold and c.hold[i] or {} do -- measured from the wrist
+			q[3], q[4], q[5] = wrist[1] + q[3], wrist[2] + q[4], wrist[3] + q[5]
+			add(q, g)
 		end
 	end
-	-- legs: one bent, one dragging
-	local wide = 0.62 * (0.6 + f * 0.4)
-	add(limb("box", c.pants, { 0.4 * f, 2.05, -0.1 }, { 0.5 * f, 0.3, 0.12 }, wide, wide * 1.05, "leg"))
-	add(limb("box", dim(c.pants, 0.82), { -0.4 * f, 2.05, -0.1 }, { -0.52 * f, 0.3, -0.18 }, wide, wide, "leg2"))
-	local shoe = c.shoe or "3a3040"
-	add({ "box", shoe, 0.5 * f, 0.24, 0.3, wide * 1.2, 0.48, 1.15, { ry = 0.15, g = "leg" } })
-	add({ "box", c.bare and dim(skin, 0.85) or shoe, -0.53 * f, c.bare and 0.17 or 0.24, 0.05, wide * (c.bare and 1 or 1.2), c.bare and 0.34 or 0.48, 1.15, { ry = -0.4, g = "leg2" } })
+	-- legs
+	local wide = 0.62 * (0.6 + f * 0.4) * (c.leg or 1)
+	local shoe, x = c.shoe or "6b4a35", 0.42 * f
+	add(limb("box", c.shorts and skin or c.pants, { x, hip + 0.1, 0 }, { x * 1.12, 0.3, 0.1 }, wide, wide * 1.05, "leg"))
+	add(limb("box", dim(c.shorts and skin or c.pants, 0.88), { -x, hip + 0.1, 0 }, { -x * 1.12, 0.3, -0.12 }, wide, wide, "leg2"))
+	if c.shorts then
+		add({ "box", c.shorts, 0, hip - 0.12, 0, 1.45 * f, 0.85, 1.02 * deep })
+	end
+	add({ "box", shoe, x * 1.15, 0.26, 0.32, math.max(wide * 1.25, 0.62), 0.52, 1.25, { ry = 0.12, g = "leg" } })
+	add({ "box", c.bare and dim(skin, 0.9) or c.shoe2 or shoe, -x * 1.18, c.bare and 0.17 or 0.26, 0.1, math.max(wide * 1.25, 0.62), c.bare and 0.34 or 0.52, 1.25, { ry = -0.25, g = "leg2" } })
 	for _, q in extra or {} do
 		add(q)
 	end
@@ -149,256 +149,231 @@ local function zombie(c, fat, extra)
 end
 
 local S = {}
--- The neighbour: office shirt, a tie gone sideways, spiky hair
-S.walker = zombie({ crowd = true, skin = "7fae56", shirt = "4a6f9e", pants = "3b3a52", bare = true, ribs = true, hat = {
-	{ "wedge", "2c2638", 0, 0.68, -0.15, 1.36, 0.36, 1.2, { ry = math.pi } }, { "wedge", "2c2638", -0.3, 0.8, 0.1, 0.4, 0.6, 0.6, { rx = -0.3 } },
-} }, 1, { { "box", "a83a30", 0.22, 2.95, 0.72, 0.28, 1.15, 0.1, { rx = 0.25, rz = 0.22 } } })
--- The tourist: straw hat, camera
-S.walker2 = zombie({ crowd = true, skin = "93a552", shirt = "b8593a", pants = "a3926c", shoe = "5e3f2c", arms = { "low", "reach" }, hat = {
-	{ "cyl", "c9a860", 0, 0.56, -0.05, 2.2, 0.14, 2.1, { rx = -0.05, rz = 0.06 } }, { "box", "d3b46c", 0.02, 0.8, -0.05, 1.36, 0.5, 1.28, { rx = -0.05, rz = 0.06 } },
-} }, 1.1, { { "box", "25202e", 0.1, 2.75, 0.75, 0.75, 0.5, 0.4, { rz = -0.12 } }, { "box", "7fc4d8", 0.12, 2.75, 0.98, 0.28, 0.28, 0.12, { rz = -0.12 } } })
--- The gardener: dungarees, a grey beard, a trowel
-S.walker3 = zombie({ crowd = true, skin = "6f9a5c", shirt = "a59c86", pants = "3f606a", shoe = "8c3b2c", arms = { "hang", "reach" }, hem = false, hat = {
-	{ "cyl", "b89a58", 0, 0.56, -0.05, 2.05, 0.14, 2.0, { rx = 0.1 } }, { "box", "c2a562", 0, 0.78, -0.05, 1.34, 0.44, 1.26, { rx = 0.1 } },
-	rag("aeb0b4", 0.2, -0.85, 0.58, 0.5, 0.85, 0.3, 1), rag("9a9ca2", -0.22, -0.85, 0.58, 0.5, 0.6, 0.3, -1),
-} }, 1, { { "box", "3f606a", 0, 2.7, 0.35, 1.25, 1.5, 0.6, { rx = 0.25 } }, limb("wedge", "8f9aa4", { -1.05, 2.7, 2.2 }, { -1.05, 2.9, 3.4 }, 0.42, 0.2, "arm2") })
--- The one who froze: wool hat, scarf, mittens
-S.walker4 = zombie({ crowd = true, skin = "7fae9e", shirt = "8a2a44", pants = "3e4866", shoe = "5a4032", glove = "3f6a9a", eye = "bff4ff", arms = { "reach", "low" }, hat = {
-	{ "box", "3f6a9a", 0, 0.62, -0.08, 1.42, 0.6, 1.35, { rx = -0.1, rz = -0.08 } }, { "box", "d9d4c8", 0, 0.38, -0.02, 1.5, 0.24, 1.45, { rx = -0.05 } }, { "box", "d9d4c8", 0.1, 1.05, -0.15, 0.42, 0.4, 0.42, { ry = 0.6, rz = 0.5 } },
-} }, 1.1, { { "box", "c08f2a", 0.05, 3.72, 0.5, 1.5, 0.36, 1.35, { rx = 0.3, rz = 0.1 } }, { "box", "a87a20", 0.5, 2.95, 0.85, 0.42, 1.2, 0.16, { rx = 0.2, rz = 0.18 } } })
--- The jogger: thin, bent far forward, a whip of red hair
-S.runner = zombie({ crowd = true, skin = "9ab350", shirt = "b8465a", pants = "2e3f6a", shoe = "d8d2c4", arm = 0.8, sleeve = "8ba449", ribs = true, hz = 0.95, hy = 4.45, arms = { "low", "reach" }, hat = {
-	{ "box", "3f8c9a", 0, 0.42, -0.04, 1.4, 0.22, 1.32, { rx = -0.05 } }, { "wedge", "a83e22", 0, 0.72, -0.15, 1.2, 0.42, 1.1, { ry = math.pi } }, limb("wedge", "a83e22", { 0.1, 0.55, -0.6 }, { 0.35, -0.35, -1.7 }, 0.45, 0.5),
-} }, 0.8)
--- The skater: helmet with a crest, knee pads
-S.runner2 = zombie({ crowd = true, skin = "a8ac48", shirt = "2c7a6a", pants = "463c70", shoe = "a8465a", arm = 0.8, eye = "ff9a3a", hz = 0.95, hy = 4.45, arms = { "reach", "low" }, hat = {
-	{ "box", "c99a24", 0, 0.58, -0.08, 1.5, 0.62, 1.5, { rx = -0.08 } }, { "wedge", "a83a2c", 0, 1.02, -0.2, 0.26, 0.34, 1.4, { ry = math.pi } },
-} }, 0.82, { { "box", "25202e", 0.44, 1.3, 0.32, 0.6, 0.5, 0.3, { rx = -0.1, g = "leg" } }, { "box", "25202e", -0.44, 1.3, 0.2, 0.6, 0.5, 0.3, { rx = 0.1, g = "leg2" } } })
--- The delivery boy: cap, a square bag on his back
-S.runner3 = zombie({ crowd = true, skin = "7da354", shirt = "c2742a", pants = "2b2536", shoe = "cfc8ba", arm = 0.8, bare = true, hz = 0.95, hy = 4.45, arms = { "low", "low" }, hat = {
-	{ "box", "3a9ab0", 0, 0.6, -0.1, 1.42, 0.4, 1.3, { rx = -0.06 } }, { "box", "2a7488", 0.12, 0.46, 0.75, 1.1, 0.12, 0.7, { rx = 0.12, ry = 0.2 } },
-} }, 0.82, { { "box", "2c8a80", -0.05, 3.3, -1.15, 1.7, 1.7, 1.3, { rx = 0.25, rz = 0.1 } }, { "box", "d9d4c8", -0.12, 4.15, -0.95, 1.76, 0.2, 1.36, { rx = 0.25, rz = 0.1 } } })
--- The mover: a wall with a small sunken head, tusks and spiked cuffs
-S.brute = zombie({ skin = "4f8a58", shirt = "b87a2c", pants = "463a68", shoe = "2b2434", hem = false, arm = 1.75, head = 0.9, hy = 4.35, hz = 1.0, arms = { "low", "hang" }, sleeve = "b87a2c", hat = {
-	{ "wedge", "221b2c", 0, 0.8, -0.1, 0.3, 0.5, 0.8, { ry = math.pi } },
+-- The neighbour: blue shirt, a red tie, spiky purple hair, one shoe
+S.walker = zombie({ crowd = true, skin = "8fd04a", shirt = "3f7fd6", pants = "4a4668", bare = true, head = 1.25, hy = 4.75, hz = 0.95, hat = {
+	{ "box", "4a3a78", 0, 0.62, -0.12, 1.38, 0.34, 1.25, { rx = -0.06 } }, { "box", "4a3a78", 0, 0.2, -0.52, 1.4, 0.8, 0.45 },
+	{ "wedge", "5b4791", -0.35, 0.92, 0.05, 0.36, 0.4, 0.7, { ry = math.pi, rz = 0.2 } }, { "wedge", "5b4791", 0.3, 0.95, -0.15, 0.36, 0.45, 0.7, { ry = math.pi, rz = -0.2 } },
+} }, 1.1, { { "box", "2b1f3a", 0.05, 3.45, 0.72, 0.6, 1.1, 0.12, { rx = 0.17 } }, { "box", "e23b3b", 0.08, 3.25, 0.78, 0.26, 1.2, 0.12, { rx = 0.17, rz = 0.12 } } })
+-- The tourist: fat, yellow, a pink flower shirt, straw hat, camera
+S.walker2 = zombie({ crowd = true, round = true, skin = "f4e53e", shirt = "f2486e", pants = "f4e53e", shorts = "25a7b8", shoe = "d8c62e", bare = true, hip = 1.8, top = 3.75, hy = 4.45, hz = 0.75, arms = { "low", "reach" }, hat = {
+	{ "cyl", "fff2c4", 0, 0.62, -0.05, 2.0, 0.14, 1.95, { rx = -0.06 } }, { "cyl", "fff2c4", 0, 0.88, -0.08, 1.25, 0.5, 1.2, { rx = -0.06 } }, { "cyl", "25a7b8", 0, 0.72, -0.07, 1.3, 0.16, 1.25, { rx = -0.06 } },
+} }, 1.35, { { "box", "3a3550", 0, 2.75, 1.3, 0.72, 0.5, 0.4, { rx = -0.15 } }, { "ball", "46d9ff", 0, 2.75, 1.52, 0.34, 0.34, 0.2 }, { "box", "fff2c4", 0.62, 3.15, 1.05, 0.42, 0.42, 0.16, { rx = -0.3, ry = 0.5, rz = 0.4 } }, { "box", "ffc22e", -0.72, 2.5, 1.0, 0.42, 0.42, 0.16, { ry = -0.6, rz = 0.9 } } })
+-- The gardener: thin, orange, blue dungarees, a green hat, a white beard, a fork
+S.walker3 = zombie({ crowd = true, skin = "ffa347", shirt = "fff0cf", belly = "2f6fae", pants = "2f6fae", shoe = "e0483a", bare = true, hip = 2.4, top = 4.15, lean = 0.4, arm = 0.8, hy = 4.8, hz = 1.35, head = 1.1, arms = { "hang", "low" }, hat = {
+	{ "cyl", "8fbf3a", 0, 0.6, -0.05, 1.75, 0.14, 1.7, { rx = 0.05 } }, limb("wedge", "9ccc42", { 0, 0.6, -0.05 }, { 0.1, 1.45, -0.25 }, 1.1, 1.1),
+	rag("f4f2ff", 0.17, -0.8, 0.55, 0.4, 0.95, 0.3, 1), rag("f4f2ff", -0.17, -0.8, 0.55, 0.4, 0.7, 0.3, -1),
+}, hold = { nil, { { "cyl", "9a5a30", 0, -0.2, 0.7, 0.16, 2.9, 0.16, { rx = R } }, { "box", "c3cfe2", 0, -0.2, 2.45, 0.85, 0.12, 0.8 } } } }, 0.85, { { "box", "2f6fae", 0, 3.45, 0.62, 0.95, 1.0, 0.45, { rx = 0.3 } } })
+-- The one who froze: light blue, a big striped wool hat, a yellow scarf, a red jumper
+S.walker4 = zombie({ crowd = true, skin = "7ed8f7", shirt = "c92a4e", pants = "4b3f8f", shoe = "f4efe6", hip = 1.7, top = 3.7, head = 1.3, hy = 4.3, hz = 0.85, look = "2a48c9", arms = { "low", "reach" }, puff = true, right = { glove = "7ed8f7" }, glove = "ffc22e", hat = {
+	{ "ball", "2f66d8", 0, 0.68, -0.08, 1.75, 1.35, 1.65 }, { "cyl", "f4f6ff", 0, 0.5, -0.05, 1.8, 0.28, 1.7, { rx = -0.06 } }, { "cyl", "f4f6ff", 0, 0.98, -0.08, 1.5, 0.16, 1.42 }, { "ball", "ffd24a", 0, 1.42, -0.1, 0.46, 0.46, 0.46 },
+} }, 1.45, { { "cyl", "ffb82b", 0, 3.6, 0.35, 2.1, 0.45, 1.75, { rx = 0.25 } }, { "box", "ffb82b", 0.45, 2.75, 0.98, 0.5, 1.5, 0.18, { rx = 0.1, rz = 0.06 } }, { "box", "fff3dc", 0, 2.6, 0.2, 2.62, 0.22, 1.4, { rx = 0.1 } } })
+-- The jogger: thin, mint green, red vest, yellow shorts, a flame of orange hair
+S.runner = zombie({ crowd = true, skin = "40e8b6", shirt = "ff3d5e", pants = "40e8b6", shorts = "ffd02e", shoe = "ffffff", sleeve = "36d2a4", hip = 2.4, top = 4, arm = 0.7, leg = 0.85, look = "7a1dc3", hy = 4.8, hz = 1.0, head = 1.1, arms = { "low", "reach" }, hat = {
+	{ "box", "ffffff", 0, 0.46, -0.04, 1.38, 0.22, 1.28 }, { "wedge", "ff7a1f", 0, 0.85, 0.15, 0.34, 0.6, 0.8, { ry = math.pi } }, { "wedge", "ff5a1f", 0, 0.9, -0.42, 0.34, 0.75, 0.8, { ry = math.pi } }, limb("wedge", "ffffff", { 0.35, 0.42, -0.6 }, { 0.7, 0.3, -1.4 }, 0.26, 0.12),
+} }, 0.78, { { "box", "ffffff", 0, 3.35, 0.78, 0.7, 0.55, 0.1, { rx = 0.17 } }, { "box", "2f6df0", 0.03, 3.35, 0.83, 0.16, 0.36, 0.08, { rx = 0.17, rz = -0.4 } } })
+-- The skater: pink, a yellow helmet with a red crest, a board on his back
+S.runner2 = zombie({ crowd = true, skin = "ff7fae", shirt = "27c0c9", pants = "5b3fb0", shoe = "ffd52e", hip = 2.1, top = 3.75, lean = 0.4, look = "3a2ac9", hy = 4.0, hz = 1.35, arms = { "reach", "low" }, hat = {
+	{ "ball", "ffd52e", 0, 0.55, -0.08, 1.55, 1.15, 1.6 }, { "cyl", "fff6e6", 0, 0.42, -0.05, 1.6, 0.16, 1.62 }, { "wedge", "f0353f", 0, 1.1, -0.1, 0.24, 0.5, 1.3, { ry = math.pi } },
+} }, 0.95, { { "box", "ff7a1f", -0.1, 3.15, -0.85, 0.62, 2.3, 0.14, { rx = 0.2, rz = -0.5 } }, { "cyl", "ffffff", 0.35, 3.95, -1.05, 0.3, 0.8, 0.3, { rz = R - 0.5 } }, { "cyl", "ffffff", -0.5, 2.35, -0.85, 0.3, 0.8, 0.3, { rz = R - 0.5 } } })
+-- The delivery boy: lilac, a red cap, an open teal box as big as himself
+S.runner3 = zombie({ crowd = true, skin = "8b93ff", shirt = "ff8a24", pants = "38305e", shoe = "ffffff", hip = 2.4, top = 3.9, lean = 0.35, arm = 0.75, hy = 4.55, hz = 1.5, head = 1.1, arms = { "low", "low" }, hat = {
+	{ "ball", "ee3b3b", 0, 0.52, -0.12, 1.45, 0.95, 1.45 }, { "box", "ffffff", 0, 0.5, 0.75, 1.1, 0.12, 0.6, { rx = -0.25 } },
+} }, 0.85, { { "box", "13bfae", 0, 3.95, -0.95, 1.95, 1.8, 1.3, { rx = 0.2 } }, { "box", "ffffff", 0, 4.88, -0.76, 2.02, 0.2, 1.38, { rx = 0.2 } }, { "box", "ffffff", 0, 5.65, -1.5, 2.0, 1.5, 0.14, { rx = -0.3 } }, { "box", "ffc93c", 0, 3.75, -0.98, 2.0, 0.24, 1.35, { rx = 0.2 } }, { "box", "ffd68a", 0.15, 5.05, -0.7, 1.1, 0.25, 0.9, { rx = 0.2, ry = 0.3 } } })
+-- The mover: a green wall with a small sunken head, a dented yellow hat, an orange vest, bones out of his back
+S.brute = zombie({ skin = "5cbf8a", shirt = "e8842c", belly = "5cbf8a", pants = "54607e", shoe = "8a5a34", sleeve = "5cbf8a", puff = true, hip = 2.1, top = 4.4, lean = 0.3, arm = 1.5, hy = 4.25, hz = 1.55, arms = { "low", "hang" }, hat = {
+	{ "ball", "ffd23c", 0, 0.62, -0.1, 1.5, 0.8, 1.6, { rx = -0.1 } },
 } }, 1.75, {
-	{ "box", "463a68", 0, 2.55, 0.3, 1.9, 1.3, 1.25, { rx = 0.12 } }, { "box", "463a68", 0.62, 3.6, 0.35, 0.34, 1.2, 1.3, { rx = 0.38 } }, { "box", "463a68", -0.62, 3.55, 0.35, 0.34, 1.2, 1.3, { rx = 0.38 } },
-	{ "box", "3f7048", -0.2, 4.1, -0.45, 2.1, 0.8, 0.9, { rx = 0.5, rz = 0.12 } },
-	{ "box", "221b2c", 2.0, 2.3, 0.95, 0.92, 0.36, 0.92, { rx = 0.95, g = "arm" } }, { "box", "221b2c", -2.1, 2.1, 0.6, 0.92, 0.36, 0.92, { rx = 0.4, g = "arm2" } },
+	{ "box", "fff27a", 0, 3.55, 0.25, 3.15, 0.2, 1.52, { rx = 0.25 } }, { "ball", "5cbf8a", 0, 4.6, -0.1, 2.3, 1.3, 1.6 },
+	spike("fff1d8", { 0.7, 4.7, -0.5 }, { 1.0, 5.6, -0.8 }, 0.35, 0.35), spike("fff1d8", { -0.1, 4.9, -0.6 }, { -0.1, 5.8, -0.9 }, 0.35, 0.35), spike("fff1d8", { -0.9, 4.6, -0.5 }, { -1.2, 5.4, -0.8 }, 0.35, 0.35),
+	{ "box", "5cbf8a", 0, 3.6, 0.95, 0.95, 1.5, 0.3, { rx = 0.25 } },
 })
--- The spitter: a raincoat, a swollen glowing throat, crusted lumps
-S.spitter = zombie({ skin = "8d6aa4", shirt = "2f7568", pants = "41305a", shoe = "a8842a", face = false, eye = "e6ff5a", arms = { "low", "hang" }, hat = {
-	{ "box", "b4e04a", 0, -0.62, 0.22, 1.35, 0.85, 1.2, { rx = 0.2, neon = true } }, { "box", "4a3560", 0, -0.22, 0.62, 0.5, 0.3, 0.4 },
-	{ "box", "9ac23e", 0.35, 0.68, -0.1, 0.55, 0.5, 0.55, { ry = 0.5, rz = 0.4 } }, { "box", "9ac23e", -0.3, 0.72, 0.1, 0.42, 0.42, 0.42, { ry = 0.9, rx = 0.5 } }, { "box", "86ab34", -0.15, 0.55, -0.55, 0.6, 0.6, 0.5, { ry = 0.3, rz = 0.7 } },
-	{ "wedge", "9ad032", 0.2, -1.3, 0.72, 0.24, 0.7, 0.16, { rx = math.pi } },
-} }, 1.1, { rag("24594f", 0.8, 2.3, -0.1, 0.5, 1.3, 1.1, 1), rag("24594f", -0.8, 2.3, -0.1, 0.5, 1.0, 1.1, -1) })
--- The bomber: strapped in fireworks, arms up, a pot with a fuse on his head
-S.bomber = zombie({ skin = "b89a48", shirt = "8f2f28", pants = "37304a", hem = false, arms = { "up", "up" }, eye = "ffb02a", hat = {
-	{ "box", "343c4c", 0, 0.68, -0.06, 1.4, 0.62, 1.32, { rz = 0.08 } }, { "box", "ffd23e", 0.12, 1.3, -0.05, 0.36, 0.36, 0.36, { neon = true, rz = 0.6, ry = 0.5 } },
-} }, 1.05, {
-	{ "box", "c98f22", 0.55, 2.7, 0.62, 0.42, 1.4, 0.42, { rx = 0.15, rz = -0.1 } }, { "box", "b83a2e", 0, 2.65, 0.68, 0.42, 1.5, 0.42, { rx = 0.15 } },
-	{ "box", "b83a2e", 0.4, 3.0, -0.85, 0.5, 1.7, 0.5, { rx = 0.3, rz = -0.15 } }, { "box", "25202e", 0, 2.45, 0.05, 1.6, 0.2, 1.75, { rz = 0.06 } },
+-- The spitter: purple, a long teal coat, a swollen throat and belly full of green slime
+S.spitter = zombie({ skin = "b667ea", shirt = "167f9c", pants = "4b2f78", shoe = "ffc22e", hip = 1.9, top = 3.75, eye = "f4ff5a", look = "e0403a", fore = "b667ea", hy = 4.6, hz = 1.0, arms = { "low", "hang" }, hat = {
+	{ "cyl", "c6ff2e", 0.3, 0.78, -0.05, 0.3, 0.5, 0.3, { rz = -0.2 } }, { "cyl", "c6ff2e", -0.25, 0.75, 0.05, 0.36, 0.45, 0.36, { rz = 0.2 } }, limb("wedge", "c6ff2e", { 0.15, -0.6, 0.7 }, { 0.2, -1.6, 0.75 }, 0.28, 0.16),
+} }, 1.15, { { "ball", "c6ff2e", 0, 2.95, 0.62, 1.7, 2.2, 1.35, { neon = true } }, { "box", "167f9c", 0, 2.0, -0.4, 1.9, 1.7, 0.4, { rx = 0.12 } }, { "ball", "c6ff2e", 0.4, 3.3, -0.6, 0.6, 0.6, 0.35, { neon = true } }, { "ball", "c6ff2e", -0.4, 2.5, -0.6, 0.5, 0.5, 0.35, { neon = true } } })
+-- The bomber: yellow, a pot with a burning fuse on his head, a huge rocket on his back
+S.bomber = zombie({ skin = "ffc42b", shirt = "2f3f8f", pants = "7a3fa0", shoe = "e8433a", shoe2 = "25b4e8", eye = "fffbe6", look = "2a8fd0", hip = 2, top = 3.7, arm = 0.85, head = 1.3, hy = 4.5, hz = 0.75, arms = { "up", "up" }, hat = {
+	{ "cyl", "4a6286", 0, 0.75, -0.05, 1.5, 0.75, 1.5 }, { "ball", "ffd21f", 0, 1.5, -0.1, 0.5, 0.5, 0.5, { neon = true } },
+} }, 0.98, {
+	limb("cyl", "f0353f", { 0.55, 2.3, -1.0 }, { 1.5, 5.0, -1.3 }, 1.15, 1.15), limb("cyl", "fff3dc", { 0.98, 3.55, -1.14 }, { 1.18, 4.1, -1.2 }, 1.21, 1.21), limb("ball", "ffc21f", { 1.32, 4.4, -1.25 }, { 1.85, 6.1, -1.42 }, 1.4, 1.4), { "box", "25b4e8", 0.58, 2.4, -1.0, 2.0, 0.85, 0.16, { rz = -0.33 } },
+	{ "box", "f0353f", 0.38, 2.7, 0.62, 0.32, 1.0, 0.32, { rz = -0.2 } },
 })
--- The bin man: a bucket over his eyes, the lid as a shield
-S.lid = zombie({ skin = "82a350", shirt = "4d5a7a", pants = "5e442e", arms = { "low", "reach" }, hat = {
-	{ "box", "bf8a28", 0, 0.72, -0.05, 1.4, 0.75, 1.32, { rz = -0.1, rx = -0.06 } }, { "box", "9a6c1c", 0, 0.4, 0, 1.55, 0.18, 1.48, { rz = -0.1, rx = -0.06 } },
-} }, 1.1, {
-	{ "cyl", "8892a2", -0.35, 2.5, 2.1, 3.3, 0.22, 3.3, { rx = R - 0.12, g = "arm2" } }, { "box", "3b4252", -0.35, 2.55, 2.42, 0.9, 0.26, 0.26, { rz = 0.3, g = "arm2" } },
-	{ "box", "c8d85a", 0, 2.75, 0.62, 1.4, 0.24, 0.3, { rx = 0.2, rz = 0.14 } },
+-- The bin man: lime green, stuck in a blue bin, a yellow bucket on his head, the lid as a shield
+S.lid = zombie({ skin = "c4e23c", shirt = "ff7a2a", belly = "ff7a2a", pants = "ff7a2a", shoe = "5b4a78", hip = 1.9, top = 3.9, look = "e0403a", hy = 4.6, hz = 1.1, arms = { "reach", "low" }, hat = {
+	{ "cyl", "ffd92e", 0, 0.88, -0.12, 1.4, 0.8, 1.4, { rx = -0.12, rz = 0.1 } },
+}, hold = { { { "cyl", "ff5a2e", -0.35, 0, 0.4, 3.0, 0.16, 3.0, { rx = R - 0.12 } }, { "cyl", "93a4c0", -0.35, 0, 0.46, 2.6, 0.2, 2.6, { rx = R - 0.12 } } }, { limb("box", "9a5a30", { 0, -0.2, -0.8 }, { 0, 0.3, 2.0 }, 0.16, 0.16) } } }, 1.2, {
+	{ "cyl", "2a78cf", 0, 2.85, 0.08, 2.3, 2.0, 2.1 }, { "cyl", "e9f53c", 0, 2.85, 0.08, 2.35, 0.34, 2.15 },
 })
--- The mole: a miner's helmet and lamp, a long snout, digging claws, earth all around
-S.mole = zombie({ skin = "7c6250", shirt = "6a4430", pants = "4a3224", face = false, arm = 1.25, eye = "fff0a0", arms = { "low", "reach" }, hat = {
-	{ "box", "2c7468", 0, 0.62, -0.08, 1.42, 0.5, 1.4, { rx = -0.08 } }, { "box", "fff2b0", 0, 0.68, 0.7, 0.4, 0.36, 0.2, { neon = true } },
-	limb("wedge", "8f7260", { 0, -0.35, 0.3 }, { 0, -0.42, 1.55 }, 0.8, 0.75), { "box", "c2607a", 0, -0.12, 1.35, 0.36, 0.3, 0.32 }, rag("f4ecd0", 0.02, -0.62, 0.85, 0.36, 0.45, 0.14, 1),
-} }, 1.2, {
-	{ "box", "4e3a2a", 0.9, 0.35, -0.7, 1.3, 0.9, 1.1, { ry = 0.6, rx = 0.4 } }, { "box", "5c4432", -0.95, 0.3, -0.5, 1.1, 0.8, 1.2, { ry = 1.1, rx = 0.3 } }, { "box", "46331f", 0, 0.3, -1.1, 1.3, 0.8, 0.9, { ry = 0.2, rx = 0.5 } },
-})
--- The coach: red track suit, cap, whistle, a megaphone
-S.coach = zombie({ skin = "74a06c", shirt = "a33428", pants = "a33428", shoe = "cfc8ba", arms = { "reach", "low" }, hat = {
-	{ "box", "2c4070", 0, 0.6, -0.1, 1.42, 0.42, 1.3, { rx = -0.06 } }, { "box", "c2922c", 0.05, 0.46, 0.75, 1.1, 0.12, 0.65, { rx = 0.14 } },
-} }, 1.05, {
-	{ "box", "d9d4c8", 0, 3.3, 0.55, 0.6, 1.3, 0.2, { rx = 0.38 } },
-	{ "cyl", "c2922c", 0.95, 3.25, 2.5, 1.2, 1.2, 1.2, { rx = R, g = "arm" } }, { "cyl", "25202e", 0.95, 3.25, 3.12, 0.95, 0.1, 0.95, { rx = R, g = "arm" } },
-})
--- Two in one coat: a brim that hides the eyes, a collar, and eyes that look out between the buttons
-S.trench = zombie({ hem = false, skin = "7da558", shirt = "8e6d44", pants = "33283c", arms = { "hang", "hang" }, hy = 4.95, hat = {
-	{ "cyl", "4e3826", 0, 0.54, 0, 2.3, 0.14, 2.3, { rz = 0.06 } }, { "box", "4e3826", 0, 0.86, -0.05, 1.34, 0.6, 1.26, { rz = 0.06 } }, { "box", "8f2f28", 0, 0.68, -0.05, 1.38, 0.16, 1.3, { rz = 0.06 } },
-} }, 1.1, {
-	{ "box", "7c5e3a", 0, 1.75, -0.02, 1.7, 1.7, 1.35, {} }, { "box", "2a1d16", 0.05, 2.35, 0.62, 0.9, 0.36, 0.16, { rz = -0.06 } }, { "box", "ffdf3a", 0.28, 2.36, 0.71, 0.2, 0.16, 0.08, { neon = true } }, { "box", "ffdf3a", -0.18, 2.33, 0.71, 0.2, 0.16, 0.08, { neon = true } },
-})
--- The nurse: a folded cap, purple bob, a first aid box
-S.nurse = zombie({ hem = false, skin = "82a996", shirt = "b4cabf", pants = "3b7e72", shoe = "cfc8ba", arms = { "reach", "low" }, hat = {
-	{ "wedge", "513060", 0, 0.62, -0.2, 1.45, 0.5, 1.3, { ry = math.pi } }, { "box", "513060", 0.68, -0.15, -0.2, 0.24, 1.3, 0.85, { rz = 0.12 } }, { "box", "513060", -0.68, -0.05, -0.2, 0.24, 1.1, 0.85, { rz = -0.12 } },
-	{ "box", "dfe6df", 0, 0.78, 0.25, 1.1, 0.5, 0.3, { rx = -0.2, rz = 0.08 } }, { "box", "b83a4a", 0, 0.82, 0.42, 0.26, 0.26, 0.1, { rz = 0.85 } },
-} }, 0.95, { { "box", "b06a88", 0, 2.4, 0.42, 0.95, 1.4, 0.25, { rx = 0.12, rz = 0.05 } }, { "box", "a83238", -1.05, 1.3, 1.65, 0.5, 0.8, 1.1, { g = "arm2" } } })
--- Gran: bent double, a bun, glasses, a rolling pin
-S.gran = zombie({ skin = "98a470", shirt = "705484", pants = "4e3448", hem = false, arm = 0.85, hy = 4.2, hz = 1.05, arms = { "reach", "low" }, hat = {
-	{ "wedge", "b4b2ba", 0, 0.62, -0.2, 1.45, 0.45, 1.3, { ry = math.pi } }, { "box", "a4a2ac", 0.05, 0.95, -0.55, 0.65, 0.6, 0.65, { ry = 0.6, rz = 0.4 } },
-	{ "box", "b8902c", 0, -0.12, 0.66, 1.2, 0.1, 0.1, { rz = -0.06 } },
-} }, 0.95, { { "box", "4e3448", 0, 1.55, 0, 1.55, 1.1, 1.3 }, { "box", "c4bba8", 0, 2.05, 0.55, 1.0, 1.4, 0.2, { rx = 0.1 } }, { "box", "8a5c38", 0.98, 3.1, 2.2, 1.9, 0.36, 0.36, { ry = 0.2, g = "arm" } } })
--- The cook: a crooked tall hat, a moustache of two blades, a pie
-S.cook = zombie({ hem = false, skin = "a0905a", shirt = "c9c4b4", pants = "3e4860", arm = 1.15, arms = { "up", "hang" }, hat = {
-	{ "box", "d6d1c2", 0, 0.72, -0.05, 1.3, 0.6, 1.2, { rz = 0.1 } }, { "box", "e4dfd0", 0.16, 1.25, -0.08, 1.65, 0.65, 1.5, { rz = 0.22, ry = 0.2 } }, spike("33241c", { 0, -0.2, 0.68 }, { 0.75, -0.42, 0.55 }, 0.26, 0.3), spike("33241c", { 0, -0.2, 0.68 }, { -0.75, -0.36, 0.55 }, 0.26, 0.3),
-} }, 1.35, { { "box", "9c3228", 0, 3.75, 0.6, 1.2, 0.35, 0.7, { rx = 0.38, rz = 0.1 } }, { "box", "aea894", 0, 2.1, 0.55, 1.5, 1.5, 0.2, { rx = 0.08 } }, { "cyl", "b8843c", 1.72, 5.5, 1.15, 1.3, 0.35, 1.3, { rz = 0.1, g = "arm" } } })
--- The frog suit: a torn hood with eyes on top, big orange flippers
-S.frog = zombie({ hem = false, skin = "a4aa50", shirt = "35783e", pants = "35783e", shoe = "b8651e", glove = "35783e", arms = { "low", "low" }, hy = 4.3, hat = {
-	{ "wedge", "3f8a48", 0, 0.68, -0.1, 1.5, 0.45, 1.4, { ry = math.pi } }, { "box", "3f8a48", 0, 0.2, -0.5, 1.5, 1.1, 0.7 },
-	{ "box", "3f8a48", 0.5, 1.0, 0.05, 0.6, 0.6, 0.5, { rz = -0.2 } }, { "box", "3f8a48", -0.5, 0.95, 0.05, 0.6, 0.55, 0.5, { rz = 0.3 } },
-	{ "box", "f2ecd2", 0.52, 1.04, 0.32, 0.4, 0.36, 0.1, { rz = -0.2 } }, { "box", "1c1622", 0.5, 1.02, 0.38, 0.14, 0.3, 0.08, { rz = -0.2 } },
-} }, 1.1, { { "box", "a8a266", 0, 2.6, 0.5, 0.95, 1.7, 0.35, { rx = 0.25 } } })
--- The bedsheet: hangs in torn strips, holes for eyes that glow
-S.sheet = zombie({ skin = "c9c6d6", shirt = "bdb9cc", pants = "4a4458", face = false, eye = "fff0a0", glove = "bdb9cc", arms = { "reach", "reach" }, hat = {
-	{ "wedge", "d3d0de", 0.1, 0.85, -0.1, 1.2, 0.6, 1.1, { ry = math.pi, rz = 0.12 } }, { "box", "2a2234", 0.04, -0.5, 0.54, 0.6, 0.42, 0.14, { rz = 0.15 } },
+-- The mole: blue fur, a pink star of a nose, a miner's helmet, pink digging hands, a heap of earth all around
+S.mole = zombie({ skin = "5565d8", shirt = "5565d8", pants = "5565d8", shoe = "6b4530", look = "ff3d6e", eye = "fff48a", glove = "ff7fa6", hip = 1.7, top = 3.6, lean = 0.3, arm = 1.3, hy = 4.0, hz = 1.35, arms = { "low", "reach" }, hat = {
+	{ "ball", "12b79c", 0, 0.62, -0.1, 1.6, 1.0, 1.6 }, { "ball", "fff6c0", 0, 0.78, 0.7, 0.45, 0.45, 0.25, { neon = true } }, { "ball", "ff5f92", 0, -0.18, 0.82, 0.5, 0.5, 0.4 },
+} }, 1.3, { { "box", "e07a2c", 0, 2.6, 0.72, 1.3, 1.2, 0.2, { rx = 0.2 } }, { "cyl", "7a4a30", 0, 0.45, -0.1, 3.4, 0.9, 2.6 }, { "cyl", "8a5638", 0, 1.1, -0.15, 2.7, 0.6, 2.1 } })
+-- The coach: teal, bright red kit, a blue cap, an orange moustache, a megaphone
+S.coach = zombie({ skin = "2fd0b4", shirt = "ee2f3f", pants = "2fd0b4", shorts = "d8283a", shoe = "fff6e4", hip = 2.5, top = 4.35, arm = 1.15, puff = true, hy = 4.95, hz = 1.0, arms = { "low", "reach" }, hat = {
+	{ "ball", "2f5fe0", 0, 0.52, -0.1, 1.45, 0.95, 1.4 }, { "box", "ffd92e", 0, 0.5, 0.75, 1.1, 0.12, 0.6, { rx = 0.1 } }, { "box", "ff9a1f", 0, -0.24, 0.62, 1.4, 0.2, 0.2 },
+}, hold = { nil, { limb("cyl", "fff6e4", { 0, -0.05, 0.3 }, { 0, 0.1, 1.5 }, 0.85, 0.85), limb("cyl", "ee2f3f", { 0, 0.1, 1.45 }, { 0, 0.13, 1.7 }, 1.35, 1.35) } } }, 1.25, { { "box", "fff6e4", 0, 3.95, 0.17, 2.24, 0.2, 1.32, { rx = 0.17, rz = 0.05 } } })
+-- Two in one coat: a purple one with a hat on top, a green one looks out of the middle
+S.trench = zombie({ skin = "a56be8", shirt = "e2a54a", belly = "e2a54a", pants = "4b55a8", shoe = "d8433a", shoe2 = "93e23c", hip = 2.3, top = 4.7, head = 1.05, hy = 5.7, hz = 0.75, arms = { "hang", "hang" }, hat = {
+	{ "cyl", "7a3b2e", 0, 0.62, -0.05, 2.1, 0.14, 2.0, { rx = -0.06 } }, { "cyl", "7a3b2e", 0, 0.92, -0.08, 1.25, 0.6, 1.2, { rx = -0.06 } },
 } }, 1.15, {
-	{ "box", "c4c0d2", 0, 1.95, 0, 1.95, 1.1, 1.6 },
-	rag("aca8be", 0.65, 1.5, 0.2, 0.8, 1.2, 1.3, 1), rag("aca8be", 0, 1.5, 0.45, 0.7, 0.9, 0.9, -1), rag("aca8be", -0.65, 1.5, 0.2, 0.8, 1.35, 1.3, -1),
-	rag("aca8be", 1.15, 2.8, 1.35, 0.3, 1.2, 0.9, 1, false, "arm"), rag("aca8be", -1.15, 2.8, 1.35, 0.3, 0.9, 0.9, -1, false, "arm2"), { "box", "98507a", -0.5, 2.6, 0.62, 0.5, 0.5, 0.2, { rz = 0.3 } },
+	{ "box", "c98f3c", 0, 1.75, 0, 1.95, 1.4, 1.35 }, { "ball", "93e23c", 0, 3.05, 0.65, 1.35, 1.25, 0.9 }, { "ball", "fff36a", 0.26, 3.2, 1.05, 0.36, 0.36, 0.22 }, { "ball", "fff36a", -0.26, 3.2, 1.05, 0.42, 0.42, 0.22 }, { "box", "3a1430", 0, 2.8, 1.02, 0.7, 0.2, 0.2 },
 })
--- The courier: orange helmet, a bag across the chest, a ticking parcel
-S.courier = zombie({ skin = "82a35e", shirt = "2f558e", pants = "28324e", shoe = "b8902c", arm = 0.85, arms = { "reach", "low" }, hz = 0.9, hat = {
-	{ "box", "b85a28", 0, 0.62, -0.08, 1.5, 0.6, 1.5, { rx = -0.1 } },
-} }, 0.9, {
-	{ "box", "c2962c", 0, 3.2, 0.1, 0.32, 2.2, 1.6, { rx = 0.3, rz = 0.7 } }, { "box", "a87c22", 0, 3.35, -1.0, 1.4, 1.5, 0.95, { rx = 0.3 } },
-	{ "box", "a83238", 0.9, 3.0, 2.3, 0.9, 0.85, 0.85, { ry = 0.2, g = "arm" } }, { "box", "ffe27a", 0.9, 3.05, 2.75, 0.36, 0.36, 0.1, { neon = true, g = "arm" } },
-})
--- The trolley racer: goggles, and a cart full of things he ran off with
-S.trolley = zombie({ hem = false, skin = "6f9c80", shirt = "553a8e", pants = "38344a", arms = { "reach", "reach" }, hat = {
-	{ "box", "8c94a2", 0, 0.62, -0.08, 1.46, 0.55, 1.42, { rx = -0.08, rz = 0.06 } },
-} }, 1, {
-	{ "box", "8c96a4", 0, 1.35, 3.6, 1.9, 0.16, 2.4 }, { "box", "8c96a4", 0.92, 1.95, 3.6, 0.12, 1.2, 2.4, { rz = -0.12 } }, { "box", "8c96a4", -0.92, 1.95, 3.6, 0.12, 1.2, 2.4, { rz = 0.12 } }, { "box", "a83a30", 0, 2.75, 2.35, 2.1, 0.22, 0.22 },
-	{ "box", "3a8fa4", 0.3, 2.05, 3.9, 0.9, 1.3, 0.8, { ry = 0.3, rz = 0.2 } }, { "box", "25202e", 0, 0.65, 3.6, 1.6, 1.3, 0.3, { rx = 0.5 } },
-})
--- The poster man: a folded paper hat, a paste bucket, rolls on his back
-S.paster = zombie({ hem = false, skin = "9c9450", shirt = "a8a494", pants = "8f8c7e", shoe = "5a4032", sleeve = "44688a", arms = { "hang", "reach" }, hat = {
-	{ "wedge", "d6d1c0", 0, 0.76, 0.32, 1.3, 0.6, 0.7 }, { "wedge", "c4bfae", 0, 0.76, -0.36, 1.3, 0.6, 0.7, { ry = math.pi } },
+-- The nurse: light blue, a tower of purple hair, a white cap, a pink apron, a plaster as long as an arm
+S.nurse = zombie({ skin = "79cdf7", shirt = "fbfdff", belly = "ff4f8f", pants = "79cdf7", shoe = "ff4f8f", hip = 2.3, top = 3.95, arm = 0.7, leg = 0.75, head = 1.1, hy = 4.75, hz = 0.8, arms = { "low", "reach" }, hat = {
+	{ "ball", "8a3fd6", 0, 0.75, -0.3, 1.5, 1.5, 1.3 }, { "box", "8a3fd6", 0, 0.0, -0.45, 1.5, 1.2, 0.6 }, { "box", "ffffff", 0, 0.65, 0.42, 1.2, 0.45, 0.3, { rx = -0.15 } }, { "box", "ff4f8f", 0, 0.68, 0.6, 0.22, 0.22, 0.08, { rz = 0.785 } },
+}, hold = { { { "box", "ffb27a", 0, -0.35, 0.3, 0.6, 0.18, 2.6 } } } }, 0.85, { { "box", "eef5ff", 0, 2.2, 0, 1.7, 0.7, 1.25 }, { "cyl", "fff4dc", 0, 3.3, -1.1, 1.4, 1.1, 1.4, { rz = R } } })
+-- Gran: bent double, yellow green, a pink shawl, white hair with needles, a rolling pin and a red bag
+S.gran = zombie({ skin = "c6dc48", shirt = "ff5f9e", belly = "7a3fc4", pants = "6a34b8", shoe = "ff86b8", sleeve = "a35bf0", eye = "ffd23c", hip = 1.6, top = 3.5, lean = 0.45, arm = 0.75, head = 1.1, hy = 3.6, hz = 1.6, arms = { "low", "low" }, hat = {
+	{ "ball", "f3ecff", 0, 0.55, -0.2, 1.45, 1.0, 1.4 }, { "ball", "f3ecff", 0, 1.05, -0.3, 0.7, 0.6, 0.7 }, limb("box", "ff8a1f", { -0.7, 1.25, -0.3 }, { 0.7, 0.95, -0.3 }, 0.1, 0.1),
+}, hold = { { { "box", "f0353f", 0, -0.9, 0.2, 0.4, 0.75, 0.9 } }, { { "cyl", "e0a064", -0.2, -0.3, 0.6, 0.5, 1.7, 0.5, { rx = R - 0.3, ry = -0.4 } } } } }, 0.95, { { "box", "7a3fc4", 0, 1.35, -0.05, 1.65, 1.5, 1.35 } })
+-- The cook: fat, teal, a white coat, a tall hat, a black moustache, a pie and a ladle
+S.cook = zombie({ round = true, skin = "2fc4ae", shirt = "fbf6ec", pants = "3b3f63", shoe = "ffb52e", hip = 1.8, top = 3.95, hy = 4.35, hz = 1.0, puff = true, arms = { "low", "reach" }, hat = {
+	{ "cyl", "f0344a", 0, 0.65, -0.05, 1.25, 0.25, 1.2 }, { "cyl", "fbf6ec", 0, 1.0, -0.05, 1.2, 0.6, 1.15 }, { "ball", "fbf6ec", 0.05, 1.5, -0.08, 1.7, 0.95, 1.5, { rz = 0.1 } }, spike("2c1f45", { 0, -0.2, 0.66 }, { 0.85, -0.02, 0.55 }, 0.26, 0.28), spike("2c1f45", { 0, -0.2, 0.66 }, { -0.85, -0.02, 0.55 }, 0.26, 0.28),
+}, hold = { nil, { { "cyl", "ffb84a", -0.1, 0.15, 0.7, 1.35, 0.4, 1.35 } } } }, 1.5, { { "cyl", "f0344a", 0, 2.1, 0.05, 2.75, 0.18, 2.3 } })
+-- The frog suit: a wide green hood with eyes on top, a yellow belly, orange flippers
+S.frog = zombie({ skin = "ee74b4", shirt = "38c94a", belly = "38c94a", pants = "38c94a", shoe = "ff9a2a", fore = "38c94a", eye = "ffe14a", look = false, hip = 1.5, top = 3.3, puff = true, head = 1.05, hy = 3.55, hz = 0.85, arms = { "low", "low" }, hat = {
+	{ "ball", "38c94a", 0, 0.55, -0.25, 2.3, 1.15, 1.9 }, { "box", "38c94a", 0, 0.0, -0.5, 1.75, 1.3, 0.8 }, { "ball", "ffffff", -0.62, 1.05, 0.25, 0.65, 0.65, 0.6 }, { "ball", "ffffff", 0.75, 0.95, 0.3, 0.6, 0.6, 0.55 }, { "ball", "1c1622", -0.64, 1.08, 0.5, 0.26, 0.28, 0.18 }, { "ball", "1c1622", 0.8, 0.95, 0.54, 0.26, 0.28, 0.18 },
+} }, 1.35, { { "ball", "f8ef8e", 0, 2.15, 0.45, 1.5, 1.95, 1.0 }, { "box", "ff9a2a", 0.62, 0.1, 0.75, 1.15, 0.2, 1.2, { ry = 0.2, g = "leg" } }, { "box", "ff9a2a", -0.64, 0.1, 0.6, 1.15, 0.2, 1.2, { ry = -0.25, g = "leg2" } } })
+-- The bedsheet: white with blue edges, dark round eyes, a pointed top, green hands, red shoes
+S.sheet = zombie({ crowd = true, skin = "fcfbff", shirt = "fcfbff", belly = "fcfbff", pants = "a5ea3c", shoe = "ff3f56", fore = "eef0ff", glove = "a5ea3c", face = false, eye = "fff04a", look = "ff5a2a", hip = 1.8, top = 3.75, leg = 0.8, head = 1.25, hy = 4.25, hz = 0.5, arms = { "reach", "reach" }, hat = {
+	{ "ball", "fcfbff", 0, 0.5, -0.1, 1.42, 0.95, 1.35 }, limb("wedge", "fcfbff", { 0, 0.75, -0.15 }, { 0.15, 1.35, -0.5 }, 0.6, 0.6), { "box", "1d1238", 0, 0.14, 0.5, 1.12, 0.62, 0.16 }, { "box", "1d1238", 0, -0.38, 0.55, 0.55, 0.55, 0.14 }, { "box", "fcfbff", 0, -0.4, -0.05, 1.34, 0.5, 1.15 },
 } }, 1.05, {
-	{ "box", "a8587a", 0.35, 3.7, -0.85, 0.42, 2.6, 0.42, { rz = -0.35, rx = 0.2 } }, { "box", "d6d1c0", 0.05, 2.7, 0.62, 0.8, 1.0, 0.14, { rx = 0.2, rz = -0.2 } }, { "cyl", "6a7484", 1.4, 0.95, 0.95, 0.95, 0.9, 0.95, { g = "arm" } },
-	{ "box", "7a5434", -1.05, 2.9, 2.6, 0.2, 0.2, 1.3, { g = "arm2" } }, { "box", "d9c894", -1.05, 2.95, 3.3, 0.9, 0.5, 0.36, { g = "arm2" } },
+	{ "box", "fcfbff", 0, 1.75, -0.05, 1.8, 1.5, 1.5 }, { "box", "59b4ff", 0, 0.98, -0.05, 1.9, 0.24, 1.6 }, rag("9db4f6", 0.55, 0.9, -0.1, 0.7, 0.45, 1.3, 1), rag("9db4f6", -0.55, 0.9, -0.1, 0.7, 0.45, 1.3, -1),
+	{ "box", "9db4f6", 1.0, 3.2, 1.35, 0.6, 0.3, 1.0, { g = "arm" } }, { "box", "9db4f6", -1.0, 3.2, 1.35, 0.6, 0.3, 1.0, { g = "arm2" } },
 })
--- From the washing line: a dressing gown, a towel around the head, pegs
-S.washer = zombie({ skin = "8ea668", shirt = "a8607a", pants = "5e7e96", shoe = "cfc8ba", ribs = true, arms = { "reach", "reach" }, hat = {
-	{ "box", "5a9cae", 0, 0.6, -0.08, 1.5, 0.5, 1.45, { rz = 0.08 } }, { "wedge", "6cb0c2", 0.1, 1.25, -0.2, 1.0, 1.0, 1.0, { ry = math.pi, rz = 0.2 } },
-} }, 1.02, { { "box", "7e4058", 0, 2.25, 0, 1.45, 0.22, 1.2, { rz = 0.08 } } })
--- The window cleaner: a flat cap, braces, a ladder on his back
-S.ladder = zombie({ hem = false, skin = "709a60", shirt = "aca89a", pants = "33546e", arms = { "low", "hang" }, hat = { { "box", "554a40", 0, 0.62, 0.08, 1.45, 0.3, 1.65, { rx = 0.12, rz = 0.08 } } } }, 1, {
-	{ "box", "a87a34", 0.62, 4, -1.05, 0.24, 7.6, 0.28 }, { "box", "a87a34", -0.62, 4, -1.05, 0.24, 7.6, 0.28 }, { "box", "8c6228", 0, 1.9, -1.05, 1.3, 0.2, 0.2 }, { "box", "8c6228", 0, 4.9, -1.05, 1.3, 0.2, 0.2 }, { "box", "8c6228", 0, 6.6, -1.05, 1.3, 0.2, 0.2 },
-	{ "box", "9c3228", 0.38, 3.3, 0.18, 0.18, 1.45, 1.22, { rx = 0.38 } },
+-- The courier: purple, an orange helmet, an open yellow box of shopping, a ticking red parcel
+S.courier = zombie({ crowd = true, skin = "a77bf2", shirt = "1fb4e8", pants = "a77bf2", shorts = "2f3a78", shoe = "ffc928", hip = 2.5, top = 4.15, arm = 0.8, leg = 0.85, head = 1.1, hy = 4.65, hz = 1.0, arms = { "low", "reach" }, hat = {
+	{ "ball", "ff6a2b", 0, 0.55, -0.1, 1.45, 0.95, 1.65, { rx = -0.05 } }, { "cyl", "fff6e6", 0, 0.42, -0.08, 1.42, 0.14, 1.55 },
+}, hold = { nil, { { "box", "f0353f", 0, 0, 0.5, 0.85, 0.85, 0.6 }, { "cyl", "fff6e6", 0, 0.05, 0.82, 0.6, 0.12, 0.6, { rx = R } } } } }, 0.9, {
+	{ "box", "ffc928", 0, 4.1, -1.25, 1.9, 2.1, 1.3, { rx = 0.12 } }, { "box", "ffc928", 0, 5.4, -2.0, 1.9, 0.9, 0.12, { rx = -0.6 } }, { "box", "3fcf7a", 0.35, 5.25, -1.1, 0.6, 0.7, 0.6, { ry = 0.4 } },
 })
--- The librarian: tall, thin and stiff, a long skirt, books on her head and under her arm
-S.hush = zombie({ skin = "98a47e", shirt = "5e3054", pants = "2c2844", hem = false, arm = 0.8, hy = 4.8, arms = { "reach", "low" }, hat = {
-	{ "box", "221a30", 0, 0.3, -0.35, 1.5, 1.2, 0.95 }, { "wedge", "221a30", 0, 0.7, 0.35, 1.45, 0.4, 0.5, { ry = math.pi } }, { "box", "9c3228", 0.05, 1.05, 0, 1.5, 0.26, 1.15, { ry = 0.2 } }, { "box", "b8842c", -0.05, 1.3, 0, 1.25, 0.24, 1.0, { ry = -0.25 } },
-	{ "box", "a84a78", 0, -0.12, 0.66, 1.25, 0.1, 0.1 },
-} }, 0.85, { { "box", "2c2844", 0, 1.5, 0, 1.3, 1.8, 1.15 }, rag("221e36", 0.35, 0.75, 0, 0.6, 0.5, 1.1, 1), { "box", "2c7468", -0.8, 1.9, 1.4, 0.8, 0.75, 1.0, { rx = 0.15, g = "arm2" } } })
+-- The trolley racer: light blue, a colander on his head, orange goggles, a cart full of things he ran off with
+S.trolley = zombie({ crowd = true, skin = "7ad3f7", shirt = "8b3fe0", pants = "e8459a", shoe = "ffd23c", bare = true, eye = "f6ff5a", look = false, hip = 2.3, top = 4, hy = 4.6, hz = 0.8, arms = { "reach", "reach" }, hat = {
+	{ "ball", "cdd7ee", 0, 0.62, -0.1, 1.65, 1.15, 1.6 }, { "cyl", "ff8a26", 0.33, 0.12, 0.58, 0.62, 0.2, 0.62, { rx = R } }, { "cyl", "ff8a26", -0.33, 0.12, 0.58, 0.62, 0.2, 0.62, { rx = R } },
+} }, 1.05, {
+	{ "box", "aebbd8", 0.8, 1.75, 3.7, 0.1, 1.5, 2.1, { rz = -0.12 } }, { "box", "aebbd8", -0.8, 1.75, 3.7, 0.1, 1.5, 2.1, { rz = 0.12 } }, { "box", "ffd23c", 0, 1.75, 4.72, 1.7, 1.5, 0.14 }, { "box", "8f9ccc", 0, 0.85, 3.7, 1.4, 0.5, 2.0 }, { "cyl", "4a5068", 0, 0.32, 4.4, 0.64, 1.6, 0.64, { rz = R } }, { "cyl", "4a5068", 0, 0.32, 3.0, 0.64, 1.6, 0.64, { rz = R } },
+	{ "wedge", "ff8a26", 0.3, 2.7, 3.9, 0.5, 1.3, 0.5 },
+})
+-- The poster man: orange, a purple moustache, a paper hat, a cream apron, three bright rolls on his back
+S.paster = zombie({ crowd = true, skin = "f58f35", shirt = "2f6fe0", pants = "30467f", shoe = "a8552c", hip = 2.1, top = 4, lean = 0.25, arm = 1.05, hy = 4.7, hz = 1.1, arms = { "hang", "low" }, hat = {
+	{ "wedge", "fffaf0", 0, 0.8, 0.28, 1.3, 0.6, 0.65, { ry = 0 } }, { "wedge", "fffaf0", 0, 0.8, -0.36, 1.3, 0.6, 0.65, { ry = math.pi } }, { "box", "7a3a72", 0, -0.24, 0.62, 1.2, 0.26, 0.2 },
+}, hold = { { { "cyl", "e8304f", 0, -0.75, 0.3, 0.95, 0.85, 0.95 } }, { { "box", "ff4b52", 0, -0.35, 0.9, 1.0, 0.3, 0.4 } } } }, 1.25, {
+	{ "box", "f4e6bd", 0, 2.75, 0.68, 1.5, 2.0, 0.2, { rx = 0.1 } }, limb("cyl", "ffc62e", { 0, 2.9, -1.1 }, { 0, 5.9, -1.5 }, 0.72, 0.72), limb("cyl", "19c2b4", { 0.5, 2.8, -1.1 }, { 1.4, 5.0, -1.4 }, 0.66, 0.66), limb("cyl", "ff4f8a", { -0.5, 2.8, -1.1 }, { -1.3, 5.3, -1.4 }, 0.66, 0.66),
+})
+-- From the washing line: yellow green, a blue towel on the head, a pink robe, stuck in a basket of washing
+S.washer = zombie({ skin = "cfe23c", shirt = "ff5f9e", pants = "cfe23c", shorts = "e24f8a", shoe = "fffaf0", hip = 2.2, top = 3.85, leg = 0.85, hy = 4.45, hz = 0.95, arms = { "reach", "reach" }, hat = {
+	{ "ball", "5cc4f5", 0, 0.65, -0.1, 1.65, 1.15, 1.6 }, { "ball", "3fb9f2", 0.1, 1.1, -0.3, 1.0, 0.75, 1.0 }, { "box", "ff5a3c", 0, -0.02, 0.72, 0.16, 0.42, 0.2 },
+} }, 1, { { "cyl", "ff9a2e", 0, 2.55, 0.05, 2.6, 0.75, 2.6 }, { "ball", "fffaf0", 0.65, 2.95, 0.65, 1.1, 0.6, 1.0 }, { "ball", "8a5fe0", -0.7, 2.95, 0.5, 1.0, 0.6, 1.1 } })
+-- The window cleaner: teal, a red beret, a striped shirt, a tall orange ladder with red ends on his back
+S.ladder = zombie({ crowd = true, skin = "1fc9ae", shirt = "fdf8ea", belly = "2f57d8", pants = "5b52b8", shoe = "ff4438", hip = 2.6, top = 4.4, lean = 0.4, fore = "1fc9ae", hy = 4.75, hz = 1.4, arms = { "low", "hang" }, hat = { { "ball", "ff4438", 0, 0.6, -0.1, 1.8, 0.6, 1.7, { rx = -0.05 } } } }, 0.95, {
+	{ "box", "f0a03c", 0.75, 4.4, -1.1, 0.28, 7.6, 0.4 }, { "box", "f0a03c", -0.75, 4.4, -1.1, 0.28, 7.6, 0.4 }, { "box", "ffc168", 0, 2.2, -1.1, 1.4, 0.24, 0.24 }, { "box", "ffc168", 0, 5.4, -1.1, 1.4, 0.24, 0.24 }, { "box", "ffc168", 0, 7.0, -1.1, 1.4, 0.24, 0.24 },
+	{ "box", "ff4438", 0.75, 8.3, -1.1, 0.42, 0.36, 0.52 }, { "box", "ff4438", -0.75, 8.3, -1.1, 0.42, 0.36, 0.52 },
+})
+-- The librarian: tall, thin and stiff, light blue, a purple coat, a high red bun, pink glasses, a pile of books
+S.hush = zombie({ skin = "9fdcff", shirt = "7a3fd0", pants = "46309c", shoe = "3a2a78", face = false, look = false, hip = 2.7, top = 4.95, arm = 0.75, leg = 1, head = 1.05, hy = 5.9, hz = 0.5, arms = { "low", "hang" }, hat = {
+	{ "ball", "ff5a3c", 0, 0.75, -0.3, 1.3, 1.5, 1.2 }, { "box", "ff5a3c", 0, 0.05, -0.5, 1.4, 1.0, 0.45 }, { "box", "ff2f92", 0, 0.38, 0.6, 1.5, 0.16, 0.14 }, { "box", "ff2f92", 0, -0.12, 0.6, 1.2, 0.1, 0.14 }, { "box", "5a2a5a", 0, -0.32, 0.56, 0.5, 0.1, 0.1 }, { "box", "9fdcff", 0, -0.45, 0, 0.9, 0.3, 1.0 },
+}, hold = { { { "box", "2f8ff5", 0, -0.3, 1.0, 1.1, 1.3, 0.35, { rx = 0.15 } }, { "box", "ff4438", 0, -0.3, 0.6, 1.0, 1.2, 0.35, { rx = 0.15 } }, { "box", "19c2b4", 0, -0.3, 0.2, 1.1, 1.3, 0.35, { rx = 0.15 } } } } }, 0.75, { { "box", "46309c", 0, 1.85, 0, 1.25, 2.5, 1.1 }, { "box", "fffaf0", 0, 4.5, 0.67, 0.36, 0.95, 0.12, { rx = 0.17 } }, { "box", "fffaf0", 0, 5.1, -0.15, 1.3, 0.45, 0.9 } })
 
 -- The bosses
-local function plates(c, x, y, k) -- a jagged plate on each shoulder
-	return { "box", c, x, y, 0, 1.0 * k, 0.42 * k, 1.35 * k, { rz = -0.32, g = "arm" } }, { "box", c, -x, y - 0.12, 0, 1.0 * k, 0.42 * k, 1.35 * k, { rz = 0.4, g = "arm2" } }
-end
--- The Foreman: a cracked hard hat, a road vest, a hammer the size of a zombie
-local A, B = plates("44648c", 1.75, 4.05, 1.1)
-S.foreman = zombie({ big = true, skin = "5c8c50", shirt = "b8622a", pants = "38425c", shoe = "5e4028", arm = 1.5, head = 1.15, hy = 4.7, hz = 0.95, sleeve = "44648c", arms = { "reach", "hang" }, ribs = true, hat = {
-	{ "box", "c99a24", 0, 0.62, -0.1, 1.55, 0.62, 1.55, { rx = -0.08, rz = 0.05 } }, { "box", "b38518", 0, 0.38, 0.12, 1.75, 0.14, 1.95, { rx = 0.04, rz = 0.05 } }, { "wedge", "dcae34", 0, 1.02, -0.15, 0.36, 0.3, 1.5, { ry = math.pi } }, { "box", "fff2b0", 0, 0.66, 0.75, 0.42, 0.36, 0.16, { neon = true } },
-	spike("4a2f1e", { 0, -0.24, 0.66 }, { 0.8, -0.5, 0.56 }, 0.3, 0.36), spike("4a2f1e", { 0, -0.24, 0.66 }, { -0.8, -0.44, 0.56 }, 0.3, 0.36),
-} }, 1.5, {
-	{ "box", "cfd86a", 0.75, 3.2, 0.5, 0.3, 1.7, 0.75, { rx = 0.38 } }, { "box", "cfd86a", 0, 2.35, 0.05, 2.05, 0.26, 1.35, { rz = 0.06 } }, { "box", "4a3222", 0, 1.85, 0, 2.1, 0.34, 1.35 }, A, B,
-	{ "box", "6a4528", 1.55, 3.3, 2.3, 0.34, 4.6, 0.34, { rx = 0.25, g = "arm" } }, { "box", "6e7886", 1.55, 5.5, 2.85, 1.1, 1.0, 2.2, { rx = 0.25, g = "arm" } }, { "wedge", "8a94a2", 1.55, 5.95, 1.45, 1.0, 0.95, 0.9, { rx = 0.25, ry = 0, g = "arm" } },
+-- The Foreman: orange, blue dungarees, a yellow hard hat, a digger's bucket for a hand, steel beams on his back
+S.foreman = zombie({ big = true, skin = "ee6f3c", shirt = "ee6f3c", belly = "2f66d0", pants = "2f66d0", shoe = "c98a4a", puff = true, hip = 2.1, top = 4.8, lean = 0.35, arm = 1.6, head = 1.4, hy = 4.7, hz = 1.65, arms = { "hang", "low" }, right = { fore = "ffc81e", glove = "a9bdd2" }, hat = {
+	{ "ball", "ffc81e", 0, 0.6, -0.1, 1.55, 1.15, 1.55 }, { "cyl", "ffc81e", 0, 0.5, 0.08, 1.65, 0.12, 1.8 }, { "ball", "fff6c0", 0, 0.85, 0.62, 0.36, 0.36, 0.25, { neon = true } },
+	spike("5a2f3a", { 0, -0.22, 0.64 }, { 0.8, -0.45, 0.56 }, 0.34, 0.36), spike("5a2f3a", { 0, -0.22, 0.64 }, { -0.8, -0.45, 0.56 }, 0.34, 0.36),
+}, hold = { { { "box", "7b4526", 0, 0.2, -0.1, 0.95, 0.4, 0.95 } }, { { "box", "ffc81e", 0, -0.35, 0.5, 1.9, 1.1, 0.5 }, { "box", "e8a91a", 0, -0.85, 0.95, 1.9, 0.3, 1.2 }, { "box", "eef3fa", 0, -0.95, 1.6, 1.8, 0.16, 0.4 } } } }, 1.75, {
+	{ "box", "2f66d0", 0, 3.5, 1.0, 1.5, 1.6, 0.3, { rx = 0.27 } }, { "box", "2f66d0", 0.75, 4.2, 0.38, 0.32, 1.6, 1.58, { rx = 0.27 } }, { "box", "2f66d0", -0.75, 4.2, 0.38, 0.32, 1.6, 1.58, { rx = 0.27 } }, { "box", "7b4526", 0, 2.3, 0, 2.6, 0.34, 1.35 }, { "box", "ffc93c", 0, 2.3, 0.7, 0.55, 0.42, 0.14 },
+	limb("box", "e2394a", { 0.45, 2.9, -1.2 }, { 1.8, 6.6, -1.6 }, 0.55, 0.45), limb("box", "c3d2e4", { -0.3, 2.6, -1.3 }, { -0.4, 7.4, -1.7 }, 0.6, 0.5), limb("box", "37b6a5", { -1.0, 2.9, -1.2 }, { -2.3, 6.2, -1.5 }, 0.55, 0.45), { "box", "ffc81e", 0, 3.7, -1.35, 2.7, 0.2, 0.75 },
+	{ "box", "ffc81e", 1.95, 4.95, 0.25, 1.35, 0.4, 1.4, { rz = -0.35, g = "arm" } }, { "box", "34304f", 1.97, 5.0, 0.25, 1.4, 0.42, 0.4, { rz = -0.35, g = "arm" } }, { "ball", "ff4f4f", -2.0, 5.4, 0.25, 0.7, 0.7, 0.7, { g = "arm2" } },
 })
--- Tyre King: tread plates, a crown of spark plugs, a torn cape
-A, B = plates("2a2434", 1.95, 4.05, 1.25)
-S.tyreking = zombie({ big = true, skin = "6c8f3c", shirt = "37303f", pants = "241e2c", shoe = "1c1722", arm = 1.55, head = 1.15, hy = 4.75, hz = 0.9, hem = false, arms = { "hang", "low" }, eye = "ff7a2a", hat = {
-	{ "box", "a8842a", 0, 0.62, -0.05, 1.5, 0.3, 1.4 }, rag("c49a34", 0.55, 0.72, 0.5, 0.4, 0.8, 0.3, 1, true), rag("c49a34", -0.55, 0.72, 0.5, 0.4, 0.6, 0.3, -1, true), rag("c49a34", 0, 0.72, 0.6, 0.46, 1.05, 0.3, 1, true), { "wedge", "c49a34", 0, 1.05, -0.65, 0.9, 0.7, 0.3 },
-	rag("5a2a4a", 0.25, -0.88, 0.62, 0.5, 0.8, 0.3, 1), rag("5a2a4a", -0.25, -0.88, 0.62, 0.5, 0.6, 0.3, -1),
-} }, 1.6, {
-	{ "cyl", "1f1a26", 0, 2.05, 0, 3.3, 0.62, 2.7, { rz = 0.05 } }, { "cyl", "2c2634", 0.05, 2.75, 0.05, 3.5, 0.6, 2.9, { rz = -0.06 } }, { "cyl", "1f1a26", 0, 3.4, 0.15, 3.2, 0.55, 2.7, { rz = 0.05, rx = 0.15 } },
-	{ "box", "a8a4b0", 0.35, 2.4, 1.45, 0.85, 0.85, 0.2, { rz = 0.785 } }, { "box", "8f2f28", 0.35, 2.4, 1.52, 0.4, 0.4, 0.2 }, A, B,
-	rag("55244a", 0.75, 3.9, -1.3, 1.4, 3.2, 0.2, 1), rag("55244a", -0.75, 3.9, -1.3, 1.4, 2.6, 0.2, -1),
+-- Tyre King: pink, stacked tyres for a body, a gold crown, a chain with a star
+S.tyreking = zombie({ big = true, skin = "ff5fa8", shirt = "ff5fa8", belly = "ff5fa8", pants = "7a3fe0", shoe = "ffb01f", sleeve = "ff5fa8", puff = true, eye = "e6ff5a", hip = 2, top = 4.7, arm = 1.45, head = 1.45, hy = 5.6, hz = 0.95, arms = { "hang", "low" }, hat = {
+	{ "cyl", "ffc62b", 0, 0.66, -0.05, 1.35, 0.3, 1.3 }, { "ball", "7a3fe0", 0, 0.75, -0.05, 1.1, 0.7, 1.1 }, rag("ffc62b", 0.3, 0.8, 0.52, 0.5, 0.6, 0.14, 1, true), rag("ffc62b", -0.3, 0.8, 0.52, 0.5, 0.6, 0.14, -1, true), rag("ffc62b", 0.3, 0.8, -0.6, 0.5, 0.6, 0.14, 1, true), rag("ffc62b", -0.3, 0.8, -0.6, 0.5, 0.6, 0.14, -1, true),
+}, hold = { nil, { { "cyl", "34304f", 0, 0.1, 0.1, 1.9, 0.6, 1.9 }, { "cyl", "ffc62b", 0, 0.1, 0.1, 1.98, 0.18, 1.98 } } } }, 1.65, {
+	{ "cyl", "34304f", 0, 2.15, 0, 3.5, 0.75, 3.0, { rz = 0.05 } }, { "cyl", "fff1cf", 0, 2.15, 0, 3.58, 0.2, 3.08, { rz = 0.05 } }, { "cyl", "34304f", -0.1, 3.1, 0.1, 4.0, 0.8, 3.4, { rz = -0.06 } }, { "cyl", "ffc62b", -0.1, 3.1, 0.1, 4.08, 0.2, 3.48, { rz = -0.06 } }, { "cyl", "34304f", 0, 4.05, 0.15, 3.5, 0.72, 3.0, { rz = 0.06, rx = 0.08 } },
+	{ "cyl", "dfe8f5", 0, 2.75, 1.85, 1.25, 0.2, 1.25, { rx = R } }, { "box", "ffc62b", 0, 2.75, 1.97, 0.55, 0.55, 0.12, { rz = 0.785 } }, { "box", "ffc62b", 0.6, 3.85, 1.65, 0.24, 1.7, 0.24, { rz = -0.45, rx = -0.1 } }, { "box", "ffc62b", -0.6, 3.85, 1.65, 0.24, 1.7, 0.24, { rz = 0.45, rx = -0.1 } },
+	{ "ball", "ffc62b", -1.85, 5.0, 0.15, 1.6, 1.1, 1.6, { g = "arm2" } }, spike("e8eefa", { -1.95, 5.3, 0.15 }, { -2.3, 6.4, 0.15 }, 0.45, 0.45, "arm2"), { "cyl", "34304f", 1.95, 4.75, 0.15, 1.85, 0.55, 1.85, { rz = -0.7, g = "arm" } }, spike("e8eefa", { 2.2, 5.0, 0.15 }, { 3.0, 5.7, 0.15 }, 0.35, 0.35, "arm"),
 })
--- Mister Frost: slabs of snow, icicle shoulders, a battered top hat and a carrot like a blade
-S.frost = zombie({ big = true, skin = "bccfdc", shirt = "a9bfd0", pants = "8fa8bc", shoe = "2c405c", glove = "93302c", arm = 1.5, head = 1.2, hy = 4.75, hz = 0.8, eye = "6ae4ff", arms = { "reach", "low" }, hat = {
-	{ "box", "2a3c5c", 0, 0.62, 0, 2.1, 0.16, 2.0, { rz = 0.1 } }, { "box", "2a3c5c", 0.08, 1.25, -0.05, 1.35, 1.2, 1.3, { rz = 0.16 } }, { "box", "5a92b8", 0.02, 0.84, -0.03, 1.42, 0.24, 1.36, { rz = 0.12 } },
-	limb("wedge", "c2621e", { 0, -0.12, 0.5 }, { 0.12, -0.32, 1.9 }, 0.34, 0.36), rag("9adcf2", 0.1, -0.95, 0.6, 0.3, 0.75, 0.24, 1), rag("9adcf2", -0.3, -0.95, 0.58, 0.26, 0.5, 0.24, -1),
+-- Mister Frost: a snowman with a fire in his belly, one arm of ice and one of wood, ice on his back
+S.frost = zombie({ big = true, round = true, skin = "f1f8ff", shirt = "f1f8ff", pants = "d4e6fb", shoe = "2b3f9e", sleeve = "8a5230", fore = "8a5230", glove = "8a5230", puff = false, look = "ff5a1f", eye = "ffb02a", hip = 1.7, top = 4.3, arm = 1.05, head = 1.4, hy = 5.6, hz = 0.95, arms = { "low", "hang" }, right = { sleeve = "38bdf8", fore = "5cc9fa", glove = "a5e4ff", arm = 2 }, hat = {
+	{ "cyl", "2b3f9e", 0, 0.62, 0, 1.95, 0.14, 1.9, { rz = 0.05 } }, { "cyl", "2b3f9e", 0.04, 1.1, -0.05, 1.3, 1.0, 1.25, { rz = -0.06 } }, { "cyl", "2fc4c0", 0, 0.78, -0.02, 1.36, 0.2, 1.3, { rz = 0.03 } },
+	limb("wedge", "ff8a1f", { 0, -0.08, 0.5 }, { -0.1, -0.2, 1.6 }, 0.34, 0.34), { "box", "5a3a2a", 0.36, 0.45, 0.6, 0.65, 0.12, 0.14, { rz = 0.35 } }, { "box", "5a3a2a", -0.36, 0.45, 0.6, 0.65, 0.12, 0.14, { rz = -0.35 } },
 } }, 1.75, {
-	{ "box", "93302c", 0, 3.85, 0.45, 2.1, 0.42, 1.6, { rx = 0.3, rz = 0.08 } }, { "box", "a83a32", 0.75, 2.95, 1.0, 0.5, 1.6, 0.2, { rx = 0.2, rz = 0.12 } }, { "box", "ded8c8", 0.72, 2.85, 1.04, 0.54, 0.3, 0.2, { rx = 0.2, rz = 0.12 } },
-	{ "box", "221e2c", -0.25, 3.15, 0.92, 0.3, 0.3, 0.2, { rz = 0.5 } }, { "box", "221e2c", -0.25, 2.45, 0.72, 0.3, 0.3, 0.2, { rz = 0.2 } },
-	spike("8ed6ee", { 1.75, 3.8, 0 }, { 2.5, 5.4, -0.3 }, 0.5, 0.5, "arm"), spike("9adcf2", { 1.95, 3.6, 0.2 }, { 3.1, 4.4, 0.2 }, 0.4, 0.4, "arm"), spike("8ed6ee", { -1.75, 3.8, 0 }, { -2.4, 5.0, -0.3 }, 0.5, 0.5, "arm2"), spike("9adcf2", { -1.95, 3.6, 0.2 }, { -2.9, 4.3, 0.2 }, 0.4, 0.4, "arm2"),
+	{ "ball", "f1f8ff", 0, 4.1, 0.1, 2.9, 1.7, 2.3 }, { "cyl", "ff3b4a", 0, 4.75, 0.3, 2.3, 0.42, 2.1, { rx = 0.2 } }, { "cyl", "fff6f0", 0, 4.6, 0.33, 2.2, 0.2, 2.05, { rx = 0.2 } },
+	{ "ball", "ff7a14", 0, 2.8, 1.25, 2.5, 1.5, 1.05, { neon = true } }, { "ball", "ffe04a", 0, 2.6, 1.5, 1.3, 0.9, 0.7, { neon = true } }, rag("8fdcff", 0.55, 3.45, 1.68, 0.42, 0.7, 0.16, 1), rag("8fdcff", 0, 3.5, 1.76, 0.42, 0.7, 0.16, -1), rag("8fdcff", -0.55, 3.45, 1.68, 0.42, 0.7, 0.16, -1),
+	{ "ball", "f1f8ff", 1.75, 4.2, 0.1, 1.5, 1.5, 1.5, { g = "arm" } }, spike("8ed6ff", { 0.8, 4.3, -0.9 }, { 1.7, 6.7, -1.7 }, 0.75, 0.75), spike("6fcaff", { -0.4, 4.4, -1.0 }, { -0.7, 6.9, -2.0 }, 0.75, 0.75), spike("8ed6ff", { 0.3, 3.4, -1.3 }, { 0.6, 4.9, -2.7 }, 0.65, 0.65),
+	spike("8ed6ff", { -2.0, 4.3, 0.1 }, { -2.4, 5.8, 0 }, 0.6, 0.6, "arm2"), spike("a5e4ff", { -2.3, 4.0, 0.1 }, { -3.3, 5.0, 0.1 }, 0.5, 0.5, "arm2"),
 })
--- The Ringmaster: a striped hat bent in the middle, tails, a cane with a star
-A, B = plates("b08a2c", 1.3, 4.0, 0.95)
-S.ringmaster = zombie({ big = true, skin = "689a74", shirt = "8c2440", pants = "b4ae9e", shoe = "241c2c", glove = "cfc8ba", arm = 1.15, hy = 4.8, hz = 0.75, hem = false, eye = "d88aff", arms = { "hang", "up" }, hat = {
-	{ "box", "2a2034", 0, 0.56, 0.02, 2.2, 0.14, 1.9, { rz = -0.08 } }, { "box", "5c2c90", 0, 0.92, -0.05, 1.2, 0.6, 1.2, { rz = -0.06 } }, { "box", "cfc8ba", 0.08, 1.4, -0.05, 1.26, 0.42, 1.26, { rz = 0.05 } }, { "box", "5c2c90", 0.22, 1.85, -0.08, 1.35, 0.6, 1.35, { rz = 0.2 } }, { "box", "b08a2c", 0, 0.68, -0.03, 1.3, 0.18, 1.3, { rz = -0.06 } },
-	spike("1e1726", { 0, -0.22, 0.66 }, { 0.95, 0.0, 0.5 }, 0.2, 0.24), spike("1e1726", { 0, -0.22, 0.66 }, { -0.95, -0.05, 0.5 }, 0.2, 0.24),
-} }, 1.2, {
-	{ "box", "cfc4a4", 0, 3.0, 0.52, 0.7, 1.9, 0.4, { rx = 0.3 } }, { "wedge", "1e1726", 0.42, 3.4, 0.75, 0.5, 1.2, 0.3, { ry = math.pi, rx = -0.3 } }, { "wedge", "1e1726", -0.42, 3.4, 0.75, 0.5, 1.2, 0.3, { ry = math.pi, rx = -0.3 } }, A, B,
-	rag("701a34", 0.45, 2.2, -0.65, 0.8, 2.0, 0.3, 1), rag("701a34", -0.45, 2.2, -0.65, 0.8, 1.6, 0.3, -1),
-	{ "box", "2a2034", -1.55, 4.7, 1.0, 0.16, 3.6, 0.16, { rx = 0.25, g = "arm2" } }, { "box", "ffd23e", -1.55, 6.55, 1.45, 0.75, 0.75, 0.24, { neon = true, rz = 0.4, g = "arm2" } },
+-- The Ringmaster: thin and teal, a very tall striped hat, a red coat with gold shoulders, a wand with a star
+S.ringmaster = zombie({ big = true, skin = "3fd9b4", shirt = "e0264f", belly = "ffdc5e", pants = "7b2fd6", shoe = "4a2f6e", fore = "e0264f", glove = "fff3dc", eye = "fff04a", look = "7b2fd6", hip = 2.9, top = 5.3, leg = 0.85, arm = 1.05, head = 1.3, hy = 6.2, hz = 0.95, arms = { "hang", "low" }, hat = {
+	{ "cyl", "5a24b0", 0, 0.6, 0, 1.9, 0.14, 1.85, { rx = -0.06 } }, { "cyl", "ffc930", 0, 0.75, -0.02, 1.25, 0.2, 1.22 }, { "cyl", "7b2fd6", 0, 1.05, -0.05, 1.22, 0.45, 1.2 }, { "cyl", "fff3dc", 0.02, 1.45, -0.08, 1.28, 0.4, 1.26, { rz = -0.04 } }, { "cyl", "7b2fd6", 0.05, 1.87, -0.12, 1.36, 0.45, 1.34, { rz = -0.07 } }, { "cyl", "fff3dc", 0.1, 2.28, -0.16, 1.44, 0.38, 1.42, { rz = -0.1 } }, { "cyl", "a04cff", 0.15, 2.6, -0.2, 1.52, 0.3, 1.5, { rz = -0.13 } },
+	spike("3b1d63", { 0, -0.24, 0.66 }, { 1.05, -0.0, 0.6 }, 0.24, 0.24), spike("3b1d63", { 0, -0.24, 0.66 }, { -1.05, -0.0, 0.6 }, 0.24, 0.24),
+}, hold = { nil, { { "cyl", "fff3dc", 0, -0.2, 0.9, 0.2, 3.0, 0.2, { rx = R } }, { "box", "ffc930", 0, -0.2, 2.5, 0.75, 0.75, 0.24, {} }, { "box", "ffc930", 0, -0.2, 2.5, 0.75, 0.75, 0.24, { rz = 0.785 } } } } }, 1.05, {
+	{ "box", "fff3dc", 0, 4.6, 0.74, 0.7, 1.4, 0.16, { rx = 0.17 } }, { "box", "ffdc5e", 0, 4.3, 0.8, 0.42, 1.6, 0.16, { rx = 0.17 } }, { "ball", "ffc930", 1.1, 5.35, 0.15, 1.15, 0.65, 1.3, { g = "arm" } }, { "ball", "ffc930", -1.1, 5.35, 0.15, 1.15, 0.65, 1.3, { g = "arm2" } },
+	rag("e0264f", 0.42, 3.7, -0.65, 0.8, 2.4, 0.25, 1), rag("e0264f", -0.42, 3.7, -0.65, 0.8, 2.4, 0.25, -1), { "box", "fff3dc", 0.47, 0.95, 0.05, 0.62, 0.4, 0.62, { g = "leg" } }, { "box", "fff3dc", -0.47, 0.95, -0.05, 0.62, 0.4, 0.62, { g = "leg2" } },
 })
--- DJ Moan: speakers grown into the shoulders, a mohawk of blades, a mixing desk
-S.dj = zombie({ big = true, skin = "5c9a7c", shirt = "2a2444", pants = "2e2856", shoe = "b8b4c4", arm = 1.25, head = 1.1, hy = 4.75, hz = 0.85, hem = false, eye = "ff5fb0", arms = { "reach", "reach" }, hat = {
-	{ "wedge", "b84484", 0, 0.95, 0.35, 0.3, 0.8, 0.7 }, { "wedge", "a03874", 0, 1.1, -0.15, 0.3, 1.1, 0.7 }, { "wedge", "b84484", 0, 0.9, -0.6, 0.3, 0.8, 0.6 },
-	{ "box", "c2a23c", 0, 0.66, -0.02, 1.6, 0.14, 0.3 }, { "box", "2fb8b0", 0.76, 0, 0, 0.3, 0.75, 0.7 }, { "box", "2fb8b0", -0.76, 0, 0, 0.3, 0.75, 0.7 },
-} }, 1.35, {
-	{ "box", "1c1630", 2.1, 4.7, -0.3, 1.5, 2.0, 1.3, { rz = -0.18 } }, { "box", "1c1630", -2.1, 4.55, -0.3, 1.5, 2.0, 1.3, { rz = 0.24 } }, { "cyl", "2fb8b0", 2.08, 4.4, 0.4, 1.05, 0.12, 1.05, { rx = R } }, { "cyl", "b84484", -2.1, 4.25, 0.4, 1.05, 0.12, 1.05, { rx = R } }, { "box", "4bf0e0", 2.18, 5.3, 0.38, 0.5, 0.28, 0.1, { neon = true, rz = -0.18 } }, { "box", "ff5fb0", -2.25, 5.15, 0.38, 0.5, 0.28, 0.1, { neon = true, rz = 0.24 } },
-	{ "box", "b0acbc", 0, 2.45, 1.75, 2.3, 0.3, 1.1, { rx = 0.1 } }, { "cyl", "221b36", 0.6, 2.64, 1.75, 0.85, 0.1, 0.85 }, { "cyl", "221b36", -0.6, 2.64, 1.75, 0.85, 0.1, 0.85 }, { "box", "4bf0e0", 0, 2.64, 1.95, 0.2, 0.1, 0.5, { neon = true } }, rag("221c3a", 0.5, 1.95, 0, 0.9, 0.9, 1.1, 1), rag("221c3a", -0.5, 1.95, 0, 0.9, 0.6, 1.1, -1),
+-- DJ Moan: lime green, a speaker on each shoulder, a pink mohawk, star glasses, a mixing desk
+S.dj = zombie({ big = true, skin = "86e03c", shirt = "4334b4", belly = "86e03c", pants = "7a3fc4", shoe = "ff3f9e", shoe2 = "2fe3e6", sleeve = "86e03c", eyes = false, puff = true, hip = 2.2, top = 4.4, arm = 1.25, head = 1.35, hy = 5.25, hz = 0.95, arms = { "hang", "hang" }, hat = {
+	{ "wedge", "ff3f9e", 0, 0.9, 0.3, 0.32, 0.7, 0.6, { ry = math.pi } }, { "wedge", "ff7a4a", 0, 1.0, -0.15, 0.32, 0.9, 0.6, { ry = math.pi } }, { "wedge", "ff3f9e", 0, 0.85, -0.6, 0.32, 0.7, 0.6, { ry = math.pi } },
+	{ "box", "ffd42e", 0, 0.6, -0.1, 1.5, 0.14, 0.26 }, { "cyl", "ff3f9e", 0.7, 0, -0.1, 0.65, 0.3, 0.65, { rz = R } }, { "cyl", "ff3f9e", -0.7, 0, -0.1, 0.65, 0.3, 0.65, { rz = R } }, { "box", "2fe3e6", 0.33, 0.12, 0.6, 0.46, 0.46, 0.12, { rz = 0.785 } }, { "box", "ff3f9e", -0.33, 0.12, 0.6, 0.46, 0.46, 0.12, { rz = 0.785 } }, { "box", "1a1030", 0.33, 0.12, 0.65, 0.28, 0.28, 0.1, { rz = 0.785 } }, { "box", "1a1030", -0.33, 0.12, 0.65, 0.28, 0.28, 0.1, { rz = 0.785 } },
+}, hold = { { { "cyl", "2fe3e6", 0, 0.25, -0.1, 0.85, 0.26, 0.85 } }, { { "cyl", "ff3f9e", 0, 0.25, -0.1, 0.85, 0.26, 0.85 } } } }, 1.6, {
+	{ "box", "2a2050", 2.2, 5.6, -0.2, 1.6, 2.4, 1.5, { rz = -0.12 } }, { "box", "2a2050", -2.2, 5.6, -0.2, 1.6, 2.4, 1.5, { rz = 0.12 } }, { "box", "2fe3e6", 2.36, 6.95, -0.2, 1.75, 0.34, 1.65, { rz = -0.12 } }, { "box", "ff3f9e", -2.36, 6.95, -0.2, 1.75, 0.34, 1.65, { rz = 0.12 } }, { "cyl", "2fe3e6", 2.16, 5.35, 0.57, 1.2, 0.14, 1.2, { rx = R } }, { "cyl", "ffffff", -2.16, 5.6, 0.57, 1.3, 0.14, 1.3, { rx = R } }, { "ball", "ffd42e", 2.16, 5.35, 0.65, 0.5, 0.5, 0.3 }, { "ball", "ffd42e", -2.16, 5.6, 0.65, 0.5, 0.5, 0.3 },
+	{ "box", "b9b4e6", 0, 3.05, 1.8, 3.0, 0.34, 1.4, { rx = 0.3 } }, { "cyl", "17112a", 0.75, 3.25, 1.84, 1.15, 0.12, 1.15, { rx = 0.3 } }, { "cyl", "17112a", -0.75, 3.25, 1.84, 1.15, 0.12, 1.15, { rx = 0.3 } }, { "cyl", "ff3f9e", 0.75, 3.28, 1.85, 0.5, 0.14, 0.5, { rx = 0.3 } }, { "cyl", "2fe3e6", -0.75, 3.28, 1.85, 0.5, 0.14, 0.5, { rx = 0.3 } },
 })
--- Captain Soggy: a seaweed beard, barnacles, an anchor dragged along
-A, B = plates("a8842a", 1.7, 4.02, 1.05)
-S.captain = zombie({ big = true, skin = "548a80", shirt = "2a3f68", pants = "a8a08e", shoe = "221c28", arm = 1.4, head = 1.15, hy = 4.75, hz = 0.85, ribs = true, eye = "a8f0ff", arms = { "low", "hang" }, hat = {
-	{ "box", "c9c4b4", 0, 0.82, -0.05, 1.8, 0.42, 1.6, { rz = 0.12, rx = -0.1 } }, { "box", "2a3f68", 0, 0.56, 0, 1.4, 0.28, 1.35, { rz = 0.08 } }, { "box", "1c1722", 0, 0.42, 0.7, 1.3, 0.12, 0.55, { rx = 0.25 } }, { "box", "b8902c", 0, 0.62, 0.72, 0.3, 0.3, 0.1, { rz = 0.785 } },
-	rag("3f7a40", 0.42, -0.72, 0.62, 0.42, 1.2, 0.3, 1), rag("4c8c4a", 0, -0.72, 0.72, 0.44, 1.6, 0.3, -1), rag("3f7a40", -0.42, -0.72, 0.62, 0.42, 1.0, 0.3, -1),
-} }, 1.5, {
-	{ "box", "4a3222", 0, 2.0, 0, 2.1, 0.32, 1.35 }, { "box", "b8902c", 0.2, 2.0, 0.68, 0.5, 0.42, 0.16, { rz = 0.15 } }, A, B,
-	{ "box", "6a7484", -2.0, 1.6, 1.3, 0.3, 2.6, 0.3, { rx = 0.2, g = "arm2" } }, { "box", "6a7484", -2.0, 2.6, 1.5, 1.0, 0.24, 0.24, { g = "arm2" } }, limb("wedge", "7c8696", { -2.0, 0.4, 1.0 }, { -1.1, 1.1, 1.0 }, 0.4, 0.4, "arm2"), limb("wedge", "7c8696", { -2.0, 0.4, 1.0 }, { -2.9, 1.1, 1.0 }, 0.4, 0.4, "arm2"),
+-- Captain Soggy: teal, a green seaweed beard, a gull on his cap, coral on one shoulder, an anchor hand, a wooden leg
+S.captain = zombie({ big = true, skin = "35c9bd", shirt = "2f56c8", pants = "fff1dc", shoe = "4a2f5e", shoe2 = "8a4a2a", hip = 2.2, top = 4.5, arm = 1.25, head = 1.4, hy = 5.5, hz = 0.95, arms = { "hang", "low" }, hat = {
+	{ "cyl", "ffffff", 0, 0.88, -0.05, 1.75, 0.4, 1.65, { rx = -0.08 } }, { "cyl", "2b3f9e", 0, 0.62, 0, 1.36, 0.26, 1.32 }, { "box", "ffc93c", 0, 0.66, 0.64, 0.3, 0.3, 0.12, { rz = 0.785 } }, { "ball", "ffffff", 0.05, 1.25, -0.1, 0.5, 0.45, 0.75 }, { "ball", "ffffff", 0.05, 1.5, 0.15, 0.32, 0.32, 0.32 }, limb("wedge", "ff8a1f", { 0.05, 1.5, 0.28 }, { 0.05, 1.45, 0.6 }, 0.14, 0.14),
+	rag("6fbf3a", 0.36, -0.75, 0.6, 0.42, 1.1, 0.3, 1), rag("7fd04a", 0, -0.75, 0.66, 0.42, 1.4, 0.3, -1), rag("6fbf3a", -0.36, -0.75, 0.6, 0.42, 1.0, 0.3, -1),
+}, hold = { nil, { { "cyl", "a5bbdc", 0, -0.4, 0.2, 0.3, 2.4, 0.3 }, limb("wedge", "a5bbdc", { 0, -1.5, 0.2 }, { 1.0, -0.8, 0.2 }, 0.42, 0.4), limb("wedge", "a5bbdc", { 0, -1.5, 0.2 }, { -1.0, -0.8, 0.2 }, 0.42, 0.4) } } }, 1.6, {
+	{ "box", "2f56c8", 0, 2.0, -0.1, 2.5, 1.1, 1.4 }, { "cyl", "ffc93c", 0.1, 3.15, 1.0, 1.35, 0.2, 1.35, { rx = R } }, { "cyl", "2fb4f0", 0.1, 3.15, 1.06, 1.0, 0.2, 1.0, { rx = R } }, { "ball", "ff8a1f", 0.1, 3.15, 1.18, 0.55, 0.35, 0.2 }, { "ball", "ffc93c", -1.65, 4.6, 0.15, 1.5, 0.75, 1.6, { g = "arm2" } },
+	{ "ball", "c76ad0", 1.6, 4.75, 0.05, 1.7, 1.8, 1.7, { g = "arm" } }, { "ball", "ffffff", 1.45, 5.15, 0.8, 0.45, 0.45, 0.3, { g = "arm" } }, limb("wedge", "ff6b4a", { 1.7, 5.3, 0 }, { 1.6, 7.2, -0.1 }, 0.42, 0.42, "arm"), limb("wedge", "ff6b4a", { 1.8, 5.3, 0 }, { 2.7, 6.6, -0.1 }, 0.4, 0.4, "arm"),
 })
--- Madame Honeywax: stacked combs of hair, sharp wings, a striped tail with a sting
-S.queen = zombie({ big = true, skin = "8f9c50", shirt = "b0862a", pants = "2e222c", shoe = "8a5220", glove = "2e222c", arm = 1.05, hy = 4.75, hz = 0.75, hem = false, eye = "ff5f9a", arms = { "up", "reach" }, hat = {
-	{ "box", "9c6420", 0, 0.7, -0.15, 1.7, 0.55, 1.5, { ry = 0.1 } }, { "box", "b27628", 0, 1.2, -0.15, 1.4, 0.5, 1.25, { ry = -0.25 } }, { "box", "9c6420", 0, 1.65, -0.15, 1.05, 0.45, 0.95, { ry = 0.3 } }, rag("d8a93a", 0.34, 1.85, -0.1, 0.34, 0.6, 0.3, 1, true), rag("d8a93a", -0.34, 1.85, -0.1, 0.34, 0.6, 0.3, -1, true), rag("d8a93a", 0, 1.85, 0.1, 0.36, 0.8, 0.3, 1, true),
-} }, 1.15, {
-	{ "box", "2e222c", 0, 2.75, 0, 1.75, 0.34, 1.3, { rx = 0.1 } }, { "box", "2e222c", 0, 2.05, 0, 1.75, 0.34, 1.3 }, { "box", "c49a34", 0, 4.0, 0.2, 1.9, 0.4, 1.3, { rx = 0.35 } },
-	spike("a8c8cc", { 0.5, 3.5, -0.7 }, { 3.1, 5.4, -1.3 }, 1.3, 0.12), spike("a8c8cc", { -0.5, 3.5, -0.7 }, { -3.0, 5.1, -1.3 }, 1.3, 0.12), spike("92b4ba", { 0.5, 3.1, -0.7 }, { 2.5, 2.3, -1.4 }, 0.9, 0.12), spike("92b4ba", { -0.5, 3.1, -0.7 }, { -2.4, 2.1, -1.4 }, 0.9, 0.12),
-	{ "box", "b0862a", 0, 1.95, -1.25, 1.6, 1.4, 1.3, { rx = -0.3 } }, { "box", "2e222c", 0, 1.7, -2.0, 1.3, 1.15, 0.6, { rx = -0.3 } }, limb("wedge", "e6dcb8", { 0, 1.5, -2.2 }, { 0, 0.9, -3.4 }, 0.4, 0.5),
+-- Madame Honeywax: lilac and dark, a hive of hair with a gold crown, pink eyes, wide wings, a huge striped tail with a sting
+S.queen = zombie({ big = true, skin = "c493ff", shirt = "35234f", belly = "35234f", pants = "35234f", shoe = "35234f", sleeve = "ffc21f", eye = "ff3d94", look = "5a0f3a", hip = 2.5, top = 4.75, leg = 0.85, arm = 0.95, head = 1.25, hy = 5.75, hz = 0.9, arms = { "low", "hang" }, hat = {
+	{ "ball", "ff9a1a", 0, 0.85, -0.25, 1.55, 1.3, 1.5 }, { "cyl", "e07f10", 0, 0.8, -0.25, 1.6, 0.16, 1.55 }, { "cyl", "e07f10", 0, 1.15, -0.25, 1.36, 0.16, 1.32 }, { "cyl", "ffc21f", 0, 1.5, -0.28, 0.8, 0.25, 0.8 }, rag("ffc21f", 0.22, 1.6, -0.1, 0.36, 0.55, 0.3, 1, true), rag("ffc21f", -0.22, 1.6, -0.1, 0.36, 0.55, 0.3, -1, true),
+	limb("box", "35234f", { 0.3, 0.45, 0.5 }, { 0.85, 1.15, 1.0 }, 0.1, 0.1), limb("box", "35234f", { -0.3, 0.45, 0.5 }, { -0.85, 1.15, 1.0 }, 0.1, 0.1), { "ball", "ffc21f", 0.88, 1.18, 1.02, 0.26, 0.26, 0.26 }, { "ball", "ffc21f", -0.88, 1.18, 1.02, 0.26, 0.26, 0.26 },
+} }, 1, {
+	{ "cyl", "ffc21f", 0, 4.8, 0.15, 1.9, 0.5, 1.7, { rx = 0.15 } }, { "box", "ffc21f", 0, 3.0, 0, 1.45, 0.3, 1.06 },
+	limb("ball", "8fdcff", { 0.2, 4.2, -0.6 }, { 2.7, 7.3, -1.3 }, 1.7, 0.14), limb("ball", "8fdcff", { -0.2, 4.2, -0.6 }, { -2.7, 7.3, -1.3 }, 1.7, 0.14), limb("ball", "79d3ff", { 0.2, 4.0, -0.6 }, { 2.9, 4.5, -1.3 }, 1.1, 0.14), limb("ball", "79d3ff", { -0.2, 4.0, -0.6 }, { -2.9, 4.5, -1.3 }, 1.1, 0.14),
+	{ "ball", "ffd23a", 0, 3.0, -2.2, 2.7, 2.6, 3.6, { rx = 0.35 } }, { "cyl", "35234f", 0, 2.75, -1.45, 2.55, 0.42, 2.45, { rx = R + 0.35 } }, { "cyl", "35234f", 0, 3.1, -2.4, 2.75, 0.42, 2.65, { rx = R + 0.35 } }, { "cyl", "35234f", 0, 3.45, -3.25, 2.2, 0.4, 2.1, { rx = R + 0.35 } }, limb("wedge", "ff4fa0", { 0, 3.7, -3.6 }, { 0, 5.0, -4.2 }, 0.55, 0.55),
 })
--- Professor Sparks: hair like lightning, a lens for an eye, a coil on the back
-S.professor = zombie({ big = true, skin = "78a294", shirt = "b4b8c2", pants = "38445e", shoe = "a8842a", glove = "9c3a28", arm = 1.05, head = 1.05, hy = 4.65, hz = 0.95, ribs = true, eye = "7ff0ff", arms = { "up", "low" }, hat = {
-	spike("d9dce2", { 0.4, 0.4, -0.2 }, { 1.5, 1.2, -0.4 }, 0.5, 0.6), spike("d9dce2", { -0.4, 0.4, -0.2 }, { -1.5, 1.0, -0.4 }, 0.5, 0.6), spike("c9ccd4", { 0.25, 0.5, -0.2 }, { 0.75, 1.75, -0.4 }, 0.5, 0.6), spike("c9ccd4", { -0.25, 0.5, -0.2 }, { -0.7, 1.6, -0.4 }, 0.5, 0.6), spike("d9dce2", { 0, 0.4, -0.3 }, { 0.05, 1.5, -1.0 }, 0.7, 0.5),
-	{ "cyl", "a87a34", -0.34, 0.02, 0.62, 0.72, 0.3, 0.72, { rx = R } }, { "cyl", "7ff0ff", -0.34, 0.02, 0.72, 0.46, 0.2, 0.46, { rx = R, neon = true } }, { "box", "5e4028", 0, 0.18, 0, 1.38, 0.18, 1.24 },
+-- Professor Sparks: pink, a huge bare brain, one giant green eye, a white coat, orange gloves, a sparking coil on his back
+S.professor = zombie({ big = true, skin = "f58ac0", shirt = "f4f6ff", belly = "f4f6ff", pants = "5a4ab0", shoe = "2fae8e", fore = "ff5a2a", glove = "ff5a2a", eyes = false, hip = 2.3, top = 4.2, arm = 0.95, head = 1.4, hy = 5.0, hz = 1.15, arms = { "low", "low" }, hat = {
+	{ "ball", "ff7fbe", 0.32, 0.65, -0.1, 1.0, 1.2, 1.75 }, { "ball", "ff7fbe", -0.32, 0.65, -0.1, 1.0, 1.2, 1.75 }, { "box", "ff5fa8", 0, 0.95, -0.1, 0.14, 0.5, 1.4 },
+	{ "cyl", "ffb52e", 0, 0.12, 0.6, 1.15, 0.35, 1.15, { rx = R } }, { "ball", "fffdf0", 0, 0.12, 0.7, 0.92, 0.92, 0.5 }, { "ball", "3fdc4a", 0, 0.12, 0.88, 0.5, 0.5, 0.24 }, { "ball", "1c1622", 0, 0.12, 0.98, 0.22, 0.26, 0.12 },
+	spike("eef0ff", { 0.55, 0.05, -0.1 }, { 1.45, 0.5, -0.3 }, 0.5, 0.5), spike("eef0ff", { -0.55, 0.05, -0.1 }, { -1.45, 0.5, -0.3 }, 0.5, 0.5),
 } }, 1.1, {
-	{ "box", "9a9eaa", 0, 1.75, -0.1, 1.6, 0.9, 1.2 }, rag("8c909c", 0.5, 1.4, -0.1, 0.6, 0.8, 1.15, 1), rag("8c909c", -0.5, 1.4, -0.1, 0.6, 0.55, 1.15, -1),
-	{ "box", "8a5428", 0, 3.6, -1.15, 1.1, 1.7, 0.8, { rx = 0.15 } }, { "box", "a86a30", 0, 4.75, -1.25, 0.4, 0.9, 0.4 }, { "box", "8fe9ff", 0, 5.4, -1.25, 0.75, 0.6, 0.75, { neon = true, ry = 0.785 } }, spike("8fe9ff", { 0.3, 5.4, -1.25 }, { 1.4, 5.9, -1.3 }, 0.16, 0.24),
+	{ "box", "e4e8fb", 0, 2.0, -0.05, 1.8, 1.2, 1.3 }, { "box", "2fd6b8", 0, 3.1, 0.66, 0.55, 1.9, 0.18, { rx = 0.1 } },
+	{ "cyl", "4a3f9e", 0, 3.2, -1.3, 1.3, 0.8, 1.3 }, { "cyl", "4a3f9e", 0, 4.8, -1.3, 0.65, 2.8, 0.65 }, { "cyl", "ff8a1f", 0, 4.2, -1.3, 1.0, 0.18, 1.0, { rx = 0.15 } }, { "cyl", "ff8a1f", 0, 4.8, -1.3, 1.0, 0.18, 1.0, { rx = 0.15 } }, { "cyl", "ff8a1f", 0, 5.4, -1.3, 1.0, 0.18, 1.0, { rx = 0.15 } }, { "ball", "8feaff", 0, 6.65, -1.3, 1.2, 1.2, 1.2, { neon = true } }, spike("fff04a", { 0.4, 6.8, -1.3 }, { 1.7, 7.5, -1.3 }, 0.2, 0.3), spike("fff04a", { -0.4, 6.8, -1.3 }, { -1.6, 7.6, -1.3 }, 0.2, 0.3),
+	limb("box", "4a3f9e", { -0.5, 3.4, -1.3 }, { -2.0, 5.0, -1.0 }, 0.2, 0.2), { "ball", "5fe04a", -2.1, 5.4, -0.9, 0.95, 0.95, 0.95 }, limb("box", "4a3f9e", { 0.5, 3.4, -1.3 }, { 2.1, 5.2, -1.0 }, 0.2, 0.2), { "box", "ff5a2a", 2.15, 5.45, -0.9, 0.7, 0.6, 0.2, { rz = 0.785 } },
 })
--- Mayor Mould: a golden hat, a sash, medals, and a stamp as heavy as a rock
-A, B = plates("a8842a", 2.1, 4.05, 1.15)
-S.mayor = zombie({ big = true, skin = "6c8f50", shirt = "4a2648", pants = "2a2232", shoe = "5e4028", glove = "c4bdac", arm = 1.5, head = 1.2, hy = 4.75, hz = 0.95, arms = { "low", "hang" }, eye = "ffb02a", hat = {
-	{ "box", "9a7626", 0, 0.58, 0, 2.2, 0.16, 2.0, { rz = 0.07 } }, { "box", "bf962e", 0.05, 1.2, -0.05, 1.4, 1.2, 1.3, { rz = 0.12 } }, { "box", "4a2648", 0.02, 0.8, -0.03, 1.46, 0.28, 1.36, { rz = 0.09 } }, { "wedge", "d3aa3e", 0.13, 1.95, -0.1, 1.38, 0.35, 1.28, { ry = math.pi, rz = -0.12 } },
-	spike("c9c4bc", { 0, -0.24, 0.66 }, { 1.0, -0.42, 0.5 }, 0.32, 0.34), spike("c9c4bc", { 0, -0.24, 0.66 }, { -1.0, -0.34, 0.5 }, 0.32, 0.34), rag("b4b0aa", 0.7, 0.1, 0, 0.26, 0.9, 0.7, 1), rag("b4b0aa", -0.7, 0.1, 0, 0.26, 0.9, 0.7, -1),
-} }, 1.85, {
-	{ "box", "aaa390", 0, 2.75, 0.62, 1.2, 1.9, 0.5, { rx = 0.2 } }, { "box", "8f2f28", 0.05, 2.95, 0.7, 0.5, 2.9, 0.6, { rx = 0.25, rz = 0.75 } }, { "box", "d8a93a", 0.75, 2.3, 0.98, 0.6, 0.6, 0.2, { rz = 0.4 } }, A, B,
-	{ "box", "7a4e2c", -2.25, 1.75, 1.0, 0.45, 1.8, 0.45, { g = "arm2" } }, { "box", "8f2f28", -2.25, 0.75, 1.0, 1.7, 0.7, 1.7, { ry = 0.2, g = "arm2" } }, { "box", "d8d2c4", -2.25, 0.35, 1.0, 1.5, 0.14, 1.5, { ry = 0.2, g = "arm2" } },
-	rag("381c38", 1.2, 2.2, -0.3, 0.8, 1.2, 1.3, 1), rag("381c38", -1.2, 2.2, -0.3, 0.8, 0.9, 1.3, -1),
+-- Mayor Mould: huge, lime green, a purple coat, a torn top hat with a red mushroom growing out, a stamp, one giant arm
+S.mayor = zombie({ big = true, round = true, skin = "b6f03c", shirt = "8a3bd0", pants = "5a2f9e", shoe = "ffb52e", hip = 1.8, top = 5.1, puff = true, arm = 2.1, eye = "ffd23c", look = "e0402a", fore = "b6f03c", head = 1.4, hy = 5.75, hz = 1.25, arms = { "hang", "hang" }, right = { arm = 1.2 }, hat = {
+	{ "cyl", "ffc62e", 0, 0.6, 0, 1.95, 0.14, 1.9 }, { "cyl", "8a3bd0", 0, 1.05, -0.05, 1.3, 0.9, 1.3 }, rag("8a3bd0", 0.32, 1.45, 0.5, 0.55, 0.45, 0.14, 1, true), rag("8a3bd0", -0.32, 1.45, 0.5, 0.55, 0.45, 0.14, -1, true), { "cyl", "fff1d6", 0, 1.6, -0.1, 0.6, 0.7, 0.6 }, { "ball", "ff5a36", 0, 2.1, -0.1, 1.7, 1.0, 1.7 }, { "ball", "fff6e6", 0.3, 2.35, 0.55, 0.36, 0.3, 0.24 }, { "ball", "fff6e6", -0.45, 2.3, 0.45, 0.32, 0.28, 0.24 }, { "ball", "4fc9e8", -0.75, 1.55, 0, 0.6, 0.45, 0.6 }, { "ball", "ffb52e", 0.75, 1.55, 0.05, 0.6, 0.45, 0.6 },
+	spike("eefaff", { 0, -0.22, 0.66 }, { 0.9, -0.05, 0.5 }, 0.3, 0.34), spike("eefaff", { 0, -0.22, 0.66 }, { -0.9, -0.05, 0.5 }, 0.3, 0.34),
+}, hold = { nil, { { "cyl", "c9702c", 0, -0.75, 0.2, 0.55, 1.2, 0.55 }, { "cyl", "d98a3c", 0, -1.55, 0.2, 1.9, 0.6, 1.9 }, { "cyl", "e0304a", 0, -1.85, 0.2, 1.7, 0.24, 1.7 } } } }, 1.75, {
+	{ "ball", "fff1d6", 0, 2.9, 0.62, 2.5, 3.5, 2.2, { rx = 0.12 } }, { "cyl", "ffc62e", 0, 3.35, 1.7, 0.85, 0.16, 0.85, { rx = R } }, { "box", "e0304a", 0, 3.35, 1.8, 0.35, 0.35, 0.1, { rz = 0.785 } }, { "cyl", "fff1d6", 2.05, 5.75, 0.15, 0.32, 0.6, 0.32, { g = "arm" } }, { "ball", "ff5a36", 2.05, 6.1, 0.15, 1.1, 0.7, 1.1, { g = "arm" } }, { "ball", "ff5a36", 2.75, 3.4, 0.2, 0.75, 0.6, 0.75, { g = "arm" } },
 })
--- Grandpa Gong: a grandfather clock for a chest, a nightcap, a mallet
-A, B = plates("b08a2c", 1.55, 4.05, 1.0)
-S.gong = zombie({ big = true, skin = "789c68", shirt = "4c6a92", pants = "403660", shoe = "8f2f28", arm = 1.35, head = 1.05, hy = 4.75, hz = 0.9, hem = false, arms = { "reach", "low" }, hat = {
-	{ "box", "cfcabe", 0, 0.46, -0.03, 1.5, 0.3, 1.4, { rz = 0.05 } }, { "box", "44688e", 0.05, 0.85, -0.1, 1.2, 0.6, 1.15, { rz = -0.12 } }, spike("4d74a0", { 0.12, 1.05, -0.15 }, { 1.35, 1.75, -0.4 }, 0.8, 0.8), { "box", "d8a93a", 1.3, 1.45, -0.4, 0.35, 0.35, 0.35, { rz = 0.5 } },
-	spike("cfcabe", { 0, -0.24, 0.66 }, { 0.85, -0.45, 0.5 }, 0.3, 0.32), spike("cfcabe", { 0, -0.24, 0.66 }, { -0.85, -0.38, 0.5 }, 0.3, 0.32),
-} }, 1.35, {
-	{ "box", "5a3620", 0, 2.55, 0.5, 1.75, 2.7, 0.9, { rx = 0.08 } }, { "wedge", "6e4428", 0, 4.05, 0.62, 1.95, 0.35, 0.95, { ry = math.pi } }, { "cyl", "d9d2bc", 0, 3.25, 1.02, 1.25, 0.12, 1.25, { rx = R } }, { "box", "1c1722", 0.12, 3.4, 1.12, 0.12, 0.6, 0.08, { rz = -0.6 } }, { "box", "1c1722", -0.15, 3.2, 1.12, 0.1, 0.45, 0.08, { rz = 1.2 } }, { "box", "1f1720", 0, 1.95, 0.95, 0.9, 1.1, 0.12 }, { "box", "d8a93a", 0.12, 1.85, 1.04, 0.42, 0.42, 0.12, { rz = 0.6 } }, A, B,
-	{ "box", "6a4528", 1.3, 3.2, 2.3, 0.26, 2.9, 0.26, { rx = 0.15, g = "arm" } }, { "box", "8f2f28", 1.3, 4.6, 2.5, 0.95, 0.95, 1.7, { rx = 0.15, g = "arm" } }, { "box", "bf962e", 1.3, 4.6, 2.5, 1.0, 1.0, 0.3, { rx = 0.15, g = "arm" } },
+-- Grandpa Gong: lilac, a grandfather clock for a body, a blue nightcap with a bell, a red mallet
+S.gong = zombie({ big = true, skin = "cbaaff", shirt = "f57a35", belly = "e86c2c", pants = "2f66c8", shoe = "e23b4a", sleeve = "f57a35", hip = 1.9, top = 5.4, lean = 0, arm = 1.05, eye = "ffd23c", look = "8a2f1a", head = 1.3, hy = 6.2, hz = 1.15, arms = { "hang", "low" }, hat = {
+	{ "cyl", "f4f6ff", 0, 0.55, -0.05, 1.55, 0.26, 1.5 }, { "ball", "2f8df0", 0, 0.85, -0.1, 1.35, 1.15, 1.3 }, limb("wedge", "2f8df0", { -0.15, 1.15, -0.1 }, { -1.1, 1.25, 0 }, 0.5, 0.5), { "ball", "ffc93c", -1.05, 1.15, 0, 0.36, 0.42, 0.36 },
+	spike("f4f6ff", { 0, -0.22, 0.66 }, { 0.85, -0.4, 0.5 }, 0.32, 0.34), spike("f4f6ff", { 0, -0.22, 0.66 }, { -0.85, -0.4, 0.5 }, 0.32, 0.34), spike("f4f6ff", { 0.55, 0.1, -0.1 }, { 1.4, 0.25, -0.2 }, 0.4, 0.3), spike("f4f6ff", { -0.55, 0.1, -0.1 }, { -1.4, 0.25, -0.2 }, 0.4, 0.3),
+}, hold = { nil, { { "cyl", "8a4a2a", 0, -0.2, 0.7, 0.24, 2.4, 0.24, { rx = R } }, { "cyl", "c92a3e", 0, -0.2, 1.9, 1.3, 1.5, 1.3, { rx = R } }, { "cyl", "ffc93c", 0, -0.2, 2.5, 1.4, 0.25, 1.4, { rx = R } } } } }, 1.3, {
+	{ "box", "c94a30", 0, 5.4, 0, 2.7, 0.3, 1.7 }, { "box", "c94a30", 0, 1.9, 0, 2.7, 0.45, 1.8 }, { "cyl", "ffc93c", 0, 4.55, 0.72, 1.6, 0.2, 1.6, { rx = R } }, { "cyl", "fff4d8", 0, 4.55, 0.78, 1.36, 0.2, 1.36, { rx = R } }, { "box", "4a2350", 0, 4.8, 0.92, 0.12, 0.55, 0.08 }, { "box", "e23b5a", -0.18, 4.6, 0.92, 0.4, 0.12, 0.08, { rz = -0.4 } },
+	{ "box", "2a1030", 0, 2.85, 0.66, 1.15, 1.35, 0.2 }, { "ball", "ffc93c", 0, 2.75, 0.78, 0.5, 0.5, 0.24 }, { "ball", "ffc93c", 1.4, 5.35, 0, 1.25, 1.0, 1.3, { g = "arm" } }, { "ball", "ffc93c", -1.4, 5.35, 0, 1.25, 1.0, 1.3, { g = "arm2" } },
 })
--- Auntie Purl: a jumper in ragged stripes, a ball of wool run through with needles
-S.purl = zombie({ big = true, skin = "7f9c64", shirt = "8c3464", pants = "38446e", shoe = "8a5a24", sleeve = "a8562e", arm = 1.35, head = 1.1, hy = 4.7, hz = 0.9, arms = { "low", "reach" }, hat = {
-	{ "wedge", "a04e2a", 0, 0.7, -0.15, 1.6, 0.5, 1.5, { ry = math.pi } }, { "box", "a04e2a", 0.7, 0.05, -0.2, 0.36, 0.9, 0.9, { rz = 0.2 } }, { "box", "a04e2a", -0.7, 0.1, -0.2, 0.36, 0.8, 0.9, { rz = -0.25 } },
-	{ "box", "553c96", 0, 1.45, -0.15, 1.2, 1.2, 1.2, { ry = 0.5, rz = 0.3 } }, { "box", "6a50b0", 0, 1.45, -0.15, 1.2, 1.2, 1.2, { ry = 0.2, rx = 0.8 } }, limb("box", "a8762e", { -1.1, 0.85, 0.1 }, { 1.2, 2.3, -0.3 }, 0.12, 0.12), limb("box", "3a8fa4", { 1.1, 0.9, 0.1 }, { -1.1, 2.2, -0.3 }, 0.12, 0.12), { "box", "b8902c", 0, -0.12, 0.67, 1.2, 0.1, 0.1, { rz = 0.05 } },
-} }, 1.7, {
-	{ "box", "553c96", 0, 3.7, 0.2, 2.95, 0.42, 1.65, { rx = 0.38, rz = 0.07 } }, { "box", "2f8a90", 0, 2.75, 0.02, 2.65, 0.4, 1.5, { rz = -0.04 } }, { "box", "b8902c", 0, 2.25, 0, 2.6, 0.36, 1.45, { rz = 0.05 } }, rag("a8562e", 0.95, 1.95, 0, 0.7, 1.1, 1.2, 1), rag("553c96", -0.95, 1.95, 0, 0.7, 0.9, 1.2, -1),
-	spike("3a8fa4", { 1.6, 1.3, 1.4 }, { 1.4, 2.6, 4.2 }, 0.26, 0.26, "arm"), spike("b8902c", { -1.7, 2.4, 1.6 }, { -1.5, 3.6, 4.2 }, 0.26, 0.26, "arm2"),
+-- Auntie Purl: light blue, a pink ball of wool for a body, orange curls, four long needle legs on her back
+S.purl = zombie({ big = true, round = true, skin = "9adcff", shirt = "f04fa6", pants = "22c7b8", shoe = "7a3fc8", sleeve = "ffa52e", fore = "ffd23c", glove = "7cc4ee", hip = 1.3, top = 4.6, lean = 0, arm = 1.15, eye = "ffd23c", look = "c9402a", head = 1.25, hy = 4.9, hz = 1.8, arms = { "hang", "hang" }, hat = {
+	{ "ball", "ff8a2e", 0, 0.45, -0.3, 1.75, 1.2, 1.4 }, { "ball", "ff8a2e", 0, -0.1, -0.5, 1.7, 1.3, 0.9 }, { "box", "ff3d6e", 0, 0.38, 0.62, 1.2, 0.1, 0.12 }, { "ball", "ff58ae", 0, 1.35, -0.45, 1.3, 1.3, 1.3 }, { "cyl", "22c7b8", 0, 1.35, -0.45, 1.32, 0.14, 1.32, { rz = 0.6 } }, limb("cyl", "ffd23c", { 0.9, 0.7, -0.4 }, { -0.8, 2.2, -0.5 }, 0.13, 0.13), limb("cyl", "22c7b8", { -0.9, 0.7, -0.4 }, { 0.9, 2.1, -0.5 }, 0.13, 0.13), { "ball", "8a5fe0", -0.8, 2.2, -0.5, 0.28, 0.28, 0.28 }, { "ball", "ff4f5e", 0.9, 2.1, -0.5, 0.28, 0.28, 0.28 },
+}, hold = { { limb("wedge", "22c7b8", { 0, 0.4, -0.1 }, { 0, -1.85, 0.8 }, 0.28, 0.28) }, { limb("wedge", "ff4f5e", { 0, 0.4, -0.1 }, { 0, -1.85, 0.8 }, 0.28, 0.28) } } }, 1.95, {
+	{ "cyl", "22c7b8", 0, 2.75, 0, 4.05, 0.18, 3.36, { rz = 0.05 } }, { "cyl", "22c7b8", 0, 3.1, 0, 4.0, 0.18, 3.33, { rz = -0.05 } }, { "cyl", "ff9ccc", 0, 2.75, 0, 4.3, 0.18, 3.35, { rz = 0.9 } }, { "cyl", "b52a88", 0, 2.75, 0, 4.3, 0.18, 3.35, { rz = -0.8 } }, { "box", "ffc92e", 0, 3.3, -1.62, 0.8, 2.3, 0.2, { rx = -0.1 } },
+	limb("box", "22c7b8", { 1.1, 4.2, -0.6 }, { 1.8, 6.4, -0.9 }, 0.24, 0.24), limb("wedge", "22c7b8", { 1.8, 6.4, -0.9 }, { 2.8, 3.6, -1.2 }, 0.26, 0.26), limb("box", "ffd23c", { -1.1, 4.2, -0.6 }, { -1.8, 6.4, -0.9 }, 0.24, 0.24), limb("wedge", "ffd23c", { -1.8, 6.4, -0.9 }, { -2.8, 3.6, -1.2 }, 0.26, 0.26), { "ball", "ff4f5e", 1.8, 6.45, -0.9, 0.55, 0.55, 0.55 }, { "ball", "ff4f5e", -1.8, 6.45, -0.9, 0.55, 0.55, 0.55 },
 })
--- Duchess Suds: a washing machine for a belly, foam piled up like a wig
-S.suds = zombie({ big = true, skin = "74a08e", shirt = "aab4be", pants = "443a78", shoe = "33546e", glove = "a85678", arm = 1.3, head = 1.05, hy = 4.75, hz = 0.9, hem = false, eye = "c08aff", arms = { "reach", "hang" }, hat = {
-	{ "box", "c4d2dc", 0, 0.75, -0.15, 1.75, 0.65, 1.6, { ry = 0.2 } }, { "box", "d6e2ea", 0.08, 1.35, -0.15, 1.35, 0.75, 1.3, { ry = 0.8, rz = 0.1 } }, { "box", "c4d2dc", -0.05, 1.95, -0.15, 0.95, 0.65, 0.95, { ry = 0.4, rz = -0.15 } }, { "wedge", "d6e2ea", 0.05, 2.6, -0.15, 0.55, 0.8, 0.6, { rz = 0.15 } }, { "box", "c4d2dc", 0.75, 0.0, -0.3, 0.45, 1.0, 0.8, { rz = 0.25 } }, { "box", "c4d2dc", -0.75, 0.1, -0.3, 0.45, 0.9, 0.8, { rz = -0.3 } },
-} }, 1.45, {
-	{ "box", "b9c1ca", 0, 2.5, 0.35, 2.5, 2.4, 1.6 }, { "box", "4f86a8", 0, 3.5, 0.95, 2.5, 0.4, 0.5, { rx = 0.3 } }, { "box", "ff5a4a", 0.8, 3.52, 1.2, 0.26, 0.2, 0.14, { neon = true } }, { "cyl", "6a7686", 0, 2.35, 1.18, 1.75, 0.16, 1.75, { rx = R } }, { "cyl", "1e2c4a", 0, 2.35, 1.26, 1.35, 0.16, 1.35, { rx = R } }, { "box", "a83a48", 0.2, 2.2, 1.34, 0.6, 0.3, 0.1, { rz = 0.6 } }, { "box", "4fb0a0", -0.25, 2.5, 1.34, 0.5, 0.26, 0.1, { rz = -0.5 } },
-	rag("8c4a68", 0.8, 1.4, 0.1, 0.8, 0.9, 1.4, 1), rag("9a5474", 0, 1.4, 0.2, 0.8, 0.7, 1.3, -1), rag("8c4a68", -0.8, 1.4, 0.1, 0.8, 1.0, 1.4, -1),
-	{ "box", "c4ccd4", 1.5, 3.9, 0.05, 1.0, 0.75, 1.1, { rz = -0.3, g = "arm" } }, { "box", "c4ccd4", -1.5, 3.8, 0.05, 1.0, 0.75, 1.1, { rz = 0.35, g = "arm2" } },
+-- Duchess Suds: pink, a washing machine for a body with teeth in the door, a towel for a tongue, a tower of foam with a duck on top
+S.suds = zombie({ big = true, skin = "ff9aae", shirt = "f4fbff", belly = "f4fbff", pants = "ff9aae", shoe = "19bfd8", sleeve = "7f8fe0", glove = "ffe14a", fore = "ffe14a", eye = "e6ff4a", look = "5a2470", hip = 1.7, top = 4.7, lean = 0, arm = 1.3, head = 1.25, hy = 5.45, hz = 1.2, arms = { "hang", "hang" }, hat = {
+	{ "ball", "ffffff", 0, 0.75, -0.3, 1.9, 1.2, 1.6 }, { "ball", "ffffff", 0.1, 1.45, -0.35, 1.5, 1.2, 1.4 }, { "ball", "f4f0ff", 0, 2.1, -0.35, 1.05, 1.1, 1.05 }, { "ball", "ffffff", 0.75, 0.0, -0.4, 0.65, 1.3, 0.8 }, { "ball", "ffd92e", 0, 2.78, -0.3, 0.5, 0.42, 0.62 }, { "ball", "ffd92e", 0, 3.02, -0.08, 0.34, 0.34, 0.34 }, { "ball", "ff8ad0", -0.8, 0.95, 0.1, 0.3, 0.3, 0.3 }, { "ball", "19bfd8", 0.75, 1.35, 0.15, 0.3, 0.3, 0.3 },
+} }, 1.6, {
+	{ "box", "f4fbff", 0, 3.0, 0, 3.0, 3.0, 2.3 }, { "box", "19bfd8", 0, 4.5, 0, 3.06, 0.6, 2.36 }, { "cyl", "8fa6d8", 0, 3.0, 1.2, 2.3, 0.3, 2.3, { rx = R } }, { "cyl", "3a1548", 0, 3.0, 1.27, 1.8, 0.3, 1.8, { rx = R } }, rag("fffdf0", 0.4, 3.85, 1.45, 0.4, 0.5, 0.14, 1), rag("fffdf0", -0.4, 3.85, 1.45, 0.4, 0.5, 0.14, -1), rag("fffdf0", 0.7, 2.35, 1.45, 0.34, 0.45, 0.14, 1, true), rag("fffdf0", -0.7, 2.35, 1.45, 0.34, 0.45, 0.14, -1, true),
+	{ "box", "ff4f9a", 0, 1.6, 1.75, 0.95, 1.9, 0.16, { rx = -0.12 } }, { "box", "ffd0e4", 0, 1.35, 1.8, 0.97, 0.3, 0.17, { rx = -0.12 } }, { "ball", "ffffff", 0, 1.55, 0, 3.4, 0.8, 2.7 },
+	{ "ball", "ffffff", 1.75, 4.6, 0, 1.4, 1.1, 1.5, { g = "arm" } }, { "ball", "ffffff", -1.75, 4.6, 0, 1.4, 1.1, 1.5, { g = "arm2" } },
 })
 
 S.mower = {
@@ -527,7 +502,7 @@ S.yarn = { { "ball", "7a5ad0", 0, 2.2, 0, 4.4, 4.4, 4.4, { g = "roll" } }, { "cy
 S.bubble = { { "ball", "bfeaff", 0, 2.2, 0, 2, 2, 2 }, { "ball", "ffffff", -0.35, 2.9, 0.5, 0.4, 0.4, 0.4 } }
 S.cheese = { { "cyl", "e8432f", 0, 4, 0, 8, 2.4, 8, { g = "roll", rz = 1.571 } }, { "cyl", "ffd23e", 0, 4, 0, 7.4, 2.6, 7.4, { g = "roll", rz = 1.571 } }, { "cyl", "f0a81f", 0, 5.6, 1, 1.3, 2.7, 1.3, { g = "roll", rz = 1.571 } } }
 S.brolly = { { "cyl", "8a5a3a", 0, 2.4, 0, 0.25, 4.8, 0.25 }, { "cyl", "ff5d7e", 0, 4.2, 0, 9, 0.4, 9 }, { "cyl", "fff6e6", 0, 4.7, 0, 6.4, 0.6, 6.4 }, { "cyl", "4bd5f0", 0, 5.2, 0, 3.2, 0.5, 3.2 } }
-S.steps = { { "box", "e0a24a", 1.5, 9, 0, 0.45, 18, 0.5 }, { "box", "e0a24a", -1.5, 9, 0, 0.45, 18, 0.5 }, { "box", "c98a3a", 0, 3, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 7, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 11, 0, 2.8, 0.35, 0.35 }, { "box", "c98a3a", 0, 15, 0, 2.8, 0.35, 0.35 } }
+S.steps = { { "box", "f0a03c", 1.5, 9, 0, 0.45, 18, 0.5 }, { "box", "f0a03c", -1.5, 9, 0, 0.45, 18, 0.5 }, { "box", "ffc168", 0, 3, 0, 2.8, 0.35, 0.35 }, { "box", "ffc168", 0, 7, 0, 2.8, 0.35, 0.35 }, { "box", "ffc168", 0, 11, 0, 2.8, 0.35, 0.35 }, { "box", "ffc168", 0, 15, 0, 2.8, 0.35, 0.35 }, { "box", "ff4438", 1.5, 0.3, 0, 0.6, 0.6, 0.65 }, { "box", "ff4438", 1.5, 17.75, 0, 0.6, 0.6, 0.65 }, { "box", "ff4438", -1.5, 0.3, 0, 0.6, 0.6, 0.65 }, { "box", "ff4438", -1.5, 17.75, 0, 0.6, 0.6, 0.65 } }
 -- Weapon pictures reuse the models
 for k, v in require(script.Parent.CornerParts) do
 	S[k] = v
