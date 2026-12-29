@@ -1104,4 +1104,11 @@ return {
 	["The angler pulls you in with his line. Step off the mark, then hit him while he winds it back"] = "Der Angler zieht dich mit seiner Schnur heran. Geh von der Linie und triff ihn, während er sie einholt",
 	["Hit the balloon zombie until the balloons burst. Then it lies dazed on the street"] = "Triff den Ballonzombie, bis die Ballons platzen. Dann liegt er benommen auf der Straße",
 	["Zombies in the light of a lamp post are tougher and faster. Beat the lamp post first"] = "Zombies im Licht einer Laterne sind zäher und schneller. Besiege zuerst die Laterne",
+	-- Old Crookwood and Old Slobber
+	["Old Crookwood"] = "Der alte Knorz",
+	["Old Slobber"] = "Der alte Sabber",
+	["Run into a giant acorn and it flies back at Old Crookwood"] = "Lauf in eine Rieseneichel und sie fliegt zurück zum alten Knorz",
+	["Step on the saplings before they are grown, or more zombies come"] = "Tritt auf die Setzlinge, bevor sie groß sind, sonst kommen mehr Zombies",
+	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Wenn die Zunge der Kröte daneben geht, klebt sie fest. Schlag jetzt zu, es tut doppelt weh",
+	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "Der Schleim der Kröte macht alle langsam, auch Zombies. Geh außen herum",
 }

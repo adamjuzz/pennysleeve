@@ -1104,4 +1104,11 @@ return {
 	["The angler pulls you in with his line. Step off the mark, then hit him while he winds it back"] = "Pemancing menarikmu dengan talinya. Keluar dari garis, lalu serang saat ia menggulung tali",
 	["Hit the balloon zombie until the balloons burst. Then it lies dazed on the street"] = "Serang zombi balon sampai balonnya meletus. Lalu ia tergeletak pusing di jalan",
 	["Zombies in the light of a lamp post are tougher and faster. Beat the lamp post first"] = "Zombi di bawah cahaya tiang lampu lebih kuat dan cepat. Kalahkan tiang lampu dulu",
+	-- Old Crookwood and Old Slobber
+	["Old Crookwood"] = "Kakek Kayu",
+	["Old Slobber"] = "Kakek Liur",
+	["Run into a giant acorn and it flies back at Old Crookwood"] = "Tabrak biji ek raksasa dan ia terbang balik ke Kakek Kayu",
+	["Step on the saplings before they are grown, or more zombies come"] = "Injak tunasnya sebelum tumbuh besar, atau zombi lain datang",
+	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Saat lidah kodok meleset, lidahnya menempel. Serang sekarang, sakitnya dua kali lipat",
+	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "Lendir kodok membuat semua lambat, zombi juga. Jalan memutar",
 }

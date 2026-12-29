@@ -23,6 +23,7 @@ Data.KINDS = {
 	"courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds",
 	"ticker", "puddle", "yarn", "bubble", "brolly", "cheese",
 	"mutt", "gobbler", "lamppost", "angler", "heap", "floaty",
+	"oak", "slobber", "acorn", "sapling", "slime",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -258,6 +259,7 @@ Data.ALBUM = {
 	{ "courier", "Courier" }, { "trolley", "Trolley racer" }, { "paster", "Poster man" }, { "washer", "Washing line" }, { "ladder", "Window cleaner" }, { "hush", "Librarian" },
 	{ "mutt", "Mutt" }, { "gobbler", "Bin Gobbler" }, { "heap", "Compost Heap" }, { "angler", "Angler" }, { "floaty", "Floaty" }, { "lamppost", "Lamp Post" },
 	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" }, { "captain", "Capt. Soggy" }, { "queen", "Honeywax" }, { "professor", "Prof. Sparks" }, { "dj", "DJ Moan" }, { "gong", "Grandpa Gong" }, { "purl", "Auntie Purl" }, { "suds", "Duchess Suds" }, { "mayor", "Mayor Mould" },
+	{ "oak", "Old Crookwood" }, { "slobber", "Old Slobber" },
 }
 Data.FOES = {
 	walker = { hp = 10, sp = 8, dmg = 6, r = 1.5, xp = 1 },
@@ -305,6 +307,9 @@ Data.FOES = {
 	purl = { hp = 12000, sp = 8, dmg = 24, r = 4.2, xp = 0, heavy = true, boss = "Auntie Purl", moves = { "yarn", "stitch", "cage" } },
 	suds = { hp = 12000, sp = 8.5, dmg = 24, r = 4.4, xp = 0, heavy = true, boss = "Duchess Suds", moves = { "bubbles", "spin", "socks" } },
 	mayor = { hp = 14000, sp = 8.5, dmg = 20, r = 4.8, xp = 0, heavy = true, boss = "Mayor Mould", moves = { "decree", "stamps", "medals", "crowd" } },
+	-- Early in All night, and in the later encores (Data.ENCORE_BOSS). oak: kick the acorns back, stamp on the saplings. slobber: step out of the line, then hit it while its tongue is stuck
+	oak = { hp = 9000, sp = 7.5, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Old Crookwood", moves = { "roots", "acorns", "saplings" } },
+	slobber = { hp = 9500, sp = 9, dmg = 23, r = 4.6, xp = 0, heavy = true, boss = "Old Slobber", moves = { "tongue", "flop", "spew" } },
 }
 
 -- goal: survive (seconds) | kills | hunt (elites) | boss
@@ -351,7 +356,7 @@ for i = 1, 20 do
 	Data.LEVELS[20 + i] = L
 end
 -- Levels 41 to 60: overtime. Everybody turns up, three new bosses come, and the mayor waits at the end
-Data.DUOS = { { "foreman", "tyreking" }, { "frost", "ringmaster" }, { "captain", "queen" } } -- they come back in pairs, late in All night
+Data.DUOS = { { "foreman", "tyreking" }, { "frost", "ringmaster" }, { "captain", "queen" }, { "oak", "slobber" } } -- they come back in pairs, late in All night
 for i = 1, 20 do
 	local B = Data.LEVELS[20 + i]
 	local L = table.clone(B)
@@ -468,7 +473,7 @@ Data.CLOTHES = {
 Data.NIGHT_FROM = 5
 Data.LEVELS[0] = { goal = "night", alive = 34, hp = 1.15, dmg = 0.95, mix = { walker = 4, runner = 1.5 } }
 Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 }, { 6, "trench", 0.5 }, { 7, "nurse", 0.12 }, { 3, "gran", 0.4 }, { 4, "cook", 0.2 }, { 5, "frog", 0.5 }, { 6, "sheet", 0.4 }, { 8, "courier", 0.25 }, { 9, "trolley", 0.3 }, { 10, "paster", 0.25 }, { 11, "washer", 0.2 }, { 12, "ladder", 0.35 }, { 13, "hush", 0.15 }, { 4, "mutt", 0.2 }, { 5, "gobbler", 0.3 }, { 7, "heap", 0.3 }, { 9, "angler", 0.25 }, { 10, "floaty", 0.3 }, { 12, "lamppost", 0.15 } } -- after how many minutes, who, how many
-Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster", "captain", "queen", "professor", "dj", "mayor", "gong", "purl", "suds" }
+Data.NIGHT_BOSSES = { "foreman", "oak", "tyreking", "slobber", "frost", "ringmaster", "captain", "queen", "professor", "dj", "mayor", "gong", "purl", "suds" }
 Data.TWISTS = {
 	{ k = "pay", name = "Pay day", text = "zombies drop far more coins" },
 	{ k = "rush", name = "Rush hour", text = "they run faster, but groceries come sooner" },
@@ -493,7 +498,12 @@ end
 function Data.clock(s)
 	return string.format("%d:%02d", s // 60, s % 60)
 end
-function Data.goalText(lv)
+-- From the second encore on, somebody else waits at the end of these levels
+Data.ENCORE_BOSS = { [30] = "oak", [50] = "slobber" }
+function Data.bossOf(lv, encore)
+	return (encore or 0) >= 2 and Data.ENCORE_BOSS[lv] or Data.LEVELS[lv].boss
+end
+function Data.goalText(lv, encore)
 	local L = Data.LEVELS[lv]
 	if L.goal == "survive" then
 		return `Survive for {L.need} seconds`
@@ -514,7 +524,7 @@ function Data.goalText(lv)
 	if L.goal == "night" then
 		return "Hold out as long as you can"
 	end
-	return `Beat {Data.FOES[L.boss].boss}` .. (L.duo and ` and {Data.FOES[L.duo].boss}` or "")
+	return `Beat {Data.FOES[Data.bossOf(lv, encore)].boss}` .. (L.duo and ` and {Data.FOES[L.duo].boss}` or "")
 end
 -- What comes next: { level, kind, name } of the first level from this one on with somebody or something new, or nil when
 -- everything has been met. kind: "zombie", "boss", "move" or "buddy". Moves and buddies of this very level are already yours, so those are skipped

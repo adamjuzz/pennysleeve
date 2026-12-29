@@ -256,7 +256,7 @@ function Pages.new(h)
 		local coins, first = Extra.encorePay(lv, e)
 		local had = P.enc[e] >= lv
 		local rules = Extra.rule(lv, e).name
-		q.street.Text, q.goal.Text = `{Data.look(lv).name}, Encore {e}. Your strength: {Progress.score(P)}`, Data.goalText(lv)
+		q.street.Text, q.goal.Text = `{Data.look(lv).name}, Encore {e}. Your strength: {Progress.score(P)}`, Data.goalText(lv, e)
 		local cells = { { "First win", had and "Done" or `{first} coins,\n{L.goal == "boss" and "golden" or "wooden"} key` }, { "Every win", `{coins} coins` }, { L.twist and "Two twists" or "Twist", L.twist and `{Data.twist(L.twist).name},\n{rules}` or rules } }
 		for i, s in q.cells do
 			s.name.Text, s.gain.Text = cells[i][1], cells[i][2]

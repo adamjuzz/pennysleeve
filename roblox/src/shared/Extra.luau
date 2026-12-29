@@ -78,6 +78,7 @@ function Extra.encore(lv, n)
 	L.dmg = max(B.dmg, 3 + lv * 0.02) * (1 + 0.07 * n)
 	L.alive = min(100, floor(max(B.alive, job and 56 or 68) * (1 + 0.04 * n)))
 	if B.bossHp then
+		L.boss = Data.bossOf(lv, n)
 		L.bossHp = max(B.bossHp, 14000 + lv * 150) * (1 + 0.22 * n)
 	end
 	local T = Extra.rule(lv, n)

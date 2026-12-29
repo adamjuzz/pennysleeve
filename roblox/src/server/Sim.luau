@@ -394,6 +394,8 @@ function Sim:hit(e, dmg, p)
 	local double = false
 	if (e.ice or 0) > 0 or (e.dizzy or 0) > 0 then
 		dmg *= 3
+	elseif e.stuck and e.stuck > self.t then -- the toad cannot get its tongue back
+		dmg *= 2
 	end
 	if e.soft then -- a shut bin takes little, an open one more than usual
 		dmg *= e.soft
@@ -1963,6 +1965,7 @@ function Sim:kick(id)
 	self:count(p, "kick", #self:within(p.x, p.z, 15))
 	self:perkMove(p)
 	SPECIAL[p.move](self, p)
+	self:kickNuts(p)
 end
 
 -- ---------- The choices on the talent path (Talents.luau) ----------
@@ -2154,7 +2157,7 @@ function Sim:warn(kind, x, z, a, b, t, fn)
 	table.insert(self.later, { t = t, fn = fn })
 end
 local ACT = {}
-local WIND = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, scratch = 0.9, floor = 1, crowd = 0.9, anchor = 0.8, cannons = 1.1, tide = 1.4, swarm = 0.8, comb = 1, zap = 0.9, arms = 0.8, decree = 1.9, stamps = 0.8, medals = 0.8, hands = 0.7, chime = 0.9, gong = 0.9, yarn = 0.8, stitch = 0.7, cage = 1, bubbles = 0.8, spin = 0.8, socks = 0.7 } -- how long each one takes to wind up, for the animation
+local WIND = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, scratch = 0.9, floor = 1, crowd = 0.9, anchor = 0.8, cannons = 1.1, tide = 1.4, swarm = 0.8, comb = 1, zap = 0.9, arms = 0.8, decree = 1.9, stamps = 0.8, medals = 0.8, hands = 0.7, chime = 0.9, gong = 0.9, yarn = 0.8, stitch = 0.7, cage = 1, bubbles = 0.8, spin = 0.8, socks = 0.7, roots = 0.9, acorns = 1.1, saplings = 0.8, tongue = 0.8, flop = 1.7, spew = 0.8 } -- how long each one takes to wind up, for the animation
 function ACT.charge(self, e, p)
 	local a = atan2(p.x - e.x, p.z - e.z)
 	e.rot, e.hold = a, 0.9
@@ -2717,6 +2720,234 @@ function ACT.socks(self, e, p) -- wet socks march after you: left, right, left, 
 	return 4
 end
 
+-- Old Crookwood
+function ACT.roots(self, e, p) -- roots run out under the street, turn a corner, and come up: first the near half, then the far one
+	local a = atan2(p.x - e.x, p.z - e.z)
+	e.hold = 1.7
+	for i = -2, 2 do
+		local x: number, z: number, q = e.x, e.z, a + i * 0.66
+		for n = 0, 1 do
+			local fx, fz, way, len = x, z, q, n == 0 and 22 or 19
+			self:warn("line", fx, fz, way, len, 0.9 + n * 0.28, function()
+				if not e.dead then
+					self:show("roots", floor(fx * 10) / 10, floor(fz * 10) / 10, floor(way * 100) / 100, len)
+					self:strip(e, fx, fz, way, len, e.T.dmg)
+				end
+			end)
+			x += sin(way) * len
+			z += cos(way) * len
+			q += (self.rng:NextNumber() < 0.5 and 1 or -1) * self:rnd(0.3, 0.6)
+		end
+	end
+	return 3.8
+end
+local NUT = 8 -- how many seconds an acorn lies there
+function ACT.acorns(self, e, p) -- giant acorns come down. Every third one stays: run into it, or use your move, and it flies back
+	e.hold = 1.8
+	for i = 0, 8 do
+		local x: number, z: number, t = p.x + (i == 0 and 0 or self:rnd(-23, 23)), p.z + (i == 0 and 0 or self:rnd(-20, 20)), 1.1 + i * 0.12
+		x, z = clamp(x, -Data.HALF + 3, Data.HALF - 3), clamp(z, -Data.HALF + 3, Data.HALF - 3)
+		self:show("nut", floor(x * 10) / 10, floor(z * 10) / 10, t)
+		self:warn("circle", x, z, 5.6, 0, t, function()
+			self:show("slam", floor(x), floor(z), 5.6)
+			self:circle(e, x, z, 5.6, e.T.dmg * 0.9)
+			if i % 3 == 1 and not e.dead then
+				local o = { x = x, z = z }
+				push(o, 2)
+				table.insert(self.props, { id = self:id(), kind = Data.KIND_ID.acorn, k = "acorn", x = o.x, z = o.z, rot = self:rnd(0, TAU), s = 1, t = NUT, from = e })
+				self:show("nutstay", floor(o.x), floor(o.z), NUT)
+			end
+		end)
+	end
+	return 4
+end
+function Sim:kickNut(o)
+	o.go, o.t = true, 2.5
+	self:show("nutgo", floor(o.x), floor(o.z))
+end
+function Sim:kickNuts(p) -- every special move sends the acorns around you on their way
+	for _, o in self.props do
+		if o.k == "acorn" and not o.go and dist(o.x, o.z, p.x, p.z) < 13 then
+			self:kickNut(o)
+		end
+	end
+end
+function MOVE.acorn(self, o, dt)
+	local e = o.from
+	o.t -= dt
+	if e.dead or o.t <= 0 then
+		self:show("nutend", floor(o.x), floor(o.z))
+		return true
+	elseif not o.go then
+		if o.t < NUT - 0.3 then
+			for _, q in self.players do
+				if not q.down and dist(o.x, o.z, q.x, q.z) < 3.6 then
+					self:kickNut(o)
+					break
+				end
+			end
+		end
+		return false
+	end
+	local d = dist(o.x, o.z, e.x, e.z)
+	o.rot = atan2(e.x - o.x, e.z - o.z)
+	local v = min(d, 62 * dt)
+	o.x += sin(o.rot) * v
+	o.z += cos(o.rot) * v
+	for _, q in self:within(o.x, o.z, 2.5) do -- whoever is in the way falls over
+		if not q.T.boss and (q.cool.nut or -9) < self.t then
+			q.cool.nut = self.t + 0.6
+			self:shove(q, sin(o.rot), cos(o.rot), 50, 0)
+			self:hit(q, 40 * self:strength())
+		end
+	end
+	if d < e.r + 2 and not e.dead then
+		self:show("nuthit", floor(e.x), floor(e.z))
+		self:hit(e, e.max * 0.025)
+		return true
+	end
+	return false
+end
+local GROW = 4.5
+function ACT.saplings(self, e, p) -- plants four of them around you. Stamp on them, or two zombies come out of each
+	e.hold = 1.4
+	table.insert(self.later, { t = 0.8, fn = function()
+		local n = 0
+		for _, o in self.props do
+			n += o.k == "sapling" and 1 or 0
+		end
+		if e.dead or n > 4 then
+			return
+		end
+		local a = self:rnd(0, TAU)
+		for i = 1, 4 do
+			local q, d = a + i / 4 * TAU, self:rnd(9, 14)
+			local o = { x = clamp(p.x + sin(q) * d, -Data.HALF + 3, Data.HALF - 3), z = clamp(p.z + cos(q) * d, -Data.HALF + 3, Data.HALF - 3) }
+			push(o, 3)
+			table.insert(self.props, { id = self:id(), kind = Data.KIND_ID.sapling, k = "sapling", x = o.x, z = o.z, rot = self:rnd(0, TAU), s = 1, t = GROW, a = 0, from = e })
+			self:show("sprout", floor(o.x), floor(o.z), 3.4, GROW)
+		end
+	end })
+	return 3.6
+end
+function MOVE.sapling(self, o, dt)
+	o.t -= dt
+	o.a = clamp(floor((1 - o.t / GROW) * 100), 0, 100)
+	local flat = o.from.dead -- the old tree is gone, and they wither
+	for _, q in self.players do
+		flat = flat or not q.down and dist(o.x, o.z, q.x, q.z) < 3.4
+	end
+	if flat then
+		self:show("stamped", floor(o.x), floor(o.z))
+		return true
+	elseif o.t <= 0 then
+		self:show("sprung", floor(o.x), floor(o.z))
+		for i = 1, #self.foes < 125 and 2 or 0 do
+			local at = { x = o.x + i * 2 - 3, z = o.z }
+			push(at, 1.5)
+			self:spawn(i == 1 and "walker" or "runner", at.x, at.z, { s = 0.9, hp = 1.3 }).rise = 0.4
+		end
+		return true
+	end
+	return false
+end
+-- Old Slobber
+local LICK, STUCK = 40, 2
+function ACT.tongue(self, e, p) -- one line. Whoever stands in it is pulled in. If nobody does, the tongue sticks to the street
+	local a = atan2(p.x - e.x, p.z - e.z)
+	e.hold, e.rot = 3.2, a
+	self:warn("line", e.x, e.z, a, LICK, 0.8, function()
+		if e.dead then
+			return
+		end
+		local who, far = nil, LICK + 1
+		for _, q in self.players do
+			local dx, dz = q.x - e.x, q.z - e.z
+			local along, side = dx * sin(a) + dz * cos(a), dx * cos(a) - dz * sin(a)
+			if not q.down and q.safe <= 0 and along > -1 and along < far and abs(side) < 4.2 then
+				who, far = q, along
+			end
+		end
+		self:show("tongue", e.id, floor(a * 100) / 100, floor(who and far or LICK), who and who.id or 0)
+		if not who then
+			e.hold, e.stuck = STUCK, self.t + STUCK
+			return
+		end
+		e.hold = 1.4
+		local shield = who.bubble or who.shell
+		self:hurtPlayer(who, e.T.dmg * 0.45)
+		if not shield and not who.down then
+			who.pull = { e = e, t = 0.6 }
+		end
+	end)
+	return 3
+end
+function Sim:pulled(p, dt) -- your own device moves you (FX.tongue); this is the same rule for the numbers
+	local q = p.pull
+	local e = q.e
+	local d = dist(p.x, p.z, e.x, e.z)
+	q.t -= dt
+	if e.dead or p.down or q.t <= 0 or d < e.r + 4 then
+		p.pull, p.safe = nil, max(p.safe, 0.5) -- a moment to get away
+		return
+	end
+	local v = min(75 * dt, d - e.r - 3.5) / d
+	p.x += (e.x - p.x) * v
+	p.z += (e.z - p.z) * v
+end
+function ACT.flop(self, e, p) -- up, and belly first onto the spot where you stood
+	e.hold = 3
+	local o = { x = p.x, z = p.z }
+	push(o, e.r)
+	e.rot = atan2(o.x - e.x, o.z - e.z)
+	self:show("warn", "circle", floor(o.x * 10) / 10, floor(o.z * 10) / 10, 9.5, 0, 1.7)
+	table.insert(self.later, { t = 0.7, fn = function()
+		if not e.dead then
+			e.air, e.tox, e.toz = 1, o.x, o.z
+		end
+	end })
+	return 3.6
+end
+function Sim:belly(e) -- the landing, and a ring that rolls outwards. In the middle and far away it is safe
+	e.hold = 1.5
+	self:show("belly", floor(e.x), floor(e.z), 9.5)
+	self:circle(e, e.x, e.z, 9.5, e.T.dmg)
+	for i = 1, 10 do
+		local a = i / 10 * TAU
+		local x: number, z: number = e.x + sin(a) * 16, e.z + cos(a) * 16
+		if abs(x) < Data.HALF and abs(z) < Data.HALF then
+			self:warn("circle", x, z, 5.4, 0, 0.85, function()
+				if i == 10 or i == 5 then
+					self:show("wave", floor(e.x), floor(e.z), 21)
+				end
+				self:circle(e, x, z, 5.4, e.T.dmg * 0.8)
+			end)
+		end
+	end
+end
+function ACT.spew(self, e, p) -- a fan of slime that stays for a while. Everybody in it is slow, zombies too
+	local a = atan2(p.x - e.x, p.z - e.z)
+	e.hold = 1.5
+	for row = 0, 2 do
+		local n = row == 0 and 2 or 3
+		for i = 1, n do
+			local q, d = a + (i - (n + 1) / 2) * (row == 0 and 0.8 or 0.62), 11 + row * 9
+			local x: number, z: number = e.x + sin(q) * d, e.z + cos(q) * d
+			if abs(x) < Data.HALF and abs(z) < Data.HALF then
+				self:warn("circle", x, z, 5.5, 0, 0.8 + row * 0.14, function()
+					if e.dead then
+						return
+					end
+					self:show("slime", floor(x), floor(z), 5.5)
+					self:circle(e, x, z, 5.5, e.T.dmg * 0.7)
+					table.insert(self.props, { id = self:id(), kind = Data.KIND_ID.slime, k = "slime", x = x, z = z, rot = self:rnd(0, TAU), s = 1, t = 7 })
+				end)
+			end
+		end
+	end
+	return 3.6
+end
+
 -- ---------- Late arrivals ----------
 -- Zombies that turn up from level 27 on. ODD: every tick, returns the speed and the way to go. e.dizzy: sees stars, and takes triple damage
 function Sim:toss(k, x, z, a, sp, dmg, life)
@@ -2861,6 +3092,7 @@ function MOVE.puddle(self, o, dt)
 	end
 	return o.t <= 0
 end
+MOVE.slime = MOVE.puddle -- what Old Slobber leaves behind
 -- The washing line: two zombies, and a line full of laundry between them. Beat one and it falls down
 function BORN.washer(self, e)
 	if #self.foes > 130 then
@@ -3258,6 +3490,9 @@ end
 -- What happens around a player's feet. v: how fast you are walking
 function Sim:feet(p, v, dt)
 	p.going, p.slow = v, max(0, (p.slow or 0) - dt)
+	if p.pull then
+		self:pulled(p, dt)
+	end
 	local h = self.hushed
 	if self:mustStand(p) and self.t > h.from + 0.3 and v > 5 and not h.fined[p.id] then -- a moment to stop, because messages take time
 		p.noisy = (p.noisy or 0) + dt
@@ -3451,6 +3686,10 @@ function Sim:foeStep(e, dt)
 			if f then -- it did not mean to jump
 				e.flung = nil
 				self:land(e, f)
+				return
+			end
+			if e.T.boss then
+				self:belly(e)
 				return
 			end
 			self:show("hop", floor(e.x), floor(e.z), 4.5)

@@ -97,6 +97,8 @@ local GAIT = {
 	angler = { amp = 0.55, knee = 0.65, lean = 0.08, sway = 0.12, arm = -0.3, arm2 = -0.7, fore = -0.6, wild = 0.25, limp = 0, head = 0.12, wide = 0.15 },
 	heap = { amp = 0.5, knee = 0.55, lean = 0.16, sway = 0.26, arm = -0.35, arm2 = -0.35, fore = -0.6, wild = 0.4, limp = 0, head = 0.1, wide = 0.45, heavy = 0.14 },
 	floaty = { amp = 0.58, knee = 0.8, lean = 0.2, sway = 0.16, arm = -1.0, arm2 = -0.6, fore = -0.4, wild = 0.35, limp = 0.2, head = 0.16 }, -- see OWN
+	oak = { amp = 0.58, knee = 0.45, lean = 0.08, sway = 0.14, arm = -0.6, arm2 = -0.45, fore = -0.75, wild = 0.16, limp = 0.1, head = 0.12, wide = 0.1, heavy = 0.14, sole = 0.6 },
+	slobber = { amp = 0.5, knee = 0.9, lean = 0.12, sway = 0, arm = -0.35, arm2 = -0.35, fore = -0.6, wild = 0.35, limp = 0, head = 0.08, wide = 0.05, two = 0.6, sole = 0.5 },
 }
 Animate.GAIT = GAIT
 
@@ -174,7 +176,7 @@ local function fresh(e: any)
 		bodyY = 1.6, armX = 1, armY = 1.45, armZ = 0, upper = 0.8, fore = 1.4, back = 0.7, front = 0.9, rels = nil :: any, kind = e.kind, paws = nil :: any, foreX = 1, legZ = 0, popped = false, high = 0, tipL = 0, tipR = 0, side = 1, m = nil, jaw = false, drum = 0, J = {}, K = {}, odd = true, kept = false, owed = 0, move = CFrame.identity,
 	}
 end
-local function measure(f: any, m: any) -- how long are the legs of this one?
+local function measure(f: any, m: any, sole: number?) -- how long are the legs of this one? sole: how long the front of its feet is, in leg lengths
 	f.m = m
 	local g, s = m.rig, m.scale
 	if not g then
@@ -185,7 +187,7 @@ local function measure(f: any, m: any) -- how long are the legs of this one?
 		local a, b = g.rel[l].Position, g.rel[k].Position
 		f.hip, f.leg, f.L1, f.legZ = a.X / s, a.Y / s, -b.Y / s, a.Z / s
 		f.L2 = f.leg - f.L1
-		f.toe, f.heel = f.leg * 0.27, f.leg * 0.17
+		f.toe, f.heel = f.leg * (sole or 0.27), f.leg * 0.17
 		f.toeL, f.heelL = sqrt(f.L2 ^ 2 + f.toe ^ 2), sqrt(f.L2 ^ 2 + f.heel ^ 2)
 		f.toeA, f.heelA = atan2(f.toe, f.L2), -atan2(f.heel, f.L2)
 	end
@@ -653,6 +655,20 @@ function STYLE.suds(e: any, f: any, a: number, go: number, now: number) -- somet
 	P[BZ] += sin(now * 31) * 0.012
 	P[SQ] = sin(2 * a - 1) * 0.05 * go
 end
+function STYLE.oak(e: any, f: any, a: number, go: number, now: number, idle: number) -- creaks: slowly over, and a small jerk back
+	local q = (now * 0.55 + e.phase) % 1
+	local creak = q < 0.85 and ease(q / 0.85) or 1 - snap((q - 0.85) / 0.15)
+	P[BZ] += (creak - 0.5) * 0.12
+	P[HX] -= (creak - 0.5) * 0.06
+	P[ALZ] += 0.18 + sin(idle) * 0.05
+	P[ARZ] += 0.12 - sin(idle) * 0.05
+end
+function STYLE.slobber(e: any, f: any, a: number, go: number, now: number, idle: number) -- the throat goes in and out, and the mouth never quite closes
+	local puff = sin(now * 3.4 + e.phase)
+	P[SQ] += max(0, puff) * 0.05
+	P[JAW] = max(P[JAW], 0.12 + max(0, puff) * 0.14)
+	P[HX] += puff * 0.04
+end
 
 function STYLE.gobbler(e: any, f: any, a: number, go: number, now: number, idle: number) -- shut, and as straight as a bin. Standing still it sits on the street, and now and then the lid goes up a little
 	P[HX], P[HY], P[HZ] = -(max(0, sin(idle * 0.6)) ^ 8) * 0.14 * (1 - go), 0, 0
@@ -722,7 +738,7 @@ end
 -- Every blow has the same bones: a small move the other way, a pose that is held, a strike in a few frames, a shock, and slowly back.
 local ACTS = {}
 local OVER = { shout = true, heal = true, spit = true, toss = true } -- only the upper half: the legs go on walking
-Animate.LINGER = { toss = 0.3, leap = 0.14, arms = 2.6, heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.4, spikes = 0.6, juggle = 1.2, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.5, tyres = 0.5, burst = 0.5, fuse = 0.6, spit = 0, deliver = 0, trolley = 1.4, dizzy = 0, hush = 0, hands = 4.2, chime = 1.8, stitch = 1.2, spin = 1.9, socks = 1.2, anchor = 1.1, cannons = 0.4, tide = 1.75, swarm = 0.4, comb = 0.7, zap = 1.85, decree = 0.45, stamps = 1.75, medals = 1.1, gong = 1.95, yarn = 2.1, cage = 1.05, bubbles = 0.6, pounce = 0.4, gulp = 2.5, cast = 0.5, reel = 0, haul = 0.3 }
+Animate.LINGER = { toss = 0.3, leap = 0.14, arms = 2.6, heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.4, spikes = 0.6, juggle = 1.2, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.5, tyres = 0.5, burst = 0.5, fuse = 0.6, spit = 0, deliver = 0, trolley = 1.4, dizzy = 0, hush = 0, hands = 4.2, chime = 1.8, stitch = 1.2, spin = 1.9, socks = 1.2, anchor = 1.1, cannons = 0.4, tide = 1.75, swarm = 0.4, comb = 0.7, zap = 1.85, decree = 0.45, stamps = 1.75, medals = 1.1, gong = 1.95, yarn = 2.1, cage = 1.05, bubbles = 0.6, pounce = 0.4, gulp = 2.5, cast = 0.5, reel = 0, haul = 0.3, roots = 0.75, acorns = 0.55, saplings = 0.4, tongue = 2, flop = 0.65, spew = 0.6 }
 
 -- Both fists up, held, and down. up and hit: 0 to 1. after: seconds since the hit. k: 1, and 0 when it is over
 local function smash(up: number, hit: number, after: number, k: number, wide: number)
@@ -1237,6 +1253,84 @@ function ACTS.socks(t: number, len: number, w: number) -- marches on the spot: a
 	feet(l * 0.35 * u, r * 0.35 * u, l * 0.85 * u, r * 0.85 * u)
 	P[LX], P[RX] = w, w
 end
+-- Old Crookwood
+function ACTS.roots(t: number, len: number, w: number) -- both arms go into the ground, and it pushes until the far roots are up
+	local hit = speedup((t - len + 0.12) / 0.12)
+	smash(ease((t - len * 0.08) / (len * 0.5)), hit, t - len, 1 - ease((t - len - 0.5) / 0.25), w)
+	if t > len then
+		local u = 1 - ease((t - len - 0.4) / 0.2)
+		P[BZ] += sin(t * 37) * 0.04 * u
+		P[Y] -= bump(t - len - 0.2, 0.2) * 0.12
+	end
+end
+function ACTS.acorns(t: number, len: number, w: number) -- shakes itself like a tree in autumn, harder and harder, and one last time
+	local u, hit = ease(t / (len * 0.7)), snap((t - len + 0.1) / 0.16)
+	local k = 1 - ease((t - len - 0.25) / 0.3)
+	local g = clamp(hit, 0, 1)
+	local q, c = sin(t * 26), sin(t * 26 - 0.9)
+	local wild = u * (1 - g)
+	arms(mix(-2.5 * u, -1.1, hit) * k, mix(-2.5 * u, -1.1, hit) * k, (-0.5 + q * 0.3 * wild) * k, (-0.5 - q * 0.3 * wild) * k, mix(0.45, 0.9, g) * u * k)
+	body(mix(-0.12 * u, 0.4, hit) * k, q * 0.12 * wild, q * 0.13 * wild)
+	head(mix(-0.2 * u, 0.15, hit) * k, 0, c * -0.2 * wild, (0.4 * u + 0.3 * g) * k)
+	hip(q * -0.08 * wild, mix(0.02, -0.4, hit) * k - 0.04, 0)
+	feet(0.1, -0.1, max(0, q) * 0.12 * wild, max(0, -q) * 0.12 * wild)
+	P[LX], P[RX] = w + 0.15, w + 0.15
+end
+function ACTS.saplings(t: number, len: number, w: number) -- a handful of seeds out of the leaves, and a wide throw from the side
+	local wind, go = ease(t / (len * 0.6)), snap((t - len + 0.11) / 0.18)
+	local k = 1 - ease((t - len - 0.12) / 0.28)
+	arms(mix(-0.4, 0.5, go) * k, mix(-2.7 * wind, -1.2, go) * k, -0.5 * k, mix(-1.5 * wind, -0.1, go) * k, mix(0.2, 0.8, clamp(go, 0, 1)) * k)
+	body(mix(-0.12 * wind, 0.35, go) * k, mix(-0.6 * wind, 0.7, go) * k, 0)
+	head(-0.15 * k, mix(0.4 * wind, -0.35, go) * k, 0, 0.35 * k)
+	hip(0, (-0.08 * wind - 0.2 * clamp(go, 0, 1)) * k, mix(-0.15 * wind, 0.25, go) * k)
+	feet(mix(0.1, 0.45, go) * k, -0.35 * k)
+	P[LX], P[RX] = w + 0.1, w + 0.1
+end
+-- Old Slobber
+function ACTS.tongue(t: number, len: number, w: number, f: any, e: any) -- rears up with full cheeks, and snaps forward. When it missed (e.licked is false) it pulls and pulls
+	local wind, go = ease(t / (len * 0.6)), snap((t - len + 0.09) / 0.14)
+	local out = e.licked and 0.62 or 1.78
+	local back = ease((t - len - out) / 0.16)
+	local g = clamp(go, 0, 1)
+	local k = g * (1 - back)
+	local tug = t > len + 0.2 and not e.licked and sin(t * 19) * k or 0
+	arms(mix(0.4 * wind, -0.75 + tug * 0.3, g) * (1 - back), mix(0.4 * wind, -0.75 - tug * 0.3, g) * (1 - back), -0.8 * wind * (1 - back), -0.8 * wind * (1 - back), 0.6 * wind * (1 - back))
+	body((mix(-0.36 * wind, 0.3, go) - (tug * 0.12 + (e.licked and ease((t - len - 0.1) / 0.4) * 0.5 or 0))) * (1 - back), 0, tug * 0.05)
+	head(mix(-0.25 * wind, -0.35, go) * (1 - back), 0, tug * 0.12, 0.6 * k)
+	hip(0, mix(-0.08 * wind, -0.14, go) * (1 - back) - 0.02, (mix(-0.35 * wind, 0.4, go) - tug * 0.1) * (1 - back))
+	feet(0.35 * wind * (1 - back), -0.35 * wind * (1 - back))
+	P[LX], P[RX] = w + 0.2, w + 0.2
+	P[SQ] = (0.14 * wind * (1 - g) + 0.05 * k)
+end
+function ACTS.flop(t: number, len: number, w: number) -- sinks deep, goes up very high, arms and legs out, and comes down on its belly
+	local up0 = len - 1 -- the server counts one second in the air
+	local crouch = ease(t / (up0 * 0.7)) * (1 - ease((t - up0 + 0.05) / 0.12))
+	local u = clamp((t - up0) / 1, 0, 1)
+	local high, land = 4 * u * (1 - u), t - len
+	local flat = ease((u - 0.1) / 0.35)
+	local down = land > 0 and 1 - ease((land - 0.28) / 0.35) or 0
+	local lie = land > 0 and down or flat
+	arms(mix(0.7 * crouch, -2.0, lie), mix(0.7 * crouch, -2.0, lie), -0.35 * lie, -0.35 * lie, 0.9 * lie)
+	body(0.25 * crouch + 0.8 * lie, 0, land > 0 and sin(land * 34) * 0.06 * down or sin(t * 9) * 0.05 * high)
+	head(-0.3 * crouch - 0.75 * lie, 0, 0, 0.3 * high + 0.35 * down)
+	hip(0, -0.3 * crouch + high * 8.5 - (land > 0 and 0.1 * down - bump(land - 0.05, 0.22) * 0.35 or 0), 0)
+	P[AIR] = land > 0 and 0 or clamp(u * 12, 0, 1)
+	feet(-0.8 * lie, -0.8 * lie, 0.35 * high, 0.35 * high)
+	P[LX], P[RX] = w + 0.25 * max(crouch, lie), w + 0.25 * max(crouch, lie)
+	P[SQ] = 0.22 * crouch + (land > 0 and exp(-9 * land) * 0.3 or 0)
+end
+function ACTS.spew(t: number, len: number, w: number) -- fills up, and lets it go from one side to the other
+	local breath, blow = ease(t / (len * 0.75)), snap((t - len + 0.09) / 0.16)
+	local k, g = 1 - ease((t - len - 0.32) / 0.28), clamp(blow, 0, 1)
+	local side = mix(-0.55, 0.55, ease((t - len) / 0.32)) * g * k
+	arms(mix(-0.2 * breath, 0.5, blow) * k, mix(-0.2 * breath, 0.5, blow) * k, -1.1 * breath * k, -1.1 * breath * k, 0.8 * breath * k)
+	body(mix(-0.4 * breath, 0.24, blow) * k, side * 0.6, sin(t * 41) * 0.03 * breath * (1 - g))
+	head(mix(-0.3 * breath, -0.3, blow) * k, side, 0, 0.65 * g * k)
+	hip(0, mix(0.03, -0.12, blow) * k - 0.03, mix(-0.25 * breath, 0.35, blow) * k)
+	feet(0.4 * g * k, -0.3 * k)
+	P[LX], P[RX] = w + 0.2, w + 0.2
+	P[SQ] = (-0.16 * breath * (1 - g) + 0.12 * g) * k
+end
 
 function ACTS.gulp(t: number, len: number, w: number) -- the bin rattles, flies open and snaps forwards. Then it hangs there with its mouth open, and shuts
 	local u, open = ease(t / 0.15), snap((t - len + 0.1) / 0.14)
@@ -1380,7 +1474,7 @@ local SUITS = {
 	walker = { "hands", "claws", "running", "twist", "point" }, runner = { "running", "twist", "hands" }, bomber = { "hands", "running" }, coach = { "running", "hands" }, courier = { "running", "point" },
 	brute = { "belly", "claws" }, spitter = { "belly", "sway" }, cook = { "belly", "twist" }, gran = { "sway", "twist" }, hush = { "sway" }, nurse = { "twist", "sway" }, washer = { "twist", "hands" },
 	lid = { "robot", "point" }, mole = { "twist", "claws" }, frog = { "hands", "twist" }, sheet = { "sway", "claws" }, trench = { "robot", "sway" }, trolley = { "twist", "hands" }, paster = { "point", "sway" }, ladder = { "point", "claws" },
-	foreman = { "running" }, tyreking = { "belly" }, frost = { "belly" }, ringmaster = { "point" }, dj = { "point" }, captain = { "sway" }, queen = { "belly" }, professor = { "robot" }, mayor = { "sway" }, gong = { "robot" }, purl = { "twist" }, suds = { "belly" },
+	foreman = { "running" }, tyreking = { "belly" }, frost = { "belly" }, ringmaster = { "point" }, dj = { "point" }, captain = { "sway" }, queen = { "belly" }, professor = { "robot" }, mayor = { "sway" }, gong = { "robot" }, purl = { "twist" }, suds = { "belly" }, oak = { "sway" }, slobber = { "belly" },
 	mutt = { "hands" }, gobbler = { "robot" }, lamppost = { "sway", "robot" }, angler = { "point", "belly" }, heap = { "belly" }, floaty = { "hands", "twist" },
 }
 Animate.DANCES, Animate.SUITS = DANCES, SUITS
@@ -1410,6 +1504,21 @@ function ALSO.suds(J: Many, e: any, f: any, now: number, s: number, dt: number)
 	f.drum = (f.drum + (e.act == "spin" and 26 or 3.2) * dt) % TAU
 	J.drum = A(0, 0, f.drum)
 	J.foam = V(0, sin(now * 6.1) * 0.05 * s, 0) * A(sin(now * 3.3) * 0.05 - loose(f) * 0.8, 0, sin(now * 4.7) * 0.06 + f.S[3] * 0.8)
+end
+function ALSO.oak(J: Many, e: any, f: any, now: number) -- the branches: they sway in a wind of their own, swing on after every step, and rattle when it is hit or shakes them
+	local act = e.act and now - e.actAt or 9
+	local rattle = min(0.12, abs(f.S[7]) * 0.3) + (e.act == "acorns" and act < e.actLen + 0.3 and 0.1 or e.act == "roots" and act > e.actLen and act < e.actLen + 0.5 and 0.06 or 0)
+	J.crown = A(clamp(sin(now * 1.3) * 0.03 - loose(f) * 0.5 + sin(now * 45) * rattle * 0.6, -0.15, 0.15), sin(now * 0.8) * 0.04, clamp(sin(now * 1.7 + 0.8) * 0.05 + f.S[3] * 0.5 + sin(now * 39) * rattle, -0.15, 0.15)) -- not more: the nest sits on the stump
+end
+function ALSO.slobber(J: Many, e: any, f: any, now: number, s: number) -- hangs over the lip, straight down however far it bends, and never through the street or back into the throat. While it is out, this is only the root of it: Zoo.luau draws the long part
+	local P, act = P, e.act and now - e.actAt or 99
+	local t = e.act == "tongue" and act - e.actLen or -1
+	local lean, low = P[BX] + P[HX] + max(0, P[JAW]), max(0, -P[Y])
+	if t > -0.05 and t < (e.licked and 0.62 or 1.78) then
+		J.tongue = V(0, 0, 0.3 * s) * A(-1.35 - max(0, lean) * 0.6, 0, sin(now * 19) * 0.06)
+	else
+		J.tongue = A(clamp(-lean * 1.05 - low * 0.5 - 0.22 + sin(now * 3.4 + e.phase) * 0.07, -1.9, -0.05), 0, sin(now * 1.9 + e.phase) * 0.08 + f.S[3] * 0.6)
+	end
 end
 
 local GONE = V(0, -300, 0) -- burst: under the street
@@ -1732,7 +1841,7 @@ function Animate.foe(J: Many, e: any, now: number, dt: number, near: number, bus
 	end
 	P = f.P
 	if f.m ~= e.m then
-		measure(f, e.m)
+		measure(f, e.m, GAIT[e.kind] and GAIT[e.kind].sole)
 	end
 	if e.kind == "mole" then
 		J.mound = V(0, -4 * s, 0)
@@ -2443,6 +2552,18 @@ end
 function THING.bubble(_, e: any, now: number)
 	return V(sin(now * 2.1 + e.phase) * 0.2, sin(now * 3 + e.phase) * 0.35, 0) * A(0, now * 1.4 + e.phase, sin(now * 5 + e.phase) * 0.2)
 end
+function THING.acorn(_, e: any, now: number) -- lies there and rocks: kick me. Kicked, it tumbles
+	if e.v > 14 then
+		return V(0, 3.2, 0) * A(now * 15, 0, 0) * V(0, -1.6, 0)
+	end
+	local q = (now + e.phase) % 1.4
+	return V(0, q < 0.3 and sin(q / 0.3 * pi) * 0.5 or 0, 0) * A(0.25, now * 0.6, sin(now * 5 + e.phase) * 0.12)
+end
+function THING.sapling(_, e: any, now: number) -- comes out of the ground, and trembles when it is almost ready
+	local u = (e.a or 0) / 100
+	return V(0, (u - 1) * 2.7, 0) * A(sin(now * 2 + e.phase) * 0.06, 0, sin(now * (u > 0.75 and 40 or 3)) * (u > 0.75 and 0.09 or 0.05))
+end
+THING.slime = THING.puddle
 function Animate.thing(J: Many, e: any, now: number)
 	local fn = THING[e.kind]
 	return fn and fn(J, e, now) or CFrame.identity

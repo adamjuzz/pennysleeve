@@ -352,7 +352,7 @@ end
 local function news(player) -- what a run is, for someone who joins it
 	local R = roomOf[player]
 	local sim = R.sim
-	Msg:FireClient(player, "start", { level = sim.level, id = player.UserId, help = R.help and R.help[player], half = sim.half ~= nil or nil, look = sim.daily and select(3, Data.daily(sim.daily)) or nil })
+	Msg:FireClient(player, "start", { level = sim.level, encore = sim.encore, id = player.UserId, help = R.help and R.help[player], half = sim.half ~= nil or nil, look = sim.daily and select(3, Data.daily(sim.daily)) or nil })
 end
 local function join(player, place)
 	local P, R = profiles[player], roomOf[player]

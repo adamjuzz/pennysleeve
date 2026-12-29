@@ -535,6 +535,8 @@ class Fig:
             assert V, f'{s.name}: nothing on {j}'
             up, at = s.joints[j]
             row = '\t{ roll = false, x = 0, y = 0, z = 0, half = 1, joint = "%s", up = %s, pivot = { %.3f, %.3f, %.3f }, data = "" },' % (j, '"%s"' % up if up else 'nil', *(at * SCALE))
+            if len(order) == 1:  # a thing, not a creature: nothing on it moves by itself
+                row = re.sub(r'joint = .* }, data', 'data', row)
             C, N = np.concatenate(C), np.concatenate(N)
             C[:, :3] *= (0.95 + 0.13 * np.clip(N[:, 1], -0.6, 1))[:, None]  # light from above, as the camera sees it
             rows.append(dict(V=np.concatenate(V) * SCALE, N=N, T=np.concatenate(T), C=np.clip(C[:, :3], 0, 255), least=C[:, 3], at=np.zeros(3), row=row))

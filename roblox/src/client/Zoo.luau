@@ -13,10 +13,11 @@ return function(C)
 		courier = { 1.3, 1, "2f6fd0" }, trolley = { 1, 1.05, "aeb8c8" }, paster = { 1, 1, "fff3c4" }, washer = { 1.2, 1, "ff9ac0" }, ladder = { 0.9, 1.05, "e0a24a" }, hush = { 0.8, 1, "ff5fb0" },
 		mutt = { 1.6, 1, "8a6fd0" }, gobbler = { 1, 1, "57b89c" }, heap = { 0.7, 1.2, "7fbf4a" }, angler = { 1, 1, "c9a23a" }, floaty = { 1, 1, "ff8fc0" }, lamppost = { 0.7, 1, "fff2a0" },
 		gong = { 0.6, 2, "ffc62e" }, purl = { 0.7, 2, "9a7af0" }, suds = { 0.7, 2, "e4f4ff" },
+		oak = { 0.6, 2, "8fae3a" }, slobber = { 0.8, 2, "9be05a" },
 	} do
 		C.ZOMBIE[k], C.HEAVY[k], C.BLOOD[k] = q[1], q[2], hex(q[3])
 	end
-	C.BOSS.gong, C.BOSS.purl, C.BOSS.suds = true, true, true
+	C.BOSS.gong, C.BOSS.purl, C.BOSS.suds, C.BOSS.oak, C.BOSS.slobber = true, true, true, true, true
 	for k, s in {
 		courier = "The courier leaves a ticking box. Step on it before time is up",
 		trolley = "Let the trolley racer crash into a car or a tree. Dizzy zombies take triple damage",
@@ -68,6 +69,17 @@ return function(C)
 		if near(x, z) then
 			play("take")
 			play("kick")
+		end
+	end
+	local function goal(x, z, r, t, c) -- a coloured circle that says: go there
+		FX.warn("circle", x, z, r, 0, t, c)
+		boxes[`{x} {z}`] = C.lastWarn()
+	end
+	local function reached(x, z)
+		local w = boxes[`{x} {z}`]
+		if w then
+			w.life = 0
+			boxes[`{x} {z}`] = nil
 		end
 	end
 	-- ---------- Crashes and stars ----------
@@ -318,6 +330,178 @@ return function(C)
 			bump(0.15)
 		end
 	end
+	-- ---------- Old Crookwood ----------
+	local BARK, LEAF = { hex("8a5a34"), hex("6b4426"), hex("a8743e") }, hex("9be05a")
+	function FX.roots(x, z, a, len) -- crooked roots jump up along the line
+		local n = lite and 3 or 5
+		for i = 1, n do
+			local d, side = len * (i - 0.5) / n, i % 2 == 0 and 1.6 or -1.6
+			local fx, fz = x + sin(a) * d + cos(a) * side, z + cos(a) * d - sin(a) * side
+			streak(fx, 0, fz, fx - cos(a) * side * 0.9, 3.4 + i % 3 * 0.7, fz + sin(a) * side * 0.9, BARK[i % 3 + 1], 1.3, 0.55)
+			burst(fx, 0.5, fz, BARK[2], 2, 16, 1)
+		end
+		if near(x, z) then
+			play("kick")
+			bump(0.35)
+		end
+	end
+	local nuts = {}
+	function FX.nut(x, z, t) -- on its way down
+		table.insert(nuts, { m = get("acorn", 1.2), x = x, z = z, t = t, spin = math.random() * 6 })
+	end
+	local function drawNuts(dt)
+		for i = #nuts, 1, -1 do
+			local q = nuts[i]
+			q.t -= dt
+			if q.t <= 0 or not hud.inRun then
+				put(q.m)
+				table.remove(nuts, i)
+			else
+				pose(q.m, q.t > 1.1 and AWAY or CFrame.new(q.x, q.t * 48, q.z) * CFrame.Angles(q.spin + q.t * 5, q.spin, 0))
+			end
+		end
+	end
+	function FX.nutstay(x, z, t)
+		goal(x, z, 3.6, t, SUN)
+		if near(x, z) then
+			hud.tip("acorn", "Run into a giant acorn and it flies back at Old Crookwood")
+		end
+	end
+	function FX.nutgo(x, z)
+		reached(x, z)
+		ring(x, z, 5, SUN, 0.3)
+		burst(x, 1, z, WHITE, 5, 14, 0.8)
+		if near(x, z) then
+			play("kick")
+			play("launch")
+		end
+	end
+	function FX.nutend(x, z)
+		reached(x, z)
+		burst(x, 1.5, z, BARK[3], 6, 14, 0.9)
+	end
+	function FX.nuthit(x, z)
+		ring(x, z, 8, SUN, 0.35)
+		burst(x, 6, z, BARK[3], 8, 22, 1.2)
+		burst(x, 8, z, LEAF, 10, 18, 1)
+		if near(x, z) then
+			play("clang")
+			bump(0.4)
+		end
+	end
+	function FX.sprout(x, z, r, t)
+		goal(x, z, r, t, LEAF)
+		burst(x, 0.5, z, BARK[2], 5, 14, 0.9)
+		if near(x, z) then
+			play("pop")
+			hud.tip("sapling", "Step on the saplings before they are grown, or more zombies come")
+		end
+	end
+	function FX.sprung(x, z)
+		reached(x, z)
+		ring(x, z, 4, LEAF, 0.3)
+		burst(x, 2, z, LEAF, 8, 18, 0.9)
+	end
+	-- ---------- Old Slobber ----------
+	local SLIME, PINK = hex("8fdc3c"), hex("ff6f9a")
+	local licks, freeLicks = {}, {}
+	function FX.tongue(id, a, len, who) -- who: the user id of the one that was caught, 0 for nobody
+		local e = things[id]
+		if not e then
+			return
+		end
+		e.licked = who ~= 0
+		local q = licks[id] or table.remove(freeLicks) or { p = { part("box", PINK), part("box", PINK), part("box", PINK), part("box", PINK), part("ball", PINK) } }
+		q.a, q.len, q.who, q.t = a, len, who, 0
+		licks[id] = q
+		if near(e.x, e.z) then
+			play("slip")
+			if who == 0 then
+				hud.tip("tongue", "When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much")
+			end
+		end
+		if who ~= 0 and who == C.player.UserId then -- your own device moves you, like on the skateboard. The server has decided who is caught
+			local r, t0 = C.rootOf(C.player), now
+			task.spawn(function()
+				while r and r.Parent and hud.inRun and things[id] == e and now - t0 < 0.6 do
+					local to = Vector3.new(e.x - r.Position.X, 0, e.z - r.Position.Z)
+					if to.Magnitude < 8.6 then
+						break
+					end
+					r.AssemblyLinearVelocity = to.Unit * 75
+					task.wait()
+				end
+				if r and r.Parent then
+					r.AssemblyLinearVelocity = Vector3.zero
+				end
+			end)
+		end
+	end
+	local function drawLicks(dt)
+		for id, q in licks do
+			local e = things[id]
+			q.t += dt
+			local stay = q.who ~= 0 and 0.62 or 1.78
+			if not e or e.away or not hud.inRun or q.t > stay + 0.14 then
+				for _, p in q.p do
+					p.CFrame = AWAY
+				end
+				table.insert(freeLicks, { p = q.p })
+				licks[id] = nil
+				continue
+			end
+			local m, from = e.m, nil
+			local i = m.rig and (table.find(m.rig.joint, "tongue") or table.find(m.rig.joint, "jaw"))
+			if i then
+				from = m.parts[i].CFrame.Position
+			else
+				from = Vector3.new(e.x + sin(q.a) * 3, 3.6 * m.scale, e.z + cos(q.a) * 3)
+			end
+			local tip = Vector3.new(e.x + sin(q.a) * q.len, 0.7, e.z + cos(q.a) * q.len)
+			local r = q.who ~= 0 and C.rootOf(C.Players:GetPlayerByUserId(q.who))
+			if r then
+				tip = r.CFrame.Position
+			end
+			local out = min(1, q.t / 0.07) * (1 - max(0, q.t - stay) / 0.14)
+			tip = from:Lerp(tip, out)
+			local len = (tip - from).Magnitude
+			local slack = q.who == 0 and 2.2 + sin(now * 19) * 0.5 or 0.4
+			local was = from
+			for n = 1, 4 do
+				local u = n / 4
+				local at = from:Lerp(tip, u) - Vector3.new(0, sin(u * pi) * slack * min(1, len / 20), 0)
+				at = Vector3.new(at.X, max(0.5, at.Y), at.Z)
+				local p, long = q.p[n], (at - was).Magnitude
+				p.Size = Vector3.new(1.9 - n * 0.15, 0.7, long + 0.3)
+				p.CFrame = long > 0.05 and CFrame.lookAt((was + at) / 2, at) or AWAY
+				was = at
+			end
+			q.p[5].Size, q.p[5].CFrame = Vector3.new(2.7, 1.5, 2.7), CFrame.new(tip)
+		end
+	end
+	function FX.belly(x, z, r)
+		ring(x, z, r, SLIME, 0.4)
+		ring(x, z, r * 0.7, WHITE, 0.3)
+		burst(x, 1, z, SLIME, 12, 24, 1.3)
+		play("boom")
+		bump(0.8)
+	end
+	function FX.wave(x, z, r) -- the ring rolls outwards
+		ring(x, z, r, WHITE, 0.4, 0.55, 0.3)
+		ring(x, z, r, SLIME, 0.5, 0.5, 0.2)
+		if near(x, z) then
+			play("kick")
+			bump(0.3)
+		end
+	end
+	function FX.slime(x, z, r)
+		ring(x, z, r, SLIME, 0.3)
+		burst(x, 0.8, z, SLIME, 6, 15, 1.1)
+		if near(x, z) then
+			play("pop")
+			hud.tip("slime", "The slime of the toad makes everyone slow, zombies too. Walk around it")
+		end
+	end
 	-- ---------- The big umbrella ----------
 	local open = {}
 	function FX.brolly(id, t)
@@ -506,6 +690,8 @@ return function(C)
 		drawRopes(dt)
 		drawLadders(dt)
 		drawThreads()
+		drawNuts(dt)
+		drawLicks(dt)
 		drawBrollies(dt)
 		drawLights()
 		drawLines(dt)

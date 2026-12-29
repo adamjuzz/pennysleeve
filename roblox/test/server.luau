@@ -1,4 +1,4 @@
--- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 28, and 30
+-- Players joining, leaving, falling over, buying, cheating and saving. lune run test/server 1 to 28, and 30, 40 and 41
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -868,6 +868,90 @@ do local plain = crowd({ "courier", "trolley", "paster", "washer", "ladder", "hu
 do local make, cur = Rules.new, nil Rules.new = function(...) cur = make(...) return cur end F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.5) F.ask(F.me, "play", 1) run(F, 4) local p = cur.players[1] cur.director, cur.weapons = function() end, function() end table.clear(cur.foes) local r = F.me.Character.HumanoidRootPart
 	r.CFrame = roblox.CFrame.new(0, 3.5, 30) run(F, 0.2) p.safe = 0 cur:tug(p, { id = 1, x = 0, z = 0, r = 1.6 }) run(F, 0.6) check("first the device gets a chance", math.abs(r.Position.Z - 30) < 0.1, r.Position.Z) run(F, 1.2) check("then the server does it", math.abs(r.Position.Z - 17) < 1, r.Position.Z)
 	r.CFrame = roblox.CFrame.new(0, 3.5, 30) run(F, 0.2) p.safe = 0 cur:tug(p, { id = 1, x = 0, z = 0, r = 1.6 }) run(F, 0.5) r.CFrame = roblox.CFrame.new(0, 3.5, 17) run(F, 0.1) r.CFrame = roblox.CFrame.new(0, 3.5, 40) run(F, 1.2) check("who got there may walk on", math.abs(r.Position.Z - 40) < 0.1, r.Position.Z) end
+F.close() check("no script errors", #F.errors == 0, F.errors[1])
+end
+if part == "40" or part == "41" then
+-- 40: Old Crookwood and Old Slobber, every move. 41: where they turn up, and the real game with a player in it
+local F, seen = world({ saved = { p1 = { ver = 2, level = 60, beaten = 60, enc = { 60, 29 } } } }) local Sh = F.place:GetService("ReplicatedStorage").Shared local Rules, D, X, Models = F.server(F.place:GetService("ServerScriptService").Sim), F.server(Sh.Data), F.server(Sh.Extra), F.server(Sh.Models)
+local function fresh(k, x, z, n) -- one boss, players in the middle, nothing else on the street
+	local s = Rules.new(30, 7)
+	for i = 1, n or 1 do s:addPlayer(i, { start = "nail", hp = 5000 }, 0, (i - 1) * 30) s.players[i].safe = 0 end
+	s.director, s.weapons, s.campStep, s.map = function() end, function() end, function() end, { blocks = {} } s.t = 5
+	local e = s:spawn(k, x, z) e.rise, e.act, e.sp, e.r = 0, 0, 0, e.T.r s.boss = e
+	return s, s.players[1], e
+end
+local function steps(s, secs, each) for _ = 1, math.floor(secs * 20 + 0.5) do for _, p in s.players do p.hurt, p.out = 0, {} end if each then each() end s:step(0.05) end end
+local function count(s, what, x) local n = 0 for _, f in s.fx do if f[1] == what and (x == nil or f[2] == x) then n += 1 end end return n end
+local function props(s, k) local l = {} for _, o in s.props do if o.k == k then table.insert(l, o) end end return l end
+local function far(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) end
+local function turn(e, k) e.turn, e.act, e.hold = table.find(e.T.moves, k) - 1, 0, 0 end
+if part == "40" then
+-- the roots
+do
+	local s, p, e = fresh("oak", 0, 30) turn(e, "roots") steps(s, 0.1) check("roots: ten marked lines", count(s, "warn", "line") == 10) local hp = p.hp steps(s, 0.7) check("nothing before the time is up", p.hp == hp) steps(s, 0.6) check("then they come up", count(s, "roots") == 10 and p.hp < hp)
+	s, p, e = fresh("oak", 0, 30) turn(e, "roots") steps(s, 0.1) p.x, p.z = 0, 41 hp = p.hp steps(s, 1.5) check("behind the tree it is safe", p.hp == hp)
+end
+-- the acorns
+do
+	local s, p, e = fresh("oak", 40, 0) turn(e, "acorns") steps(s, 0.1) check("acorns: nine marked circles", count(s, "warn", "circle") == 9 and count(s, "nut") == 9) local hp = p.hp p.x, p.z = -60, 60 steps(s, 2.2) check("walk away and they miss", p.hp == hp and count(s, "slam") == 9)
+	local l = props(s, "acorn") check("three stay", #l == 3 and count(s, "nutstay") == 3, #l) p.x, p.z = l[1].x, l[1].z local eh = e.hp e.act = 99 steps(s, 0.6) check("run into one and it flies", count(s, "nutgo") >= 1) p.x, p.z = -60, 60 steps(s, 2.4) check("back at the tree", count(s, "nuthit") >= 1 and math.abs((eh - e.hp) / e.max / count(s, "nuthit") - 0.025) < 0.001, (eh - e.hp) / e.max)
+	for _, k in { "kick", "dash", "gnome", "brolly" } do s, p, e = fresh("oak", 40, 0) turn(e, "acorns") steps(s, 0.1) p.x, p.z = -60, 60 steps(s, 2.2) e.act = 99 local o = props(s, "acorn")[1] p.x, p.z = o.x + 7, o.z p.move, p.kickT = k, 0 s:kick(1) check("the move sends it off too: " .. k, o.go == true) end
+	s, p, e = fresh("oak", 40, 0) turn(e, "acorns") steps(s, 0.1) p.x, p.z = -60, 60 steps(s, 2.2) e.act = 99 steps(s, 8) check("nobody comes: they are gone", #props(s, "acorn") == 0)
+	s, p, e = fresh("oak", 40, 0) s.L.goal = "night" turn(e, "acorns") steps(s, 0.1) p.x, p.z = -60, 60 steps(s, 2.2) e.act, e.hp = 99, 1 for _, o in props(s, "acorn") do s:kickNut(o) end steps(s, 2) check("the last blow may be an acorn", e.dead and s.boss == nil and #props(s, "acorn") == 0)
+end
+-- the saplings
+do
+	local s, p, e = fresh("oak", 40, 0) turn(e, "saplings") steps(s, 1) local l = props(s, "sapling") check("four saplings", #l == 4 and count(s, "sprout") == 4, #l) e.act = 99 check("not under your feet", far(l[1], p) > 4) p.x, p.z = l[1].x, l[1].z steps(s, 0.1) check("stamp on one", #props(s, "sapling") == 3 and count(s, "stamped") == 1 and #s.foes == 1) p.x, p.z = -80, 80 steps(s, 2) check("they grow", props(s, "sapling")[1].a > 40 and #s.foes == 1, props(s, "sapling")[1].a) steps(s, 2.8) check("too late: two zombies out of each", #s.foes == 7 and count(s, "sprung") == 3 and #props(s, "sapling") == 0, #s.foes)
+	s, p, e = fresh("oak", 40, 0) s.L.goal = "night" turn(e, "saplings") steps(s, 1) s:gridUp() s:kill(e, p) steps(s, 0.2) check("without the tree they wither", #props(s, "sapling") == 0 and #s.foes == 0)
+end
+-- the tongue
+do
+	local s, p, e = fresh("slobber", 0, 34) turn(e, "tongue") steps(s, 0.1) check("the tongue: one marked line", count(s, "warn", "line") == 1) local hp = p.hp steps(s, 0.6) check("not before", p.hp == hp and count(s, "tongue") == 0) steps(s, 0.25) check("caught: a small bite", p.hp < hp and hp - p.hp < e.T.dmg * s.L.dmg * 0.46 and p.pull ~= nil, hp - p.hp) steps(s, 0.7) check("and pulled in", p.pull == nil and far(p, e) < 11 and far(p, e) > e.r + 2, far(p, e)) check("with a moment to get away", p.safe > 0 and (e.stuck or 0) < s.t)
+	s, p, e = fresh("slobber", 0, 34) turn(e, "tongue") steps(s, 0.1) p.x = 12 hp = p.hp steps(s, 0.9) check("step aside and it is stuck", p.hp == hp and p.pull == nil and count(s, "tongue") == 1 and e.stuck > s.t) p.st.crit = 0 s:gridUp() local a = e.hp s:hit(e, 100) check("twice as much now", math.abs(a - e.hp - 200) < 0.01, a - e.hp) p.x = 40 local z = e.z e.sp = 9 steps(s, 1.7) check("it cannot walk", math.abs(e.z - z) < 0.01) steps(s, 0.5) a = e.hp s:hit(e, 100) check("two seconds, no longer", math.abs(a - e.hp - 100) < 0.01, a - e.hp)
+	s, p, e = fresh("slobber", 0, 34) turn(e, "tongue") steps(s, 0.1) p.safe = 2 steps(s, 0.9) check("on the skateboard it misses", p.pull == nil and e.stuck ~= nil)
+	s, p, e = fresh("slobber", 0, 34) turn(e, "tongue") steps(s, 0.1) p.shell = true hp = p.hp steps(s, 0.9) check("a shell holds", p.pull == nil and p.hp == hp and e.stuck == nil)
+	s, p, e = fresh("slobber", 0, 34, 2) turn(e, "tongue") s.players[2].x, s.players[2].z = 0, 4 e.turn = 0 steps(s, 1) local one, two = s.players[1], s.players[2] check("only the nearest of two", (one.pull ~= nil) ~= (two.pull ~= nil)) s.L.goal = "night" s:kill(e, p) steps(s, 0.1) check("beaten: it lets go", one.pull == nil and two.pull == nil)
+end
+-- the belly flop
+do
+	local s, p, e = fresh("slobber", 0, 34) turn(e, "flop") steps(s, 0.1) check("the flop: a growing circle", count(s, "warn", "circle") == 1 and s.fx[#s.fx - 0][1] ~= "belly") local hp = p.hp steps(s, 1.4) check("it is in the air", e.air ~= nil and p.hp == hp and far(e, p) < 25) steps(s, 0.4) check("and lands where you stood", e.air == nil and far(e, { x = 0, z = 0 }) < 1 and p.hp < hp and count(s, "belly") == 1, far(e, p))
+	s, p, e = fresh("slobber", 0, 34) turn(e, "flop") steps(s, 0.2) p.x = 15 hp = p.hp steps(s, 1.6) check("out of the circle", p.hp == hp and count(s, "belly") == 1) check("then the ring is marked", count(s, "warn", "circle") == 11) steps(s, 0.9) check("stay and it gets you", p.hp < hp and count(s, "wave") >= 1)
+	for what, x in { ["walk in behind it"] = 9.8, ["or far enough out"] = 23 } do s, p, e = fresh("slobber", 0, 34) turn(e, "flop") steps(s, 0.2) p.x = 15 hp = p.hp steps(s, 1.7) p.x = x e.act = 99 steps(s, 1, function() e.bite = 9 end) check(what, p.hp == hp and count(s, "wave") >= 1) end
+end
+-- the slime
+do
+	local s, p, e = fresh("slobber", 0, 11) turn(e, "spew") steps(s, 0.1) local n = count(s, "warn", "circle") check("the slime: a fan of circles", n == 8, n) local hp = p.hp steps(s, 0.6) check("announced", p.hp == hp and #props(s, "slime") == 0) steps(s, 0.6) local l = props(s, "slime") check("it stays", #l == 8 and #l == count(s, "slime")) e.act = 99
+	p.x, p.z = l[1].x, l[1].z local w = s:spawn("walker", l[2].x, l[2].z) w.rise, w.sp, w.bite = 0, 0, 9 steps(s, 0.1) check("slow players, slow zombies", p.slow > 0 and (w.glued or 0) > 0) p.x = 60 steps(s, 0.5) check("not outside", p.slow == 0) steps(s, 7) check("and it dries up", #props(s, "slime") == 0)
+end
+-- a whole fight with each of them: every move, always announced, also with friends and for a long time
+for _, k in { "oak", "slobber" } do for n = 1, 3, 2 do
+	local s, _, e = fresh(k, 25, 0, n) e.sp = e.T.sp local seen, most, long, ok_, warned, first, rng = {}, 0, 0, true, false, false, F.env.Random.new(n)
+	for i = 1, 20 * 60 do for _, p in s.players do p.hp, p.x, p.z = p.max, math.clamp(p.x + rng:NextNumber() * 2.4 - 1.2, -60, 60), math.clamp(p.z + rng:NextNumber() * 2.4 - 1.2, -60, 60) p.out = {} end if i == 400 then e.hp = e.max * 0.45 end s:step(0.05) most = math.max(most, #s.props)
+		for _, f in s.fx do long = math.max(long, #f - 1) for _, v in f do ok_ = ok_ and v == v end if f[1] == "act" and f[2] == e.id then seen[f[3]] = true end warned = warned or f[1] == "warn" end if not warned and far(s.players[1], e) > e.r + 3 and s.players[1].hp < s.players[1].max then first = true end s.fx = {} if s.over then ok_ = false break end end
+	local all = true for _, m in e.T.moves do all = all and seen[m] end check(`{k}, {n} players: every move, always announced`, all and warned and not first and ok_ and e.angry and long <= 7 and most < 40 and #s.foes < 130, most)
+end end
+else
+-- where they turn up
+check("second and fourth in All night", D.NIGHT_BOSSES[2] == "oak" and D.NIGHT_BOSSES[4] == "slobber" and #D.NIGHT_BOSSES == 14)
+do local got, ok_ = {}, true for m = 1, 40 do local s = Rules.new(0, m) s:addPlayer(1, {}, 0, 0) s.t, s.minute = m * 60 + 1, m - 1 s:night(0.05) if s.boss then ok_ = ok_ and s.boss.max > 0 and (s.pal ~= nil) == (m > 28) table.insert(got, s.boss.k) end end check("a boss every second minute, in pairs after everybody had a turn", ok_ and #got == 20 and got[2] == "oak" and got[4] == "slobber" and table.find(got, "oak", 15), table.concat(got, " ")) end
+do local ok_ = true for lv, L in ipairs(D.LEVELS) do ok_ = ok_ and L.boss ~= "oak" and L.boss ~= "slobber" and (L.boss == nil or X.encore(lv, 1).L.boss == L.boss) for n = 2, 5 do local b = L.boss and X.encore(lv, n).L.boss if L.boss then ok_ = ok_ and b == (lv == 30 and "oak" or lv == 50 and "slobber" or L.boss) and D.goalText(lv, n) == "Beat " .. D.FOES[b].boss end end end check("the first round and encore 1 keep their bosses, later 30 and 50 have the new ones", ok_ and D.goalText(30) == "Beat Madame Honeywax" and D.goalText(50) == "Beat Auntie Purl") end
+for lv, k in { [30] = "oak", [50] = "slobber" } do local s = Rules.new(lv, 3, nil, nil, X.encore(lv, 2)) local p = s:addPlayer(1, {}, 0, 0) s.director = nil s.t = 100 s:step(0.05) check(`encore 2, level {lv}: {D.FOES[k].boss}`, s.boss and s.boss.k == k and s.pal == nil and select(2, s:progress()) == D.FOES[k].boss) s:gridUp() s:kill(s.boss, p) check("and that is the end", s.over and s.won and p.album[k] == 1) end
+-- models, album, statue
+local C, Pr = F.server(Sh.Corner), F.server(Sh.Progress)
+for _, k in { "oak", "slobber" } do check(`{k}: a plain model of at most 45 parts`, #Models.list[k] <= 45 and #Models.list[k] > 20, #Models.list[k]) local inA = false for _, e in D.ALBUM do inA = inA or e[1] == k end local P = Pr.clean({ ver = 2, level = 9, album = { [k] = 1 } }, 1.8e9) check(`{k}: album, stamp and statue`, inA and Pr.stamp(P, k) == 1 and C.has(P, "st_" .. k) and not C.has(Pr.clean({ ver = 2, level = 9 }, 1.8e9), "st_" .. k)) end
+for _, k in { "acorn", "sapling", "slime" } do check(k .. " can be drawn and sent", #Models.list[k] > 0 and D.KIND_ID[k] < 256) end
+-- the real game: a server and a player, All night with each of them
+do
+	local cur local make = Rules.new Rules.new = function(...) cur = make(...) return cur end
+	local G = F G.me = G.addPlayer("One", 1) G.runClient() for _ = 1, 5 do G.step(1 / 30) end G.ask(G.me, "hello") run(G, 0.3)
+	G.ask(G.me, "play", 2030) run(G, 1) check("encore 2 starts, and says who waits", seen.start and seen.start.level == 30 and seen.start.encore == 2 and cur.L.boss == "oak")
+	for _, k in { "oak", "slobber" } do
+		cur.director = function() end local e = cur:spawn(k, 24, 0) cur.boss = e local seen_ = {}
+		for _ = 1, 40 do local p = cur.players[1] p.hp, p.safe = p.max, 0 for _ = 1, 15 do G.step(1 / 30) end if e.act and e.act > 1 then e.act = 0.2 end for _, m in e.T.moves do seen_[m] = seen_[m] or e.turn and e.T.moves[e.turn] == m end end
+		local all = true for _, m in e.T.moves do all = all and seen_[m] end check(`{k} on the screen of a player: every move, no errors`, all and #G.errors == 0, G.errors[1]) table.clear(cur.foes) cur.boss = nil run(G, 0.5)
+	end
+end
+end
 F.close() check("no script errors", #F.errors == 0, F.errors[1])
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")
