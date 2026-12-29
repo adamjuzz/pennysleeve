@@ -1,5 +1,5 @@
 # The office zombie: a slouch, a big head pushed forward, one arm longer than the other, a loose red tie.
-from figure import *
+from figs._a import *
 
 SKIN, SHIRT, PANTS = '#8fd04a', '#3f7fd6', '#4a4668'
 
