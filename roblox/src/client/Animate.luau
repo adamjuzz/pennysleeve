@@ -657,7 +657,7 @@ end
 function STYLE.gobbler(e: any, f: any, a: number, go: number, now: number, idle: number) -- shut, and as straight as a bin. Standing still it sits on the street, and now and then the lid goes up a little
 	P[HX], P[HY], P[HZ] = -(max(0, sin(idle * 0.6)) ^ 8) * 0.14 * (1 - go), 0, 0
 	P[BX], P[BY], P[BZ] = P[BX] * 0.5, 0, P[BZ] * 0.5 + sin(a * 1) * 0.03 * go
-	P[Y] -= (1 - go) * f.leg * 0.18 -- its wheels may not go into the street
+	P[Y] = max(P[Y] - (1 - go) * f.leg * 0.18, f.leg * -0.2) -- its wheels may not go into the street
 	P[ALZ], P[ARZ], P[JAW] = 0.06, 0.06, 0
 end
 function STYLE.lamppost(e: any, f: any, a: number, go: number, now: number, idle: number) -- stiff as a pole, and the lamp on top follows late
@@ -1422,6 +1422,9 @@ end
 function ALSO.floaty(J: Many, e: any, f: any, now: number)
 	J.balloons = burstYet(e, f) and GONE or A(loose(f) * -0.9 - P[BX] * 0.7 - clamp(e.v / 40, 0, 0.35), 0, f.S[3] * -1.2 - P[BZ] * 0.7 + sin(now * 1.3 + e.phase) * 0.12)
 end
+function ALSO.mutt() -- wider, and the lower jaw comes off
+	P[JAW] = min(P[JAW], 0.32)
+end
 function ALSO.gobbler() -- a lid cannot go down into the bin, or turn round
 	P[HX], P[HY], P[HZ] = min(P[HX], 0), 0, 0
 end
@@ -1943,7 +1946,7 @@ local function keel(J: Many, f: any, d: any, t: number)
 	J.foreL, J.foreR = bend(mix(D[FL], -0.2, k), 0), bend(mix(D[FR], -0.35, k), 0)
 	J.legL, J.legR, J.shinL, J.shinR = A(0.45 * k + flop * 0.2, 0, 0.1 * k), A(0.15 * k - flop * 0.2, 0, -0.1 * k), bend(0.3 * k, 0), bend(0.5 * k, 0)
 	if f.jaw then
-		J.jaw = A(0.45, 0, 0)
+		J.jaw = A(0.32, 0, 0)
 	end
 	local thick = style == 3 and 1.25 or 0.8
 	local sink = ease((t - SMALL + 0.26) / 0.26) * (thick + 2.4)
@@ -1973,6 +1976,9 @@ function Animate.fall(J: Many, d: any, t: number)
 		for i = 1, N do
 			f.D[i] = P[i]
 		end
+	end
+	if style == 1 and f.kind == "lamppost" then -- never on its face: that is all lamp
+		style = 0
 	end
 	if f.paws and f.rels then
 		return keel(J, f, d, t)
@@ -2032,7 +2038,7 @@ function Animate.fall(J: Many, d: any, t: number)
 		J.head = A(-0.9 * u - abs(flop) * 0.4, 0, 0)
 	end
 	local tip = LAID[style] * (down - bounce)
-	local thick = style == 1 and f.front * 0.75 or f.back * 0.85 -- it lies on its belly or on its back, not in the street
+	local thick = f.kind == "floaty" and 0.4 or style == 1 and f.front * 0.75 or f.kind == "lamppost" and 0.9 or f.back * 0.85 -- (the lamp post has a long tail, and that may go in). It lies on its belly or on its back, not in the street
 	local up = thick * down + bump(t, drop) * (big and 0 or hop) + bounce * 1.5
 	local sink = ease((t - len + 0.26) / 0.26) * (thick + (big and 2.7 or 2.1))
 	local dip = big and t < hang and -0.12 or style == 1 and -0.42 * ease(t / 0.16) * (1 - u) * f.leg or 0
