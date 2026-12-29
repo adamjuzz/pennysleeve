@@ -229,7 +229,7 @@ for kind, list in { mutt = { "pounce", "dizzy" }, gobbler = { "gulp" }, angler =
 			now += 1 / 60
 		end
 		check(`{kind} {act}: it ends`, e.act == nil or act == "dizzy")
-		if act == "gulp" then check("gobbler: the lid opens wide", wide > 0.9, wide) end
+		if act == "gulp" then check("gobbler: the lid opens wide", wide > 0.85, wide) end
 		if act == "pounce" then check("mutt: it jumps", high > 1.2, high) end
 	end
 end

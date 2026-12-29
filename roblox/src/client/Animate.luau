@@ -1246,7 +1246,7 @@ function ACTS.gulp(t: number, len: number, w: number) -- the bin rattles, flies 
 	local pant = sin((t - len) * 9)
 	arms(mix(0.5 * wind, -1.1 * lunge, open) * k, mix(0.5 * wind, -1.1 * lunge, open) * k, -0.4, -0.4, 0.15 + 0.3 * open * k)
 	body(mix(-0.14 * wind, 0.42 * lunge + 0.1, open) * k, 0, sin(t * 48) * 0.05 * wind)
-	head(mix(-0.1 * abs(sin(t * 40)) * wind, -1.35 + pant * 0.06, open) * k, 0, 0, 0.9 * clamp(open, 0, 1) * k)
+	head(mix(-0.1 * abs(sin(t * 40)) * wind, -1.12 + pant * 0.05, open) * k, 0, 0, 0.9 * clamp(open, 0, 1) * k)
 	hip(0, (mix(-0.4 * wind, -0.25, open) + pant * 0.03 * open) * k, (0.55 * lunge - 0.2 * wind) * k)
 	feet(0.4 * lunge, -0.3 * lunge)
 	P[LX], P[RX] = w + 0.05, w + 0.05
