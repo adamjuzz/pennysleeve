@@ -576,6 +576,20 @@ local function beat(R)
 			if p and r and not p.down then
 				local at = r.Position
 				p.x, p.z = math.clamp(at.X, -Data.HALF, Data.HALF), math.clamp(at.Z, -Data.HALF, Data.HALF)
+				local put = p.put
+				if put then -- an angler pulled this one in. The device does it, smoothly; if it did not, it happens here
+					put.t += Data.TICK
+					local far = (p.x - put.x) ^ 2 + (p.z - put.z) ^ 2
+					if far < 25 or p.safe > 0.5 then
+						p.put = nil
+					elseif put.t > 0.8 then
+						if far > 100 then
+							r.CFrame = CFrame.new(put.x, at.Y, put.z) * r.CFrame.Rotation
+							p.x, p.z = put.x, put.z
+						end
+						p.put = nil
+					end
+				end
 			end
 		end
 		if sim:alive() > 0 or not sim.wait() then -- the street holds its breath while the last player decides

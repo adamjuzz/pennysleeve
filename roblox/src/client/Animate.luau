@@ -91,6 +91,12 @@ local GAIT = {
 	gong = { amp = 0.48, knee = 0.5, lean = 0.04, sway = 0.22, arm = -0.35, arm2 = -0.6, fore = -0.7, wild = 0.3, limp = 0, head = 0.08, wide = 0.25, heavy = 0.12 },
 	purl = { amp = 0.52, knee = 0.55, lean = 0.02, sway = 0.26, arm = -0.55, arm2 = -0.55, fore = -0.9, wild = 0.35, limp = 0, head = 0.12, wide = 0.35, heavy = 0.08 },
 	suds = { amp = 0.48, knee = 0.6, lean = -0.05, sway = 0.2, arm = -0.45, arm2 = -0.45, fore = -0.9, wild = 0.35, limp = 0, head = 0.1, wide = 0.4, heavy = 0.1 },
+	mutt = { amp = 0.46, knee = 1, lean = 0, sway = 0, arm = 0, arm2 = 0, fore = 0, wild = 0, limp = 0, head = 0.1 }, -- on four legs: see OWN
+	gobbler = { amp = 0.62, knee = 0.8, lean = 0.05, sway = 0, arm = 0, arm2 = 0, fore = -0.15, wild = 0.1, limp = 0, head = 0, wide = 0.1, two = 0.9 },
+	lamppost = { amp = 0.5, knee = 0.45, lean = 0.1, sway = 0.12, arm = -0.2, arm2 = -0.35, fore = -0.4, wild = 0.3, limp = 0.1, head = 0.1, heavy = 0.08 },
+	angler = { amp = 0.55, knee = 0.65, lean = 0.08, sway = 0.12, arm = -0.3, arm2 = -0.7, fore = -0.6, wild = 0.25, limp = 0, head = 0.12, wide = 0.15 },
+	heap = { amp = 0.5, knee = 0.55, lean = 0.16, sway = 0.26, arm = -0.35, arm2 = -0.35, fore = -0.6, wild = 0.4, limp = 0, head = 0.1, wide = 0.45, heavy = 0.14 },
+	floaty = { amp = 0.58, knee = 0.8, lean = 0.2, sway = 0.16, arm = -1.0, arm2 = -0.6, fore = -0.4, wild = 0.35, limp = 0.2, head = 0.16 }, -- when the balloons are gone
 }
 Animate.GAIT = GAIT
 
@@ -165,7 +171,7 @@ local function fresh(e: any)
 		L = { on = true, x = 0, z = 0, ox = 0, oz = 0 }, R = { on = true, x = 0, z = 0, ox = 0, oz = 0 }, walks = false,
 		S = { 0, 0, 0, 0, 0, 0, 0, 0 }, reach = 0, r1 = dice(2), r2 = dice(3), r3 = dice(4), flip = dice(5) < 0.5,
 		hip = 0.4, leg = 1.6, L1 = 0.8, L2 = 0.8, toe = 0.4, heel = 0.25, toeL = 1, heelL = 1, toeA = 0, heelA = 0, sr = 0, cr = 1,
-		bodyY = 1.6, armX = 1, armY = 1.45, armZ = 0, upper = 0.8, fore = 1.4, back = 0.7, front = 0.9, rels = nil :: any, tipL = 0, tipR = 0, side = 1, m = nil, jaw = false, drum = 0, J = {}, K = {}, odd = true, kept = false, owed = 0, move = CFrame.identity,
+		bodyY = 1.6, armX = 1, armY = 1.45, armZ = 0, upper = 0.8, fore = 1.4, back = 0.7, front = 0.9, rels = nil :: any, kind = e.kind, paws = nil :: any, foreX = 1, legZ = 0, popped = false, high = 0, tipL = 0, tipR = 0, side = 1, m = nil, jaw = false, drum = 0, J = {}, K = {}, odd = true, kept = false, owed = 0, move = CFrame.identity,
 	}
 end
 local function measure(f: any, m: any) -- how long are the legs of this one?
@@ -177,7 +183,7 @@ local function measure(f: any, m: any) -- how long are the legs of this one?
 	local l, k = table.find(g.joint, "legL"), table.find(g.joint, "shinL")
 	if l and k then
 		local a, b = g.rel[l].Position, g.rel[k].Position
-		f.hip, f.leg, f.L1 = a.X / s, a.Y / s, -b.Y / s
+		f.hip, f.leg, f.L1, f.legZ = a.X / s, a.Y / s, -b.Y / s, a.Z / s
 		f.L2 = f.leg - f.L1
 		f.toe, f.heel = f.leg * 0.27, f.leg * 0.17
 		f.toeL, f.heelL = sqrt(f.L2 ^ 2 + f.toe ^ 2), sqrt(f.L2 ^ 2 + f.heel ^ 2)
@@ -188,6 +194,7 @@ local function measure(f: any, m: any) -- how long are the legs of this one?
 	if b and arm and fore then
 		local q, o = g.rel[arm].Position, g.off[b].Position
 		f.bodyY, f.armX, f.armY, f.armZ = g.rel[b].Position.Y / s, q.X / s, q.Y / s, q.Z / s
+		f.foreX = f.armX + g.rel[fore].Position.X / s
 		f.upper, f.fore = -g.rel[fore].Position.Y / s, (m.parts[fore].Size.Y * 0.5 - g.off[fore].Position.Y) / s
 		f.fore = min(f.fore, f.upper * 2.4) -- without what it holds
 		local other = table.find(g.joint, "foreR") or fore
@@ -277,7 +284,7 @@ local function apply(J: Many, f: any, s: number, again: boolean) -- again: legs 
 		J.armL, J.armR, J.foreL, J.foreR, J.body, J.head = K[1], K[2], K[3], K[4], K[5], K[6]
 		return shift(P[X] * s, P[Y] * s, P[Z] * s)
 	end
-	if P[BX] > 0.4 or P[Y] < -0.3 or f.tipL + f.tipR > 0 and f.state ~= "walk" and f.state ~= "rise" then
+	if not f.paws and (P[BX] > 0.4 or P[Y] < -0.3 or f.tipL + f.tipR > 0 and f.state ~= "walk" and f.state ~= "rise") then
 		hand(f, P, 1, ALX)
 		hand(f, P, -1, ARX)
 	end
@@ -647,6 +654,26 @@ function STYLE.suds(e: any, f: any, a: number, go: number, now: number) -- somet
 	P[SQ] = sin(2 * a - 1) * 0.05 * go
 end
 
+function STYLE.gobbler(e: any, f: any, a: number, go: number, now: number, idle: number) -- shut, and as straight as a bin. Standing still it sits on the street, and now and then the lid goes up a little
+	P[HX], P[HY], P[HZ] = -(max(0, sin(idle * 0.6)) ^ 8) * 0.14 * (1 - go), 0, 0
+	P[BX], P[BY], P[BZ] = P[BX] * 0.5, 0, P[BZ] * 0.5 + sin(a * 1) * 0.03 * go
+	P[Y] -= (1 - go) * f.leg * 0.45
+	P[ALZ], P[ARZ], P[JAW] = 0.06, 0.06, 0
+end
+function STYLE.lamppost(e: any, f: any, a: number, go: number, now: number, idle: number) -- stiff as a pole, and the lamp on top follows late
+	P[BY] *= 0.5
+	P[HZ] = sin(a - 1.6) * 0.16 * go + sin(idle * 0.8) * 0.06
+	P[HX] -= clamp(loose(f), -0.5, 0.5) * 0.9
+end
+function STYLE.angler(e: any, f: any, a: number, go: number, now: number, idle: number) -- the rod stays up, the other hand keeps the line tight
+	P[ARX], P[FR], P[ARZ] = -0.75 - P[BX] + sin(2 * a - 0.8) * 0.06 * go, -0.75, 0.08
+	P[HY] += sin(idle * 0.5) * 0.2
+end
+function STYLE.heap(e: any, f: any, a: number, go: number) -- soft all the way through
+	P[SQ] = max(0, cos(2 * a - 0.9)) * 0.1 * go
+	P[HZ] += sin(a - 1.3) * 0.12 * go
+end
+
 -- Close to somebody: draws back, then snaps. Small ones use one arm after the other, big ones both
 local function swipe(u: number)
 	u %= 1
@@ -695,7 +722,7 @@ end
 -- Every blow has the same bones: a small move the other way, a pose that is held, a strike in a few frames, a shock, and slowly back.
 local ACTS = {}
 local OVER = { shout = true, heal = true, spit = true, toss = true } -- only the upper half: the legs go on walking
-Animate.LINGER = { toss = 0.3, leap = 0.14, arms = 2.6, heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.4, spikes = 0.6, juggle = 1.2, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.5, tyres = 0.5, burst = 0.5, fuse = 0.6, spit = 0, deliver = 0, trolley = 1.4, dizzy = 0, hush = 0, hands = 4.2, chime = 1.8, stitch = 1.2, spin = 1.9, socks = 1.2, anchor = 1.1, cannons = 0.4, tide = 1.75, swarm = 0.4, comb = 0.7, zap = 1.85, decree = 0.45, stamps = 1.75, medals = 1.1, gong = 1.95, yarn = 2.1, cage = 1.05, bubbles = 0.6 }
+Animate.LINGER = { toss = 0.3, leap = 0.14, arms = 2.6, heal = 0, scratch = 1.8, floor = 3.5, crowd = 0.45, snowballs = 0.4, spikes = 0.6, juggle = 1.2, vanish = 0, hat = 0.5, shout = 0, charge = 0.85, girders = 0.5, tyres = 0.5, burst = 0.5, fuse = 0.6, spit = 0, deliver = 0, trolley = 1.4, dizzy = 0, hush = 0, hands = 4.2, chime = 1.8, stitch = 1.2, spin = 1.9, socks = 1.2, anchor = 1.1, cannons = 0.4, tide = 1.75, swarm = 0.4, comb = 0.7, zap = 1.85, decree = 0.45, stamps = 1.75, medals = 1.1, gong = 1.95, yarn = 2.1, cage = 1.05, bubbles = 0.6, pounce = 0.4, gulp = 2.5, cast = 0.5, reel = 0, haul = 0.3 }
 
 -- Both fists up, held, and down. up and hit: 0 to 1. after: seconds since the hit. k: 1, and 0 when it is over
 local function smash(up: number, hit: number, after: number, k: number, wide: number)
@@ -1211,6 +1238,52 @@ function ACTS.socks(t: number, len: number, w: number) -- marches on the spot: a
 	P[LX], P[RX] = w, w
 end
 
+function ACTS.gulp(t: number, len: number, w: number) -- the bin rattles, flies open and snaps forwards. Then it hangs there with its mouth open, and shuts
+	local u, open = ease(t / 0.15), snap((t - len + 0.1) / 0.14)
+	local wind = u * (1 - clamp(open, 0, 1))
+	local k = 1 - ease((t - len - 2.25) / 0.25)
+	local lunge = clamp(open, 0, 1) * (1 - ease((t - len - 0.25) / 0.4))
+	local pant = sin((t - len) * 9)
+	arms(mix(0.5 * wind, -1.1 * lunge, open) * k, mix(0.5 * wind, -1.1 * lunge, open) * k, -0.4, -0.4, 0.15 + 0.3 * open * k)
+	body(mix(-0.14 * wind, 0.42 * lunge + 0.1, open) * k, 0, sin(t * 48) * 0.05 * wind)
+	head(mix(-0.1 * abs(sin(t * 40)) * wind, -1.35 + pant * 0.06, open) * k, 0, 0, 0.9 * clamp(open, 0, 1) * k)
+	hip(0, (mix(-0.4 * wind, -0.25, open) + pant * 0.03 * open) * k, (0.55 * lunge - 0.2 * wind) * k)
+	feet(0.4 * lunge, -0.3 * lunge)
+	P[LX], P[RX] = w + 0.05, w + 0.05
+end
+function ACTS.cast(t: number, len: number, w: number) -- the rod goes far back, waits, and whips over the head
+	local wind, go = ease(t / (len * 0.5)), snap((t - len + 0.12) / 0.16)
+	local k = 1 - ease((t - len - 0.25) / 0.25)
+	arms(mix(-1.1 * wind, 0.5, go) * k, mix(-3.0 * wind, -1.05, go) * k, -0.5, mix(-0.85 * wind, -0.1, go) * k, 0.2)
+	body(mix(-0.3 * wind, 0.4, go) * k, mix(-0.55 * wind, 0.3, go) * k, 0)
+	head(mix(0.1, -0.3, go) * k, mix(0.5 * wind, -0.25, go) * k, 0, 0.5 * clamp(go, 0, 1) * k)
+	hip(0, mix(-0.12 * wind, -0.28, go) * k, mix(-0.35 * wind, 0.35, go) * k)
+	feet(mix(0.35 * wind, 0.65, go) * k, mix(-0.4 * wind, -0.45, go) * k)
+	P[LX], P[RX] = w + 0.08, w + 0.08
+end
+function ACTS.reel(t: number, len: number, w: number) -- nothing on the hook: winds like mad, and the line is stuck
+	local u = ease(t / 0.18) * (1 - ease((t - len + 0.2) / 0.2))
+	local q = t * 19
+	local jerk = max(0, sin(t * 6.5)) ^ 3
+	arms((-1.05 + sin(q) * 0.28) * u, (-1.0 - jerk * 0.35) * u, (-1.0 + cos(q) * 0.4) * u, -0.45 * u, 0)
+	P[ALY], P[ALZ] = -0.45 * u, -0.05 * u
+	body((-0.12 - jerk * 0.25) * u, -0.2 * u, sin(t * 13) * 0.05 * u)
+	head((0.35 - jerk * 0.2) * u, 0.15 * u, sin(t * 13) * 0.12 * u, 0.6 * u)
+	hip(0, (-0.25 - jerk * 0.1) * u, (-0.1 - jerk * 0.2) * u)
+	feet(0.55 * u, -0.45 * u)
+	P[LX], P[RX] = w + 0.12 * u, w + 0.12 * u
+end
+function ACTS.haul(t: number, len: number, w: number) -- got one! Throws his whole weight back
+	local pull = snap(t / (len * 0.6))
+	local k = 1 - ease((t - len) / 0.28)
+	arms(-1.3 * k, mix(-1.0, -2.2, pull) * k, -0.9 * k, -0.7 * k, 0.05)
+	body(mix(0.35, -0.42, pull) * k, 0, 0)
+	head(mix(-0.2, 0.3, pull) * k, 0, 0, 0.9 * k)
+	hip(0, mix(-0.1, -0.35, pull) * k, mix(0.2, -0.4, pull) * k)
+	feet(0.6 * k, -0.35 * k)
+	P[LX], P[RX] = w + 0.08, w + 0.08
+end
+
 -- ---------- Dances ----------
 -- b goes up by pi with every beat. Each kind has a few that suit it
 local DANCES = {}
@@ -1308,6 +1381,7 @@ local SUITS = {
 	brute = { "belly", "claws" }, spitter = { "belly", "sway" }, cook = { "belly", "twist" }, gran = { "sway", "twist" }, hush = { "sway" }, nurse = { "twist", "sway" }, washer = { "twist", "hands" },
 	lid = { "robot", "point" }, mole = { "twist", "claws" }, frog = { "hands", "twist" }, sheet = { "sway", "claws" }, trench = { "robot", "sway" }, trolley = { "twist", "hands" }, paster = { "point", "sway" }, ladder = { "point", "claws" },
 	foreman = { "running" }, tyreking = { "belly" }, frost = { "belly" }, ringmaster = { "point" }, dj = { "point" }, captain = { "sway" }, queen = { "belly" }, professor = { "robot" }, mayor = { "sway" }, gong = { "robot" }, purl = { "twist" }, suds = { "belly" },
+	mutt = { "hands" }, gobbler = { "robot" }, lamppost = { "sway", "robot" }, angler = { "point", "belly" }, heap = { "belly" }, floaty = { "hands", "twist" },
 }
 Animate.DANCES, Animate.SUITS = DANCES, SUITS
 
@@ -1337,6 +1411,234 @@ function ALSO.suds(J: Many, e: any, f: any, now: number, s: number, dt: number)
 	J.drum = A(0, 0, f.drum)
 	J.foam = V(0, sin(now * 6.1) * 0.05 * s, 0) * A(sin(now * 3.3) * 0.05 - loose(f) * 0.8, 0, sin(now * 4.7) * 0.06 + f.S[3] * 0.8)
 end
+
+local GONE = V(0, -300, 0) -- burst: under the street
+local function burstYet(e: any, f: any) -- once the balloons are gone they do not come back, whatever the nurse does
+	if (e.hp or 100) <= 50 then
+		f.popped = true
+	end
+	return f.popped
+end
+function ALSO.floaty(J: Many, e: any, f: any, now: number)
+	J.balloons = burstYet(e, f) and GONE or A(loose(f) * -0.9 - P[BX] * 0.7 - clamp(e.v / 40, 0, 0.35), 0, f.S[3] * -1.2 - P[BZ] * 0.7 + sin(now * 1.3 + e.phase) * 0.12)
+end
+function ALSO.gobbler() -- a lid cannot go down into the bin, or turn round
+	P[HX], P[HY], P[HZ] = min(P[HX], 0), 0, 0
+end
+
+-- ---------- Those with a way of moving of their own ----------
+-- walk, claw, rise, dance and acts in place of the usual ones. claw = false: does not do that at all
+local OWN = { gobbler = { claw = false }, bomber = { claw = false } } :: { [string]: any }
+-- On four legs. The arms are the front legs, the body lies level and turns around the hips at the back.
+-- A paw of the front, seen from where it stands: up, on (forwards). The elbow points back
+local function paw(f: any, P: { number }, i: number, out: number, up: number, on: number)
+	local b, a, c = P[BX], f.upper, f.fore
+	local down = f.bodyY + P[Y] - P[SQ] + f.armY * cos(b) - f.armZ * sin(b) - up
+	local far = f.armZ + on - P[Z] - f.armY * sin(b) - f.armZ * cos(b)
+	local d = clamp(sqrt(down * down + far * far), abs(a - c) + 0.15, (a + c) * 0.9995)
+	local k = acos(clamp((a * a + d * d - c * c) / (2 * a * d), -1, 1))
+	local low = acos(clamp((c * c + d * d - a * a) / (2 * c * d), -1, 1))
+	P[i], P[i + 1], P[i + 2], P[i + 3] = atan2(-far, max(0.1, down)) + k - b, 0, clamp(atan2(out, max(0.5, down)), -0.6, 0.6), -(k + low)
+end
+local function stand4(f: any, P: { number }) -- all four on the street, right below
+	paw(f, P, ALX, 0, 0, 0)
+	paw(f, P, ARX, 0, 0, 0)
+end
+-- One paw, front or back. side and z: where its shoulder or hip is. Keeps out, up and on in q
+local function tread(f: any, q: any, u: number, down: number, land: number, lift: number, s: number)
+	local x, z, sr, cr, side = f.x, f.z, f.sr, f.cr, q.side
+	if u < down then
+		if not q.on then
+			q.on = true
+			local lz = q.oz4 + land * (1 - 2 * u / down)
+			q.x, q.z = x + (side * cr + lz * sr) * s, z + (lz * cr - side * sr) * s
+		end
+		local dx, dz = (q.x - x) / s, (q.z - z) / s
+		local out, on, far = dx * cr - dz * sr - side, dx * sr + dz * cr - q.oz4, q.far
+		if abs(on) > far or abs(out) > far * 0.6 then -- further than it can reach: it drags along
+			on, out = clamp(on, -far, far), clamp(out, -far * 0.6, far * 0.6)
+			local lx, lz = out + side, on + q.oz4
+			q.x, q.z = x + (lx * cr + lz * sr) * s, z + (lz * cr - lx * sr) * s
+		end
+		q.out, q.up, q.fwd = out, 0, on
+	else
+		if q.on then
+			q.on = false
+			q.ox, q.oz = q.out, q.fwd
+		end
+		local t = (u - down) / (1 - down)
+		local k = t * t * (3 - 2 * t)
+		q.out, q.up, q.fwd = mix(q.ox, 0, k), lift * sin(pi * t * (1.5 - 0.5 * t)), mix(q.oz, land, k)
+	end
+end
+local function gallop(e: any, f: any, p: any, s: number, now: number, dt: number)
+	local P, G = P, f.paws
+	if not G then
+		f.L.side, f.L.oz4, f.R.side, f.R.oz4 = f.hip, f.legZ, -f.hip, f.legZ
+		local front = f.legZ + f.armZ
+		G = { f.L, f.R, { side = f.foreX, oz4 = front }, { side = -f.foreX, oz4 = front } }
+		for _, q in G do
+			q.on, q.x, q.z, q.ox, q.oz, q.out, q.up, q.fwd, q.far = false, 0, 0, 0, 0, 0, 0, 0, f.leg * 0.62
+		end
+		f.paws = G
+	end
+	if not f.walks then
+		f.walks = true
+		for _, q in G do
+			q.on, q.ox, q.oz, q.out, q.fwd = false, 0, 0, 0, 0
+		end
+	end
+	local v, S = f.v, f.S
+	local speed, size = abs(v) / s, f.leg
+	local go, quick = clamp(speed / 2.2, 0, 1), clamp((speed - 3) / 6, 0, 1)
+	local half, down = size * mix(0.24, p.amp, quick), mix(0.6, 0.3, quick)
+	local more = (f.far / s + abs(f.turn) * f.armZ * 0.6) / (2 * half / down)
+	if speed < 0.8 then -- stands: a paw in the wrong place is put back
+		for i = 1, 4 do
+			local q = G[i]
+			if not q.on or abs(q.fwd) + abs(q.out) > size * 0.18 then
+				more = max(more, dt * 2)
+				break
+			end
+		end
+	end
+	f.w = (f.w + min(more, dt * 4.6)) % 1
+	local w, land, lift = f.w, half * go * (v < 0 and -1 or 1), size * mix(0.16, 0.34, quick)
+	tread(f, G[1], w, down, land, lift, s) -- first both at the back, then both at the front: a gallop. Slowly it is a trot
+	tread(f, G[2], (w + mix(0.5, 0.9, quick)) % 1, down, land, lift, s)
+	tread(f, G[3], (w + mix(0.5, 0.52, quick)) % 1, down, land, lift, s)
+	tread(f, G[4], (w + mix(0, 0.4, quick)) % 1, down, land, lift, s)
+	local a, idle = w * TAU, now * 1.7 + e.phase
+	local rock = cos(a - 1.3) * quick * go -- the front goes up while the back pushes
+	local b = -0.15 * rock + clamp(S[1], -0.3, 0.3) * 0.35 + sin(idle) * 0.012 * (1 - go)
+	local y = size * (-0.07 + 0.05 * go * cos(2 * a + 1.4) * (0.4 + quick * 0.6))
+	local cb, sb, long = cos(b), sin(b), f.upper + f.fore
+	for i = 1, 4 do -- a paw that is down has to reach the street
+		local q = G[i]
+		if q.on then
+			if i < 3 then
+				y = min(y, reach(f, q.fwd, 0))
+			else
+				local far = f.armZ + q.fwd - f.armY * sb - f.armZ * cb
+				y = min(y, sqrt(max(0.1, long * long - far * far)) * 0.995 - f.bodyY - f.armY * cb + f.armZ * sb)
+			end
+		end
+	end
+	hip(0, y, 0)
+	P[YAW], P[AIR], P[SQ] = 0, 0, 0
+	body(b, 0, 0)
+	local L, R = G[1], G[2]
+	P[LX], P[LY], P[LZ], P[RX], P[RY], P[RZ] = L.out, L.up, L.fwd, -R.out, R.up, R.fwd
+	paw(f, P, ALX, G[3].out, G[3].up, G[3].fwd)
+	paw(f, P, ARX, -G[4].out, G[4].up, G[4].fwd)
+	local lag = clamp(S[5] - S[1], -0.7, 0.7)
+	head(-b * 0.7 - lag * 0.6 + cos(a - 2) * 0.1 * quick * go + sin(idle * 0.6) * 0.06, clamp((e.bank or 0) * 0.5, -0.4, 0.4) + sin(idle * 0.45) * 0.3 * (1 - go), S[3] * -0.8 + (f.r2 - 0.5) * 0.25, 0.06 + abs(sin(now * 9 + e.phase)) * 0.12)
+	return a, go
+end
+local function snapping(e: any, f: any, s: number, now: number) -- rears up on its back legs, and comes down with its teeth
+	local k, G = f.reach, f.paws
+	local u = (now * 1.35 + e.phase) % 1
+	local wind, hit = ease(u / 0.35) * (1 - speedup((u - 0.4) / 0.14)), u > 0.4 and exp(-((u - 0.56) * 8) ^ 2) or 0
+	P[BX] += (hit * 0.16 - wind * 0.3) * k
+	P[Z] += (hit * 0.3 - wind * 0.2) * k
+	P[Y] -= (hit * 0.12 + wind * 0.1) * k
+	P[HX] += (hit * 0.25 - wind * 0.15) * k
+	P[JAW] += (wind * 0.4 - hit * 0.1) * k
+	paw(f, P, ALX, G[3].out, G[3].up + wind * 0.55 * k, G[3].fwd + wind * 0.4 * k)
+	paw(f, P, ARX, -G[4].out, G[4].up + wind * 0.35 * k, G[4].fwd + wind * 0.2 * k)
+end
+OWN.mutt = {
+	walk = gallop, claw = snapping, acts = {},
+	rise = function(e: any, f: any, u: number) -- digs itself out, nose first, and shakes off the soil
+		rest(0.05)
+		local up, out = ease(u / 0.6), ease((u - 0.55) / 0.3)
+		local tall, dig = f.leg + 3, sin(u * 34)
+		hip(0, -tall * (1 - up) - 0.1 + bump(u - 0.5, 0.3) * 0.5, 0)
+		P[AIR] = 1 - out
+		body(-0.75 * (1 - out) * (1 - 0.4 * up), 0, 0)
+		local shake = bump(u - 0.68, 0.32) * sin(u * 70)
+		head(-0.2 * (1 - out), shake * 0.4, shake * 0.45, 0.35)
+		stand4(f, P)
+		to(ALX, -1.5 + dig * 0.55, 1 - out) to(ARX, -1.5 - dig * 0.55, 1 - out) to(FL, -0.4 - dig * 0.3, 1 - out) to(FR, -0.4 + dig * 0.3, 1 - out)
+	end,
+	dance = function(e: any, f: any, b: number) -- bows with its back in the air and wags, then up on its back legs, paddling
+		rest(0.08)
+		local g, q = sin(b * 0.5), sin(b * 2)
+		local bow, up = max(0, g), max(0, -g)
+		hip(q * 0.12 * bow, -0.12 - up * 0.3 + abs(sin(b)) * 0.1, -0.15 * bow)
+		body(bow * 0.3 - up * 0.75, 0, 0)
+		head(-bow * 0.35 + up * 0.45, sin(b) * 0.2, sin(b) * 0.3, 0.35)
+		feet(0.1, -0.1, max(0, q) * 0.15 * bow, max(0, -q) * 0.15 * bow)
+		stand4(f, P)
+		local k = ease(up * 2.5)
+		to(ALX, -0.75 + q * 0.4, k) to(ARX, -0.75 - q * 0.4, k) to(FL, -0.7, k) to(FR, -0.7, k)
+		P[YAW] = sin(b * 0.125) * 0.8
+	end,
+}
+OWN.mutt.acts.dizzy = function(t: number, len: number, w: number, f: any) -- sits down hard, and its head goes round
+	local u = snap(t / 0.2) * (1 - ease((t - len + 0.25) / 0.25))
+	local q = t * 6
+	hip(sin(q) * 0.06 * u, -f.leg * 0.42 * u, 0)
+	body(-0.27 * u, 0, 0)
+	head((0.25 + cos(q) * 0.22) * u, sin(q) * 0.3 * u, sin(q) * 0.45 * u, 0.3)
+	feet(0.45 * u, 0.4 * u)
+	P[LX], P[RX] = 0.05 + 0.25 * u, 0.05 + 0.25 * u
+	stand4(f, P)
+	P[ALZ], P[ARZ] = 0.12 * u, 0.12 * u
+end
+function ACTS.pounce(t: number, len: number, w: number, f: any) -- low at the front, a wiggle at the back, and off it goes, stretched out
+	local go = t - len
+	if go < 0 then
+		local u, wag = ease(t / 0.22), sin(t * 26) * ease((t - 0.25) / 0.2)
+		hip(wag * 0.09, -f.leg * 0.24 * u, -0.25 * u)
+		body(0.12 * u, 0, 0)
+		head(-0.3 * u, 0, wag * -0.05, 0.1 + 0.15 * u)
+		feet(0.1 * u, -0.15 * u)
+		if f.paws then
+			stand4(f, P)
+		end
+	else
+		local v = clamp(go / 0.38, 0, 1)
+		hip(0, sin(v * pi) * 1.5 - 0.1, 0.2)
+		P[AIR] = 1
+		body(mix(-0.35, 0.3, v), 0, 0)
+		head(mix(-0.1, -0.35, v), 0, 0, 0.5)
+		arms(mix(-1.5, -1.0, v), mix(-1.4, -0.9, v), -0.25, -0.3, 0.05)
+		feet(mix(-1.0, 0.1, v), mix(-0.85, 0.2, v), 0.45, 0.5)
+	end
+	P[LX], P[RX] = 0.05, 0.05
+end
+-- Under its balloons: no feet on the ground, everything dangles
+local HIGH = 2.3
+local function drift(e: any, f: any, p: any, s: number, now: number, dt: number, dash: boolean, again: boolean)
+	if burstYet(e, f) then
+		f.high = 0
+		return walk(e, f, p, s, now, dt, dash, again)
+	end
+	local P, S, q = P, f.S, now * 1.5 + e.phase
+	local go, slack = clamp(f.v / 8, -1, 1), loose(f)
+	f.walks, f.L.on, f.R.on = false, false, false
+	rest(0.05)
+	f.high = HIGH + sin(q) * 0.28
+	hip(sin(q * 0.6) * 0.2, f.high, 0)
+	P[AIR] = 1
+	body(0.16 + go * 0.14 + S[1] * 0.6, sin(q * 0.4) * 0.12, sin(q * 0.6 - 0.8) * 0.1 + S[3])
+	head(0.15 - go * 0.1, sin(q * 0.5) * 0.35, sin(q * 0.6 - 1.4) * 0.12, 0.2)
+	arms(-2.85 + sin(q * 0.8) * 0.12, -0.7 + sin(q) * 0.15 + slack, -0.15, -0.9, 0.12)
+	feet(-0.2 * go - slack * 0.8 + sin(q * 1.3) * 0.22, -0.3 * go - slack * 0.8 - sin(q * 1.3 - 0.6) * 0.22, 0.18 + max(0, sin(q * 1.3)) * 0.2, 0.12 + max(0, -sin(q * 1.3)) * 0.2)
+	return 0, 0
+end
+OWN.floaty = {
+	walk = drift,
+	dance = function(e: any, f: any, b: number)
+		local list = SUITS.floaty
+		DANCES[list[(e.id or 0) % #list + 1]](b)
+		if not burstYet(e, f) then -- up there as well
+			P[Y] += HIGH
+			P[AIR] = 1
+		end
+	end,
+}
 
 -- ---------- One zombie, one frame ----------
 local CALM = { walker = true, runner = true, spitter = true, bomber = true, gran = true, cook = true, nurse = true, courier = true, washer = true, paster = true, ladder = true } -- those whose habits stay above the hips
@@ -1447,36 +1749,41 @@ function Animate.foe(J: Many, e: any, now: number, dt: number, near: number, bus
 		f.state, f.at, f.len = state, now, soft and (state == "walk" and 0.24 or 0.14) or 0
 	end
 	-- The pose
-	local wide, again = (p.wide or 0) * 0.4, false
+	local wide, again, own = (p.wide or 0) * 0.4, false, OWN[e.kind]
 	if state == "rise" then
-		rise(e, f, age / RISE)
+		(own and own.rise or rise)(e, f, age / RISE)
 		f.walks = false
 	elseif state == "dance" then
 		rest(wide)
-		local list = SUITS[e.kind]
-		DANCES[list[(e.id or 0) % #list + 1]](now * 7.4 + e.phase * 0.05)
+		if own and own.dance then
+			own.dance(e, f, now * 7.4 + e.phase * 0.05)
+		else
+			local list = SUITS[e.kind]
+			DANCES[list[(e.id or 0) % #list + 1]](now * 7.4 + e.phase * 0.05)
+		end
 		f.walks = false
 	elseif state == "walk" or dash then
 		-- From a distance the upper body of the small ones gets a new pose in every second frame. The feet always do
 		again = near > 14 and not new and not f.odd and dt < 0.025 and f.len == 0 and not dash and not act and f.reach < 0.02 and s < 1.2 and CALM[e.kind] and f.v > -5
 		f.odd = again
-		local a = walk(e, f, p, s, now, dt, dash, again)
+		local a = (own and own.walk or walk)(e, f, p, s, now, dt, dash, again)
 		if again then
 			f.reach = 0
 		elseif dash then -- flat out, head first
 			P[BX], P[HX] = 0.85 + sin(2 * a) * 0.05, -0.75
 			P[ALX], P[ARX], P[FL], P[FR], P[ALZ], P[ARZ], P[JAW] = 0.9 + cos(a) * 0.35, 0.9 - cos(a) * 0.35, -0.5, -0.5, 0.5, 0.5, 0.6
 		else
-			f.reach += ((near < 3.2 + s and e.kind ~= "bomber" and 1 or 0) - f.reach) * kr
+			f.reach += ((near < 3.2 + s and not (own and own.claw == false) and 1 or 0) - f.reach) * kr
 			if act then
 				ACTS[act](t, e.actLen, wide, f, e)
 			elseif f.reach > 0.02 then
-				claw(e, f, s, now)
+				(own and own.claw or claw)(e, f, s, now)
 			end
 		end
 	else
 		rest(wide)
-		ACTS[act](t, e.actLen, wide, f, e)
+		local move = own and own.acts and own.acts[act] or ACTS[act]
+		move(t, e.actLen, wide, f, e)
 		P[BX] += S[1] * 0.4 -- hits still show
 		f.walks = false
 	end
@@ -1565,6 +1872,30 @@ local function above(J: Many, f: any, at: CFrame, arm: string, fore: string, i: 
 	local own = shoulder - from
 	J[arm] = own:Inverse() * turn * own * J[arm]
 end
+-- On four legs: over on its side (or on its back, legs in the air), stiff as a board
+local function keel(J: Many, f: any, d: any, t: number)
+	local s, D, style = d.m.scale, f.D, d.style
+	local u = clamp(t / 0.32, 0, 1)
+	local down, past = u ^ 1.8, t - 0.32
+	local flop = past > 0 and exp(-7 * past) * sin(past * 30) or 0
+	local over = style == 3 and 2.75 or 1.52
+	local mid = f.bodyY + f.armY * 0.5 -- the middle of its body
+	local k = ease(t / 0.14)
+	J.body = A(D[BX] * (1 - k) - 0.1 * k, 0, 0)
+	J.head = A(mix(D[HX], (style == 3 and 0.55 or -0.45) + flop * 0.3, k), D[HY] * (1 - k), mix(D[HZ], 0.25, k))
+	J.armL, J.armR = A(mix(D[ALX], -0.75 - flop * 0.2, k), 0, 0.12 * k), A(mix(D[ARX], -0.35 + flop * 0.2, k), 0, -0.12 * k)
+	J.foreL, J.foreR = bend(mix(D[FL], -0.2, k), 0), bend(mix(D[FR], -0.35, k), 0)
+	J.legL, J.legR, J.shinL, J.shinR = A(0.45 * k + flop * 0.2, 0, 0.1 * k), A(0.15 * k - flop * 0.2, 0, -0.1 * k), bend(0.3 * k, 0), bend(0.5 * k, 0)
+	if f.jaw then
+		J.jaw = A(0.45, 0, 0)
+	end
+	local thick = style == 3 and 1.25 or 0.8
+	local sink = ease((t - SMALL + 0.26) / 0.26) * (thick + 2.4)
+	local at = V(0, (mid * (1 - down) + thick * down + bump(t, 0.32) * 1.1 + bump(past, 0.18) * 0.18) * s, 0) * A(0, down * (style - 1) * 0.5, (style % 2 == 0 and -1 or 1) * over * down) * V(0, -mid * s, 0)
+	above(J, f, at, "armL", "foreL", 2, s)
+	above(J, f, at, "armR", "foreR", 4, s)
+	return sink > 0 and at - V3(0, sink * s, 0) or at
+end
 local LAID = { [0] = -1.5, 1.5, -1.45, -1.6 }
 function Animate.fall(J: Many, d: any, t: number)
 	local s, big = d.m.scale, d.big
@@ -1586,6 +1917,9 @@ function Animate.fall(J: Many, d: any, t: number)
 		for i = 1, N do
 			f.D[i] = P[i]
 		end
+	end
+	if f.paws and f.rels then
+		return keel(J, f, d, t)
 	end
 	local hang, drop = big and 0.52 or 0, big and 0.4 or style == 3 and 0.42 or 0.32
 	local u = clamp((t - hang) / drop, 0, 1)
@@ -1636,12 +1970,17 @@ function Animate.fall(J: Many, d: any, t: number)
 	if f.jaw then
 		J.jaw = A(P[JAW], 0, 0)
 	end
+	if f.kind == "floaty" then
+		J.balloons = GONE
+	elseif f.kind == "gobbler" then
+		J.head = A(-0.9 * u - abs(flop) * 0.4, 0, 0)
+	end
 	local tip = LAID[style] * (down - bounce)
 	local thick = style == 1 and f.front * 0.75 or f.back * 0.85 -- it lies on its belly or on its back, not in the street
 	local up = thick * down + bump(t, drop) * (big and 0 or hop) + bounce * 1.5
 	local sink = ease((t - len + 0.26) / 0.26) * (thick + (big and 2.7 or 2.1))
 	local dip = big and t < hang and -0.12 or style == 1 and -0.42 * ease(t / 0.16) * (1 - u) * f.leg or 0
-	local at = V(reel * 0.15 * s, (up + dip) * s, 0)
+	local at = V(reel * 0.15 * s, (up + dip + f.high * (1 - speedup(t / 0.34))) * s, 0) -- high: it was in the air
 	if style == 2 then
 		at = at * A(0, down * 4 + t * 3, 0) * A(tip, 0, 0.25 * down)
 	else

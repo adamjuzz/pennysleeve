@@ -1091,4 +1091,17 @@ return {
 	["New buddy at level {1}: {2}"] = "Nouveau copain au niveau {1} : {2}",
 	-- Standing still
 	["Keep moving! If you stand still, they throw tyres at you"] = "Bouge ! Si tu restes sur place, ils te lancent des pneus",
+	-- A dog, a bin, a heap, an angler, balloons and a lamp post
+	["Mutt"] = "Cabot",
+	["Bin Gobbler"] = "Poubelle vorace",
+	["Compost Heap"] = "Tas de compost",
+	["Angler"] = "Pêcheur",
+	["Floaty"] = "Flotteur",
+	["Lamp Post"] = "Lampadaire",
+	["A mutt crouches before it jumps. Step off the line, then hit it while it sees stars"] = "Le cabot se baisse avant de sauter. Sors de la ligne, puis frappe-le pendant qu'il voit des étoiles",
+	["That bin bites! Hits do little while the lid is shut. Wait until it opens"] = "Cette poubelle mord ! Couvercle fermé, les coups ne lui font presque rien. Attends qu'il s'ouvre",
+	["A compost heap falls apart into three small quick ones"] = "Un tas de compost se défait en trois petits tas rapides",
+	["The angler pulls you in with his line. Step off the mark, then hit him while he winds it back"] = "Le pêcheur t'attire avec sa ligne. Sors de la marque, puis frappe-le pendant qu'il la rembobine",
+	["Hit the balloon zombie until the balloons burst. Then it lies dazed on the street"] = "Frappe le zombie aux ballons jusqu'à ce qu'ils éclatent. Ensuite il reste sonné dans la rue",
+	["Zombies in the light of a lamp post are tougher and faster. Beat the lamp post first"] = "Les zombies dans la lumière d'un lampadaire sont plus solides et plus rapides. Bats d'abord le lampadaire",
 }

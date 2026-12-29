@@ -22,6 +22,7 @@ Data.KINDS = {
 	"tramp", "kite", "vacuum", "lantern", "stand",
 	"courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds",
 	"ticker", "puddle", "yarn", "bubble", "brolly", "cheese",
+	"mutt", "gobbler", "lamppost", "angler", "heap", "floaty",
 }
 Data.KIND_ID = {}
 for i, k in Data.KINDS do
@@ -255,6 +256,7 @@ Data.ALBUM = {
 	{ "walker", "Walker" }, { "runner", "Runner" }, { "spitter", "Spitter" }, { "brute", "Brute" }, { "bomber", "Bomber" }, { "lid", "Bin man" }, { "mole", "Mole" }, { "coach", "Coach" }, { "trench", "Trench coat" }, { "nurse", "Nurse" },
 	{ "gran", "Grumpy gran" }, { "cook", "Cook" }, { "frog", "Frog suit" }, { "sheet", "Bedsheet" },
 	{ "courier", "Courier" }, { "trolley", "Trolley racer" }, { "paster", "Poster man" }, { "washer", "Washing line" }, { "ladder", "Window cleaner" }, { "hush", "Librarian" },
+	{ "mutt", "Mutt" }, { "gobbler", "Bin Gobbler" }, { "heap", "Compost Heap" }, { "angler", "Angler" }, { "floaty", "Floaty" }, { "lamppost", "Lamp Post" },
 	{ "foreman", "Foreman" }, { "tyreking", "Tyre King" }, { "frost", "Mister Frost" }, { "ringmaster", "Ringmaster" }, { "captain", "Capt. Soggy" }, { "queen", "Honeywax" }, { "professor", "Prof. Sparks" }, { "dj", "DJ Moan" }, { "gong", "Grandpa Gong" }, { "purl", "Auntie Purl" }, { "suds", "Duchess Suds" }, { "mayor", "Mayor Mould" },
 }
 Data.FOES = {
@@ -283,6 +285,14 @@ Data.FOES = {
 	washer = { hp = 26, sp = 9, dmg = 8, r = 1.5, xp = 3 },
 	ladder = { hp = 40, sp = 7.2, dmg = 12, r = 1.7, xp = 5 },
 	hush = { hp = 46, sp = 7.5, dmg = 11, r = 1.6, xp = 6 },
+	-- Levels 11 to 44, see Data.DEBUTS. mutt: comes in threes, so step off the line and hit the one that missed. gobbler: hit it while the lid is open. heap: three small ones come out
+	mutt = { hp = 13, sp = 15, dmg = 9, r = 1.5, xp = 1 },
+	gobbler = { hp = 36, sp = 7, dmg = 14, r = 1.8, xp = 5 },
+	heap = { hp = 85, sp = 5.2, dmg = 12, r = 2.5, xp = 4, heavy = true },
+	-- angler: step off the line, then he is busy with his reel. floaty: half hurt it falls out of the air. lamppost: put the light out first
+	angler = { hp = 36, sp = 8, dmg = 8, r = 1.6, xp = 5 },
+	floaty = { hp = 26, sp = 7.5, dmg = 9, r = 1.6, xp = 4 },
+	lamppost = { hp = 75, sp = 5, dmg = 11, r = 1.8, xp = 6 },
 	foreman = { hp = 3200, sp = 10, dmg = 18, r = 4, xp = 0, heavy = true, boss = "The Foreman", moves = { "charge", "girders" } },
 	tyreking = { hp = 6500, sp = 9.5, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Tyre King", moves = { "tyres", "burst", "charge" } },
 	frost = { hp = 8000, sp = 9, dmg = 20, r = 4.4, xp = 0, heavy = true, boss = "Mister Frost", moves = { "snowballs", "spikes", "charge" } },
@@ -362,7 +372,8 @@ for i = 1, 20 do
 	Data.LEVELS[40 + i] = L
 end
 -- Somebody new every few levels. Each one comes often on the first level, so you learn the trick, and turns up now and then later
-Data.DEBUTS = { { 27, "courier", 0.4 }, { 32, "trolley", 0.5 }, { 42, "paster", 0.4 }, { 47, "washer", 0.35 }, { 52, "ladder", 0.55 }, { 57, "hush", 0.3 } }
+Data.DEBUTS = { { 27, "courier", 0.4 }, { 32, "trolley", 0.5 }, { 42, "paster", 0.4 }, { 47, "washer", 0.35 }, { 52, "ladder", 0.55 }, { 57, "hush", 0.3 },
+	{ 11, "mutt", 0.35 }, { 14, "gobbler", 0.45 }, { 24, "heap", 0.5 }, { 33, "angler", 0.4 }, { 37, "floaty", 0.45 }, { 44, "lamppost", 0.3 } }
 for _, q in Data.DEBUTS do
 	for lv = q[1], 60 do
 		if Data.LEVELS[lv].goal ~= "boss" and (lv == q[1] or (lv + q[1]) % 3 ~= 1) then
@@ -456,7 +467,7 @@ Data.CLOTHES = {
 -- All night: no end, a twist every minute, a boss every second one. It opens at level 5 and is played as "level 0"
 Data.NIGHT_FROM = 5
 Data.LEVELS[0] = { goal = "night", alive = 34, hp = 1.15, dmg = 0.95, mix = { walker = 4, runner = 1.5 } }
-Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 }, { 6, "trench", 0.5 }, { 7, "nurse", 0.12 }, { 3, "gran", 0.4 }, { 4, "cook", 0.2 }, { 5, "frog", 0.5 }, { 6, "sheet", 0.4 }, { 8, "courier", 0.25 }, { 9, "trolley", 0.3 }, { 10, "paster", 0.25 }, { 11, "washer", 0.2 }, { 12, "ladder", 0.35 }, { 13, "hush", 0.15 } } -- after how many minutes, who, how many
+Data.NIGHT_MIX = { { 1, "bomber", 0.5 }, { 2, "spitter", 0.4 }, { 2, "lid", 0.4 }, { 3, "brute", 0.5 }, { 4, "mole", 0.6 }, { 5, "coach", 0.15 }, { 6, "trench", 0.5 }, { 7, "nurse", 0.12 }, { 3, "gran", 0.4 }, { 4, "cook", 0.2 }, { 5, "frog", 0.5 }, { 6, "sheet", 0.4 }, { 8, "courier", 0.25 }, { 9, "trolley", 0.3 }, { 10, "paster", 0.25 }, { 11, "washer", 0.2 }, { 12, "ladder", 0.35 }, { 13, "hush", 0.15 }, { 4, "mutt", 0.2 }, { 5, "gobbler", 0.3 }, { 7, "heap", 0.3 }, { 9, "angler", 0.25 }, { 10, "floaty", 0.3 }, { 12, "lamppost", 0.15 } } -- after how many minutes, who, how many
 Data.NIGHT_BOSSES = { "foreman", "tyreking", "frost", "ringmaster", "captain", "queen", "professor", "dj", "mayor", "gong", "purl", "suds" }
 Data.TWISTS = {
 	{ k = "pay", name = "Pay day", text = "zombies drop far more coins" },

@@ -1,4 +1,4 @@
--- What you see of the late arrivals (levels 27 to 57): their looks in the tables of Main.client, and their effects.
+-- What you see of the late arrivals (levels 11 to 57): their looks in the tables of Main.client, and their effects.
 -- C is what Main.client lends: its tables and small helpers. Returns a function to call every frame.
 return function(C)
 	local FX, things, get, put, pose, ring, burst, streak, play, near, plain, bump = C.FX, C.things, C.get, C.put, C.pose, C.ring, C.burst, C.streak, C.play, C.near, C.plain, C.bump
@@ -11,6 +11,7 @@ return function(C)
 	-- kind: speed of the simple animation, size on the street, colour of the crumbs
 	for k, q in {
 		courier = { 1.3, 1, "2f6fd0" }, trolley = { 1, 1.05, "aeb8c8" }, paster = { 1, 1, "fff3c4" }, washer = { 1.2, 1, "ff9ac0" }, ladder = { 0.9, 1.05, "e0a24a" }, hush = { 0.8, 1, "ff5fb0" },
+		mutt = { 1.6, 1, "8a6fd0" }, gobbler = { 1, 1, "57b89c" }, heap = { 0.7, 1.2, "7fbf4a" }, angler = { 1, 1, "c9a23a" }, floaty = { 1, 1, "ff8fc0" }, lamppost = { 0.7, 1, "fff2a0" },
 		gong = { 0.6, 2, "ffc62e" }, purl = { 0.7, 2, "9a7af0" }, suds = { 0.7, 2, "e4f4ff" },
 	} do
 		C.ZOMBIE[k], C.HEAVY[k], C.BLOOD[k] = q[1], q[2], hex(q[3])
@@ -23,6 +24,12 @@ return function(C)
 		washer = "Never walk through a washing line. Beat one of the two and it falls",
 		ladder = "When a window cleaner is beaten, his ladder falls. Step aside",
 		hush = "When the librarian says shh, stand still until the circle is gone",
+		mutt = "A mutt crouches before it jumps. Step off the line, then hit it while it sees stars",
+		gobbler = "That bin bites! Hits do little while the lid is shut. Wait until it opens",
+		heap = "A compost heap falls apart into three small quick ones",
+		angler = "The angler pulls you in with his line. Step off the mark, then hit him while he winds it back",
+		floaty = "Hit the balloon zombie until the balloons burst. Then it lies dazed on the street",
+		lamppost = "Zombies in the light of a lamp post are tougher and faster. Beat the lamp post first",
 	} do
 		C.TIPS[k] = s
 	end
@@ -267,12 +274,14 @@ return function(C)
 			bump(0.2)
 		end
 	end
-	local threads, freeThreads = {}, {}
+	local threads, freeThreads, shine = {}, {}, nil
 	local function drawThreads()
 		for id, e in things do
 			if e.kind == "yarn" and not threads[id] and hud.inRun then
 				local p = table.remove(freeThreads) or part("box", WOOL[1], true)
 				threads[id] = { p = p, x = e.x, z = e.z }
+			elseif e.kind == "lamppost" and hud.inRun then
+				shine(id)
 			end
 		end
 		for id, q in threads do
@@ -340,6 +349,141 @@ return function(C)
 		end
 	end
 
+	-- ---------- The light of a lamp post ----------
+	local lights, freeLights = {}, {}
+	function shine(id)
+		if not lights[id] then
+			local p = table.remove(freeLights) or part("cyl", hex("9dffc8"), true)
+			p.Transparency = 0.78
+			lights[id] = p
+		end
+	end
+	local function drawLights()
+		for id, p in lights do
+			local e = things[id]
+			if e and e.kind == "lamppost" and hud.inRun then
+				local d = 28 * min(1, max(0.05, (now - e.born - 0.4) * 2)) * (e.under and 0 or 1)
+				p.Size = Vector3.new(0.1, d, d)
+				p.CFrame = CFrame.new(e.x, 0.08, e.z) * CFrame.Angles(0, 0, pi / 2)
+			else
+				p.CFrame = AWAY
+				table.insert(freeLights, p)
+				lights[id] = nil
+			end
+		end
+	end
+	function FX.dark(x, z)
+		ring(x, z, 14, hex("9dffc8"), 0.4)
+		burst(x, 6, z, hex("fff2a0"), 9, 20, 0.8)
+		if near(x, z) then
+			play("clang")
+		end
+	end
+	-- ---------- The bin ----------
+	function FX.chomp(x, z, a, len)
+		for d = 2, len, 3 do
+			burst(x + sin(a) * d, 1.4, z + cos(a) * d, d < 5 and hex("ff5d7e") or hex("57b89c"), 3, 14, 0.9)
+		end
+		if near(x, z) then
+			play("clang")
+			bump(0.15)
+		end
+	end
+	-- ---------- The angler's line ----------
+	local lines, freeLines = {}, {}
+	function FX.cast(id, x, z, t, who) -- from the rod to where it landed, or to who is on it
+		table.insert(lines, { p = table.remove(freeLines) or { part("box", WHITE, true), part("ball", RED) }, id = id, x = x, z = z, t = 0, len = t, who = who })
+		burst(x, 0.6, z, WHITE, 4, 10, 0.6)
+		if near(x, z) then
+			play(who and "slip" or "roll")
+		end
+	end
+	local function drawLines(dt)
+		for i = #lines, 1, -1 do
+			local q = lines[i]
+			q.t += dt
+			local e = things[q.id]
+			local r = q.who and C.rootOf(C.Players:GetPlayerByUserId(q.who))
+			if q.t > q.len or not e or not hud.inRun then
+				q.p[1].CFrame, q.p[2].CFrame = AWAY, AWAY
+				table.insert(freeLines, q.p)
+				table.remove(lines, i)
+				continue
+			end
+			local a = e.rot
+			local from = Vector3.new(e.x + sin(a) * 3.4 - cos(a) * 1.1, 5.6 * e.s, e.z + cos(a) * 3.4 + sin(a) * 1.1)
+			local u = q.who and 1 or min(1, q.t / 0.12) * (1 - max(0, q.t / q.len - 0.12) / 0.88 * 0.95) -- flies out, and is wound in again
+			local to = r and r.Position or from:Lerp(Vector3.new(q.x, 0.5, q.z), u)
+			q.p[1].Size = Vector3.new(0.12, 0.12, max(0.1, (to - from).Magnitude))
+			q.p[1].CFrame = CFrame.lookAt((from + to) / 2, to + Vector3.new(0, 0, 0.01))
+			q.p[2].Size = Vector3.one * 0.7
+			q.p[2].CFrame = CFrame.new(to)
+		end
+	end
+	function FX.tug(id, x, z, t) -- the server says where to; your own device moves you there, so that it feels smooth
+		if id ~= C.player.UserId then
+			return
+		end
+		bump(0.3)
+		local t0 = now
+		task.spawn(function()
+			local r = C.rootOf(C.player)
+			while r and r.Parent and hud.inRun and now - t0 < t + 0.25 do
+				local dx, dz = x - r.Position.X, z - r.Position.Z
+				local d = math.sqrt(dx * dx + dz * dz)
+				if d < 1 then
+					break
+				end
+				local v = min(60, max(18, d / max(0.05, t - (now - t0))))
+				r.AssemblyLinearVelocity = Vector3.new(dx / d * v, 0, dz / d * v)
+				task.wait()
+			end
+			if r and r.Parent then
+				r.AssemblyLinearVelocity = Vector3.zero
+			end
+		end)
+	end
+	-- ---------- Floaty ----------
+	local drops, freeDrops = {}, {}
+	local BALLOON = { hex("e8432f"), hex("ffd23e"), hex("4bd5f0") }
+	function FX.wet(id, x, z, t)
+		local e = things[id]
+		if e then
+			table.insert(drops, { p = table.remove(freeDrops) or part("ball", BALLOON[3]), fx = e.x, fz = e.z, x = x, z = z, t = 0, len = t })
+		end
+	end
+	local function drawDrops(dt)
+		for i = #drops, 1, -1 do
+			local q = drops[i]
+			q.t += dt
+			local u = (q.t - 0.3) / (q.len - 0.3) -- first the arm goes back
+			if u >= 1 or not hud.inRun then
+				q.p.CFrame = AWAY
+				table.insert(freeDrops, q.p)
+				table.remove(drops, i)
+			elseif u > 0 then
+				local k = 1.5 + sin(q.t * 22) * 0.12
+				q.p.Size = Vector3.new(k, 3 - k, k)
+				q.p.CFrame = CFrame.new(q.fx + (q.x - q.fx) * u, 6 * (1 - u) + sin(u * pi) * 5 + 0.6, q.fz + (q.z - q.fz) * u)
+			end
+		end
+	end
+	function FX.soak(x, z, r)
+		ring(x, z, r, hex("9fe4ff"), 0.35)
+		burst(x, 0.8, z, BALLOON[3], 8, 17, 1)
+		if near(x, z) then
+			play("spray")
+		end
+	end
+	function FX.unfly(x, z)
+		for i, c in BALLOON do
+			burst(x + i - 2, 8, z, c, 4, 16, 0.8)
+		end
+		if near(x, z) then
+			play("pop")
+		end
+	end
+
 	return function(t, dt)
 		now = t
 		for id, q in dizzy do
@@ -363,5 +507,8 @@ return function(C)
 		drawLadders(dt)
 		drawThreads()
 		drawBrollies(dt)
+		drawLights()
+		drawLines(dt)
+		drawDrops(dt)
 	end
 end
