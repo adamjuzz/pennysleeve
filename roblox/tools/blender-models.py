@@ -240,15 +240,19 @@ def shade(pieces, floor, deep=False):
 
 def one(path):
     name = os.path.basename(path)[:-5]
-    text = open(path).read()
+    import figure  # zombies and monsters are made there, from tools/figs/NAME.py. They need nothing from export-models.js
+    own = name in figure.known()
+    text = '-- Made by tools/figure.py. Do not edit by hand.' if own else open(path).read()
     if MARK in text:
         return name, 0, 0
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rows = [l for l in text.split('\n') if 'data = "' in l]
     pieces, before = [], 0
     flat, crowd = bool(GROUND.match(name)) and name not in things.SHAPES, name in CROWD
-    folk = name in people.names()
-    if folk:
+    folk = own or name in people.names()
+    if own:
+        pieces = figure.pieces(name)
+    elif folk:
         before = sum(len(read(re.search(r'data = "([^"]*)"', r).group(1))[3]) for r in rows)
         pieces, _ = people.build(name, {re.search(r'joint = "(\w+)"', r).group(1): r for r in rows})
     for row in rows if not folk else []:
