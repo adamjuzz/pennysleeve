@@ -26,8 +26,8 @@ def make():
     # short thick legs, each with a small tyre
     for k, g in KIDS:
         f.leg(k, (0.2, 0.16, 0.13), 'boot', 1.35, SKIN, ROYAL, to=0.26, shoe='#ffb01f', sole='#5a2f9e', wide=0.02)
-    f.arm('L', (0.23, 0.17, 0.13), wrist=0.6, hand=0.23, skin=SKIN, muscle=1.35, claws=0.8)
-    f.arm('R', (0.23, 0.17, 0.14), wrist=0.56, hand=0.25, skin=SKIN, muscle=1.35, fist=True)
+    f.arm('L', (0.23, 0.17, 0.13), wrist=0.63, hand=0.23, skin=SKIN, muscle=1.35, claws=0.8)
+    f.arm('R', (0.23, 0.17, 0.14), wrist=0.6, hand=0.25, skin=SKIN, muscle=1.35, fist=True)
     x, y, z = f.at('armL')
     tyre(f, 'armL', [x + 0.03, y + 0.02, z], 0.36, 0.18, 0.1, RUBBER, '#ff4d4d', spin(0.1, 0, 0.75), 9)  # stands around the shoulder
     for t in (-0.9, 0.0, 0.9):
@@ -38,13 +38,13 @@ def make():
     f.wheel('armR', [x - 0.04, y + 0.1, z], [[0.3, -0.06], [0.33, 0.0], [0.24, 0.16], [0.09, 0.23], [0.0, 0.24]], GOLD, rz=0.3)  # a hub for a shoulder plate
     f.spike('armR', [x - 0.1, y + 0.3, z], [x - 0.26, y + 0.62, z], 0.08, '#e8eefa')
     x, y, z = f.at('foreR')
-    tyre(f, 'foreR', [x, 0.62, z], 0.4, 0.22, 0.13, RUBBER, GOLD, spin(0, 0.2, 0.06), 9)  # the wheel that he hits with
+    tyre(f, 'foreR', [x, 0.65, z], 0.4, 0.22, 0.13, RUBBER, GOLD, spin(0, 0.2, 0.06), 9)  # the wheel that he hits with
     for i in range(5):
         t = i / 5 * 2 * math.pi + 0.3
-        f.spike('foreR', [x + math.sin(t) * 0.37, 0.62, z + math.cos(t) * 0.37], [x + math.sin(t) * 0.55, 0.62, z + math.cos(t) * 0.55], 0.055, '#e8eefa')
+        f.spike('foreR', [x + math.sin(t) * 0.37, 0.65, z + math.cos(t) * 0.37], [x + math.sin(t) * 0.55, 0.65, z + math.cos(t) * 0.55], 0.055, '#e8eefa')
     x, y, z = f.at('foreL')
-    f.ring('foreL', [x, 0.68, z], 0.165, 0.045, GOLD)
-    f.ring('foreL', [x, 0.78, z], 0.18, 0.045, GOLD)
+    f.ring('foreL', [x, 0.71, z], 0.165, 0.045, GOLD)
+    f.ring('foreL', [x, 0.81, z], 0.18, 0.045, GOLD)
     # the head: a toad of a tyrant with a crown
     C, h = [0, 1.9, 0.42], 0.36
     face, U = f.head(C, h, SKIN, wide=1.02, top=0.7, jaw=(1.02, 0.86), jawy=-0.4, jawh=0.46, out=0.3, chin=0.7, brow=1.5, gaunt=0, cheek=1.4, mouth=(-0.46, 0.8, 0.24), curl=0.14, teeth='tusks', tooth_=1.15, nose='stub', ears=0.8, earup=0.2, split=True,

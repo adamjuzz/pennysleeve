@@ -23,7 +23,7 @@ def shoulder(f, k, g):
 
 def make():
     f = Fig('foreman', 8200, seed=5)
-    f.bones(hip=0.64, knee=0.34, legx=0.23, chest=1.46, neck=(1.5, 0.34), armx=(0.74, 0.76), elbow=(0.96, 0.98), armz=0.1, jaw=(1.5, 0.52))
+    f.bones(hip=0.64, knee=0.34, legx=0.23, chest=1.46, neck=(1.5, 0.34), armx=(0.74, 0.76), elbow=(0.99, 1.04), armz=0.1, jaw=(1.5, 0.52))
     # a wedge: narrow at the belt, as wide as a door on top
     trunk = loft([[0.52, 0, 0.2, 0.17], [0.68, 0.01, 0.31, 0.24], [0.86, 0.03, 0.33, 0.28], [1.12, 0.04, 0.46, 0.33], [1.38, 0.02, 0.6, 0.35], [1.56, -0.03, 0.55, 0.31], [1.72, -0.07, 0.26, 0.2]], box=2.7)
     trunk = join(0.1, trunk, ell([0, 1.5, -0.18], [0.46, 0.26, 0.25]), *[plane(ell([g * 0.27, 1.3, 0.26], [0.29, 0.19, 0.16]), [0, 0.2, 1], 0.62, 0.05) for g in (1, -1)])
@@ -54,7 +54,7 @@ def make():
     f.leg('L', (0.2, 0.15, 0.12), 'boot', 1.35, SKIN, DENIM, to=0.22, shoe='#c98a4a', wide=0.03)
     f.leg('R', (0.2, 0.15, 0.12), 'boot', 1.35, SKIN, DENIM, to=0.22, shoe='#c98a4a', wide=0.03, hole=True)
     # the left arm: all muscle, with a leather cuff
-    f.arm('L', (0.29, 0.2, 0.14), wrist=0.58, hand=0.24, skin=SKIN, muscle=1.4, claws=0.7)
+    f.arm('L', (0.29, 0.2, 0.14), wrist=0.665, hand=0.23, skin=SKIN, muscle=1.4, claws=0.6)
     f.S = [q for q in f.S if q.joint != 'armL']
     shoulder(f, 'L', 1)
     x, y, z = f.at('armL')
@@ -76,9 +76,9 @@ def make():
             C.append((YELLOW, '#33294a')[i % 2])
     put(f, 'armL', grid(P, lambda V: V - [x, y, z], False), col=listed(C, 9))
     x, _, z = f.at('foreL')
-    f.wheel('foreL', [x, 0.67, z], [[0.185, -0.075], [0.2, 0.0], [0.205, 0.075]], BELT)
+    f.wheel('foreL', [x, 0.73, z], [[0.185, -0.075], [0.2, 0.0], [0.205, 0.075]], BELT)
     for t in (0.0, 0.8, 1.6):
-        f.spike('foreL', [x + math.sin(t) * 0.18, 0.67, z + math.cos(t) * 0.18], [x + math.sin(t) * 0.31, 0.69, z + math.cos(t) * 0.31], 0.035, STEEL)
+        f.spike('foreL', [x + math.sin(t) * 0.18, 0.73, z + math.cos(t) * 0.18], [x + math.sin(t) * 0.31, 0.75, z + math.cos(t) * 0.31], 0.035, STEEL)
     # the right arm: skin down to the elbow, a digger below it
     x, y, z = f.at('armR')
     ex, ey, _ = f.at('foreR')
@@ -90,24 +90,25 @@ def make():
     f.wheel('armR', [x - 0.06, y + 0.25, z], [[0.1, 0.05], [0.105, 0.16], [0.075, 0.23], [0.0, 0.25]], '#ff3d4f', rz=0.12)
     Y90 = spin(0, math.pi / 2)  # an outline of [forward, up] that is thick from left to right
     side = Y90 @ np.diag([-1, 1, -1])
+    Q = 0.88  # how big the digger is
     boom = [[-0.17, 0.12], [0.02, 0.2], [0.17, 0.1], [0.14, -0.2], [0.1, -0.5], [-0.16, -0.5], [-0.22, -0.16]]
-    plate(f, 'foreR', boom, 0.27, paint(YELLOW, ('#e79a12', lambda V: step(0.0, -0.4, V[:, 1]) * 0.8)), [ex, ey, z], side, 0.02)
+    plate(f, 'foreR', A(boom) * Q, 0.27, paint(YELLOW, ('#e79a12', lambda V: step(0.0, -0.4, V[:, 1]) * 0.8)), [ex, ey, z], side, 0.02)
     f.wheel('foreR', [ex, ey + 0.02, z], [[0.11, -0.16], [0.11, 0.16]], '#5a6a86', rz=math.pi / 2)
     f.rod('foreR', [[ex, ey - 0.0, z + 0.2, 0.062], [ex, ey - 0.3, z + 0.23, 0.062]], '#5a6a86', 7)
-    f.rod('foreR', [[ex, ey - 0.25, z + 0.23, 0.034], [ex, ey - 0.52, z + 0.2, 0.034]], '#e8f0fa', 6)
+    f.rod('foreR', [[ex, ey - 0.25, z + 0.23, 0.034], [ex, ey - 0.47, z + 0.2, 0.034]], '#e8f0fa', 6)
     # the bucket opens forward, so that it scoops when the arm swings up
     W = 0.56
     shell = [[0.34, -0.86], [0.06, -0.89], [-0.17, -0.8], [-0.27, -0.62], [-0.22, -0.44], [-0.02, -0.38], [0.14, -0.4], [0.14, -0.455], [-0.0, -0.44], [-0.17, -0.49], [-0.205, -0.62], [-0.13, -0.75], [0.07, -0.83], [0.34, -0.8]]
-    plate(f, 'foreR', shell, W, YELLOW, [ex, ey, z], side)
+    plate(f, 'foreR', A(shell) * Q, W, YELLOW, [ex, ey, z], side)
     cheek = [[0.36, -0.87], [0.05, -0.905], [-0.185, -0.815], [-0.29, -0.62], [-0.235, -0.425], [-0.02, -0.365], [0.16, -0.385], [0.2, -0.56]]
     for g in (1, -1):
-        plate(f, 'foreR', cheek, 0.05, '#e79a12', [ex + g * W / 2, ey, z], side, 0.012)
-        bolt(f, 'foreR', [ex + g * (W / 2 + 0.03), ey - 0.62, z - 0.05], 0.06, '#5a6a86', spin(0, g * math.pi / 2))
+        plate(f, 'foreR', A(cheek) * Q, 0.05, '#e79a12', [ex + g * W / 2, ey, z], side, 0.012)
+        bolt(f, 'foreR', [ex + g * (W / 2 + 0.03), ey - 0.62 * Q, z - 0.05], 0.06, '#5a6a86', spin(0, g * math.pi / 2))
     dark = [[0.3, -0.81], [0.07, -0.835], [-0.135, -0.755], [-0.21, -0.62], [-0.17, -0.485], [0.0, -0.435], [0.02, -0.5], [-0.1, -0.54], [-0.13, -0.62], [-0.08, -0.7], [0.08, -0.77], [0.3, -0.76]]
-    plate(f, 'foreR', dark, W - 0.06, '#6b5470', [ex, ey, z], side)
+    plate(f, 'foreR', A(dark) * Q, W - 0.06, '#6b5470', [ex, ey, z], side)
     for i in range(4):
         q = ex + (i - 1.5) * 0.155
-        put(f, 'foreR', lambda D: prism([[-0.07, 0.03], [-0.07, -0.05], [0.18, -0.03]], 0.09), [q, ey - 0.82, z + 0.36], side, '#eef3fb')
+        put(f, 'foreR', lambda D: prism([[-0.07, 0.03], [-0.07, -0.05], [0.18, -0.03]], 0.09), [q, ey - 0.82 * Q, z + 0.36 * Q], side, '#eef3fb')
     # the head: small, all jaw and moustache
     C, h = [0, 1.64, 0.52], 0.335
     face, U = f.head(C, h, SKIN, wide=0.88, top=0.74, jaw=(0.96, 0.86), jawy=-0.48, jawh=0.56, out=0.36, chin=1.5, brow=1.7, gaunt=0, mouth=(-0.56, 0.72, 0.2), curl=-0.18, teeth='tusks', tooth_=1.3, nose=None, ears=0.75, split=True,
