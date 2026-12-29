@@ -91,7 +91,7 @@ Needs `rojo` (7.5.1) and `lune` (0.11.0, no other); models also need `node` and 
 ```sh
 cd roblox
 ./build.sh
-lune run test/server 1     # also 2 to 28 and 26s; 8 also as "8 no" and "8 fail"; 11 as "11 1" to "11 6"
+lune run test/server 1     # also 2 to 28, 40, 41 and 26s; 8 also as "8 no" and "8 fail"; 11 as "11 1" to "11 6"
 lune run test/smoke        # must say: errors 0
 lune run test/guide        # the first run of a new player
 lune run test/taps         # menu sounds. Also: music, words, anim, collect

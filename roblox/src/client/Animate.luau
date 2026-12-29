@@ -91,8 +91,8 @@ local GAIT = {
 	gong = { amp = 0.48, knee = 0.5, lean = 0.04, sway = 0.22, arm = -0.35, arm2 = -0.6, fore = -0.7, wild = 0.3, limp = 0, head = 0.08, wide = 0.25, heavy = 0.12 },
 	purl = { amp = 0.52, knee = 0.55, lean = 0.02, sway = 0.26, arm = -0.55, arm2 = -0.55, fore = -0.9, wild = 0.35, limp = 0, head = 0.12, wide = 0.35, heavy = 0.08 },
 	suds = { amp = 0.48, knee = 0.6, lean = -0.05, sway = 0.2, arm = -0.45, arm2 = -0.45, fore = -0.9, wild = 0.35, limp = 0, head = 0.1, wide = 0.4, heavy = 0.1 },
-	oak = { amp = 0.46, knee = 0.45, lean = 0.08, sway = 0.2, arm = -0.5, arm2 = -0.25, fore = -0.55, wild = 0.22, limp = 0.25, head = 0.12, wide = 0.25, heavy = 0.14 },
-	slobber = { amp = 0.7, knee = 0.9, lean = 0.12, sway = 0, arm = -0.35, arm2 = -0.35, fore = -0.6, wild = 0.35, limp = 0, head = 0.08, wide = 0.45, two = 0.6 },
+	oak = { amp = 0.58, knee = 0.45, lean = 0.08, sway = 0.14, arm = -0.6, arm2 = -0.45, fore = -0.75, wild = 0.16, limp = 0.1, head = 0.12, wide = 0.1, heavy = 0.14, sole = 0.6 },
+	slobber = { amp = 0.5, knee = 0.9, lean = 0.12, sway = 0, arm = -0.35, arm2 = -0.35, fore = -0.6, wild = 0.35, limp = 0, head = 0.08, wide = 0.05, two = 0.6, sole = 0.5 },
 }
 Animate.GAIT = GAIT
 
@@ -170,7 +170,7 @@ local function fresh(e: any)
 		bodyY = 1.6, armX = 1, armY = 1.45, armZ = 0, upper = 0.8, fore = 1.4, back = 0.7, front = 0.9, rels = nil :: any, tipL = 0, tipR = 0, side = 1, m = nil, jaw = false, drum = 0, J = {}, K = {}, odd = true, kept = false, owed = 0, move = CFrame.identity,
 	}
 end
-local function measure(f: any, m: any) -- how long are the legs of this one?
+local function measure(f: any, m: any, sole: number?) -- how long are the legs of this one? sole: how long the front of its feet is, in leg lengths
 	f.m = m
 	local g, s = m.rig, m.scale
 	if not g then
@@ -181,7 +181,7 @@ local function measure(f: any, m: any) -- how long are the legs of this one?
 		local a, b = g.rel[l].Position, g.rel[k].Position
 		f.hip, f.leg, f.L1 = a.X / s, a.Y / s, -b.Y / s
 		f.L2 = f.leg - f.L1
-		f.toe, f.heel = f.leg * 0.27, f.leg * 0.17
+		f.toe, f.heel = f.leg * (sole or 0.27), f.leg * 0.17
 		f.toeL, f.heelL = sqrt(f.L2 ^ 2 + f.toe ^ 2), sqrt(f.L2 ^ 2 + f.heel ^ 2)
 		f.toeA, f.heelA = atan2(f.toe, f.L2), -atan2(f.heel, f.L2)
 	end
@@ -652,7 +652,7 @@ function STYLE.oak(e: any, f: any, a: number, go: number, now: number, idle: num
 	local q = (now * 0.55 + e.phase) % 1
 	local creak = q < 0.85 and ease(q / 0.85) or 1 - snap((q - 0.85) / 0.15)
 	P[BZ] += (creak - 0.5) * 0.12
-	P[HZ] -= (creak - 0.5) * 0.2
+	P[HX] -= (creak - 0.5) * 0.06
 	P[ALZ] += 0.18 + sin(idle) * 0.05
 	P[ARZ] += 0.12 - sin(idle) * 0.05
 end
@@ -1267,10 +1267,10 @@ function ACTS.tongue(t: number, len: number, w: number, f: any, e: any) -- rears
 	local g = clamp(go, 0, 1)
 	local k = g * (1 - back)
 	local tug = t > len + 0.2 and not e.licked and sin(t * 19) * k or 0
-	arms(mix(0.5 * wind, -0.5 + tug * 0.3, g) * (1 - back), mix(0.5 * wind, -0.5 - tug * 0.3, g) * (1 - back), -0.8 * wind * (1 - back), -0.8 * wind * (1 - back), 0.6 * wind * (1 - back))
-	body((mix(-0.42 * wind, 0.55, go) - (tug * 0.12 + (e.licked and ease((t - len - 0.1) / 0.4) * 0.5 or 0))) * (1 - back), 0, tug * 0.05)
-	head(mix(-0.25 * wind, -0.4, go) * (1 - back), 0, tug * 0.12, 1.0 * k)
-	hip(0, mix(-0.1 * wind, -0.35, go) * (1 - back) - 0.04, (mix(-0.35 * wind, 0.4, go) - tug * 0.1) * (1 - back))
+	arms(mix(0.4 * wind, -0.75 + tug * 0.3, g) * (1 - back), mix(0.4 * wind, -0.75 - tug * 0.3, g) * (1 - back), -0.8 * wind * (1 - back), -0.8 * wind * (1 - back), 0.6 * wind * (1 - back))
+	body((mix(-0.36 * wind, 0.3, go) - (tug * 0.12 + (e.licked and ease((t - len - 0.1) / 0.4) * 0.5 or 0))) * (1 - back), 0, tug * 0.05)
+	head(mix(-0.25 * wind, -0.35, go) * (1 - back), 0, tug * 0.12, 0.6 * k)
+	hip(0, mix(-0.08 * wind, -0.14, go) * (1 - back) - 0.02, (mix(-0.35 * wind, 0.4, go) - tug * 0.1) * (1 - back))
 	feet(0.35 * wind * (1 - back), -0.35 * wind * (1 - back))
 	P[LX], P[RX] = w + 0.2, w + 0.2
 	P[SQ] = (0.14 * wind * (1 - g) + 0.05 * k)
@@ -1284,9 +1284,9 @@ function ACTS.flop(t: number, len: number, w: number) -- sinks deep, goes up ver
 	local down = land > 0 and 1 - ease((land - 0.28) / 0.35) or 0
 	local lie = land > 0 and down or flat
 	arms(mix(0.7 * crouch, -2.0, lie), mix(0.7 * crouch, -2.0, lie), -0.35 * lie, -0.35 * lie, 0.9 * lie)
-	body(0.55 * crouch + 1.05 * lie, 0, land > 0 and sin(land * 34) * 0.06 * down or sin(t * 9) * 0.05 * high)
-	head(-0.4 * crouch - 0.85 * lie, 0, 0, 0.3 * high + 0.6 * down)
-	hip(0, -0.62 * crouch + high * 8.5 - (land > 0 and 0.75 * down - bump(land - 0.05, 0.22) * 0.35 or 0), 0)
+	body(0.25 * crouch + 0.8 * lie, 0, land > 0 and sin(land * 34) * 0.06 * down or sin(t * 9) * 0.05 * high)
+	head(-0.3 * crouch - 0.75 * lie, 0, 0, 0.3 * high + 0.35 * down)
+	hip(0, -0.3 * crouch + high * 8.5 - (land > 0 and 0.1 * down - bump(land - 0.05, 0.22) * 0.35 or 0), 0)
 	P[AIR] = land > 0 and 0 or clamp(u * 12, 0, 1)
 	feet(-0.8 * lie, -0.8 * lie, 0.35 * high, 0.35 * high)
 	P[LX], P[RX] = w + 0.25 * max(crouch, lie), w + 0.25 * max(crouch, lie)
@@ -1296,10 +1296,10 @@ function ACTS.spew(t: number, len: number, w: number) -- fills up, and lets it g
 	local breath, blow = ease(t / (len * 0.75)), snap((t - len + 0.09) / 0.16)
 	local k, g = 1 - ease((t - len - 0.32) / 0.28), clamp(blow, 0, 1)
 	local side = mix(-0.55, 0.55, ease((t - len) / 0.32)) * g * k
-	arms(mix(-0.2 * breath, 0.7, blow) * k, mix(-0.2 * breath, 0.7, blow) * k, -1.1 * breath * k, -1.1 * breath * k, 0.7 * breath * k)
-	body(mix(-0.45 * breath, 0.5, blow) * k, side * 0.6, sin(t * 41) * 0.03 * breath * (1 - g))
-	head(mix(-0.3 * breath, -0.35, blow) * k, side, 0, 1.0 * g * k)
-	hip(0, mix(0.03, -0.35, blow) * k - 0.03, mix(-0.25 * breath, 0.35, blow) * k)
+	arms(mix(-0.2 * breath, 0.5, blow) * k, mix(-0.2 * breath, 0.5, blow) * k, -1.1 * breath * k, -1.1 * breath * k, 0.8 * breath * k)
+	body(mix(-0.4 * breath, 0.24, blow) * k, side * 0.6, sin(t * 41) * 0.03 * breath * (1 - g))
+	head(mix(-0.3 * breath, -0.3, blow) * k, side, 0, 0.65 * g * k)
+	hip(0, mix(0.03, -0.12, blow) * k - 0.03, mix(-0.25 * breath, 0.35, blow) * k)
 	feet(0.4 * g * k, -0.3 * k)
 	P[LX], P[RX] = w + 0.2, w + 0.2
 	P[SQ] = (-0.16 * breath * (1 - g) + 0.12 * g) * k
@@ -1434,12 +1434,17 @@ end
 function ALSO.oak(J: Many, e: any, f: any, now: number) -- the branches: they sway in a wind of their own, swing on after every step, and rattle when it is hit or shakes them
 	local act = e.act and now - e.actAt or 9
 	local rattle = min(0.12, abs(f.S[7]) * 0.3) + (e.act == "acorns" and act < e.actLen + 0.3 and 0.1 or e.act == "roots" and act > e.actLen and act < e.actLen + 0.5 and 0.06 or 0)
-	J.crown = A(sin(now * 1.3) * 0.04 - loose(f) * 0.7 + sin(now * 45) * rattle * 0.6, sin(now * 0.8) * 0.05, sin(now * 1.7 + 0.8) * 0.06 + f.S[3] * 0.7 + sin(now * 39) * rattle)
+	J.crown = A(clamp(sin(now * 1.3) * 0.03 - loose(f) * 0.5 + sin(now * 45) * rattle * 0.6, -0.15, 0.15), sin(now * 0.8) * 0.04, clamp(sin(now * 1.7 + 0.8) * 0.05 + f.S[3] * 0.5 + sin(now * 39) * rattle, -0.15, 0.15)) -- not more: the nest sits on the stump
 end
-function ALSO.slobber(J: Many, e: any, f: any, now: number, s: number) -- rolled up behind the teeth. While it is out, this is only the root of it: Zoo.luau draws the long part
-	local t = e.act == "tongue" and now - e.actAt - e.actLen or -1
-	local out = t > -0.05 and t < (e.licked and 0.62 or 1.78)
-	J.tongue = out and V(0, 0, 0.35 * s) * A(-0.12 + sin(now * 19) * 0.05, 0, 0) or A(sin(now * 3.4 + e.phase) * 0.07, 0, 0)
+function ALSO.slobber(J: Many, e: any, f: any, now: number, s: number) -- hangs over the lip, straight down however far it bends, and never through the street or back into the throat. While it is out, this is only the root of it: Zoo.luau draws the long part
+	local P, act = P, e.act and now - e.actAt or 99
+	local t = e.act == "tongue" and act - e.actLen or -1
+	local lean, low = P[BX] + P[HX] + max(0, P[JAW]), max(0, -P[Y])
+	if t > -0.05 and t < (e.licked and 0.62 or 1.78) then
+		J.tongue = V(0, 0, 0.3 * s) * A(-1.35 - max(0, lean) * 0.6, 0, sin(now * 19) * 0.06)
+	else
+		J.tongue = A(clamp(-lean * 1.05 - low * 0.5 - 0.22 + sin(now * 3.4 + e.phase) * 0.07, -1.9, -0.05), 0, sin(now * 1.9 + e.phase) * 0.08 + f.S[3] * 0.6)
+	end
 end
 
 -- ---------- One zombie, one frame ----------
@@ -1475,7 +1480,7 @@ function Animate.foe(J: Many, e: any, now: number, dt: number, near: number, bus
 	end
 	P = f.P
 	if f.m ~= e.m then
-		measure(f, e.m)
+		measure(f, e.m, GAIT[e.kind] and GAIT[e.kind].sole)
 	end
 	if e.kind == "mole" then
 		J.mound = V(0, -4 * s, 0)

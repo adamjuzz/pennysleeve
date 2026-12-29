@@ -100,7 +100,7 @@ for kind in Animate.GAIT do
 			local all = where(e.m, base, J)
 			for n, leg in { "shinL", "shinR" } do
 				local q = n == 1 and e.f.L or e.f.R
-				local p, from = lowest(e.m, all, leg, long - L1, long * 0.27, long * 0.17)
+				local p, from = lowest(e.m, all, leg, long - L1, e.f.toe * s, e.f.heel * s)
 				if q.on and i > 0.6 / dt then
 					check(`{kind}: a foot under or above the street`, p.Y > -0.16 * s and p.Y < 0.22 * s, p.Y)
 					-- where this bit of the sole belongs, when the foot stands where it came down
