@@ -1091,4 +1091,11 @@ return {
 	["New buddy at level {1}: {2}"] = "Teman baru di level {1}: {2}",
 	-- Standing still
 	["Keep moving! If you stand still, they throw tyres at you"] = "Terus bergerak! Kalau diam, mereka melempar ban ke arahmu",
+	-- Old Crookwood and Old Slobber
+	["Old Crookwood"] = "Kakek Kayu",
+	["Old Slobber"] = "Kakek Liur",
+	["Run into a giant acorn and it flies back at Old Crookwood"] = "Tabrak biji ek raksasa dan ia terbang balik ke Kakek Kayu",
+	["Step on the saplings before they are grown, or more zombies come"] = "Injak tunasnya sebelum tumbuh besar, atau zombi lain datang",
+	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Saat lidah kodok meleset, lidahnya menempel. Serang sekarang, sakitnya dua kali lipat",
+	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "Lendir kodok membuat semua lambat, zombi juga. Jalan memutar",
 }

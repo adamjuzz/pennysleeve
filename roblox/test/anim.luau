@@ -16,12 +16,18 @@ local function check(what, ok, x)
 		print("WRONG", what, x)
 	end
 end
-local THINGS = { "mower", "robot", "dog", "cat", "raccoon", "hedgehog", "tortoise", "duck", "rocket", "gnome", "star", "bee", "spark", "medal", "record", "lantern", "stand", "van", "boombox", "tramp", "kite", "vacuum", "pigeon", "gull", "coin", "meal", "toolbox", "parcel", "crate", "banana", "glob", "ticker", "puddle", "bubble" }
+local THINGS = { "mower", "robot", "dog", "cat", "raccoon", "hedgehog", "tortoise", "duck", "rocket", "gnome", "star", "bee", "spark", "medal", "record", "lantern", "stand", "van", "boombox", "tramp", "kite", "vacuum", "pigeon", "gull", "coin", "meal", "toolbox", "parcel", "crate", "banana", "glob", "ticker", "puddle", "bubble", "acorn", "sapling", "slime" }
 local names = table.clone(THINGS)
 for k in Animate.GAIT do
 	table.insert(names, k)
 end
 assert(F.use(SH.Meshes).load(names))
+for k in table.clone(Animate.GAIT) do -- without its smooth model there are no joints to look at
+	if not F.use(SH.Meshes).has(k) then
+		check(k .. ": there is no smooth model yet, src/shared/Mesh/" .. k .. ".luau", false)
+		Animate.GAIT[k], D.FOES[k] = nil, nil
+	end
+end
 local function numbers(cf)
 	for _, v in { cf:GetComponents() } do
 		if v ~= v or math.abs(v) > 1e4 then
@@ -51,7 +57,7 @@ local function lowest(m, at, name, L2, toe, heel) -- the part of the foot that t
 	return best, from
 end
 local STEP = { 1 / 60, 1 / 30, 1 / 20, 1 / 45 }
-local BIG = { brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, dj = 2, captain = 2, queen = 2, professor = 2, mayor = 2.1, gong = 2, purl = 2, suds = 2 }
+local BIG = { brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, dj = 2, captain = 2, queen = 2, professor = 2, mayor = 2.1, gong = 2, purl = 2, suds = 2, oak = 2, slobber = 2 }
 local function foe(kind, id, s, more)
 	local e = { id = id, kind = kind, s = 1, x = 0, z = 0, rot = 0, born = -9, v = 0, gone = 0, bank = 0, m = Models.build(kind, s, nil), hp = 100, phase = id * 1.7 }
 	for k, v in more or {} do
@@ -176,7 +182,8 @@ for kind in Animate.GAIT do
 end
 -- Every special move, from the first moment to after the last
 for act, more in Animate.LINGER do
-	for _, kind in { "foreman", "walker", "suds" } do
+	for _, kind in { "foreman", "walker", "suds", "oak", "slobber" } do
+		if not Animate.GAIT[kind] then continue end
 		local e, now = foe(kind, 4, BIG[kind] or 1), 20
 		for i = 1, 20 do
 			Animate.foe({}, e, now, 1 / 60, 99)
@@ -258,7 +265,7 @@ for kind in Animate.GAIT do
 end
 -- When do the blows land? The server says so: every boss does every move once, against somebody who stands still
 local Sim = F.use(F.place:GetService("ServerScriptService").Sim).init(D)
-local HIT = { slam = true, ice = true, smoke = true, hype = true, splash = true, bolt = true, stitch = true, chime = true, gong = true, foam = true, sock = true, splat = true }
+local HIT = { slam = true, ice = true, smoke = true, hype = true, splash = true, bolt = true, stitch = true, chime = true, gong = true, foam = true, sock = true, splat = true, roots = true, sprout = true, tongue = true, belly = true, wave = true, slime = true }
 local function blows(kind, turn)
 	local s = Sim.new(5, 5)
 	s:addPlayer(1, { start = "nail", hp = 1e7 }, 0, 0)
@@ -312,7 +319,7 @@ local function force(kind, act, len, to)
 	return v, feet
 end
 local FLOW = { arms = true, spin = true, anchor = true } -- these keep going, without one big blow
-local FIRST = { cannons = true, spikes = true, chime = true } -- one blow sets off many
+local FIRST = { cannons = true, spikes = true, chime = true, acorns = true } -- one blow sets off many
 for kind, T in D.FOES do
 	for turn, act in T.moves or {} do
 		local list, len = blows(kind, turn)

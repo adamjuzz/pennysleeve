@@ -1091,4 +1091,11 @@ return {
 	["New buddy at level {1}: {2}"] = "Novo amigo no nível {1}: {2}",
 	-- Standing still
 	["Keep moving! If you stand still, they throw tyres at you"] = "Não pare! Se ficar parado, eles jogam pneus em você",
+	-- Old Crookwood and Old Slobber
+	["Old Crookwood"] = "Velho Tronco",
+	["Old Slobber"] = "Velho Babão",
+	["Run into a giant acorn and it flies back at Old Crookwood"] = "Corra contra uma bolota gigante e ela volta voando no Velho Tronco",
+	["Step on the saplings before they are grown, or more zombies come"] = "Pise nos brotos antes que cresçam, ou virão mais zumbis",
+	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Quando a língua do sapo erra, ela fica grudada. Bata agora, dói o dobro",
+	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "A gosma do sapo deixa todos lentos, até os zumbis. Dê a volta",
 }
