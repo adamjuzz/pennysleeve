@@ -1,8 +1,5 @@
-# The zombies and the bosses, made in Blender. tools/blender-models.py calls build() for every name in tools/people.json,
-# which tools/export-models.js writes from the numbers in tools/rigs.js.
-#   1. a body is modelled as a soft field (like metaballs, but with exact shapes): head, clothes, arms, hands, legs, shoes
-#   2. the field becomes a fine skin, what nobody can see is cut away, and Blender's decimate brings it down to the budget
-#   3. hats, tools and patches keep the sizes of rigs.js, but get round edges, thickness, and bend around the body
+# The clay for tools/figure.py: soft fields (like metaballs, but with exact shapes), exact shapes with round edges, and the means
+# to thin out a skin and to cut away what nobody can see. The zombies themselves are in tools/figs.
 # Everything is in metres, y up, looking at +z.
 import json, math, os, re, sys
 import bpy
@@ -11,15 +8,10 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILE = os.path.join(HERE, 'people.json')
 SCALE = 2.9
 BOSS = set('foreman tyreking frost ringmaster dj captain queen professor mayor gong purl suds'.split())
 INK, BONE, MOUTH = '#2c1a33', '#fff3d6', '#4a1228'
 A = np.array
-
-
-def names():
-    return set(json.load(open(FILE))) if os.path.exists(FILE) else set()
 
 
 # ---------- colours ----------
@@ -493,7 +485,7 @@ def matrix(x, y, z, o):
     return X @ Y @ Z, A([o.get('sx', 1), o.get('sy', 1), o.get('sz', 1)], float), A([x, y, z], float)
 
 
-# ---------- parts of the body; the body itself is in blender_crowd.py ----------
+# ---------- parts of the body ----------
 def tooth(pts, D):
     n = 6 if D > 0.95 else 5
     a = np.arange(n) / n * 2 * math.pi
@@ -797,183 +789,3 @@ def seen(V, T, tree, off):
 def compact(V, T, *more):
     use, new = np.unique(T, return_inverse=True)
     return (V[use], new.reshape(-1, 3), *[m[use] for m in more])
-
-
-def build(name, rows):
-    """rows: {joint: line of the mesh file}. Gives pieces for tools/blender-models.py."""
-    spec = json.load(open(FILE))[name]
-    o, joints, parts = spec['o'], spec['joints'], spec['parts']
-    o['name'] = name
-    held = set()
-    for q in parts:  # a hand that holds something is a fist
-        if q['joint'] in ('foreL', 'foreR') and q['kind'] in ('cyl', 'cap', 'box', 'tor') and q['o'].get('hold', 1):
-            wy = o['chest'] - 0.04 - o['al'] - o['fl']
-            if q['y'] < wy + 0.02 or q['o'].get('hold'):
-                held.add(q['joint'][-1])
-    import blender_crowd as crowd
-    if name in BOSS:  # calmer numbers for the big ones; a function in blender_bosses.TUNE may say otherwise. Their clothes are their own, so no holes here
-        import blender_bosses
-        for k, v in {**dict(gaunt=0.6, headSize=0.86, leg=1.14, arm=1.05, lean=0.08, rips=[], knee='', bone=''), **blender_bosses.TUNE.get(name, {})}.items():
-            o[k] = v
-    crowd.tune(o)
-    if name not in BOSS:
-        parts = [q for q in parts if not (name in crowd.DROP and crowd.DROP[name](q))]
-    S, F = crowd.body(o, joints, held)
-    if name in BOSS:  # bosses get their clothes, hats and tools from tools/blender_bosses.py; rigs.js only knows roughly where they are
-        if name in blender_bosses.BOSSES:
-            parts = []
-    if o.get('bare'):  # joints that are only what rigs.js says
-        S = [s for s in S if s.joint not in o['bare']]
-    extra, flat = own(parts)
-    S += extra
-    if name in BOSS:  # tools/blender_bosses.py may change or add shapes: shapes(name, o, joints, S) gives the new list
-        S = blender_bosses.shapes(name, o, joints, S)
-    elif name in crowd.MORE:
-        S = crowd.MORE[name](o, joints, S)
-    # patches and buttons: each lies on what was there before it
-    ground = {}
-    for s in S:
-        if s.tag == 'big' and s.joint in {q['joint'] for q, _ in flat}:
-            v, t = s.draft()
-            ground.setdefault(s.joint, []).append((v, t))
-    def tree_of(j):
-        P, Q, n = [], [], 0
-        for v, t in ground.get(j, []):
-            P.append(v), Q.append(t + n)
-            n += len(v)
-        return BVHTree.FromPolygons(np.concatenate(P).tolist(), np.concatenate(Q).tolist()) if n else None
-    trees = {}
-    for q, thin in flat:
-        j = q['joint']
-        if j not in trees:
-            trees[j] = tree_of(j)
-        def f(D, q=q, thin=thin, tree=trees[j]):
-            if thin < 0:
-                return stud(q, D, tree)
-            m = panel(q, thin, D, tree) if tree else None
-            if m is None:
-                V, N, T = boxy(*q['args'][:3], D, q['args'][3] if len(q['args']) > 3 else None)
-                m = (V * q['sc']) @ q['R'].T + q['t'], unit(N / q['sc']) @ q['R'].T, T
-            return m
-        S.append(Hard(j, f, q['col']))
-        if thin >= 0 or q['kind'] == 'cyl':
-            v, _, t = f(1.0)
-            ground.setdefault(j, []).append((v, t))
-            trees.pop(j)
-    # bands around an arm or a leg are as wide as the arm is
-    for q in parts:
-        if q['joint'][:-1] in ('fore', 'shin') and q['kind'] in ('cyl', 'tor'):
-            limb = next((s for s in S if s.joint == q['joint'] and s.tag == 'limb'), None)
-            ax, m = joints[q['joint']][1], abs(q['R'][1])
-            if limb and abs(q['x'] - ax[0]) < 0.05 and abs(q['z'] - ax[2]) < 0.05 and m[1 if q['kind'] == 'cyl' else 2] > 0.95 and min(q['args'][:2] if q['kind'] == 'cyl' else q['args'][:1]) > 0.6 * (o['ft'] if q['joint'][:-1] == 'fore' else o['lt'] * 0.7):
-                v = limb.raw[0]
-                hh = q['args'][2] / 2 if q['kind'] == 'cyl' else q['args'][1]
-                v = v[np.abs(v[:, 1] - q['y']) < hh + 0.02]
-                if len(v):
-                    c = (v.max(0) + v.min(0)) / 2
-                    big = np.hypot(v[:, 0] - c[0], v[:, 2] - c[2]).max()
-                    r = min(q['args'][:2]) if q['kind'] == 'cyl' else q['args'][0]
-                    grow = max(1, (big * 1.13 + 0.008) / r)
-                    if os.environ.get('COUNT'):
-                        print('band', q['joint'], r, big, grow)
-                    q['sc'] *= [grow, 1, grow] if q['kind'] == 'cyl' else [grow, grow, 1]
-                    q['t'][[0, 2]] = c[[0, 2]]
-    # cut away what is hidden, before anything is made simpler
-    by = {}
-    for s in S:
-        by.setdefault(s.joint, []).append(s)
-    for j, group in by.items():
-        P, Q, n = [], [], 0
-        for s in group:
-            v, t = s.draft()
-            P.append(v), Q.append(t + n)
-            n += len(v)
-        tree = BVHTree.FromPolygons(np.concatenate(P).tolist(), np.concatenate(Q).tolist())
-        for s in group:
-            s.tree = tree
-            if isinstance(s, Soft):
-                v, t = s.raw
-                s.keep = seen(v, t, tree, 0.004)
-                s.part = max(0.25, float(s.keep.mean()))
-                s.near = BVHTree.FromPolygons(v.tolist(), t.tolist())
-    want = o.get('tris') or (8200 if name in BOSS else 5000)
-    least = (o.get('least', 0.72), 1.0) if name in BOSS else (0.84, 1.3)  # how coarse and how fine the exact shapes may be
-    def everything(D):
-        out, shown = [], set()
-        for s in S:
-            if isinstance(s, Soft) and not len(s.raw[1]):
-                continue
-            V, N, T, C = s.mesh(D if isinstance(s, Soft) else np.clip(D, least[0] if name in BOSS else min(least[0], D * 1.3), least[1]))
-            if len(T):
-                if isinstance(s, Soft):  # as visible as the fine skin was at the same spot
-                    k = np.zeros(len(T), bool)
-                    a = V[T]
-                    for w in ((1, 1, 1), (4, 1, 1), (1, 4, 1), (1, 1, 4)):
-                        q = (a * A(w)[None, :, None]).sum(1) / sum(w)
-                        k |= A([s.keep[s.near.find_nearest(Vector(x))[2]] for x in q])
-                else:
-                    k = seen(V, T, s.tree, 0.02 if D >= 0.72 else 0.055)  # a coarse shape lies deeper inside its fine self
-                if not k.any():
-                    if s.joint in shown:
-                        continue
-                    k[:] = True
-                shown.add(s.joint)
-                V, T, N, C = compact(V, T[k], N, C)
-            if len(T):
-                calm = np.zeros((len(V), 1))
-                if s.calm:
-                    calm = 0.9 * (1 - step(0.75, 1.1, np.linalg.norm(V - s.calm[0], axis=1) / s.calm[1]))[:, None]
-                if s.tag == 'limb':
-                    calm = np.maximum(calm, 0.8)
-                m = (V, N, T, np.concatenate([C, calm], 1))
-                out.append((s.joint, s.turn(m) if getattr(s, 'turn', None) else m))
-        return out, sum(len(m[2]) for _, m in out)
-    D, best = 1.0, None
-    for _ in range(4):
-        out, n = everything(D)
-        if n <= want * 1.04 and (best is None or n > best[1]):
-            best = out, n
-        if want * 0.95 <= n <= want * 1.02:
-            break
-        D *= math.sqrt(want / n) * (0.99 if n > want else 1)
-        if D > 2:
-            D = 2.0
-            best = everything(D)
-            break
-    if best is None:
-        best = everything(D * 0.93)
-    out, n = best
-    if os.environ.get('COUNT'):
-        print(name, round(D, 2), ' '.join(f'{s.joint}{"~" if isinstance(s, Soft) else ""}{len(s.mesh(D if isinstance(s, Soft) else np.clip(D, *least))[2])}' for s in S))
-    # the head hangs a little to one side
-    ti = F['tilt']
-    if ti:
-        kids = {'head'} | {j for j, (up, _) in joints.items() if up == 'head'}
-        R = matrix(0, 0, 0, {'rz': ti, 'ry': F.get('look', 0)})[0]
-        c = A(joints['head'][1])
-        out = [(j, ((m[0] - c) @ R.T + c, m[1] @ R.T, m[2], m[3]) if j in kids else m) for j, m in out]
-    # a smaller head, pushed forward: less of a doll
-    kids, more = {'head'}, True
-    while more:
-        more = {j for j, (up, _) in joints.items() if up in kids} - kids
-        kids |= more
-    c, k_ = A(joints['head'][1]), o['headSize']
-    out = [(j, ((m[0] - c) * k_ + c + [0, -0.012, 0.035], *m[1:]) if j in kids else m) for j, m in out]
-    bend = crowd.warp(o, joints)
-    out = [(j, (bend(j, m[0]), *m[1:])) for j, m in out]
-    for j in rows:  # the joints move along. From the numbers of rigs.js, so doing it twice changes nothing
-        at = A(joints[j][1], float)
-        if j in kids and j != 'head':
-            at = (at - c) * k_ + c + [0, -0.012, 0.035]
-        at = bend(j, [at])[0] * SCALE
-        rows[j] = re.sub(r'pivot = \{[^}]*\}', 'pivot = { %.3f, %.3f, %.3f }' % tuple(at), rows[j])
-    pieces = []
-    for j, row in rows.items():
-        V, N, T, C, k = [], [], [], [], 0
-        for jj, m in out:
-            if jj == j:
-                V.append(m[0]), N.append(m[1]), T.append(m[2] + k), C.append(m[3])
-                k += len(m[0])
-        assert V, name + ': nothing on ' + j
-        pieces.append(dict(V=np.concatenate(V) * SCALE, N=np.concatenate(N), T=np.concatenate(T), C=np.clip(np.concatenate(C)[:, :3], 0, 255), least=np.concatenate(C)[:, 3], at=np.zeros(3), row=row))
-    return pieces, D

@@ -290,7 +290,7 @@ Data.FOES = {
 	gobbler = { hp = 36, sp = 7, dmg = 14, r = 1.8, xp = 5 },
 	heap = { hp = 85, sp = 5.2, dmg = 12, r = 2.5, xp = 4, heavy = true },
 	-- angler: step off the line, then he is busy with his reel. floaty: half hurt it falls out of the air. lamppost: put the light out first
-	angler = { hp = 36, sp = 8, dmg = 8, r = 1.6, xp = 5 },
+	angler = { hp = 36, sp = 8, dmg = 8, r = 1.9, xp = 5 },
 	floaty = { hp = 26, sp = 7.5, dmg = 9, r = 1.6, xp = 4 },
 	lamppost = { hp = 75, sp = 5, dmg = 11, r = 1.8, xp = 6 },
 	foreman = { hp = 3200, sp = 10, dmg = 18, r = 4, xp = 0, heavy = true, boss = "The Foreman", moves = { "charge", "girders" } },

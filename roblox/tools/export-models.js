@@ -146,7 +146,6 @@ const finer = [1.35, 1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.34, 0.26].map(q => shapes(
 for (const name of Object.keys(L)) if (!ROUGH.test(name) && !/^(road|pave|yard|cornerisle|cornergreen)/.test(name)) L[name] = finer.map(f => f[name]).find(f => f[0].index.count / 3 <= (LIMIT[name] || 1500)) || L[name];
 
 // ---------- Writing ----------
-fs.writeFileSync(path.join(__dirname, 'people.json'), JSON.stringify(plain.PEOPLE)); // for tools/blender_people.py
 let total = 0, tris = 0; const heavy = [];
 for (const [name, [geo, scale, o = {}]] of Object.entries(L)) {
   const g = clean(geo); if (o.at) g.translate(-o.at[0], -o.at[1], -o.at[2]); if (o.turn) g.rotateY(o.turn);

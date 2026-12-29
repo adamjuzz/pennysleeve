@@ -19,7 +19,6 @@ from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.environ.get('MESH') or os.path.join(HERE, '../src/shared/Mesh')  # MESH: a folder with a copy, to try things
-import blender_people as people  # zombies and bosses are made there
 GROUND = re.compile(r'^(road|pave|yard|corner)')  # floors and houses: only the shade
 CROWD = set('walker walker2 walker3 walker4 runner runner2 runner3 brute spitter bomber lid mole coach trench nurse gran cook frog sheet'.split())  # there are dozens of these at a time
 PLAIN = {'crate', 'piano', 'bus', 'boat'}
@@ -249,13 +248,9 @@ def one(path):
     rows = [l for l in text.split('\n') if 'data = "' in l]
     pieces, before = [], 0
     flat, crowd = bool(GROUND.match(name)) and name not in things.SHAPES, name in CROWD
-    folk = own or name in people.names()
     if own:
         pieces = figure.pieces(name)
-    elif folk:
-        before = sum(len(read(re.search(r'data = "([^"]*)"', r).group(1))[3]) for r in rows)
-        pieces, _ = people.build(name, {re.search(r'joint = "(\w+)"', r).group(1): r for r in rows})
-    for row in rows if not folk else []:
+    for row in rows if not own else []:
         num = lambda k: float(re.search(r'\b%s = (-?[\d.e-]+)' % k, row).group(1))
         P, N, C, F, pal = read(re.search(r'data = "([^"]*)"', row).group(1))
         P = P * num('half') / 32000
