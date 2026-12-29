@@ -1,6 +1,6 @@
 # Handoff: Horde Street (Roblox)
 
-State on 2026-12-27, branch `claude/tender-einstein-gimdrb` (it continues `claude/zen-gates-t9sxil`). Everything is committed and pushed. No pull request is open.
+State on 2026-12-29, branch `claude/tender-einstein-gimdrb` (it continues `claude/zen-gates-t9sxil`). Everything is committed and pushed. No pull request is open.
 Read this first, then `README.md` (where things are in the code) and `PUBLISH.md` (putting it online).
 
 ## 1. The goal
@@ -9,7 +9,7 @@ A 3D horde survival game on Roblox: clear a street full of zombies, pick upgrade
 It should be good enough to publish, keep players coming back, earn some Robux, and be safe from lawsuits.
 
 What is in it now: 60 levels, then encores of all 60, an endless night mode, a daily challenge, a weekly event, teams, gear,
-talents, buddies, hats, an album, your own corner, a shop, six languages, and 201 models finished in Blender.
+talents, buddies, hats, an album, your own corner, a shop, six languages, 31 kinds of zombies and monsters, 14 bosses, and 212 models finished in Blender.
 
 ## 2. The rules
 
@@ -35,18 +35,17 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 | Asked for | What was done | Main files |
 |---|---|---|
 | Better models | All 201 remade in Blender, nine new streets, new animation | `tools/blender-*.py`, `src/shared/Mesh/`, `Animate.luau` |
-| "The zombies look stupid" | 25 ordinary zombies: smaller heads, glowing eyes, angry brows, teeth, claws | `tools/blender_people.py` |
-| "Too round and blocky" | All 25 ordinary zombies and 12 bosses again: angular skulls, torn clothes over ribs, long clawed arms, worn props. The plain backup shapes too | `tools/blender_crowd.py`, `tools/crowd_a/b/c.py`, `tools/blender_bosses.py`, `Models.luau` |
+| "Remake every model of zombies and monsters, and add new ones" | All 25 zombies and 12 bosses again, each with a body of its own instead of one dressed-up doll. Six new monsters and two new bosses with their own moves. The plain backup shapes match | `tools/figure.py`, `tools/figs/`, `Models.luau`, `Sim.luau`, `Zoo.luau`, `Animate.luau` |
 | "Maxed out at the start" | The opening with borrowed strong weapons is gone | `src/server/Fun.luau` |
 | "I can stand still and win" | Tyres are thrown at campers, the crowd grows faster, bosses are tougher | `src/server/Camp.luau`, `Data.HARD` |
 | Found while checking | The menu script did not start: more than 200 locals in `Hud.new`. Pages now sit in `do ... end`; the build checks it | `src/client/Hud.luau`, `tools/room.luau` |
 | The TikTok about menu sounds | Hover, press, open, close, set, good and bad; one at a time; follows the Sound switch | `src/client/Taps.luau`, `test/taps.luau` |
 
 **Last test results**
-- All 45 test parts listed in section 6 pass with lune 0.11.0.
+- All 47 test parts listed in section 6 pass with lune 0.11.0.
 - Standing still: 0 wins in 57 runs (levels 1 to 8 and 20 to 22), most over in 15 to 35 seconds.
 - An earlier, wider check: standing still *with* upgrades won 11 of 180 runs, mostly on levels 39 and 56. Never upgrading won 1 of 177.
-- A bot that moves and upgrades clears levels 1 to 60 in 1 to 4 tries each.
+- A bot that moves and upgrades wins all 60 levels: 47 at the first try, the hardest (45, 55, 60) in 5 or 6. The version before the new monsters did the same or a little worse.
 
 ## 4. What failed, and what fixed it
 
@@ -57,9 +56,8 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 - **`export-models.js` rewrites every model without the Blender finish.** Run `tools/blender-models.py` afterwards. To redo a few:
   copy the finished ones aside, `git checkout HEAD -- src/shared/Mesh`, copy them back. Check:
   `grep -L "Finished in" src/shared/Mesh/*.luau` must print nothing.
-- **The jogger's feet slid with longer legs.** `leg` in `TUNE` (`crowd_a.py`) must stay at 1.2 or less for him. Run `test/anim` after changing any body.
-- **Rebuilding a zombie can differ slightly from the finished file**, because the three `crowd_*.py` files were made apart and are now loaded together.
-  Look at a new picture (`tools/blender-look.py`) before saving one.
+- **Feet slide when legs get much longer.** Hips may be at most 1.25 times as high as before. Run `test/anim` after changing any body.
+- **Thin stripes and thin plates get lost when triangles are cut.** Make a stripe a shape of its own, and a plate a hard shape. Helpers are in `tools/figs/_*.py`.
 - **Smooth models can fall back to blocks.** They need the owner's ID check and "Allow Mesh / Image APIs". The owner says both are on;
   nobody has confirmed it in the published game.
 - **The menu script stopped loading after merges.** Luau allows 200 locals in one function. Each branch fitted, together they did not.
@@ -70,7 +68,10 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 ## 5. Not checked yet
 
 - Nothing from the latest file has been run in Studio, on a phone, or with real players. The tests use a pretend Roblox (`test/fake.luau`).
-- The new zombies were seen in Blender pictures and pretend game scenes only. How fast a phone draws them is not known.
+- The new zombies, monsters and bosses were seen in Blender pictures and pretend game scenes only. How fast a phone draws them is not known.
+- The angler and Old Slobber pull the player towards them. How that feels with a slow connection must be tried in Roblox.
+- "Standing still" and "never upgrading" were played again on levels 11 to 25 only (3 runs each, no wins) after the new monsters came in.
+- Nobody who speaks the languages has read the new texts.
 - How the tyres look and sound, and how the menu sounds feel, has not been seen or heard in the game.
 - Levels 1 to 3 may be too easy: the bot finished them with 86 to 88% health. Level 1 still sometimes needs a second try.
 

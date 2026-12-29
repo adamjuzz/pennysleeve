@@ -24,7 +24,7 @@ You can edit scripts in Studio directly. To rebuild the place from these files i
 
 The smooth models work in Studio straight away. In a published game the owner must be ID verified and turn on "Allow Mesh / Image APIs" in Game Settings > Security. The Output window says whether they are on, and why not.
 
-Checks, run from this folder: `lune run test/server 1` (also 2 to 28, 40, 41, and `26s`), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty; `PICKS=1` or `PICKS=2` always takes the first or second talent of a choice; put `LAZY=still`, `LAZY=stand` or `LAZY=noups` in front to see how far somebody gets who does not move or does not take bags: they should lose; put `MAXED=1 ENCORE=5` in front to play an encore with the best gear), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
+Checks, run from this folder: `lune run test/server 1` (also 2 to 28, 30, 40, 41, and `26s`), and `lune run test/guide` for the first run, `lune run test/bot 1 10` (levels, then number of players, then a number for different luck: compare several before judging a change in difficulty; `PICKS=1` or `PICKS=2` always takes the first or second talent of a choice; put `LAZY=still`, `LAZY=stand` or `LAZY=noups` in front to see how far somebody gets who does not move or does not take bags: they should lose; put `MAXED=1 ENCORE=5` in front to play an encore with the best gear), `lune run test/play OUTDIR 6 40 1100 620 keys`. They use a pretend Roblox, so they do not replace a test in Studio.
 
 Saving needs a published place. To test it in Studio, turn on "Enable Studio Access to API Services" in Game Settings > Security.
 
@@ -47,8 +47,11 @@ The code writes English. `src/shared/Words/init.luau` turns it into Spanish, Bra
 
 ## Models and animation
 
-- `tools/rigs.js` makes the jointed models: the zombies, bosses, birds, mower, robot, boombox and nail gun. After a change run `node tools/export-models.js`, `python3 tools/blender-models.py` and `./build.sh`. The zombies' bodies are in `tools/blender_crowd.py`; what each one wears is in `tools/crowd_a.py`, `crowd_b.py` and `crowd_c.py`, the bosses in `tools/blender_bosses.py`.
+- **Zombies, monsters and bosses:** each is a file of its own, `tools/figs/NAME.py`, with a body, joints and things of its own. The kit is `tools/figure.py` (`tools/blender_people.py` holds the shapes under it). `python3 tools/figure.py NAME` makes it, `python3 tools/figure.py --look OUT.png NAME NAME` draws it from the front, the back, the side and small as in the game. A new one needs `make()`, an entry in `Data.FOES` and `Data.KINDS`, a `GAIT`, a simple version in `Models.luau`, and its name in the list in `Main.client.luau`.
+- **Everything else with joints:** `tools/rigs.js` (birds, mower, robot, boombox, nail gun). After a change run `node tools/export-models.js`, `python3 tools/blender-models.py` and `./build.sh`.
+- `python3 tools/blender-scene.py IN.json OUT.png` draws what `test/moves`, `test/gallery` or `test/play` wrote.
 - `src/client/Animate.luau` holds every movement. `GAIT` at the top sets how each zombie walks.
 - `lune run test/moves OUT.json walker:walk,foreman:charge 10 side` draws moves as strips of frames (10 columns; side, front or game).
 - `lune run test/anim` watches every zombie, boss, weapon and buddy move: no broken numbers, sane joints, and feet that do not slide. With `speed` it also prints what 120 zombies cost.
 - The newcomers of levels 11 to 57 (twelve zombies, three bosses) and the moves Big umbrella and Cheese wheel: rules in `Sim.luau` under "Late arrivals", effects and tips in `src/client/Zoo.luau`. `Data.DEBUTS` says at which level each zombie turns up, and `Data.nextNew(level)` finds what the Street page announces.
+- Six monsters (mutt, gobbler, heap, angler, floaty, lamppost) first turn up at levels 11, 14, 24, 33, 37 and 44. Two bosses, `oak` and `slobber`, are only in All night and, from encore 2 on, at levels 30 and 50 (`Data.ENCORE_BOSS`).
