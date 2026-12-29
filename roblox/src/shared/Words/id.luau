@@ -1091,4 +1091,17 @@ return {
 	["New buddy at level {1}: {2}"] = "Teman baru di level {1}: {2}",
 	-- Standing still
 	["Keep moving! If you stand still, they throw tyres at you"] = "Terus bergerak! Kalau diam, mereka melempar ban ke arahmu",
+	-- A dog, a bin, a heap, an angler, balloons and a lamp post
+	["Mutt"] = "Anjing Buduk",
+	["Bin Gobbler"] = "Tong Pelahap",
+	["Compost Heap"] = "Tumpukan Kompos",
+	["Angler"] = "Pemancing",
+	["Floaty"] = "Si Melayang",
+	["Lamp Post"] = "Tiang Lampu",
+	["A mutt crouches before it jumps. Step off the line, then hit it while it sees stars"] = "Anjing buduk merunduk sebelum melompat. Keluar dari garis, lalu serang saat ia pusing",
+	["That bin bites! Hits do little while the lid is shut. Wait until it opens"] = "Tong itu menggigit! Saat tutupnya rapat, serangan hampir tak terasa. Tunggu sampai terbuka",
+	["A compost heap falls apart into three small quick ones"] = "Tumpukan kompos pecah jadi tiga yang kecil dan cepat",
+	["The angler pulls you in with his line. Step off the mark, then hit him while he winds it back"] = "Pemancing menarikmu dengan talinya. Keluar dari garis, lalu serang saat ia menggulung tali",
+	["Hit the balloon zombie until the balloons burst. Then it lies dazed on the street"] = "Serang zombi balon sampai balonnya meletus. Lalu ia tergeletak pusing di jalan",
+	["Zombies in the light of a lamp post are tougher and faster. Beat the lamp post first"] = "Zombi di bawah cahaya tiang lampu lebih kuat dan cepat. Kalahkan tiang lampu dulu",
 }

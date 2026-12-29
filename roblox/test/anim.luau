@@ -22,6 +22,19 @@ for k in Animate.GAIT do
 	table.insert(names, k)
 end
 assert(F.use(SH.Meshes).load(names))
+-- A zombie whose smooth model is not made yet borrows the body of another one, so that its movements are watched anyway
+local LOAN, build = {}, Models.build
+for k in Animate.GAIT do
+	if not SH.Mesh:FindFirstChild(k) then
+		LOAN[k] = k == "angler" and "brute" or "walker"
+		print("no smooth model yet, borrowed one:", k)
+	end
+end
+Models.build = function(name, ...) return build(LOAN[name] or name, ...) end
+for k, joint in { floaty = "balloons", angler = "jaw", mutt = "jaw" } do
+	check(k .. ": has a joint " .. joint, LOAN[k] or table.find(Models.build(k, 1, nil).rig.joint, joint))
+end
+local look4 = { down = 0, up = 0 } -- the front paws of the mutt
 local function numbers(cf)
 	for _, v in { cf:GetComponents() } do
 		if v ~= v or math.abs(v) > 1e4 then
@@ -51,7 +64,7 @@ local function lowest(m, at, name, L2, toe, heel) -- the part of the foot that t
 	return best, from
 end
 local STEP = { 1 / 60, 1 / 30, 1 / 20, 1 / 45 }
-local BIG = { brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, dj = 2, captain = 2, queen = 2, professor = 2, mayor = 2.1, gong = 2, purl = 2, suds = 2 }
+local BIG = { brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, dj = 2, captain = 2, queen = 2, professor = 2, mayor = 2.1, gong = 2, purl = 2, suds = 2, heap = 1.2 }
 local function foe(kind, id, s, more)
 	local e = { id = id, kind = kind, s = 1, x = 0, z = 0, rot = 0, born = -9, v = 0, gone = 0, bank = 0, m = Models.build(kind, s, nil), hp = 100, phase = id * 1.7 }
 	for k, v in more or {} do
@@ -95,7 +108,9 @@ for kind in Animate.GAIT do
 			for n, leg in { "shinL", "shinR" } do
 				local q = n == 1 and e.f.L or e.f.R
 				local p, from = lowest(e.m, all, leg, long - L1, long * 0.27, long * 0.17)
-				if q.on and i > 0.6 / dt then
+				if kind == "floaty" then -- hangs from its balloons: no foot may touch the street
+					check("floaty: a foot on the street", not q.on and p.Y > 0.8, p.Y)
+				elseif q.on and i > 0.6 / dt then
 					check(`{kind}: a foot under or above the street`, p.Y > -0.16 * s and p.Y < 0.22 * s, p.Y)
 					-- where this bit of the sole belongs, when the foot stands where it came down
 					local slide = math.sqrt((p.X - q.x) ^ 2 + (p.Z - q.z - from) ^ 2)
@@ -106,6 +121,23 @@ for kind in Animate.GAIT do
 					end
 				end
 				last[n] = q.on and { q.x, q.z } or nil
+			end
+			if kind == "mutt" then -- its hands are paws, and stand on the street as well
+				for n, arm in { "foreL", "foreR" } do
+					local q = e.f.paws[n + 2]
+					local p = (all[table.find(g.joint, arm)] * CF.new(0, -e.f.fore, 0)).Position
+					look4[q.on and "down" or "up"] += 1
+					if q.on and i > 0.6 / dt then
+						local slide = math.sqrt((p.X - q.x) ^ 2 + (p.Z - q.z) ^ 2)
+						most.slide = math.max(most.slide, slide)
+						check("mutt: a front paw slides", slide < 0.2, slide)
+						check("mutt: a front paw under or above the street", math.abs(p.Y) < 0.16, p.Y)
+					else
+						check("mutt: a front paw in the street", p.Y > -0.1, p.Y)
+					end
+				end
+				local tilt = math.asin(math.clamp(-(at * J.body).LookVector.Y, -1, 1))
+				check("mutt: the body lies level", math.abs(tilt) < 0.45, tilt)
 			end
 		end
 	end
@@ -174,6 +206,54 @@ for kind in Animate.GAIT do
 		end
 	end
 end
+check("mutt: runs, and does not shuffle", look4.up > look4.down * 1.2 and look4.down > 20, look4.up .. " " .. look4.down)
+-- Moves that only one of them makes, on its own body: they end, and nothing goes through the street
+for kind, list in { mutt = { "pounce", "dizzy" }, gobbler = { "gulp" }, angler = { "cast", "reel", "haul" }, floaty = { "toss", "dizzy" } } do
+	for _, act in list do
+		local e, now, wide, high = foe(kind, 4, 1), 20, 0, 0
+		if act == "dizzy" then e.hp = 40 end
+		for i = 1, 20 do Animate.foe({}, e, now, 1 / 60, 99) now += 1 / 60 end
+		e.act, e.actAt, e.actLen = act, now, act == "dizzy" and 1.8 or 0.75
+		for i = 1, 1.8 * 60 + Animate.LINGER[act] * 60 do
+			local J = {}
+			local at = Animate.foe(J, e, now, 1 / 60, 99)
+			look(kind, e, J, at, act)
+			local all = where(e.m, at, J)
+			for _, side in { "L", "R" } do
+				local n = table.find(e.m.rig.joint, "fore" .. side)
+				local y = (all[n] * CF.new(0, 0.25 - e.f.fore, 0)).Position.Y
+				check(`{kind} {act}: a hand in the street`, y > -0.15, y)
+			end
+			if J.head then wide = math.max(wide, -J.head.LookVector.Y) end
+			high = math.max(high, at.Position.Y)
+			now += 1 / 60
+		end
+		check(`{kind} {act}: it ends`, e.act == nil or act == "dizzy")
+		if act == "gulp" then check("gobbler: the lid opens wide", wide > 0.85, wide) end
+		if act == "pounce" then check("mutt: it jumps", high > 1.2, high) end
+	end
+end
+do -- balloons: there, gone, and they stay gone
+	local e, J = foe("floaty", 2, 1), {}
+	local at = Animate.foe(J, e, 1, 1 / 60, 99)
+	check("floaty: up in the air", at.Position.Y > 1.5 and J.balloons.Position.Magnitude < 3, at.Position.Y)
+	e.hp = 45
+	for i = 1, 60 do J = {} at = Animate.foe(J, e, 1 + i / 60, 1 / 60, 99) end
+	check("floaty: down on the street", at.Position.Y < 0.3 and at.Position.Y > -3 and J.balloons.Position.Y < -100, at.Position.Y)
+	e.hp = 90
+	Animate.foe(J, e, 2.1, 1 / 60, 99)
+	check("floaty: burst is burst", J.balloons.Position.Y < -100)
+end
+do -- standing about, a bin stays shut
+	local e, most_ = foe("gobbler", 2, 1), 0
+	for i = 1, 600 do
+		local J = {}
+		Animate.foe(J, e, 1 + i / 60, 1 / 60, i % 200 < 100 and 2 or 99)
+		most_ = math.max(most_, -J.head.LookVector.Y)
+		check("gobbler: the lid goes into the bin", J.head.LookVector.Y < 0.001)
+	end
+	check("gobbler: shut while it waits", most_ < 0.2, most_)
+end
 -- Every special move, from the first moment to after the last
 for act, more in Animate.LINGER do
 	for _, kind in { "foreman", "walker", "suds" } do
@@ -225,7 +305,7 @@ end
 for kind in Animate.GAIT do
 	local s = BIG[kind] or 1
 	local moves = D.FOES[kind].moves
-	if not moves then moves = kind == "brute" and { "charge" } or {} end
+	if not moves then moves = kind == "brute" and { "charge" } or kind == "angler" and { "cast" } or {} end
 	for _, act in moves do
 		local e, now = foe(kind, 4, s), 20
 		for _ = 1, 20 do now += 1 / 60 Animate.foe({}, e, now, 1 / 60, 99) end

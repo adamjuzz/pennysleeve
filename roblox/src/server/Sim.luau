@@ -8,7 +8,9 @@ Sim.__index = Sim
 local TAU = math.pi * 2
 local sin, cos, atan2, sqrt, abs, min, max, floor, clamp = math.sin, math.cos, math.atan2, math.sqrt, math.abs, math.min, math.max, math.floor, math.clamp
 local CELL = 7
-local ODD, LAST = {}, {} -- the zombies of levels 27 to 57: what they do each tick, and what happens when they are beaten. See "Late arrivals"
+local ODD, LAST = {}, {} -- the newer zombies: what they do each tick, and what happens when they are beaten. See "Late arrivals"
+local BORN = {} -- what happens when one of them turns up
+local LIGHT = { r = 14, tough = 0.6, quick = 1.25 } -- what the light of a lamp post does for the others
 local BLOCKS = {} -- of the street that is being played; everything that moves things sets it first
 
 function Sim.init(data)
@@ -234,8 +236,8 @@ function Sim:spawn(kind, x, z, opt)
 		e.T = table.clone(T)
 		e.T.dmg *= Data.HARD.boss
 	end
-	if kind == "washer" and not (opt and opt.mate) then
-		self:pair(e)
+	if BORN[kind] and not (opt and opt.mate) then
+		BORN[kind](self, e)
 	end
 	return e
 end
@@ -293,7 +295,7 @@ function Sim:pickKind()
 	for k, w in self.L.mix do
 		q -= w
 		if q <= 0 then
-			return k
+			return k == "lamppost" and self:lamps() > 1 and "walker" or k
 		end
 	end
 	return "walker"
@@ -393,6 +395,16 @@ function Sim:hit(e, dmg, p)
 	if (e.ice or 0) > 0 or (e.dizzy or 0) > 0 then
 		dmg *= 3
 	end
+	if e.soft then -- a shut bin takes little, an open one more than usual
+		dmg *= e.soft
+		if e.soft < 1 and (e.rang or -9) < self.t then
+			e.rang = self.t + 0.5
+			self:show("s", "clang", floor(e.x), floor(e.z))
+		end
+	end
+	if e.lit and e.lit > self.t then -- in the light of a lamp post
+		dmg *= LIGHT.tough
+	end
 	if p then
 		dmg *= p.st.atk
 		if self.rng:NextNumber() < p.st.crit then
@@ -404,6 +416,9 @@ function Sim:hit(e, dmg, p)
 		end
 	end
 	e.hp -= dmg
+	if e.fly and e.hp <= e.max * 0.5 and e.hp > 0 then
+		self:unfly(e)
+	end
 	self.numbers += 1
 	if self.numbers < 7 or double then
 		self:show("n", floor(e.x * 10) / 10, floor(e.z * 10) / 10, max(1, floor(dmg + 0.5)), double)
@@ -427,7 +442,7 @@ function Sim:kill(e, p)
 		self:perkKill(e, p)
 	end
 	for _, q in self.players do -- the album counts what the whole team clears
-		if not q.quit then
+		if not q.quit and not e.bit then
 			q.album[e.k] = (q.album[e.k] or 0) + 1
 			if e.trait then
 				q.album["elite_" .. e.trait] = (q.album["elite_" .. e.trait] or 0) + 1
@@ -2847,7 +2862,7 @@ function MOVE.puddle(self, o, dt)
 	return o.t <= 0
 end
 -- The washing line: two zombies, and a line full of laundry between them. Beat one and it falls down
-function Sim:pair(e)
+function BORN.washer(self, e)
 	if #self.foes > 130 then
 		return
 	end
@@ -2949,6 +2964,292 @@ function LAST.hush(self, e) -- she is gone, and everybody may talk again
 		self.hushed = nil
 	end
 	self:show("hushEnd")
+end
+-- ---------- Six more: a dog, a bin, a heap, an angler, balloons and a street lamp ----------
+-- How far you get from here before there is a car, a tree or the end of the street
+local function clearWay(x, z, a, len, r)
+	local sx, sz, H = sin(a), cos(a), Data.HALF - r
+	for d = 0, len, 0.5 do
+		local px, pz = x + sx * d, z + sz * d
+		if abs(px) > H or abs(pz) > H then
+			return max(0, d - 0.5)
+		end
+		for _, b in BLOCKS do
+			local dx, dz = px - b[1], pz - b[2]
+			if dx * dx + dz * dz < (b[3] + r) ^ 2 and dx * sx + dz * sz < 0 then -- on the way in, not on the way out
+				return max(0, d - 0.5)
+			end
+		end
+	end
+	return len
+end
+-- The mutt: three of them run circles around you. One at a time crouches, and jumps along the line. If it misses, it needs a moment
+local POUNCE = { far = 17, wind = 0.75, sp = 44 }
+function BORN.mutt(self, e)
+	e.pack, e.way = { t = self.t + 2 }, self.rng:NextNumber() < 0.5 and 1 or -1
+	for i = 1, #self.foes < 125 and 2 or 0 do
+		local at = { x = e.x + sin(i * 2.1) * 4, z = e.z + cos(i * 2.1) * 4 }
+		push(at, e.r)
+		local o = self:spawn("mutt", at.x, at.z, { mate = true })
+		o.pack, o.way = e.pack, e.way
+	end
+end
+function ODD.mutt(self, e, p, d, a, dt, sp, lure)
+	if stars(e, dt) then
+		return 0, e.rot
+	end
+	if e.ride then
+		e.ride -= dt
+		e.bite = 0.5
+		for _, q in self.players do
+			if not e.fed and not q.down and dist(e.x, e.z, q.x, q.z) < e.r + 1.8 then
+				e.fed = true
+				self:hurtPlayer(q, e.T.dmg * (e.punch or 1))
+			end
+		end
+		if e.ride <= 0 then
+			e.ride, e.act = nil, self:rnd(2, 4)
+			if not e.fed then
+				self:daze(e, 1.7)
+			end
+			e.fed = nil
+		end
+		return POUNCE.sp, e.rot
+	elseif e.wind then
+		e.wind -= dt
+		if dist(e.x, e.z, e.fromx, e.fromz) > 3 then -- kicked off its line
+			e.wind, e.act = nil, 1.5
+			self:daze(e, 1)
+			return 0, e.rot
+		elseif e.wind <= 0 then
+			e.wind, e.ride = nil, POUNCE.far / POUNCE.sp
+		end
+		return 0, e.rot
+	end
+	local to = atan2(p.x - e.x, p.z - e.z)
+	if lure or d > 19 then
+		return sp, a
+	end
+	e.act -= dt
+	if e.act <= 0 and self.t > e.pack.t and d < POUNCE.far - 2 then
+		e.pack.t = self.t + 1.4
+		e.wind, e.rot, e.fromx, e.fromz = POUNCE.wind, to, e.x, e.z
+		self:show("act", e.id, "pounce", POUNCE.wind)
+		self:show("warn", "line", floor(e.x * 10) / 10, floor(e.z * 10) / 10, floor(to * 100) / 100, POUNCE.far, POUNCE.wind)
+		return 0, to
+	end
+	if (abs(e.x) > Data.HALF - 4 or abs(e.z) > Data.HALF - 4) and (e.turned or -9) < self.t then -- the street ends here: the other way round
+		e.way, e.turned = -e.way, self.t + 2
+	end
+	return sp, to + e.way * (math.pi / 2 + clamp((11 - d) * 0.13, -1, 0.8))
+end
+-- The bin: hops nearer while you are far away, then stands there like any other bin. Come close and it bites; after that it hangs open for a while
+local BIN = { near = 8, still = 16, wind = 0.6, open = 2.5, bite = 9 }
+function BORN.gobbler(_, e)
+	e.soft, e.wait = 0.2, 0
+end
+function ODD.gobbler(self, e, p, d, a, dt, sp, lure)
+	if e.gape then
+		e.gape -= dt
+		e.bite = 0.3
+		if e.gape <= 0 then
+			e.gape, e.soft, e.wait = nil, 0.2, 1.5
+		end
+		return 0, e.rot
+	elseif e.wind then
+		e.wind -= dt
+		if e.wind <= 0 then
+			e.wind, e.gape, e.soft = nil, BIN.open, 1.6
+			self:show("chomp", floor(e.x * 10) / 10, floor(e.z * 10) / 10, floor(e.rot * 100) / 100, BIN.bite)
+			self:strip(e, e.x, e.z, e.rot, BIN.bite, e.T.dmg)
+		end
+		return 0, e.rot
+	end
+	e.soft = lure and 1 or 0.2 -- when it is after lemonade it forgets to stay shut
+	if lure then
+		return sp, a
+	end
+	e.bite = 0.3 -- a shut bin does not bite
+	if d < BIN.near then
+		e.wind, e.rot = BIN.wind, atan2(p.x - e.x, p.z - e.z)
+		self:show("act", e.id, "gulp", BIN.wind)
+		self:show("warn", "line", floor(e.x * 10) / 10, floor(e.z * 10) / 10, floor(e.rot * 100) / 100, BIN.bite, BIN.wind)
+		return 0, e.rot
+	end
+	e.wait -= dt
+	if e.wait > 0 then
+		return 0, e.rot
+	elseif d < BIN.still and e.wait > -0.05 then
+		e.wait = -0.1
+	elseif d < BIN.still and e.wait < -1.3 then -- hops a bit, and freezes again
+		e.wait = self:rnd(1.6, 2.6)
+	elseif d >= BIN.still then
+		e.wait = -1.4 -- the moment you are near, it stops
+	end
+	return sp, a
+end
+-- The compost heap: falls apart into three small ones. Those are quick, and do not fall apart again
+local CRUMB = nil
+function LAST.heap(self, e)
+	if e.bit then
+		return
+	end
+	self:show("split", floor(e.x), floor(e.z))
+	if not CRUMB then
+		CRUMB = table.clone(Data.FOES.heap)
+		CRUMB.dmg, CRUMB.xp, CRUMB.heavy = 6, 1, nil
+	end
+	for i = 1, #self.foes < 125 and 3 or 0 do
+		local at = { x = e.x + sin(i * 2.1) * 2.4, z = e.z + cos(i * 2.1) * 2.4 }
+		push(at, 1.4)
+		local o = self:spawn("heap", at.x, at.z, { s = 0.52, hp = 0.14 })
+		o.bit, o.T, o.rise, o.sp = true, CRUMB, 0.4, 13 * self:rnd(0.9, 1.1)
+	end
+end
+-- The angler: throws his line along the mark and pulls you in. If there is nobody on it, he is busy winding it back
+local CAST = { far = 26, wind = 0.95, reel = 2.2, pull = 13, secs = 0.4 }
+function ODD.angler(self, e, p, d, a, dt, sp, lure)
+	if (e.hold or 0) > 0 then
+		e.hold -= dt
+		if e.hold <= 0 then
+			e.soft = nil
+		end
+		return 0, e.rot
+	elseif e.wind then
+		e.wind -= dt
+		if e.wind > 0 then
+			return 0, e.rot
+		end
+		e.wind, e.act = nil, 3.4
+		local got, gd = nil, 99
+		for _, q in self.players do
+			local dx, dz = q.x - e.fromx, q.z - e.fromz
+			local on, off = dx * sin(e.rot) + dz * cos(e.rot), dx * cos(e.rot) - dz * sin(e.rot)
+			if not q.down and on > 0 and on < e.long + 1 and abs(off) < 3.6 and on < gd then
+				got, gd = q, on
+			end
+		end
+		if got and dist(e.x, e.z, e.fromx, e.fromz) < 3 then
+			e.hold = 0.8
+			self:show("act", e.id, "haul", 0.5)
+			if got.safe <= 0 then
+				self:tug(got, e)
+			end
+			self:hurtPlayer(got, e.T.dmg)
+		else
+			e.hold, e.soft = CAST.reel, 2
+			self:show("act", e.id, "reel", CAST.reel)
+			self:show("cast", e.id, floor((e.fromx + sin(e.rot) * e.long) * 10) / 10, floor((e.fromz + cos(e.rot) * e.long) * 10) / 10, CAST.reel)
+		end
+		return 0, e.rot
+	end
+	e.act -= dt
+	if e.act <= 0 and d < CAST.far - 1 and d > 5 and not lure then
+		local to = atan2(p.x - e.x, p.z - e.z)
+		e.long = clearWay(e.x, e.z, to, CAST.far, 0.6) -- not through a car
+		if e.long > d - 2 then
+			e.wind, e.rot, e.fromx, e.fromz = CAST.wind, to, e.x, e.z
+			self:show("act", e.id, "cast", CAST.wind)
+			self:show("warn", "line", floor(e.x * 10) / 10, floor(e.z * 10) / 10, floor(to * 100) / 100, floor(e.long), CAST.wind)
+			return 0, to
+		end
+		e.act = 0.6
+	end
+	return sp * (d < 14 and -0.5 or d < 20 and 0 or 1), a
+end
+-- Pulled along by the line, but never through a car or over the edge. p.put: where that ends; Main.server looks if the player got there
+function Sim:tug(p, e)
+	local a, d = atan2(e.x - p.x, e.z - p.z), dist(e.x, e.z, p.x, p.z)
+	local len = clearWay(p.x, p.z, a, clamp(d - e.r - 3, 0, CAST.pull), 1.2)
+	self:show("cast", e.id, floor(p.x * 10) / 10, floor(p.z * 10) / 10, CAST.secs, p.id)
+	if len > 0.5 then
+		local x, z = p.x + sin(a) * len, p.z + cos(a) * len
+		p.tug, p.put = { x = x, z = z, t = CAST.secs }, nil
+		self:show("tug", p.id, floor(x * 10) / 10, floor(z * 10) / 10, CAST.secs)
+	end
+end
+function Sim:tugStep(p, dt)
+	local q = p.tug
+	if p.down or (p.dash or 0) > 0 then -- gets loose
+		p.tug = nil
+		return
+	end
+	local u = min(1, dt / max(q.t, dt))
+	p.x += (q.x - p.x) * u
+	p.z += (q.z - p.z) * u
+	q.t -= dt
+	if q.t <= 0.001 then
+		p.tug, p.put = nil, q
+	end
+end
+-- The balloon zombie: hangs above everything and lets water balloons fall. Half hurt, the balloons burst and it comes down
+local WET = { r = 5, t = 1.25 }
+function BORN.floaty(_, e)
+	e.fly = true
+end
+function Sim:unfly(e)
+	e.fly, e.act = nil, 9
+	push(e, e.r)
+	self:show("unfly", floor(e.x), floor(e.z))
+	self:daze(e, 2.8)
+end
+function ODD.floaty(self, e, p, d, a, dt, sp, lure)
+	if stars(e, dt) then
+		return 0, e.rot
+	elseif not e.fly then
+		return sp * 0.75, a -- crawls
+	end
+	e.bite = 0.3 -- up there it cannot reach you
+	e.act -= dt
+	if e.act <= 0 and d < 22 and not lure then
+		e.act = 3 + self:rnd(0, 0.8)
+		local go = (p.going or 0) > 3 and 6 or 0
+		local o = { x = p.x + sin(p.way or 0) * go, z = p.z + cos(p.way or 0) * go }
+		push(o, 1)
+		self:show("act", e.id, "toss", 0.6)
+		self:show("wet", e.id, floor(o.x), floor(o.z), WET.t)
+		self:warn("circle", o.x, o.z, WET.r, 0, WET.t, function()
+			self:show("soak", floor(o.x), floor(o.z), WET.r)
+			for _, q in self.players do
+				if not q.down and dist(o.x, o.z, q.x, q.z) < WET.r then
+					q.slow = max(q.slow or 0, 0.8)
+					self:hurtPlayer(q, e.T.dmg)
+				end
+			end
+		end)
+	end
+	return sp * (d < 7 and -0.5 or d < 10 and 0 or 1), a
+end
+function LAST.floaty(self, e)
+	if e.fly then
+		self:show("unfly", floor(e.x), floor(e.z))
+	end
+end
+-- The street lamp: whoever walks in its light is tougher and quicker. Two lamps are not brighter than one
+function Sim:lamps()
+	local n = 0
+	for _, e in self.foes do
+		n += e.k == "lamppost" and not e.dead and 1 or 0
+	end
+	return n
+end
+function ODD.lamppost(self, e, _, _, a, dt, sp)
+	e.act -= dt
+	if e.act <= 0 then
+		e.act = 0.2
+		for _, q in self:within(e.x, e.z, LIGHT.r) do
+			if q.k ~= "lamppost" and not q.T.boss then
+				q.lit = self.t + 0.3
+			end
+		end
+	end
+	return sp, a
+end
+function LAST.lamppost(self, e)
+	for _, q in self.foes do -- dark at once. In the light of another one it is back a moment later
+		q.lit = nil
+	end
+	self:show("dark", floor(e.x), floor(e.z))
 end
 function Sim:mustStand(p) -- is this player in a quiet circle right now?
 	local h = self.hushed
@@ -3199,6 +3500,13 @@ function Sim:foeStep(e, dt)
 			e.glued = nil
 		end
 	end
+	if e.lit then
+		if e.lit > self.t then
+			sp *= LIGHT.quick
+		else
+			e.lit = nil
+		end
+	end
 	if e.hype then -- a coach is shouting at them
 		e.hype -= dt
 		sp *= 1.3
@@ -3399,8 +3707,13 @@ function Sim:foeStep(e, dt)
 			self:hurtPlayer(p, e.T.dmg * (e.elite and 1.5 or 1) * (e.punch or 1) * (e.T.boss and 1 or Data.HARD.bite))
 		end
 	end
+	if e.fly then -- over the cars and over the others
+		local H = Data.HALF - e.r
+		e.x, e.z = clamp(e.x, -H, H), clamp(e.z, -H, H)
+		return
+	end
 	for _, q in self:within(e.x, e.z, e.r) do -- keep some room between them
-		if q ~= e and not e.T.boss and not e.under then
+		if q ~= e and not e.T.boss and not e.under and not q.fly then
 			local dx, dz = e.x - q.x, e.z - q.z
 			local m = sqrt(dx * dx + dz * dz)
 			local over = e.r + q.r - m
@@ -3792,6 +4105,9 @@ function Sim:step(dt)
 			self:count(p, "walk", sqrt(mx * mx + mz * mz) / 3)
 		end
 		self:perkStep(p, dt, going)
+		if p.tug then
+			self:tugStep(p, dt)
+		end
 		p.px, p.pz = p.x, p.z
 		self:feet(p, sqrt(mx * mx + mz * mz) / dt, dt)
 		self:campStep(p, dt)

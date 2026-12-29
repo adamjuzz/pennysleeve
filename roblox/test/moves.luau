@@ -18,8 +18,8 @@ assert(F.use(SH.Meshes).load(need))
 local COLS, view = tonumber(process.args[3]) or 10, process.args[4] or "side"
 local gap, deep = 8, 8.5 -- every row has its own floor, one above the other
 local LEN = { idle = 6.2, walk = 0.6, stop = 0.7, corner = 1, claw = 0.8, rise = 0.75, hit = 0.55, kicked = 0.6, dance = 1.7, go = 0.5, jump = 0.8 }
-local ACT = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, fuse = 0.75, spit = 0.5, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, shout = 0.7, toss = 0.6, leap = 0.95, arms = 0.8, heal = 0.7, scratch = 0.9, floor = 1, crowd = 0.9, deliver = 0.7, trolley = 1, dizzy = 1.8, hush = 2.5, hands = 0.7, chime = 0.9, gong = 0.9, yarn = 0.8, stitch = 0.7, cage = 1, bubbles = 0.8, spin = 0.8, socks = 0.7, anchor = 0.8, cannons = 1.1, tide = 1.4, swarm = 0.8, comb = 1, zap = 0.9, decree = 1.9, stamps = 0.8, medals = 0.8 }
-local BIG = { brute = 1.2 }
+local ACT = { charge = 0.9, girders = 1.2, tyres = 0.7, burst = 0.8, fuse = 0.75, spit = 0.5, snowballs = 0.8, spikes = 0.7, juggle = 0.8, vanish = 0.45, hat = 0.9, shout = 0.7, toss = 0.6, leap = 0.95, arms = 0.8, heal = 0.7, scratch = 0.9, floor = 1, crowd = 0.9, deliver = 0.7, trolley = 1, dizzy = 1.8, hush = 2.5, hands = 0.7, chime = 0.9, gong = 0.9, yarn = 0.8, stitch = 0.7, cage = 1, bubbles = 0.8, spin = 0.8, socks = 0.7, anchor = 0.8, cannons = 1.1, tide = 1.4, swarm = 0.8, comb = 1, zap = 0.9, decree = 1.9, stamps = 0.8, medals = 0.8, pounce = 0.75, gulp = 0.6, cast = 0.95, reel = 2.2, haul = 0.5 }
+local BIG = { brute = 1.2, heap = 1.2 }
 for k, T in D.FOES do if T.boss then BIG[k] = 1.45 end end
 for _, r in rows do
 	if (BIG[split(r)] or 1) > 1.3 then gap, deep = 10, 13.5 end
@@ -32,7 +32,7 @@ for ri, r in rows do
 	local len = act and act + math.min(1.6, Animate.LINGER[move]) + 0.15 or fall and (big and 1.7 or 0.78) or LEN[move]
 	local sp = D.FOES[kind] and D.FOES[kind].sp or 18
 	local start = move == "rise" and 0 or 1.2 -- time to get going first
-	local e = { m = m, kind = kind, id = id, phase = id * 1.7, born = move == "rise" and 0 or -9, v = 0, gone = 0, bank = 0, x = 0, z = 0, rot = 0, a = 0 }
+	local e = { m = m, kind = kind, id = id, phase = id * 1.7, hp = move == "dizzy" and 40 or 100, born = move == "rise" and 0 or -9, v = 0, gone = 0, bank = 0, x = 0, z = 0, rot = 0, a = 0 }
 	local now, c, d = 0, 0, nil
 	while c < COLS do
 		local dt = 1 / 60

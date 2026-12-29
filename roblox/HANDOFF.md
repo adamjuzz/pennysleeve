@@ -43,7 +43,7 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, and 20
 | The TikTok about menu sounds | Hover, press, open, close, set, good and bad; one at a time; follows the Sound switch | `src/client/Taps.luau`, `test/taps.luau` |
 
 **Last test results**
-- All 44 test parts listed in section 6 pass with lune 0.11.0.
+- All 45 test parts listed in section 6 pass with lune 0.11.0.
 - Standing still: 0 wins in 57 runs (levels 1 to 8 and 20 to 22), most over in 15 to 35 seconds.
 - An earlier, wider check: standing still *with* upgrades won 11 of 180 runs, mostly on levels 39 and 56. Never upgrading won 1 of 177.
 - A bot that moves and upgrades clears levels 1 to 60 in 1 to 4 tries each.
@@ -91,7 +91,7 @@ Needs `rojo` (7.5.1) and `lune` (0.11.0, no other); models also need `node` and 
 ```sh
 cd roblox
 ./build.sh
-lune run test/server 1     # also 2 to 28 and 26s; 8 also as "8 no" and "8 fail"; 11 as "11 1" to "11 6"
+lune run test/server 1     # also 2 to 28, 30 and 26s; 8 also as "8 no" and "8 fail"; 11 as "11 1" to "11 6"
 lune run test/smoke        # must say: errors 0
 lune run test/guide        # the first run of a new player
 lune run test/taps         # menu sounds. Also: music, words, anim, collect

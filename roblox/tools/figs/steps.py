@@ -9,7 +9,7 @@ def make():
     f.joints = {'body': (None, A([0, 0, 0]))}
     rail = lambda y: 0.47 - 0.012 * y
     for g in (1, -1):
-        f.hard('body', lambda D, g=g: beam([g * rail(0), 0.1, 0], [g * rail(HIGH), HIGH, 0], 0.12, 0.17, D), paint(WOOD, (rgb(WOOD) * 0.72, low(0.2, 0.9))))
+        f.hard('body', lambda D, g=g: beam([g * rail(0), 0.1, 0], [g * rail(HIGH), HIGH - 0.06, 0], 0.12, 0.17, D), paint(WOOD, (rgb(WOOD) * 0.72, low(0.2, 0.9))))
         f.box('body', [g * rail(0.1), 0.12, 0], [0.18, 0.24, 0.23], RED)
         f.box('body', [g * rail(6.06), 6.1, 0], [0.16, 0.2, 0.21], RED)
     for i in range(12):

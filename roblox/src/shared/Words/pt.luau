@@ -1091,4 +1091,17 @@ return {
 	["New buddy at level {1}: {2}"] = "Novo amigo no nível {1}: {2}",
 	-- Standing still
 	["Keep moving! If you stand still, they throw tyres at you"] = "Não pare! Se ficar parado, eles jogam pneus em você",
+	-- A dog, a bin, a heap, an angler, balloons and a lamp post
+	["Mutt"] = "Vira-lata",
+	["Bin Gobbler"] = "Lixeira comilona",
+	["Compost Heap"] = "Monte de adubo",
+	["Angler"] = "Pescador",
+	["Floaty"] = "Flutuante",
+	["Lamp Post"] = "Poste de luz",
+	["A mutt crouches before it jumps. Step off the line, then hit it while it sees stars"] = "O vira-lata se abaixa antes de pular. Saia da linha e acerte enquanto ele vê estrelas",
+	["That bin bites! Hits do little while the lid is shut. Wait until it opens"] = "Essa lixeira morde! Com a tampa fechada, os golpes quase não machucam. Espere ela abrir",
+	["A compost heap falls apart into three small quick ones"] = "Um monte de adubo se desfaz em três pequenos e rápidos",
+	["The angler pulls you in with his line. Step off the mark, then hit him while he winds it back"] = "O pescador puxa você com a linha. Saia da marca e acerte enquanto ele a recolhe",
+	["Hit the balloon zombie until the balloons burst. Then it lies dazed on the street"] = "Acerte o zumbi dos balões até eles estourarem. Aí ele fica tonto no chão",
+	["Zombies in the light of a lamp post are tougher and faster. Beat the lamp post first"] = "Zumbis na luz de um poste ficam mais fortes e rápidos. Derrote o poste primeiro",
 }
