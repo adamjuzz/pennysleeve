@@ -83,7 +83,7 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, 31 kin
 3. **Owner:** try it with two players, and check that coins and level are saved.
 4. **Owner:** upload the files in `audio/` and paste their numbers into `Audio`. All ids are still 0, so built-in sounds play. Songs first.
 5. **Owner:** make the nine shop items and paste their numbers into `Store`. Without a number they are hidden from players.
-6. **Owner:** fill in the Roblox questionnaire, add an icon and pictures, then go public.
+6. **Owner:** fill in the Roblox questionnaire, upload the icon and pictures from `store/` (see `PUBLISH.md`), then go public.
 7. **Developer:** fix what the real play shows, then tune levels 1 to 3 in `Data.HARD`.
 8. **Developer:** after a few days, look at Funnels in the Creator Dashboard and fix the biggest drop first.
 

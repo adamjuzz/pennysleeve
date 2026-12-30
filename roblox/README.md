@@ -49,6 +49,7 @@ The code writes English. `src/shared/Words/init.luau` turns it into Spanish, Bra
 
 - **Zombies, monsters and bosses:** each is a file of its own, `tools/figs/NAME.py`, with a body, joints and things of its own. The kit is `tools/figure.py` (`tools/blender_people.py` holds the shapes under it). `python3 tools/figure.py NAME` makes it, `python3 tools/figure.py --look OUT.png NAME NAME` draws it from the front, the back, the side and small as in the game. A new one needs `make()`, an entry in `Data.FOES` and `Data.KINDS`, a `GAIT`, a simple version in `Models.luau`, and its name in the list in `Main.client.luau`.
 - **Everything else with joints:** `tools/rigs.js` (birds, mower, robot, boombox, nail gun). After a change run `node tools/export-models.js`, `python3 tools/blender-models.py` and `./build.sh`.
+- **Icon and store pictures:** `python3 tools/store_art.py icon horde bosses moving things friends` draws `store/` from the game's own models. `FAST=1` and `OUT=folder` make quick, rough ones. The letters are Fredoka One (free licence in `tools/font`).
 - `python3 tools/blender-scene.py IN.json OUT.png` draws what `test/moves`, `test/gallery` or `test/play` wrote.
 - `src/client/Animate.luau` holds every movement. `GAIT` at the top sets how each zombie walks.
 - `lune run test/moves OUT.json walker:walk,foreman:charge 10 side` draws moves as strips of frames (10 columns; side, front or game).

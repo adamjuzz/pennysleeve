@@ -46,7 +46,9 @@ The songs and sounds in the `audio` folder were made for this game, so they are 
 
 ## 6. Before you make it public
 - Fill in the questionnaire: cartoon fighting, no blood, and "yes" to paid items that change a random reward (Street VIP doubles spins and keys).
-- Use your own icon and pictures. Do not use names or characters from other games.
+- **Icon:** Creator Dashboard > your game > upload `store/icon.png`.
+- **Pictures:** same place, under thumbnails. Upload in this order: `store/horde.png`, `bosses.png`, `moving.png`, `things.png`, `friends.png`.
+  Roblox checks every picture first; that can take a while. `store/plain` has the same pictures without words.
 - Switch the game to public.
 
 ## 7. Afterwards: where do players stop?
