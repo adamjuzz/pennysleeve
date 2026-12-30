@@ -1091,6 +1091,7 @@ return {
 	["New buddy at level {1}: {2}"] = "Novo amigo no nível {1}: {2}",
 	-- Standing still
 	["Keep moving! If you stand still, they throw tyres at you"] = "Não pare! Se ficar parado, eles jogam pneus em você",
+	["Go somewhere else! Stay in one place and tyres rain down on it"] = "Vá para outro lugar! Se ficar no mesmo canto, chovem pneus nele",
 	-- A dog, a bin, a heap, an angler, balloons and a lamp post
 	["Mutt"] = "Vira-lata",
 	["Bin Gobbler"] = "Lixeira comilona",

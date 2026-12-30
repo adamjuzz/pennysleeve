@@ -13,8 +13,11 @@ local from, to, n = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or
 -- LAZY=still never moves, never takes a bag and uses no move. LAZY=noups plays as usual but never takes a bag.
 -- LAZY=stand never moves, but the bags land on it, and it uses its move. LAZY=corner is still, in a corner of the street.
 -- LAZY=jiggle is still, but wiggles on the spot. LAZY=job walks to the place of the level and stays there for ever.
+-- LAZY=bags only walks to the bags, and stands still in between. LAZY=hop takes a few steps to and fro. LAZY=round walks the same small circle.
+-- These three take the bags they walk over and use their move, as somebody does who hardly looks at the screen
 -- These play every level TRIES times (3) and do not grow from it. HELP=5: with the help you get after so many losses
 local lazy, tries_, helped = process.env.LAZY, tonumber(process.env.TRIES) or 3, tonumber(process.env.HELP) or 0
+local HALF = { bags = true, hop = true, round = true }
 local stuck = lazy ~= nil and lazy ~= "noups"
 -- TUNE="grow=2 top=18" tries other numbers from Data.HARD
 for k, v in (process.env.TUNE or ""):gmatch("(%w+)=([%d.]+)") do Data.HARD[k] = tonumber(v) end
@@ -75,6 +78,11 @@ local function steer(s, p, slow)
 	end
 	for _, o in s.props do
 		if o.dmg and not o.owner then local dx, dz = p.x - o.x, p.z - o.z local d = math.sqrt(dx * dx + dz * dz) + 0.1 if d < 11 then ax += -o.dz * 2 az += o.dx * 2 end end
+	end
+	for _, c in s.circles or {} do -- tyres are coming down here
+		local dx, dz = p.x - c.x, p.z - c.z
+		local d = math.sqrt(dx * dx + dz * dz) + 0.1
+		if s.t < c.t and d < c.r + 1.5 then ax += dx / d * 3 az += dz / d * 3 end
 	end
 	local tx, tz
 	if p.bags and lazy ~= "noups" then
@@ -161,6 +169,15 @@ for lv = from, to do
 						local dx, dz = s.job.x + 5 - p.x, s.job.z - p.z
 						local m = math.sqrt(dx * dx + dz * dz)
 						d = m > 2 and { dx / m, dz / m } or { 0, 0 }
+					elseif HALF[lazy] then
+						local tx, tz
+						if p.bags then local b = p.bags.list[1] tx, tz = b.x, b.z end
+						p.homeX, p.homeZ = p.homeX or p.x, p.homeZ or p.z
+						if not tx and lazy == "hop" then tx, tz = p.homeX + (math.floor(s.t / 2) % 2 * 12 - 6), p.homeZ end
+						if not tx and lazy == "round" then tx, tz = p.homeX + math.sin(s.t * 1.2) * 12, p.homeZ + math.cos(s.t * 1.2) * 12 end
+						local dx, dz = (tx or p.x) - p.x, (tz or p.z) - p.z
+						local m = math.sqrt(dx * dx + dz * dz)
+						d = m > 1.5 and not s:mustStand(p) and { dx / m, dz / m } or { 0, 0 }
 					elseif stuck then d = { 0, 0 } end
 					if lazy == "noups" and p.bags then for _, b in p.bags.list do b.land = 9 end end -- or it would step on one by accident
 					if lazy == "stand" and p.bags then
@@ -175,12 +192,14 @@ for lv = from, to do
 				end
 				local c = 0
 				if s.grid then c = #s:within(p.x, p.z, 8) end
-				if c >= 5 and (not stuck or lazy == "stand") then s:kick(id) end
+				if c >= 5 and (not stuck or lazy == "stand" or HALF[lazy]) then s:kick(id) end
 			end
 			local t0 = os.clock()
 			s:step(0.05)
 			worst = math.max(worst, os.clock() - t0)
 			for _, f in s.fx do if f[1] == "favEnd" then favN += 1 favW += f[2] and 1 or 0 end end
+			s.circles = s.circles or {}
+			for _, f in s.fx do if f[1] == "camp" then table.insert(s.circles, { x = f[2], z = f[3], r = f[5], t = s.t + f[4] }) end end
 			for _, p in s.players do p.out = {} end
 			s.fx = {}
 			peak = math.max(peak, #s:snapshot())

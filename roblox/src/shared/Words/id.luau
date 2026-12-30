@@ -1091,6 +1091,7 @@ return {
 	["New buddy at level {1}: {2}"] = "Teman baru di level {1}: {2}",
 	-- Standing still
 	["Keep moving! If you stand still, they throw tyres at you"] = "Terus bergerak! Kalau diam, mereka melempar ban ke arahmu",
+	["Go somewhere else! Stay in one place and tyres rain down on it"] = "Pindah ke tempat lain! Kalau di satu tempat terus, ban akan berjatuhan di sana",
 	-- A dog, a bin, a heap, an angler, balloons and a lamp post
 	["Mutt"] = "Anjing Buduk",
 	["Bin Gobbler"] = "Tong Pelahap",

@@ -264,7 +264,7 @@ function Sim:elite(x, z)
 end
 
 -- A spot away from every player, inside the street
-function Sim:spot(near, far)
+function Sim:spot(near, far, ahead)
 	local list = {}
 	for _, p in self.players do
 		if not p.down then
@@ -275,6 +275,9 @@ function Sim:spot(near, far)
 	local H = Data.HALF - 4
 	for _ = 1, 12 do
 		local a, d = self:rnd(0, TAU), self:rnd(near, far)
+		if ahead and p.goX and p.goX ^ 2 + p.goZ ^ 2 > 60 then -- this one is where you are going
+			a = atan2(p.goX, p.goZ) + self:rnd(-0.8, 0.8)
+		end
 		local x, z = p.x + sin(a) * d, p.z + cos(a) * d
 		if abs(x) < H and abs(z) < H then
 			local _, m = self:nearestPlayer(x, z)
@@ -3778,6 +3781,12 @@ function Sim:foeStep(e, dt)
 		e.rot += dt * 7
 	elseif p and fast < 26 then
 		local a = atan2(p.x - e.x, p.z - e.z)
+		if not e.T.boss and not lure and not e.thief and not ODD[e.k] and e.k ~= "spitter" then
+			local x, z = self:ahead(e, p, d)
+			if x then
+				a = atan2(x - e.x, z - e.z)
+			end
+		end
 		if not e.T.boss and d > 9 and not e.trait then -- spread out on the way, runners the most
 			a += e.side * (e.k == "runner" and 0.95 or 0.6) * min(1, (d - 9) / 20)
 		end
@@ -4222,7 +4231,7 @@ function Sim:director(dt)
 	if #self.foes < want and self.spawnT <= 0 then
 		self.spawnT = 0.09 / self:crowd()
 		for _ = 1, #self.foes < want * 0.5 and 2 or 1 do
-			local x, z = self:spot(34, 56)
+			local x, z = self:spot(34, 56, self:rnd(0, 1) < Data.HARD.front * (1 - self:soft()))
 			self:spawn(self:pickKind(), x, z)
 		end
 	end
@@ -4364,7 +4373,7 @@ function Sim:step(dt)
 		if p.down then -- a friend standing next to you gets you back up
 			local help = false
 			for _, q in self.players do
-				if not q.down and not p.quit and (q.still or 0) < Data.HARD.long and dist(p.x, p.z, q.x, q.z) < 7 then -- a whole team that never moves cannot keep itself up
+				if not q.down and not p.quit and (q.idle or 0) < Data.HARD.long and dist(p.x, p.z, q.x, q.z) < 7 then -- a whole team that never moves cannot keep itself up
 					help = true
 				end
 			end

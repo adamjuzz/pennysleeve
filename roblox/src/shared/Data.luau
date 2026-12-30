@@ -316,13 +316,13 @@ Data.FOES = {
 -- rest: seconds before the next bump can hurt you (0.35 when it is not there). calm, grow: see Data.HARD and Data.hpScale
 -- mix: how often each zombie turns up. alive: how many can be on the street at once
 Data.LEVELS = {
-	{ goal = "survive", need = 60, alive = 42, hp = 1, dmg = 0.5, rest = 2, calm = 5, grow = 1.3, mix = { walker = 1 } },
-	{ goal = "kills", need = 190, alive = 40, hp = 1, dmg = 1, rest = 1.5, mix = { walker = 4, runner = 1 } },
-	{ goal = "survive", need = 80, alive = 38, hp = 1.05, dmg = 0.75, rest = 1, mix = { walker = 3, runner = 2 } },
-	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 1, rest = 0.8, mix = { walker = 4, runner = 1, spitter = 0.4 } },
-	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, rest = 0.7, mix = { walker = 3, runner = 1.5 } },
+	{ goal = "survive", need = 60, alive = 42, hp = 1, dmg = 0.5, rest = 2, calm = 5, grow = 0.9, mix = { walker = 1 } },
+	{ goal = "kills", need = 190, alive = 40, hp = 1, dmg = 1, rest = 1.5, calm = 6, grow = 0.7, mix = { walker = 4, runner = 1 } },
+	{ goal = "survive", need = 80, alive = 38, hp = 1.05, dmg = 0.75, rest = 1, calm = 6, grow = 0.7, mix = { walker = 3, runner = 2 } },
+	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 1, rest = 0.8, calm = 6, grow = 0.75, mix = { walker = 4, runner = 1, spitter = 0.4 } },
+	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, rest = 0.7, calm = 5, grow = 0.8, mix = { walker = 3, runner = 1.5 } },
 	{ goal = "kills", need = 420, alive = 48, hp = 1.25, dmg = 1.1, mix = { walker = 4, runner = 2, bomber = 0.6 } },
-	{ goal = "survive", need = 100, alive = 49, hp = 1.35, dmg = 1.1, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4, lid = 0.4 } },
+	{ goal = "survive", need = 100, alive = 49, hp = 1.35, dmg = 1, rest = 0.5, calm = 6, grow = 0.7, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4, lid = 0.4 } },
 	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6, lid = 0.4, gran = 0.5 } },
 	{ goal = "kills", need = 560, alive = 60, hp = 1.55, dmg = 1.25, mix = { walker = 5, runner = 3, spitter = 0.4, brute = 0.4, mole = 0.5 } },
 	{ goal = "boss", boss = "tyreking", at = 60, bossHp = 6500, alive = 56, hp = 1.65, dmg = 1.3, mix = { walker = 4, runner = 2, bomber = 0.5, gran = 0.4 } },
@@ -610,16 +610,19 @@ function Data.moveScale(t) -- special moves and what the neighbours throw grow t
 end
 -- What makes a run hard. See Camp.luau
 Data.HARD = {
-	grow = 6, grow2 = 6, night = 1.5, night2 = 0.3, -- see hpScale
-	calm = 6, boil = 1.4, top = 27, -- a zombie is patient for `calm` seconds, then it walks `boil` faster every second, up to `top`
-	boss = 2.1, pause = 0.8, -- how much harder bosses hit than the numbers in Data.FOES, and how long they rest between two moves
-	meal = 0.25, lunch = 0.3, -- how much a hot meal heals, and how often there is one in a crate
+	grow = 9, grow2 = 9, night = 1.5, night2 = 0.3, -- see hpScale
+	calm = 4, boil = 2, top = 30, -- a zombie is patient for `calm` seconds, then it walks `boil` faster every second, up to `top`
+	boss = 2.5, pause = 0.8, -- how much harder bosses hit than the numbers in Data.FOES, and how long they rest between two moves
+	meal = 0.2, lunch = 0.3, -- how much a hot meal heals, and how often there is one in a crate
 	worst = 0.45, -- the most of your health one hit can take
-	bite = 2.6, -- how hard a bump hurts; what bosses do and what they throw is not in this
+	bite = 3.2, -- how hard a bump hurts; what bosses do and what they throw is not in this
 	stand = 10, -- the most health the lemonade stand can lose in a second
 	bag = 0.35, soon = 0.3, -- every thing out of a bag also makes all your weapons this much stronger, the first six by `soon` more
 	spot = 7, wait = 3, again = 2.5, forget = 5, -- staying within `spot` for `wait` seconds is standing still; then one every `again` seconds
-	long = 11, dull = 1.5, gang = 40, -- after `long` seconds on one spot new zombies are `dull` tougher for every second, at most `gang` times
+	area = 28, around = 16, stay = 8, load = 6.5, loads = 7, -- staying in one part of the street (`area` wide to each side, `around` at the lemonade stand) for `stay` seconds: up to `loads` + 1 tyres at once, circles of `load`
+	lead = 1.1, front = 0.45, -- how many seconds some zombies look ahead to cut you off, and how many of the new ones come from where you are going
+	extra = 4, -- moving around in one part of the street may last so much longer than standing
+	long = 11, dull = 1.5, gang = 40, -- after `long` seconds in one place new zombies are `dull` tougher for every second, at most `gang` times
 	fall = 1.3, wide = 5.5, -- how long the circle warns you, and how big it is
 	first = 0.08, more = 0.05, most = 0.34, one = 0.3, learn = 5, -- the share of your health a tyre takes. `one`: how much of that on level 1; all of it from level 1 + `learn` on
 }

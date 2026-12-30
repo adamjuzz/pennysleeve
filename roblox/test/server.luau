@@ -377,7 +377,7 @@ local same = true for lv = 6, 60 do same = same and D.LEVELS[lv].goal ~= D.LEVEL
 do local s, p = fresh(3, true) go(s, 1) check("a lantern to light", s.job and s.job.k == "lantern" and s:aim() ~= nil) go(s, 3) check("not from far away", s.done == 0 and s.job.on == 0) go(s, 60, function() if s.job then p.x, p.z = s.job.x, s.job.z end end) check("three lanterns win the level", s.over and s.won and s.done == 3 and count(s, "lit") == 3, s.done) end
 do local s, p = fresh(9, true) go(s, 0.2) local z = s.job.z p.x, p.z = 60, 60 go(s, 2) check("the van waits for you", s.job.z == z and s.job.a == 0) go(s, 70, function() p.x, p.z = 8, s.job.z end) check("and gets there with you", s.over and s.won and math.abs(s.job.z + z) < 1, s.done) end
 do local s, p = fresh(7, true) p.x, p.z = 70, 70 go(s, 0.2) for i = 1, 24 do s:spawn("walker", math.sin(i) * 9, math.cos(i) * 9).rise = 0 end go(s, 10) local hp = s.job.hp check("they bite the stand", hp < s.job.max * 0.85 and hp > s.job.max * 0.5, hp / s.job.max) go(s, 55) check("nobody there: it breaks", s.over and not s.won) end
-do local s = fresh(7, true) go(s, 75) check("kept safe: won", s.over and s.won) end
+do local s = fresh(7, true) s.campStep = function() end go(s, 75) check("kept safe: won", s.over and s.won) end
 do local s = fresh(6) go(s, 3) local e = s.foes[1] check("small fry", s.twist == "tiny" and e.s < 0.8 and e.punch < 1) check("the shared level stays as it was", D.LEVELS[19].mix.bomber < 1 and Rules.new(19, 1).L.mix ~= D.LEVELS[19].mix) end
 for _, k in D.TRAIT_ORDER do local s, p = fresh(12, true) local e repeat s.lastTrait = nil if e then e.dead = true end e = s:elite(9, 0) until e.trait == k e.rise = 0 e.trick = 0.1 e.max, e.hp = 1e6, 1e6 if e.bub then e.bub = 40 end s.fx = {} local n = #s.foes s:gridUp()
 	if k == "bubble" then s:hit(e, 30, p) local kept = e.hp == 1e6 s:hit(e, 30, p) s:hit(e, 30, p) check("the bubble takes the first hits", kept and e.bub == nil and e.hp < 1e6 and count(s, "bubble") == 1)
@@ -791,14 +791,26 @@ do
 	local a, b = alone(1, 1) local first go(a, 8, function() if not first and b.hp < b.max then first = (b.max - b.hp) / b.max end end) check("softer on the first level", first and first < took[1] / p.max * 0.5, first)
 end
 do
-	local s, p = alone(10, 1) go(s, 20, function(fx) if camps(fx) > 0 then p.x += 8 end end) check("a few steps away and it misses", p.hp == p.max and (p.campN or 0) > 0)
-	s, p = alone(10, 1) local n = 0 go(s, 20, function(fx) p.x += 0.4 if p.x > 40 then p.x = -40 end n += camps(fx) end) check("who walks is left alone", n == 0)
+	local s, p = alone(10, 1) go(s, 20, function(fx) if camps(fx) > 0 then p.x += 15 end end) check("a few steps away and it misses", p.hp == p.max and (p.campN or 0) > 0)
+	s, p = alone(10, 1) local n, way = 0, 1 go(s, 20, function(fx) p.x += way if math.abs(p.x) > 40 then way = -way end n += camps(fx) end) check("who walks is left alone", n == 0, n)
 	s, p = alone(10, 1) n = 0 go(s, 12, function(fx) p.x = math.floor(s.t * 4) % 2 * 3 n += camps(fx) end) check("wiggling is standing still", n >= 3, n)
+end
+-- moving a little is no way out either: one part of the street gets a whole load
+do
+	local function part(how, secs) local s, p = alone(10, 1) local one, all, most = 0, 0, 0 go(s, secs, function(fx) p.hp = p.max how(s, p) local c = 0 for _, f in fx do if f[1] == "camp" then if f[7] then c += 1 else one += 1 end end end if c > 0 then all += 1 most = math.max(most, c) end end) return one, all, most, s, p end
+	local one, all, most, s = part(function(s, p) p.x = math.sin(s.t * 1.5) * 11 end, 30) check("to and fro: loads of tyres", one == 0 and all >= 6 and most == H.loads + 1, all) check("and a tougher crowd", s:bored() > 5, s:bored())
+	one, all = part(function(s, p) p.x, p.z = math.sin(s.t * 1.5) * 12, math.cos(s.t * 1.5) * 12 end, 30) check("round and round: the same", one == 0 and all >= 6, all)
+	one, all, most, s = part(function(s, p) p.x, p.z = math.sin(s.t * 0.4) * 45, math.cos(s.t * 0.4) * 45 end, 30) check("through the whole street: nothing", one == 0 and all == 0 and s:bored() == 1, all)
+	local s, p = alone(10, 1) local was, least, hits = nil, 1e9, 0 go(s, 18, function() p.x = math.sin(s.t * 1.5) * 11 if was and p.hp < was then hits += 1 least = math.min(least, p.hp / p.max) end was = p.hp end) check("a load hits you once, not eight times", hits >= 1 and hits <= 4 and least > 0.2, `{hits} {least}`)
+	-- zombies cut you off
+	s, p = alone(10, 1) go(s, 2, function() p.x += 1 end) local e = s:spawn("walker", p.x, 40) e.id = 3 local x = s:ahead(e, p, 28) check("some go to where you will be", x and x > p.x + 15 and x < p.x + 25, x) e.id = 4 check("the others come straight", s:ahead(e, p, 28) == nil)
+	local front = 0 for _ = 1, 200 do local x = s:spot(34, 56, true) front += x > p.x and 1 or 0 end check("and new ones can come from the front", front > 150, front)
 end
 -- where the game asks you to stay
 do
-	local s, p = game(3, 2) local n, lit = 0, 0 go(s, 60, function(fx) p.hp = p.max if s.job then p.x, p.z = s.job.x + 4, s.job.z end n += camps(fx) end) check("nobody throws at a lantern", n == 0 and s.done >= 2, s.done)
-	s, p = game(7, 2) n = 0 go(s, 25, function(fx) p.hp = p.max p.x, p.z = 6, 0 n += camps(fx) end) check("nor at the lemonade stand", n == 0 and s.job.k == "stand") check("but the crowd gets tougher there", s:bored() > 2, s:bored()) p.x = 14 go(s, 0.1) check("until you take a few steps", s:bored() == 1)
+	local s, p = game(3, 2) local n, lit = 0, 0 go(s, 60, function(fx) p.hp = p.max if s.job then p.x, p.z = s.job.x + math.sin(s.t * 1.5) * 8, s.job.z + math.cos(s.t * 1.5) * 8 end n += camps(fx) end) check("who walks around a lantern is left alone", n == 0 and s.done >= 2, n)
+	s, p = game(3, 2) n = 0 go(s, 30, function(fx) p.hp = p.max if s.job then p.x, p.z = s.job.x + 4, s.job.z end n += camps(fx) end) check("who stands at it is not", n >= 3, n)
+	s, p = game(7, 2) n = 0 go(s, 25, function(fx) p.hp = p.max p.x, p.z = 6, 0 n += camps(fx) end) check("nor is anybody safe at the lemonade stand", n >= 8 and s.job.k == "stand", n) check("but the crowd gets tougher there", s:bored() > 2, s:bored()) p.x = -14 go(s, 0.1) check("until you walk to the other side", s:bored() == 1, s:bored())
 	s, p = alone(20, 2) n = 0 s.hushed = { e = { T = { dmg = 1 } }, x = 0, z = 12, from = -9, to = 1e9, fined = {} } go(s, 10, function(fx) n += camps(fx) end) check("nor when the librarian said shh", n == 0)
 	s, p = alone(10, 2) n = 0 s.fav = { k = "lamp", x = 0, z = 12 } go(s, 10, function(fx) n += camps(fx) end) check("nor under the broken lamp", n == 0)
 	s, p = game(7, 3) s:addPlayer(2, p.own, 90, 90) s.director = function() end local q = s.players[2] go(s, 15, function() p.hp, q.hp = p.max, q.max q.x = 90 - s.t * 5 % 60 end) check("a friend who walks keeps the crowd as it is", s:bored() == 1)
@@ -946,7 +958,7 @@ do
 	local G = F G.me = G.addPlayer("One", 1) G.runClient() for _ = 1, 5 do G.step(1 / 30) end G.ask(G.me, "hello") run(G, 0.3)
 	G.ask(G.me, "play", 2030) run(G, 1) check("encore 2 starts, and says who waits", seen.start and seen.start.level == 30 and seen.start.encore == 2 and cur.L.boss == "oak")
 	for _, k in { "oak", "slobber" } do
-		cur.director = function() end local e = cur:spawn(k, 24, 0) cur.boss = e local seen_ = {}
+		cur.director, cur.campStep = function() end, function() end local e = cur:spawn(k, 24, 0) cur.boss = e local seen_ = {}
 		for _ = 1, 40 do local p = cur.players[1] p.hp, p.safe = p.max, 0 for _ = 1, 15 do G.step(1 / 30) end if e.act and e.act > 1 then e.act = 0.2 end for _, m in e.T.moves do seen_[m] = seen_[m] or e.turn and e.T.moves[e.turn] == m end end
 		local all = true for _, m in e.T.moves do all = all and seen_[m] end check(`{k} on the screen of a player: every move, no errors`, all and #G.errors == 0, G.errors[1]) table.clear(cur.foes) cur.boss = nil run(G, 0.5)
 	end

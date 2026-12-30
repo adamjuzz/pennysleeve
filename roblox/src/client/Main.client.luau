@@ -1009,13 +1009,18 @@ function FX.pot(x, z, t, r)
 	FX.warn("circle", x, z, r, 0, t, SUN)
 	table.insert(pots, { m = get("pot", 1), x = x, z = z, r = r, t = t, spin = math.random() * TAU })
 end
-local camped = false -- they have told you once
-function FX.camp(x, z, t, r, id) -- somebody stood still for too long: a tyre is on its way
+local camped, roamed = false, false -- they have told you once
+function FX.camp(x, z, t, r, id, all) -- somebody stood still for too long: a tyre is on its way
 	FX.warn("circle", x, z, r, 0, t)
 	table.insert(pots, { m = get("tyre", 1.3), x = x, z = z, r = r, t = t, spin = math.random() * TAU, tyre = true })
 	if id == me.UserId then
 		play("slip")
-		if not camped then
+		if all then -- a whole load, for staying in one part of the street
+			if not roamed then
+				roamed = true
+				hud.note("Go somewhere else! Stay in one place and tyres rain down on it")
+			end
+		elseif not camped then
 			camped = true
 			hud.note("Keep moving! If you stand still, they throw tyres at you")
 		end
