@@ -44,7 +44,7 @@ talents, buddies, hats, an album, your own corner, a shop, six languages, 31 kin
 
 **Last test results**
 - All 47 test parts listed in section 6 pass with lune 0.11.0.
-- Lazy players, 2 runs on each of the 60 levels, wins before and now: standing with upgrades 0 and 0, walking only to the bags 9 and 0, a few steps to and fro 71 and 0, round and round in a small circle 76 and 16 (nearly all on lemonade stand levels, and that one never stops walking).
+- Lazy players, 2 runs on each of the 60 levels, wins before and now: standing with upgrades 0 and 0, walking only to the bags 9 and 0, a few steps to and fro 71 and 0, round and round in a small circle 76 and 16 (12 of them on lemonade stand levels; that one never stops walking).
 - Never upgrading was not played again after this change; before it, it won 0 of 45 runs on levels 11 to 25.
 - A bot that moves, upgrades and steps out of the tyre circles wins all 60 levels. With three kinds of luck 43, 30 and 24 at the first try (the version before: 50, 39 and 41), at most 8 tries for one level.
 
