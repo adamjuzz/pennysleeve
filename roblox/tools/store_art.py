@@ -164,6 +164,25 @@ class Stage:
         q = (b - a).to_track_quat('Y', 'Z').to_matrix().to_4x4()
         s.shape('tip', Matrix.Translation((a + b) / 2) @ q @ Matrix.Rotation(math.pi, 4, 'X'), (r * 2, (b - a).length, r * 2), col, glow=glow)
 
+    def sun(s, x=0, y=16, z=-210, size=86, col='ffe08a', halo='ffb45e'):  # low over the end of the street, so that everything stands out
+        for k, c, g, q in ((1, col, 0.35, 1), *((1 + i * 0.07, halo, 0.3, 0.085) for i in range(1, 14))):
+            s.shape('rod', Matrix.Translation(V3((x, y, z - k))) @ turn(90), (size * k, 0.1, size * k), c, glow=g, clear=q).visible_diffuse = False
+
+    def burst(s, at, size=1, seed=1, cols=('fff6c8', 'ffc62e', 'ff7a2e'), smoke='7a5a9a', bits=14):  # a bang: a star of light, smoke, pieces
+        rng, at = random.Random(seed), V3(at)
+        way = lambda: V3((rng.gauss(0, 1), rng.gauss(0.25, 1), rng.gauss(0, 1))).normalized()
+        for i in range(16 if smoke else 0):
+            d = way()
+            r = rng.uniform(0.7, 1.5) * size
+            s.shape('ball', Matrix.Translation(at + d * size * rng.uniform(1.3, 2.1) + V3((0, 0, -0.7 * size))), (r, r, r), smoke, rough=1)
+        for k, c, g in ((2.5, cols[2], 1.8), (1.8, cols[1], 2.4), (1.1, cols[0], 4)):
+            for i in range(18):
+                d = way()
+                s.streak(at, at + d * size * k * rng.uniform(0.8, 1.25), c, 0.26 * size, g)
+        for i in range(bits):
+            a = at + way() * size * rng.uniform(2.2, 4)
+            s.shape('box', Matrix.Translation(a) @ turn(*(rng.uniform(0, 360) for _ in range(3))), (0.3 * size,) * 3, rng.choice(cols[1:] + ('6a5c86',)), bevel=0.05, glow=0.9)
+
     def street(s, road='5b4a78', line='ffd9a0', walk='d99a86', shops=(('shop0', 'shop2', 'shop1'), ('shop2', 'shop3', 'shop0')), leaf='ff8a3d', wide=17, deep=5, cross=-6):
         flat = lambda x, z, w, d, y, c: s.shape('box', Matrix.Translation(V3((x, y - 0.5, z))), (w, 1, d), c, bevel=0)
         flat(0, -100, 700, 460, 0, road)
@@ -275,28 +294,66 @@ class Stage:
 
 
 # ---------- words on a picture ----------
-def words(im, text, at, high, col=('fff6c8', 'ffc22e'), edge='2b1338', tilt=0, anchor='mm', thick=0.1):
-    """Fat letters with a dark edge and a shadow. at: 0 to 1 across the picture. high: letter size, as a share of its height"""
-    from PIL import Image, ImageDraw, ImageFont
-    W, H = im.size
-    f = ImageFont.truetype(HERE + '/font/FredokaOne.ttf', int(high * H))
-    e = int(high * H * thick)
-    l, t, r, b = ImageDraw.Draw(im).textbbox((0, 0), text, font=f, stroke_width=e)
-    w, h = r - l + e * 4, b - t + e * 4
-    pos = (2 * e - l, 2 * e - t)
-    def mask(stroke):
-        m = Image.new('L', (w, h))
-        ImageDraw.Draw(m).text(pos, text, font=f, fill=255, stroke_width=stroke)
-        return m
+def words(im, text, at, high, col=('fff6c8', 'ffc22e'), edge='2b1338', tilt=0, side='c2461e', hop=0.05, seed=2, eyes=False):
+    """A logo: thick letters that hop up and down, with a side, a shine, a dark edge and a light line around it.
+    at: the middle, 0 to 1 across the picture. high: letter size, as a share of its height. eyes: an eye in every O"""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+    k = 2  # drawn twice as big, then made smaller: clean edges
+    H = im.height * k
+    size = int(high * H)
+    f, rng = ImageFont.truetype(HERE + '/font/FredokaOne.ttf', size), random.Random(seed)
+    e, deep, pad = int(size * 0.085), int(size * 0.09), int(size * 0.5)
+    w, h = int(f.getlength(text) + len(text) * size * 0.035) + pad * 2, int(size * 1.25) + pad * 2
+    mask, spots, x = Image.new('L', (w, h)), [], pad
+    for n, c in enumerate(text):
+        adv = f.getlength(c) + size * 0.035
+        if c != ' ':
+            g = Image.new('L', (w, h))
+            ImageDraw.Draw(g).text((x, pad), c, font=f, fill=255)
+            l, tp, r, b = g.getbbox()
+            dy, mid = (1 if n % 2 else -1) * hop * size * 0.5, ((l + r) / 2, (tp + b) / 2)
+            g = g.rotate(rng.uniform(-5, 5) if hop else 0, center=mid, translate=(0, dy), resample=Image.BICUBIC)
+            mask = ImageChops.lighter(mask, g)
+            if c == 'O' and eyes:
+                spots.append((mid[0], mid[1] + dy, (r - l) * 0.335))
+        x += adv
+    def fat(m, by):
+        out = m.filter(ImageFilter.GaussianBlur(by / 2.2))  # a round, soft growth
+        return Image.fromarray((np.clip((np.asarray(out, float) - 9) * 9, 0, 255)).astype('uint8'))
+    def down(m, by):
+        out = m
+        for q in range(0, by + 1, max(1, by // 24)):
+            out = ImageChops.lighter(out, ImageChops.offset(m, 0, q))
+        return out
     rgb = lambda c: np.array([int(c[i:i + 2], 16) for i in (0, 2, 4)], float)
-    y = np.clip((np.arange(h) / h - 0.28) / 0.44, 0, 1)[:, None, None]
-    face = Image.fromarray((rgb(col[0]) * (1 - y) + rgb(col[1]) * y).repeat(w, 1).astype('uint8'))
+    plain = lambda c: Image.new('RGBA', (w, h), (*rgb(c).astype(int), 255))
+    body = down(mask, deep)
+    dark = fat(body, e * 1.5)
+    gaps = dark.point(lambda v: 255 if v > 127 else 0)  # small holes between the letters are filled
+    ImageDraw.floodfill(gaps, (0, 0), 128)
+    dark = ImageChops.lighter(dark, gaps.point(lambda v: 255 if v == 0 else 0).filter(ImageFilter.MaxFilter(15)))
     o = Image.new('RGBA', (w, h))
-    dark = Image.new('RGBA', (w, h), (*rgb(edge).astype(int), 255))
-    o.paste(dark, (0, e), mask(e)), o.paste(dark, (0, 0), mask(e)), o.paste(face, (0, 0), mask(0))
-    o = o.rotate(tilt, expand=True, resample=Image.BICUBIC)
-    x = at[0] * W - {'l': 0, 'm': o.width / 2, 'r': o.width}[anchor[0]]
-    im.alpha_composite(o, (max(0, int(x)), max(0, int(at[1] * H - o.height / 2))))
+    o.paste(plain('ffffff'), (0, 0), fat(dark, e * 0.55))
+    o.paste(plain(edge), (0, 0), dark)
+    o.paste(plain(side), (0, 0), body)
+    l, tp, r, b = mask.getbbox()
+    y = np.clip((np.arange(h) - tp) / (b - tp), 0, 1)[:, None, None]
+    face = Image.fromarray((rgb(col[0]) * (1 - y) + rgb(col[1]) * y).repeat(w, 1).astype('uint8')).convert('RGBA')
+    o.paste(face, (0, 0), mask)
+    rim = ImageChops.subtract(mask, ImageChops.offset(mask, int(size * 0.012), int(size * 0.03)))  # light on the upper edges
+    o.paste(plain('ffffff'), (0, 0), rim)
+    d = ImageDraw.Draw(o)
+    for cx, cy, q in spots:
+        oval = lambda x, y, r, c: d.ellipse((x - r, y - r, x + r, y + r), fill='#' + c)
+        oval(cx, cy, q, edge), oval(cx, cy, q * 0.88, 'fff3c4'), oval(cx + q * 0.12, cy + q * 0.1, q * 0.55, 'ff7a1e'), oval(cx + q * 0.16, cy + q * 0.13, q * 0.3, '1c0f22'), oval(cx - q * 0.1, cy - q * 0.16, q * 0.16, 'ffffff')
+    o = o.resize((w // k, h // k), Image.LANCZOS).rotate(tilt, expand=True, resample=Image.BICUBIC)
+    shade = Image.new('RGBA', o.size, (20, 6, 40, 255))
+    shade.putalpha(o.getchannel('A').filter(ImageFilter.GaussianBlur(14)).point(lambda v: int(v * 0.55)))
+    x, y = int(at[0] * im.width - o.width / 2), int(at[1] * im.height - o.height / 2)
+    for q, dy in ((shade, 14), (o, 0)):
+        full = Image.new('RGBA', im.size)
+        full.paste(q, (x, y + dy))
+        im.alpha_composite(full)
 
 
 def polish(path, light=1.05, colour=1.14, edge=0.28):
@@ -327,98 +384,123 @@ def crowd(rows, wide=14, near=-9, gap=5.2, seed=3, hole=0):
 RUN = {'body': (12, 0, 0), 'head': (-10, 0, 0), 'legL': (-62, 0, 0), 'shinL': (55, 0, 0), 'legR': (38, 0, 0), 'shinR': (62, 0, 0)}
 
 
+GRAB = {'body': (20, 0, -3), 'head': (-14, 0, 6), 'armL': (-112, 0, 30), 'foreL': (-50, 0, 0), 'armR': (-112, 0, -30), 'foreR': (-50, 0, 0), 'legL': (-24, 0, 0), 'legR': (24, 0, 0)}
+FLY = {'armL': (-150, 0, 40), 'armR': (-140, 0, -40), 'legL': (-40, 0, 20), 'legR': (30, 0, -20), 'head': (20, 0, 10)}
+DUSK = ((0.0, 'ffa95e'), (0.42, 'ffa95e'), (0.6, 'ff6a6e'), (0.8, '9a3f9e'), (1.0, '3c2382'))
+
+
 def icon():
-    s = Stage(1024, 1024, ((0, 'ffb35c'), (0.42, 'ffb35c'), (0.66, 'ff6f7a'), (1, '5a2f9c')), 'ff9a6e', far=(22, 80), much=0.8)
-    s.street(deep=4, wide=15)
-    # one giant right behind the player
-    s.add('walker', (-1.5, 0, -3.4), 8, 2.0, {'body': (20, 0, -3), 'head': (-12, 4, 6), 'armL': (-112, 0, 30), 'foreL': (-50, 0, 0), 'armR': (-112, 0, -30), 'foreR': (-50, 0, 0), 'legL': (-20, 0, 0), 'legR': (20, 0, 0)})
-    s.horde([(-7.2, -7), (7.6, -7.5), (-11, -13), (11, -13), (-5, -16), (5.5, -16), (-14, -20), (14, -20), (0, -22), (-9, -26), (8, -26)], ['runner', 'walker2', 'foreman', 'tyreking', 'gran', 'cook'], (0, 6), 5, 1.15)
-    s.kid((1.5, 0.3, 6.6), -6, 0.9, {**RUN, 'head': (-14, -4, 5), 'armR': (-74, -62, 0), 'foreR': (-14, 0, 0), 'armL': (46, 0, 26), 'foreL': (-85, 0, 0)}, item={'R': ('nail', 0.95)}, vest='ffb52e')
-    return s.shoot((0, 5.2, 16.2), (0, 5.7, 0), 45, 'icon', 110)
+    s = Stage(1024, 1024, ((0, 'ffb35c'), (0.36, 'ffb35c'), (0.62, 'ff5f78'), (1, '4a2496')), 'ff8a66', far=(20, 70), much=0.85, key=4.4, rim='ffb04a', rimkey=9, fill='7d78cc')
+    s.street(deep=4, wide=15, cross=3)
+    s.sun(-9, 26, size=84)
+    s.add('walker', (-1.0, 0, -3.2), 7, 2.05, {**GRAB, 'body': (24, 0, -5), 'head': (-20, 4, 9), 'armL': (-122, 0, 36), 'foreL': (-38, 0, 0), 'armR': (-118, 0, -34), 'foreR': (-44, 0, 0)})
+    s.horde([(-8, -8), (7.8, -6), (-12, -14), (11.5, -13), (5.5, -15), (-5.5, -16), (14, -21), (-15, -21), (1, -22), (9, -26), (-9, -27)], ['runner', 'walker2', 'foreman', 'tyreking', 'gran', 'cook'], (0, 6), 5, 1.2)
+    s.kid((1.25, 0.1, 7.0), -8, 0.94, {**RUN, 'body': (22, 0, -8), 'head': (-20, 8, 7), 'armL': (-70, 50, 0), 'foreL': (-70, 0, 0), 'armR': (-62, -58, 0), 'foreR': (-16, 0, 0)}, item={'R': ('nail', 0.8)}, mood='oh', vest='ffb52e')
+    return s.shoot((0.1, 4.6, 16.6), (-0.1, 5.6, 0), 44, 'icon', 56, roll=-6, blur=(10.5, 0.5))
 
 
 def horde():
-    s = Stage(1920, 1080, SUNSET, 'ff9a72', far=(45, 150))
-    s.street()
-    s.horde([p for p in crowd(11, 15, -9, 5, hole=2)], MOB, (0, 8), 4)
-    s.add('foreman', (-10, 0, -30), 12, 2.3, {'armR': (-60, 0, -30), 'armL': (-120, 0, 35), 'head': (-12, 0, 0)})
-    s.add('tyreking', (10.5, 0, -33), -12, 2.3, {'armR': (-120, 0, -30), 'armL': (-60, 0, 30), 'head': (-12, 0, 0)})
-    s.kid((0, 0, 4), 180 - 24, 1, {'body': (4, 0, 0), 'head': (0, 14, 0), 'legL': (-22, 0, 10), 'legR': (18, 0, -10), 'armR': (-92, 0, 0), 'armL': (-86, -20, 0), 'foreL': (-14, 0, 0)}, item={'R': ('nail', 1.05), 'L': ('nail', 1.05)}, vest='ffb52e')
-    for a, b in (((-0.6, 3.6, 0), (-4.6, 3.4, -9)), ((-2.2, 3.7, 0.6), (-7.5, 3.6, -6)), ((1.4, 3.6, 0), (4.5, 3.4, -9)), ((0.4, 3.6, -1), (0.8, 3.4, -10))):
-        s.streak(a, b)
-    s.add('dog', (4.2, 0, 4.5), 200, 1, {'head': (-14, 0, 8), 'tail': (0, 0, 20)})
-    return s.shoot((0.5, 6.6, 19), (0, 6.0, -10), 48, 'horde')
+    s = Stage(1920, 1080, DUSK, 'ff8a66', far=(40, 140), much=0.7, rim='ffb04a', rimkey=8, fill='7d78cc')
+    s.street(cross=2)
+    s.sun(0, 24, size=70)
+    spots = crowd(14, 16, -10, 3.9, seed=4)
+    s.horde([p for p in spots if not (abs(p[0] - 9) < 3 and p[1] > -14)], MOB, (-2, 8), 4, 1.08)
+    s.add('foreman', (-11, 0, -30), 14, 2.15, {**GRAB, 'armR': (-50, 0, -34)})
+    s.add('tyreking', (9, 0, -31), -12, 2.15, {**GRAB, 'armL': (-60, 0, 30)})
+    s.kid((-4.2, 0, 5.4), 180 - 36, 1.05, {'body': (10, 0, 4), 'head': (-4, 16, 0), 'legL': (-46, 0, 8), 'shinL': (30, 0, 0), 'legR': (34, 0, -8), 'shinR': (20, 0, 0), 'armR': (-92, 2, 0), 'armL': (-60, 0, 42), 'foreL': (-50, 0, 0)}, item={'R': ('nail', 1.15)}, vest='ffb52e')
+    for i in range(5):
+        a = V3((-0.4, 4.0, 1.8)).lerp(V3((9, 4.0, -11.5)), 0.12 + i * 0.17)
+        s.streak(a, a + V3((1.3, 0, -2.6)), 'fff0a0', 0.17, 5)
+    s.burst((9.4, 2.8, -12), 1.25, 4)
+    for k, at, rx, rz in (('walker', (0.6, 7.2, -14), -40, 50), ('runner', (13.4, 5.6, -11), -30, -46)):
+        s.add(k, at, 20, 1.1, FLY, rx=rx, rz=rz)
+    s.add('dog', (2.4, 0, 4.6), 160, 1.05, {'body': (-8, 0, 0), 'head': (-10, 10, 8), 'tail': (0, 0, 24), 'fl': (-50, 0, 0), 'fr': (-30, 0, 0), 'bl': (40, 0, 0), 'br': (25, 0, 0)})
+    return s.shoot((0.2, 7.0, 20.5), (0.2, 6.1, -10), 47, 'horde', roll=2)
 
 
 def bosses():
-    s = Stage(1920, 1080, ((0, 'ff8f6b'), (0.4, 'ff8f6b'), (0.62, 'c2478f'), (1, '2f1f6b')), 'c2608c', far=(45, 130), rim='ff7ab8', rimkey=6)
+    s = Stage(1920, 1080, ((0, 'ff8f6b'), (0.4, 'ff7f6b'), (0.62, 'b53a92'), (1, '24165e')), 'c2507f', far=(45, 130), much=0.55, rim='ffa05a', rimkey=9, fill='8078d0', fillkey=0.75)
     s.street(road='463a72', deep=4, wide=22, cross=3)
+    s.sun(0, 44, size=110, col='ffb06a', halo='ff6f7a')
     up = lambda l, r, h=-10, b=8: {'body': (b, 0, 0), 'head': (h, 0, 0), 'armL': (l, 0, 24), 'armR': (r, 0, -24), 'foreL': (-24, 0, 0), 'foreR': (-24, 0, 0)}
-    for k, x, z, ry, sz, p in (('foreman', -6.2, -1, 14, 1.0, up(-90, -30, -12)), ('slobber', 6.4, -1, -12, 1.05, {'head': (-6, 0, 0)}), ('frost', 12.9, -2, -20, 1.0, up(-50, -20)), ('ringmaster', -12.2, -2, 20, 0.95, {}),
+    for k, x, z, ry, sz, p in (('foreman', -6.2, -1, 14, 1.05, up(-90, -30, -12)), ('slobber', 6.4, -1, -12, 1.08, {'head': (-6, 0, 0)}), ('frost', 13.1, -2, -20, 1.02, up(-50, -20)), ('ringmaster', -12.4, -2, 20, 0.97, {}),
             ('mayor', 0, -6, 0, 1.12, up(-60, -30, -8, 4)), ('oak', -10.2, -10, 12, 1.65, up(-60, -30)), ('tyreking', 10.2, -10, -12, 1.6, up(-30, -60)), ('queen', -19.5, -9, 24, 1.45, {}), ('captain', 19.5, -9, -24, 1.5, up(-30, -50)),
             ('purl', -8.2, -22, 6, 2.3, {}), ('suds', 8.2, -22, -6, 2.3, up(-60, -60)), ('dj', 18.5, -22, -14, 2.25, {}), ('gong', -18.5, -22, 14, 2.1, {}), ('professor', 0, -20, 0, 2.75, {})):
         s.add(k, (x, 0, z), ry, sz, p)
-    s.kid((0, 0, 4.6), 180, 0.8, {'legL': (0, 0, 9), 'legR': (0, 0, -9), 'armR': (-20, 0, -14), 'armL': (-150, 0, 14), 'foreL': (0, 0, 0)}, item={'R': ('nail', 1.05)}, vest='ffb52e')
-    return s.shoot((0, 7.8, 25.5), (0, 9.0, -8), 41, 'bosses')
+    s.kid((0, 0, 5.4), 180, 0.84, {'legL': (0, 0, 12), 'legR': (0, 0, -12), 'armR': (-26, 0, -22), 'armL': (-150, 0, 20), 'head': (-10, 0, 0)}, item={'R': ('nail', 1.05)}, vest='ffb52e')
+    return s.shoot((0, 6.2, 25.5), (0, 8.6, -8), 41.5, 'bosses')
 
 
 def moving():
-    s = Stage(1920, 1080, SUNSET, 'ff9a72', far=(50, 150))
-    s.street()
-    spots = [(-8, 0), (8.4, 1.5), (9.5, -9), (-2, -9.5), (-12.5, -9)]
-    for i, (x, z) in enumerate(spots):
-        s.ring((x, 0.12, z), 3.5, 'ff3b3b', 0.2, 3, 0.35)
-        y = (4.8, 6.6, 5, 7, 8)[i]
-        s.add('tyre', (x, y, z), 60 * i + 20, 1.15, rx=18 * i - 30, rz=24)
-        for q in (-1, 0, 1):
-            s.streak((x + q, y + 4.2, z), (x + q, y + 9.5 + abs(q) * -2, z), 'ffffff', 0.09, 1.4)
-    s.horde([(x, z) for x, z in crowd(8, 15, -16, 5.2, 7)], MOB[::-1], (0, 6), 9)
-    s.horde([(-12, 1.5), (13.8, -3)], ['runner', 'mutt'], (0, 6), 2, 1.05)
-    s.kid((0.2, 0.35, 6.5), 16, 1.15, {**RUN, 'body': (20, 0, -6), 'head': (-16, -10, 6), 'armL': (-70, 0, 14), 'foreL': (-80, 0, 0), 'armR': (55, 0, -18), 'foreR': (-80, 0, 0)}, mood='oh', vest='ffb52e')
-    return s.shoot((-0.6, 6.2, 19.5), (0.2, 5.4, -4), 46, 'moving')
+    s = Stage(1920, 1080, DUSK, 'ff8a66', far=(45, 150), much=0.7, rim='ffb04a', rimkey=8, fill='7d78cc')
+    s.street(cross=-4)
+    s.sun(8, 22, size=72)
+    s.horde([(x, z) for x, z in crowd(10, 16, -15, 4.2, 7)], MOB[::-1], (0, 6), 9, 1.08)
+    for i, (x, z, y, sz) in enumerate(((-7.6, 1, 2.2, 1.25), (9.6, -1, 7.0, 1.2), (-13, -9, 7.2, 1.2), (-3.0, -10, 7.4, 1.2), (13.5, -10, 4.2, 1.2))):
+        s.ring((x, 0.12, z), 3.5, 'ff3030', 0.22, 3, 0.4)
+        s.add('tyre', (x, y - 2.2 * sz, z), (70, 35, 50, 20, 100)[i], sz, rx=(14, -20, 24, 10, -16)[i], rz=(16, 24, -20, 30, 12)[i])
+        for q in (-1, 0, 1) if i else ():
+            s.streak((x + q, y + 3, z), (x + q, y + 8 - abs(q) * 2, z), 'ffe9c8', 0.09, 1.2)
+    s.burst((-7.4, 0.3, 4.0), 0.85, 9, smoke=None, bits=22)  # the first one has landed
+    for r, c in ((4.6, 'ffd9a0'), (5.8, 'ff9a5a')):
+        s.ring((-7.6, 0.1, 1), r, c, 0.12, 2)
+    s.add('runner', (-10.0, 5.2, -2.5), 30, 1.1, FLY, rx=-20, rz=48)
+    s.add('mutt', (11.4, 0.4, 0.5), -58, 1.1, {'body': (-12, 0, 0), 'head': (-10, 0, 0)})
+    s.kid((1.2, 0.5, 6.6), 14, 1.1, {**RUN, 'body': (24, 0, -8), 'head': (-20, -14, 8), 'armL': (-80, 0, 16), 'foreL': (-76, 0, 0), 'armR': (60, 0, -20), 'foreR': (-80, 0, 0)}, mood='oh', vest='ffb52e')
+    return s.shoot((-0.4, 4.6, 20), (0.1, 5.7, -4), 45, 'moving', roll=-4)
 
 
 def things():
-    s = Stage(1920, 1080, ((0, '6a4bd0'), (0.45, '6a4bd0'), (0.7, '4a2fa0'), (1, '261a5e')), '6a4bb8', far=(40, 120), warm='fff0dc', rim='4be0ff', rimkey=5, fill='8d86dc', fillkey=1.0)
+    s = Stage(1920, 1080, ((0, '8a5be8'), (0.42, '7a4fe0'), (0.68, '4427a0'), (1, '1d1450')), '7048c8', far=(40, 120), much=0.6, warm='fff0dc', rim='4be0ff', rimkey=8, fill='8078dc', fillkey=0.85)
     s.street(road='4a4590', line='6ff0ea', walk='8a7ad0', leaf='ff7fc0', deep=4)
-    s.horde([(x, z) for x, z in crowd(8, 15, -11, 5.2, 11, 3)], MOB, (0, 0), 6)
-    for i, (k, d) in enumerate((('walker', (-11, 5.5, -3)), ('runner', (11.6, 6.5, -4)), ('walker2', (7, 9, -9)), ('walker3', (-6.8, 9.4, -9)))):  # these are flying
-        s.add(k, d, 40 * i, 1.05, {'armL': (-150, 0, 40), 'armR': (-140, 0, -40), 'legL': (-40, 0, 20), 'legR': (30, 0, -20), 'head': (20, 0, 10)}, rx=-50 + 20 * i, rz=35 - 25 * i)
-    s.kid((0, 0, 3), 0, 1.2, {'legL': (-8, 0, 12), 'legR': (6, 0, -12), 'armR': (-84, -24, 0), 'armL': (-172, 0, 16), 'head': (-4, 0, 4)}, item={'R': ('nail', 1.15), 'L': ('star', 0.5)}, vest='ffb52e')
-    for r, c in ((5.2, '4be8ff'), (7.4, 'ff6fd0')):
+    s.sun(0, 26, size=76, col='b890ff', halo='8a6aff')
+    s.horde([(x, z) for x, z in crowd(10, 16, -11, 4.2, 11, 3)], MOB, (0, 0), 6, 1.08)
+    s.burst((-10, 4.6, -6.5), 1.2, 3, ('ffffff', '6ff0ff', '4b8cff'), smoke='5a48b0')
+    s.burst((10.2, 8.0, -7.5), 1.25, 8, smoke='5a48b0')
+    for k, at, ry, rx, rz in (('walker', (-12.4, 6.4, -5), 30, -40, 42), ('runner', (13.2, 5.4, -6), -30, -20, -50), ('walker2', (5.4, 7.0, -9), 10, -60, 20), ('walker3', (-5.6, 7.2, -9), -20, -50, -24)):
+        s.add(k, at, ry, 1.1, FLY, rx=rx, rz=rz)
+    s.kid((0, 0.1, 3.4), 0, 1.3, {'body': (-4, 0, 0), 'legL': (-10, 0, 15), 'legR': (6, 0, -15), 'armR': (-84, -30, 0), 'armL': (-166, 0, 24), 'head': (0, 0, 5)}, item={'R': ('nail', 1.1)}, vest='ffb52e')
+    for r, c in ((5.2, '4be8ff'), (7.6, 'ff6fd0'), (10.2, '8a6aff')):
         s.ring((0, 0.1, 3), r, c, 0.16, 3)
-    s.add('boombox', (-5.9, 0.1, 4.6), 24, 0.85)
-    s.add('vacuum', (5.9, 0, 4.4), -34, 0.85)
-    s.add('ball', (-9.4, 0.1, 1.2), 30, 1)
-    s.add('rocket', (5.0, 5.8, 0.6), 0, 1.15, rz=-38)
-    s.add('gnome', (9.6, 0, 1.2), -20, 0.72)
-    for i in range(5):
-        s.shape('ball', Matrix.Translation(V3((4.5 - i * 0.55, 4.9 - i * 0.62, 0.5))), (0.95 - i * 0.12,) * 3, ('ffe27a', 'ffb52e', 'ff8a3d', 'ff6f5a', 'c86a8a')[i], glow=2.2)
-    s.add('dog', (-2.7, 0, 6.4), 30, 0.8, {'head': (-8, 0, 0), 'tail': (0, 0, 24)})
-    return s.shoot((0, 5.4, 21.5), (0, 5.2, -4), 42, 'things')
+    s.add('boombox', (-6.2, 0.1, 4.8), 24, 0.92)
+    for i in range(3):  # the sound comes out
+        for q in (-1, 1):
+            s.shape('ball', Matrix.Translation(V3((-9.4 - i * 0.9, 5.2 + i * 1.0 + q * 0.4, 5.2))), (0.5 - i * 0.08,) * 3, ('ffd23e', 'ff6fae', '4be8ff')[i], glow=1.6)
+    s.add('vacuum', (6.3, 0, 4.8), -34, 0.92)
+    s.add('ball', (-10.6, 0.1, 0.6), 30, 1.1)
+    s.add('gnome', (10.6, 0, 1.0), -20, 0.8)
+    s.add('rocket', (5.9, 4.5, 1.2), 0, 1.2, rz=-46)
+    for i in range(6):
+        k = 1.05 - i * 0.14
+        s.shape('ball', Matrix.Translation(V3((5.3 - i * 0.62, 4.0 - i * 0.5, 1.0))), (k, k, k), ('fff6c8', 'ffd84a', 'ffb52e', 'ff8a3d', 'ff6f5a', 'c86a8a')[i], glow=1.1)
+    s.add('dog', (-2.9, 0, 7.0), 30, 0.85, {'head': (-8, 0, 0), 'tail': (0, 0, 24)})
+    return s.shoot((0, 4.8, 24), (0, 5.9, -4), 40, 'things')
 
 
 def friends():
-    s = Stage(1920, 1080, ((0, 'ffd28a'), (0.45, 'ffd28a'), (0.7, '7fc8f0'), (1, '3f7fe0')), 'ffd9a8', far=(50, 160), rim='ffd08a', fill='9fb4e8', fillkey=1.0)
-    s.street(road='6a5c86', leaf='ff9fc8')
-    s.horde([(x, z) for x, z in crowd(9, 15, -10, 5.2, 13)], MOB, (0, 6), 12)
-    aim = {'legL': (-14, 0, 9), 'legR': (12, 0, -9)}
-    s.kid((-1.9, 0, 5), 14, 1, {**aim, 'armR': (-140, -50, 0), 'foreR': (-10, 0, 0), 'armL': (-24, 0, 26), 'foreL': (-60, 0, 0)}, item={'R': ('nail', 0.9)}, vest='ffb52e')
-    s.kid((2.0, 0, 5.2), -12, 1, {**aim, 'armL': (-168, 0, 20), 'armR': (-28, 0, -30), 'foreR': (-80, 0, 0), 'head': (0, 0, -6)}, skin='8a5536', shirt='22a7a0', sleeve='22a7a0', legs='463a72', hair='2a1a22', hat='hatpropeller', long=True, belt=False, item={'L': ('star', 0.5)})
-    s.kid((-6.4, 0, 3.6), 22, 1, {**aim, 'armR': (-84, -72, 0), 'armL': (-60, -10, 0), 'head': (0, -10, 5)}, skin='ffd9b8', shirt='8a5be0', sleeve='ffd23e', legs='3a3350', hair='e8813a', hat='hatpan', long=True, item={'R': ('nail', 0.9)}, belt=False)
-    s.kid((6.5, 0, 3.6), -22, 1, {**aim, 'armL': (-84, 72, 0), 'armR': (-40, 0, -30), 'foreR': (-50, 0, 0)}, skin='c98a5e', shirt='ffd23e', sleeve='fff4e2', legs='2f7a52', hair='3a2420', hat='hatcone', item={'L': ('nail', 0.9)}, belt=False)
-    for x, z, k, r, sz in ((-4.1, 7.4, 'dog', 20, 0.9), (4.3, 7.4, 'cat', -20, 0.95), (0.1, 7.8, 'duck', 0, 0.9), (8.0, 6.6, 'raccoon', -26, 0.9), (-7.9, 6.6, 'tortoise', 26, 0.9)):
+    s = Stage(1920, 1080, ((0, 'ffd98f'), (0.4, 'ffd98f'), (0.64, '7fd0f4'), (1, '2f6fdc')), 'ffd29a', far=(45, 150), much=0.65, rim='ffd070', rimkey=8, fill='94a8e8', fillkey=0.9)
+    s.street(road='6a5c86', leaf='ff9fc8', cross=6)
+    s.sun(0, 26, size=72, col='fff2b8', halo='ffe08a')
+    s.horde([(x, z) for x, z in crowd(12, 16, -9, 4, 13)], MOB, (0, 6), 12, 1.12)
+    s.add('mayor', (-12.5, 0, -28), 10, 2.3, GRAB)
+    s.add('slobber', (12.5, 0, -28), -10, 2.9, {'head': (-10, 0, 0)})
+    step = lambda k, **p: {**RUN, 'body': (14, 0, 0), 'head': (-12, 0, 0), **({} if k else {'legL': RUN['legR'], 'legR': RUN['legL'], 'shinL': RUN['shinR'], 'shinR': RUN['shinL']}), **p}
+    s.kid((-2.3, 0.45, 5.4), 8, 1.05, step(1, armR=(-158, -20, 0), foreR=(-8, 0, 0), armL=(50, 0, 16), foreL=(-80, 0, 0)), item={'R': ('nail', 0.9)}, vest='ffb52e')
+    s.kid((2.3, 0.45, 5.4), -8, 1.05, step(0, armL=(-165, 0, 24), armR=(50, 0, -16), foreR=(-80, 0, 0)), skin='8a5536', shirt='22a7a0', sleeve='22a7a0', legs='463a72', hair='2a1a22', hat='hatpropeller', long=True, belt=False)
+    s.kid((-7.0, 0.3, 3.4), 16, 1.05, step(0, armL=(-150, 20, 0), foreL=(-10, 0, 0), armR=(45, 0, -18), foreR=(-80, 0, 0)), skin='ffd9b8', shirt='8a5be0', sleeve='ffd23e', legs='3a3350', hair='e8813a', hat='hatbananas', long=True, item={'L': ('nail', 0.9)}, belt=False)
+    s.kid((7.0, 0.3, 3.4), -16, 1.05, step(1, armR=(-150, -20, 0), foreR=(-10, 0, 0), armL=(45, 0, 18), foreL=(-80, 0, 0)), skin='c98a5e', shirt='ff6f5a', sleeve='fff4e2', legs='2f7a52', hair='3a2420', hat='hatcone', item={'R': ('nail', 0.9)}, belt=False)
+    for x, z, k, r, sz in ((-4.7, 8.2, 'dog', 14, 0.95), (4.7, 8.2, 'cat', -14, 1.0), (0, 8.8, 'duck', 0, 0.95), (8.9, 7.0, 'raccoon', -22, 0.95), (-8.9, 7.0, 'tortoise', 22, 0.95)):
         s.add(k, (x, 0, z), r, sz)
-    return s.shoot((0, 5.0, 21.5), (0, 5.2, -4), 43, 'friends')
+    return s.shoot((0, 4.6, 24.5), (0, 5.7, -4), 41, 'friends')
 
 
-GOLD, WHITE, PINK, SEA = ('fff6c8', 'ffb91e'), ('ffffff', 'ffe9c0'), ('fff0fa', 'ff8fd0'), ('f0ffff', '6ff0ea')
+GOLD, SEA = ('fffbd0', 'ffae12'), ('f4ffff', '3fe0ea')
 TEXT = {
-    'horde': (('HORDE STREET', (0.5, 0.15), 0.19, GOLD, 2),),
-    'bosses': (('14 CRAZY BOSSES', (0.5, 0.1), 0.135, GOLD, 0),),
-    'moving': (('KEEP MOVING!', (0.5, 0.14), 0.17, GOLD, 2),),
-    'things': (('SILLY WEAPONS', (0.5, 0.13), 0.16, SEA, -2),),
-    'friends': (('TEAM UP WITH FRIENDS', (0.5, 0.13), 0.135, GOLD, 0),),
+    'horde': (('HORDE STREET', (0.5, 0.155), 0.195, GOLD, 2, {'eyes': True}),),
+    'bosses': (('14 CRAZY BOSSES', (0.5, 0.115), 0.15, GOLD, 0, {}),),
+    'moving': (('KEEP MOVING!', (0.5, 0.155), 0.19, GOLD, 2, {}),),
+    'things': (('SILLY WEAPONS', (0.5, 0.14), 0.175, SEA, -2, {'side': '1f5fb8'}),),
+    'friends': (('TEAM UP WITH FRIENDS', (0.5, 0.125), 0.125, GOLD, 0, {}),),
 }
 if __name__ == '__main__':
     for name in sys.argv[1:]:
@@ -429,6 +511,6 @@ if __name__ == '__main__':
             im.convert('RGB').resize((512, 512)).save(f'{OUT}/icon.png')
         else:
             im.convert('RGB').save(f'{OUT}/plain/{name}.jpg', quality=92)
-            for text, at, high, col, tilt in TEXT[name]:
-                words(im, text, at, high, col, tilt=tilt)
+            for text, at, high, col, tilt, more in TEXT[name]:
+                words(im, text, at, high, col, tilt=tilt, **more)
             im.convert('RGB').save(f'{OUT}/{name}.png')
