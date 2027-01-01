@@ -11,6 +11,7 @@ local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
 local Extra = require(Shared.Extra)
+local Season, Looks = require(Shared.Season), require(Shared.Looks)
 local Policy = game:GetService("PolicyService")
 local Market = game:GetService("MarketplaceService")
 local STUDIO = RunService:IsStudio()
@@ -164,6 +165,7 @@ local function tellProfile(player, note)
 		if player:GetAttribute("Title") ~= P.title then
 			player:SetAttribute("Title", P.title)
 		end
+		Looks.show(player, P)
 	end
 end
 
@@ -472,7 +474,7 @@ local function stop(R)
 				task.spawn(sendNight, player, r.secs)
 			end
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, season = r.season, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, })
 			tellProfile(player)
 			Track.finish(player, data, Data.LEVELS[sim.level].name, sim.L.goal)
 			Track.coins(player, P.coins - had, P.coins, "Run")
@@ -827,7 +829,7 @@ local function ownPass(player, key)
 end
 local function deliver(player, key, receipt)
 	local P = profiles[player]
-	local got = Progress.bought(P, key, receipt)
+	local got = Progress.bought(P, key, receipt, os.time())
 	if got then
 		P.dirty = true
 		local p = mine(player)
@@ -841,11 +843,15 @@ local function deliver(player, key, receipt)
 end
 function buy(player, key)
 	local P, Q = profiles[player], Store.get(key)
-	if not Q or Q.once and P.starter or P.passes[key] then
+	if not Q or Q.once and P.starter or P.passes[key] or Q.season and not Season.mayBuy(P, os.time()) then
 		tone(player, "bad")
 		return
 	end
 	local p = mine(player)
+	if Q.season then
+		Season.asked(P)
+		P.dirty = true
+	end
 	if Q.id == 0 then
 		if STUDIO then -- nothing set up yet: hand it over, so it can be tried
 			print(`Horde Street: test purchase of {Q.name}. Put its id in Store.luau to sell it`)
@@ -869,6 +875,9 @@ Market.PromptProductPurchaseFinished:Connect(function(userId, id, paid)
 	local player = Players:GetPlayerByUserId(userId)
 	local p = player and mine(player)
 	if player and not paid then
+		if id == Store.PRODUCTS.season.id and profiles[player] then
+			profiles[player].season.ask = 0
+		end
 		tone(player, "close")
 	end
 	if p and p.down and p.offer and id == Store.PRODUCTS.revive.id then

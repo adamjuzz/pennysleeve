@@ -243,6 +243,13 @@ Data.HATS = {
 	{ k = "disco", name = "Mirror ball", need = { "encores", 5 } },
 	{ k = "cake", name = "Layer cake", need = { "weeks", 3 } },
 	{ k = "trophy", name = "Big trophy", need = { "masters", 12 } },
+	-- The last step of each season, free for everybody: see Season.luau
+	{ k = "snowman", name = "Little snowman", need = { "season", 1, "snowman", "Snow day" } },
+	{ k = "icecream", name = "Dropped ice cream", need = { "season", 1, "icecream", "Sweet shop" } },
+	{ k = "flowerpot", name = "Flower pot", need = { "season", 1, "flowerpot", "Garden party" } },
+	{ k = "lights", name = "Crown of lights", need = { "season", 1, "lights", "Night lights" } },
+	{ k = "sandcastle", name = "Sandcastle", need = { "season", 1, "sandcastle", "Beach street" } },
+	{ k = "toadstool", name = "Toadstool", need = { "season", 1, "toadstool", "Golden leaves" } },
 }
 -- Street favours: small jobs in the middle of a run. Each one pays a toolbox
 Data.FAVOURS = {

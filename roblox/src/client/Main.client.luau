@@ -422,6 +422,7 @@ local lite = UserInputService.TouchEnabled and not UserInputService.KeyboardEnab
 local function plain(shape, neon)
 	return Models.part({ shape, "ffffff", 0, 0, 0, 1, 1, 1, neon and { neon = true } or nil }, 1)
 end
+local looks = require(script.Parent:WaitForChild("LooksView")).new({ plain = plain, lite = lite, world = world, parts = moveParts, to = moveTo, away = AWAY }) -- trails, paints and pops
 local function burst(x, y, z, c, n, sp, size)
 	for _ = 1, lite and math.ceil(n / 2) or n do
 		local p = table.remove(freeBits)
@@ -453,9 +454,10 @@ local function nail(x, z, a, id)
 	if not p then
 		p = plain("box", true)
 		p.CastShadow = false
-		p.Color, p.Size = Color3.fromHex("fff27a"), Vector3.new(0.28, 0.28, 1.9)
+		p.Size = Vector3.new(0.28, 0.28, 1.9)
 		p.Parent = world
 	end
+	p.Color = looks.nail(id)
 	table.insert(nails, { p = p, x = x, z = z, a = a, t = id and 0.5 or 0.3 })
 end
 
@@ -543,9 +545,10 @@ local function dressUp(id, w, char)
 	w.char, w.r15 = char, hand.Name == "RightHand"
 	-- in the hand: the gun's front points along the arm, its top faces away from the body
 	w.gun = table.find(w.list, "nail") ~= nil
+	w.paint = looks.paint(id)
 	if w.gun then
 		local at = CFrame.fromMatrix(Vector3.new(0, w.r15 and -0.15 or -0.95, -0.1), -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis)
-		local gun = stick("nail", 0.85, hand, at)
+		local gun = stick(w.paint and "nailpale" or "nail", 0.85, hand, at)
 		w.slide = nil
 		for i, p in gun.parts do
 			if gun.rig and gun.rig.joint[i] == "slide" then
@@ -560,6 +563,7 @@ local function dressUp(id, w, char)
 			table.insert(w.extras, stick(q[1], q[2], body, q[3]))
 		end
 	end
+	looks.colour(w)
 end
 -- Other teams play on the same spot in their own game, so you do not see them, and between runs you do not see who is playing
 local function withMe(player)
@@ -647,7 +651,7 @@ RunService.Stepped:Connect(function(_, dt) -- after the walk animation, before a
 		if not root or not h or h.PlatformStand then
 			continue
 		end
-		if w.char ~= char then
+		if w.char ~= char or w.paint ~= looks.paint(id) then
 			dressUp(id, w, char)
 		end
 		local aiming = now - w.t < 1.2
@@ -724,7 +728,9 @@ function FX.pop(id)
 		e = drop(id)
 	end
 	if e and near(e.x, e.z) then
-		burst(e.x, 3 * e.s, e.z, BLOOD[e.kind] or SUN, e.s > 1.4 and 14 or 6, 15, 0.9 * e.s)
+		if not looks.pop(e.x, 3 * e.s, e.z, e.s) then
+			burst(e.x, 3 * e.s, e.z, BLOOD[e.kind] or SUN, e.s > 1.4 and 14 or 6, 15, 0.9 * e.s)
+		end
 		play("pop")
 	end
 end
@@ -2219,6 +2225,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	end
 	safe("bags", drawBags, dt)
 	safe("effects", drawFx, dt)
+	safe("looks", looks.step, now, dt, hidden, worn)
 	safe("pots", drawPots, dt)
 	safe("zoo", drawZoo, now, dt)
 	safe("mark", drawMark)

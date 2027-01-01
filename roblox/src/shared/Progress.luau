@@ -6,6 +6,8 @@ local Store = require(script.Parent.Store)
 local Extra = require(script.Parent.Extra) -- encores, the weekly event, mastery and titles
 local Talents = require(script.Parent.Talents)
 local Corner = require(script.Parent.Corner) -- the place of your own between runs
+local Looks = require(script.Parent.Looks) -- trails, paints and pops
+local Season = require(script.Parent.Season)
 local Progress = {}
 local floor, min, max = math.floor, math.min, math.max
 
@@ -152,6 +154,9 @@ local WORDS = {
 }
 function Progress.need(P, N) -- how far you are, how far you must be, in words. N: what and how much, like { "level", 7 }
 	local have = 0
+	if N[1] == "season" then -- the hat at the end of a season: { "season", 1, hat, name of the season }
+		return P.hats[N[3]] and 1 or 0, 1, `Last step of the season "{N[4]}"`
+	end
 	if N[1] == "stamps" then
 		for _, q in P.stamps do
 			have += q
@@ -164,7 +169,7 @@ function Progress.need(P, N) -- how far you are, how far you must be, in words. 
 	end
 	return have, N[2], WORDS[N[1]](N[2], min(have, N[2]))
 end
-Corner.need = Progress.need
+Corner.need, Looks.need = Progress.need, Progress.need
 function Progress.buddyNeed(P, k)
 	return Progress.need(P, Data.BUDDIES[k].need)
 end
@@ -192,8 +197,8 @@ Progress.SPIN = {
 	{ k = "bolts", n = 10, odds = 22 }, { k = "gold", n = 1, odds = 5 }, { k = "revives", n = 1, odds = 8 }, { gear = 4, odds = 1 },
 }
 Progress.GIFTS = { { k = "coins", n = 100 }, { k = "bolts", n = 10 }, { k = "wood", n = 1 }, { k = "coins", n = 250 }, { k = "bolts", n = 20 }, { k = "wood", n = 2 }, { k = "gold", n = 1 } }
-Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revive", event = "event stamp" }
-Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey", revives = "kit", event = "medal" }
+Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revive", event = "event stamp", look = "new look", hat = "new hat" }
+Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey", revives = "kit", event = "medal", look = "star", hat = "hatparty" }
 
 local function vip(P)
 	return P.passes and P.passes.vip and 2 or 1
@@ -299,6 +304,8 @@ function Progress.clean(d, now) -- never trust a save blindly
 		P.wood += 1
 	end
 	Extra.clean(P, d, now)
+	Looks.clean(P, d)
+	Season.clean(P, d, now)
 	Corner.clean(P, d, now)
 	Progress.newDay(P, now)
 	return P
@@ -309,6 +316,7 @@ function Progress.newDay(P, now)
 		P.day, P.quests, P.claimed, P.spun = day, { 0, 0, 0 }, { false, false, false }, 0
 	end
 	Extra.newWeek(P, now)
+	Season.roll(P, now)
 end
 
 -- ---------- What it all adds up to in a run ----------
@@ -523,6 +531,7 @@ function Progress.finish(P, r, now, rng)
 		out.grit = P.grit
 	end
 	Extra.after(P, r, now, out.got)
+	out.season = Season.after(P, r, now, out)
 	return out
 end
 
@@ -567,7 +576,7 @@ local function merge(P, g)
 	return true
 end
 -- Hands over something bought with Robux. `receipt` makes sure one payment is never paid out twice
-function Progress.bought(P, key, receipt)
+function Progress.bought(P, key, receipt, now)
 	if receipt and table.find(P.receipts, receipt) then
 		return nil
 	end
@@ -581,6 +590,9 @@ function Progress.bought(P, key, receipt)
 		addGear(P, Q.gear[1], Q.gear[2])
 		table.insert(got, { k = "gear", gear = Q.gear[1], q = Q.gear[2], n = 1 })
 	end
+	if Q.season then
+		Season.bought(P, now, got)
+	end
 	if Q.once then
 		P.starter = true
 	end
@@ -593,6 +605,11 @@ function Progress.bought(P, key, receipt)
 	return got
 end
 local ACT = table.clone(Extra.ACT)
+for _, more in { Looks.ACT, Season.ACT } do
+	for k, fn in more do
+		ACT[k] = fn
+	end
+end
 Progress.ACT = ACT
 function ACT.talent(P, k)
 	return Talents.learn(P, k)
@@ -764,6 +781,7 @@ function ACT.quest(P, i, now)
 		return nil
 	end
 	P.claimed[i] = true
+	Season.add(P, Season.POINTS.quest)
 	local got = {}
 	give(P, got, Q.k, Q.n)
 	if P.claimed[1] and P.claimed[2] and P.claimed[3] then

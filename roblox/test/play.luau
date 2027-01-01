@@ -1,6 +1,8 @@
 -- Runs server and client together from the finished place file. lune run test/play OUTDIR LEVEL SECONDS WIDTH HEIGHT touch|keys
 -- LEVEL 2005 is level 5 of encore 2, played by someone who has come that far
 -- TALENTS=12 starts with that many steps of the talent path
+-- LOOKS=petals,ladybird,leafpile wears a trail, a paint and a pop
+-- ONLY=season,paints writes only these pictures
 -- LOCALE=de lune run test/play ... plays it in another language
 local process = require("@lune/process")
 local fs = require("@lune/fs")
@@ -9,7 +11,7 @@ local Fake = require("./fake")
 local dir, level, secs, w, h, touch = process.args[1], tonumber(process.args[2]), tonumber(process.args[3]), tonumber(process.args[4]), tonumber(process.args[5]), process.args[6] == "touch"
 local V2 = require("@lune/roblox").Vector2
 local veteran = level >= 1000
-local F = Fake.new({ locale = process.env.LOCALE, size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", badmesh = process.env.BADMESH and 0, saved = { p7 = { ver = 2, level = math.max(20, tonumber(process.args[2]) or 20), coins = 1700, bolts = 64, wood = 2, gold = 1, kills = 4210, rank = 14, rxp = 60, talents = tonumber(process.env.TALENTS) or 17, path = process.env.TALENTS and 2 or nil, picks = process.env.TALENTS and { 1, 2, 1, 2, 1, 2, 1, 2, 1, 2 } or nil, stars = { 3, 3, 2, 3, 2, 1 }, patrolAt = os.time() - 9000, quests = { 3, 210, 1 }, day = os.time() // 86400,
+local F = Fake.new({ locale = process.env.LOCALE, size = V2.new(w, h), touch = touch, nomesh = process.args[7] == "plain", badmesh = process.env.BADMESH and 0, saved = { p7 = { ver = 2, level = math.max(20, tonumber(process.args[2]) or 20), coins = 1700, bolts = 64, wood = 2, gold = 1, kills = 4210, rank = 14, rxp = 60, talents = tonumber(process.env.TALENTS) or 17, path = process.env.TALENTS and 2 or nil, picks = process.env.TALENTS and { 1, 2, 1, 2, 1, 2, 1, 2, 1, 2 } or nil, stars = { 3, 3, 2, 3, 2, 1 }, patrolAt = os.time() - 9000, quests = { 3, 210, 1 }, day = os.time() // 86400, season = { n = ((os.time() // 86400 + 3) // 7 + 1) // 4, pts = 430, free = 2 }, night = 700, look = { paint = "mint" }, looks = { mint = true },
 	worn = { tool = 1, hat = 2, gloves = 3, jacket = 4, shoes = 5 }, gear = { { id = 1, k = "nail", q = 3, l = 12 }, { id = 2, k = "hardhat", q = 2, l = 8 }, { id = 3, k = "boxgloves", q = 1, l = 4 }, { id = 4, k = "raincoat", q = 4, l = 21 }, { id = 5, k = "wellies", q = 2, l = 3 },
 	{ id = 6, k = "toolbelt", q = 5, l = 1 }, { id = 7, k = "lunchbox", q = 1, l = 1 }, { id = 8, k = "woolhat", q = 2, l = 1 }, { id = 9, k = "workgloves", q = 3, l = 1 }, { id = 10, k = "boxgloves", q = 1, l = 1 }, { id = 11, k = "boxgloves", q = 1, l = 2 }, { id = 12, k = "bird", q = 1, l = 1 }, { id = 13, k = "vest", q = 1, l = 1 }, { id = 14, k = "shoes", q = 2, l = 1 }, { id = 15, k = "bowl", q = 4, l = 1 } } } } })
 if process.args[8] == "first" then F.saved.p7 = nil end -- somebody who has never played
@@ -50,6 +52,7 @@ local function partOut(p)
 	return { k = kind, m = c, s = { n(s.X), n(s.Y), n(s.Z) }, c = hex(p.Color), o = 1 - p.Transparency, n = p.Material.Name == "Neon", sh = p.CastShadow }
 end
 local function dump(name)
+	if process.env.ONLY and not table.find(process.env.ONLY:split(","), name) then return end
 	F.settle()
 	local parts, gui = {}, {}
 	for _, p in F.place:GetService("Workspace"):GetDescendants() do
@@ -117,6 +120,8 @@ if process.args[8] == "pages" then -- every page of the menu, used the way a fin
 	press("Daily") dump("daily") press("Spin") dump("spin") press("Spin (") for _ = 1, 150 do F.step(1 / 30) end press("Continue") press("Back") press("Take") press("Continue") press("Gear") press("Merge everything") dump("gear2") press("Continue") press("Shop") dump("shop")
 	press("Street") press("All night") F.tell("top", { { id = 1, name = "Example one", secs = 734 }, { id = 7, name = "Tester", secs = 391 }, { id = 3, name = "Example two", secs = 208 } }) dump("night") press("Back") press("Daily challenge") dump("today") press("Back") press("Skills") press("Hats") dump("hats0") F.ask(F.me, "hat", "propeller") for _ = 1, 45 do F.step(1 / 30) end dump("hats")
 	press("Daily") press("Weekly event") dump("week") press("Daily") press("Mastery") dump("mastery") press("Your titles") dump("titles")
+	press("Daily") press("Season") dump("season") press("See the season pass") dump("seasonpass") press("Daily") press("Looks") dump("trails") press("Paints") dump("paints") press("Pops") dump("pops")
+	F.ask(F.me, "season") for _ = 1, 45 do F.step(1 / 30) end dump("seasongot") press("Continue") F.tell("over", { won = true, level = 6, kills = 420, time = 80, stars = 2, opened = true, ups = 1, rank = 6, season = { add = 26, double = true, pts = 426 }, award = { "bowl", 312 }, got = { { k = "coins", n = 188 }, { k = "event", n = 3 } } }) for _ = 1, 50 do F.step(1 / 30) end dump("seasonover") press("Continue")
 	if veteran then
 		press("Street") dump("encore") press("Story") dump("story") press(tostring(level // 1000)) press("<")
 		press("Daily") press("Weekly event") F.ask(F.me, "week", 10) for _ = 1, 45 do F.step(1 / 30) end dump("weekgot") press("Continue")
@@ -161,6 +166,10 @@ if process.args[15] then -- weapons of your choice: hose=5+kite=6 (6 and 7 are t
 	Sim.new = function(...) local s = old(...) local add = s.addPlayer s.addPlayer = function(q, ...) local p = add(q, ...) p.inv = {} for _, t in process.args[15]:split("+") do local k, n = table.unpack(t:split("=")) p.inv[k] = math.min(5, tonumber(n)) if tonumber(n) > 5 then p.evo[k] = tonumber(n) - 5 end end q:stats(p) q:showGear(p) return p end return s end
 end
 if process.args[14] then F.me:SetAttribute("Hat", process.args[14]) end
+if process.env.LOOKS then -- LOOKS=petals,ladybird,leafpile: a trail, a paint and a pop
+	local Sh, l = F.place:GetService("ReplicatedStorage").Shared, process.env.LOOKS:split(",")
+	F.me:SetAttribute("Trail", l[1]) F.me:SetAttribute("Paint", l[2]) F.client(F.place:GetService("StarterPlayer").StarterPlayerScripts.LooksView).worn = F.client(Sh.Looks).GET[l[3]]
+end
 F.ask(F.me, "play", level)
 if process.args[8] == "first" then -- wild bags and a loss
 	for _ = 1, 30 do F.step(1 / 30) end

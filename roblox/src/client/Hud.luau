@@ -266,7 +266,7 @@ function Hud.new(send)
 		size = math.min(size, (width + 8) / math.max(#got, 1) - 8)
 		local x = (width - #got * (size + 8) + 8) / 2
 		for i, e in got do
-			tile(parent, x + (i - 1) * (size + 8), y, size, e.gear or Progress.ICONS[e.k], e.gear and hue(e.q) or SAND, e.gear and "New" or `+{e.n}`)
+			tile(parent, x + (i - 1) * (size + 8), y, size, e.gear or e.icon or Progress.ICONS[e.k], e.gear and hue(e.q) or SAND, e.gear and "New" or `+{e.n}`)
 		end
 	end
 
@@ -285,7 +285,7 @@ function Hud.new(send)
 	local pages, tabs, tabNames = {}, {}, { "Street", "Gear", "Skills", "Crates", "Daily", "Shop" }
 	local current, over, show = "Street", nil, nil
 	local more -- weekly event, mastery, titles and encores: see Pages.luau
-	local UNDER = { Spin = "Daily", Night = "Street", Today = "Street", Team = "Street", Week = "Daily", Mastery = "Daily", Titles = "Daily" } -- pages behind a tab
+	local UNDER = { Spin = "Daily", Night = "Street", Today = "Street", Team = "Street", Week = "Daily", Mastery = "Daily", Titles = "Daily", Season = "Daily", SeasonPass = "Daily", Looks = "Daily" } -- pages behind a tab
 	self.ui = self.ui or function(_kind) end -- a menu sound, see Taps.luau. Main puts the real one here
 	local function open(name)
 		if current and current ~= name then
@@ -977,7 +977,7 @@ function Hud.new(send)
 		return f, label(f, 12, 3, 270, 22, "", 17, INK, { TextXAlignment = LEFT }), label(f, 12, 24, 270, 18, "", 13, PLUM, { Font = BODY, TextXAlignment = LEFT })
 	end
 	local function name(k, n)
-		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold" or k == "revives" or k == "event") and n > 1 and "s" or "")
+		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold" or k == "revives" or k == "event" or k == "look" or k == "hat") and n > 1 and "s" or "")
 	end
 	local lines = {}
 	for i = 1, 6 do
@@ -1098,6 +1098,10 @@ function Hud.new(send)
 				label(f, 56, 6, 130, 22, Q.name, 17, INK, { TextXAlignment = LEFT })
 				about[key] = label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
 				goods[key] = button(f, { Position = UDim2.fromOffset(10, 84), Size = UDim2.fromOffset(170, 32), Text = price(key), TextSize = 16 }, function()
+					if Q.page then -- shows everything that is in it first
+						open(Q.page)
+						return
+					end
 					send("buy", key)
 				end)
 				spot += 1
@@ -1113,8 +1117,8 @@ function Hud.new(send)
 				about.vip.Text = P.passes.random and Store.PASSES.vip.text or Store.PASSES.vip.limited
 			end
 			for key, b in goods do
-				local mine = P.passes[key] or Store.get(key).once and P.starter
-				b.Text, b.BackgroundColor3 = mine and "Yours" or price(key), mine and Color3.fromHex("a8dc86") or SUN
+				local mine = P.passes[key] or Store.get(key).once and P.starter or Store.get(key).season and P.season.paid
+				b.Text, b.BackgroundColor3 = mine and "Yours" or Store.get(key).page and "See what is inside" or price(key), mine and Color3.fromHex("a8dc86") or SUN
 			end
 		end
 		for key in prices do
@@ -1157,6 +1161,7 @@ function Hud.new(send)
 	local oFill = box(oBar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = SUN }, 8)
 	local oBarText = label(oBar, 0, 0, 300, 22, "", 13, INK, { ZIndex = 3 })
 	local function extras(r) -- r: what the server said about the run, or nil
+		more.line(r, over)
 		local A
 		for _, q in r and r.award and Data.AWARDS or {} do
 			A = q.k == r.award[1] and q or A
@@ -1196,7 +1201,7 @@ function Hud.new(send)
 		dot = function(b)
 			return edge(box(b, { Position = UDim2.new(1, -12, 0, -4), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = RED, Visible = false }, 7), 2)
 		end,
-		newLevel = function() -- another encore was picked
+		price = price, newLevel = function() -- another encore was picked
 			self.level = more.top(self.profile)
 			showLevel()
 		end,

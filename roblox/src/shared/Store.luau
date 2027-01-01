@@ -19,7 +19,10 @@ Store.PASSES = {
 	double = { id = 0, robux = 249, name = "Double coins", text = "Every run pays twice the coins, forever", icon = "lunchbox" },
 	vip = { id = 0, robux = 199, name = "Street VIP", text = "Double daily gift, 2 spins a day, double patrol, gold name tag", limited = "Double coin and bolt gifts, double patrol, gold name tag", icon = "hardhat" },
 }
-Store.ORDER = { "starter", "double", "vip", "revives", "coins1", "coins2", "bolts1", "bolts2" }
+-- The season pass is bought anew every season, so it is a Developer Product, not a Pass (a Pass can be bought once, for ever).
+-- What is in it is fixed and shown on its own page (`page`) before Roblox's window opens: see Season.luau. Keep it out of Roblox's own Store tab, where nobody sees that page
+Store.PRODUCTS.season = { id = 0, robux = 399, name = "Season pass", text = "Looks, coins and bolts for this season. Nothing random", icon = "medal", season = true, page = "SeasonPass" }
+Store.ORDER = { "starter", "double", "vip", "revives", "coins1", "coins2", "bolts1", "bolts2", "season" }
 Store.MAX_REVIVES = 3 -- in one run
 Store.OFFER = 10 -- seconds to decide when you go down
 

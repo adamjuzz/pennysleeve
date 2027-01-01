@@ -5,6 +5,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Data = require(Shared.Data)
 local Extra = require(Shared.Extra)
 local Progress = require(Shared.Progress)
+local SeasonView = require(script.Parent:WaitForChild("SeasonView")) -- the season, its pass and the looks
 
 local Pages = {}
 local LEFT, RIGHT = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right
@@ -54,14 +55,17 @@ function Pages.new(h)
 		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold") and n > 1 and "s" or "")
 	end
 
-	-- ---------- The way in: two buttons on the Daily page ----------
-	local function door(x, words, to)
-		local b = button(h.pages.Daily, { Position = UDim2.fromOffset(x, 290), Size = UDim2.fromOffset(197, 36), Text = words, TextSize = 17, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
+	-- ---------- The way in: buttons on the Daily page ----------
+	local function door(x, wide, words, to)
+		local b = button(h.pages.Daily, { Position = UDim2.fromOffset(x, 290), Size = UDim2.fromOffset(wide, 36), Text = words, TextSize = 15, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
 			h.open(to)
 		end)
 		return h.dot(b)
 	end
-	local weekDot, masterDot = door(0, "Weekly event", "Week"), door(205, "Mastery", "Mastery")
+	local weekDot, masterDot = door(182, 118, "Weekly event", "Week"), door(306, 96, "Mastery", "Mastery")
+	h.door, h.page, h.back = door, page, back
+	local season = SeasonView.new(h)
+	self.line = season.line
 
 	-- ---------- Weekly event ----------
 	local week = page("Week")
@@ -273,11 +277,13 @@ function Pages.new(h)
 			showMastery(P)
 		elseif name == "Titles" then
 			showTitles(P)
+		else
+			season.show(P, name, now)
 		end
 	end
 	function self.ready(P) -- is there a prize to take? Also moves the red dots
 		weekDot.Visible, masterDot.Visible = Extra.weekReady(P) > 0, Extra.masterReady(P) > 0
-		return weekDot.Visible or masterDot.Visible
+		return season.ready(P) or weekDot.Visible or masterDot.Visible
 	end
 	function self.next(P)
 		if Extra.weekReady(P) > 0 then
@@ -285,9 +291,12 @@ function Pages.new(h)
 		elseif Extra.masterReady(P) > 0 then
 			return "Take a mastery prize", "Mastery"
 		end
-		return nil
+		return season.next(P)
 	end
 	function self.words(note) -- what to say with a prize
+		if season.words(note) then
+			return season.words(note)
+		end
 		local T = (note.did == "week" or note.did == "mastery") and Extra.TITLE[note.stop]
 		return T and `New title: {T.name}. Wear it under Daily, Mastery, Your titles` or ""
 	end

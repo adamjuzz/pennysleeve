@@ -246,7 +246,7 @@ function Fake.new(opt)
 
 	-- running scripts
 	local env = {}
-	for _, k in { "Instance", "Enum", "CFrame", "Vector3", "Vector2", "Color3", "UDim2", "UDim", "Font", "ColorSequence", "NumberSequence" } do env[k] = roblox[k] end
+	for _, k in { "Instance", "Enum", "CFrame", "Vector3", "Vector2", "Color3", "UDim2", "UDim", "Font", "ColorSequence", "NumberSequence", "ColorSequenceKeypoint", "NumberSequenceKeypoint" } do env[k] = roblox[k] end
 	-- Roblox takes half pixels, lune does not: cut them off, as older versions of lune did
 	local function whole(x) return type(x) == "number" and (x < 0 and math.ceil(x) or math.floor(x)) or x end
 	env.UDim = { new = function(s, o) return roblox.UDim.new(s or 0, whole(o or 0)) end }
