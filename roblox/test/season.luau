@@ -201,8 +201,9 @@ elseif tonumber(part) <= 9 then
 		-- in a run: the ribbon is there, the bits stay under their limit
 		local root = F.root(F.me) local LV = F.client(F.place:GetService("StarterPlayer").StarterPlayerScripts.LooksView)
 		check(name .. ": a ribbon behind you", root:FindFirstChildOfClass("Trail") ~= nil) check(name .. ": the pop is known", LV.worn and LV.worn.k == "feathers")
-		F.ask(F.me, "play", 6) local CF = roblox.CFrame
-		for i = 1, 30 * 25 do local p = root.CFrame.Position root.CFrame = CF.new(p + roblox.Vector3.new(math.cos(i / 40), 0, math.sin(i / 40)) * 0.7) F.step(1 / 30) end
+		F.ask(F.me, "play", 6) local CF, painted = roblox.CFrame, false
+		for i = 1, 30 * 25 do local p = root.CFrame.Position root.CFrame = CF.new(p + roblox.Vector3.new(math.cos(i / 40), 0, math.sin(i / 40)) * 0.7) F.step(1 / 30) if i % 30 == 0 and not painted then for _, o in F.place:GetService("Workspace"):GetDescendants() do painted = painted or o:IsA("BasePart") and o.Color:ToHex() == "2f9a7a" end end end
+		check(name .. ": the nail gun has the paint", painted)
 		check(name .. ": one ribbon, not more", (function() local n = 0 for _, o in root:GetChildren() do if o.ClassName == "Trail" then n += 1 end end return n end)() == 1)
 		F.me:SetAttribute("Trail", "") go(20) check(name .. ": taken off", root:FindFirstChildOfClass("Trail") == nil)
 		check(name .. ": no errors", #F.errors == 0, F.errors[1])

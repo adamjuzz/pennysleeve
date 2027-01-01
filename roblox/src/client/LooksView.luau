@@ -12,13 +12,15 @@ local NAIL = Color3.fromHex("fff27a") -- nails without a paint
 
 Models.list.nailpale = Models.list.nail -- the nail gun without its colours. LooksView.tint does the same for the simple one
 local asked = false
-local function pale() -- only made when somebody needs it
+local function pale() -- true: it can be built now. Only made when somebody needs it, and never while a frame waits for it
+	if not Meshes.on or Meshes.has("nailpale") or Meshes.failed.nailpale then
+		return true
+	end
 	if not asked then
 		asked = true
-		if Meshes.on and not Meshes.has("nailpale") then
-			pcall(Meshes.load, { "nailpale" })
-		end
+		task.spawn(pcall, Meshes.load, { "nailpale" })
 	end
+	return Meshes.has("nailpale")
 end
 local hex = setmetatable({}, { __index = function(t, k)
 	t[k] = Color3.fromHex(k)
@@ -51,14 +53,18 @@ function LooksView.picture(u, parent, k, x, y, size)
 		return d
 	end
 	if L.kind == "paint" then
-		pale()
-		local v = u.make("ViewportFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Active = false }, f)
-		v.Ambient, v.LightColor, v.LightDirection = Color3.fromRGB(170, 160, 175), Color3.new(1, 1, 1), Vector3.new(-1, -1.6, -1)
-		local m = Models.build("nailpale", 1, v)
-		LooksView.tint(m, L)
-		local cam = u.make("Camera", { FieldOfView = 30 }, v)
-		cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.3, 0.7) + Vector3.new(1, 0.5, 0.55).Unit * 7.6, Vector3.new(0, 0.3, 0.7))
-		v.CurrentCamera = cam
+		task.spawn(function() -- at once, or a moment later the first time
+			while not pale() do
+				task.wait(0.1)
+			end
+			local v = u.make("ViewportFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Active = false }, f)
+			v.Ambient, v.LightColor, v.LightDirection = Color3.fromRGB(170, 160, 175), Color3.new(1, 1, 1), Vector3.new(-1, -1.6, -1)
+			local m = Models.build("nailpale", 1, v)
+			LooksView.tint(m, L)
+			local cam = u.make("Camera", { FieldOfView = 30 }, v)
+			cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.3, 0.7) + Vector3.new(1, 0.5, 0.55).Unit * 7.6, Vector3.new(0, 0.3, 0.7))
+			v.CurrentCamera = cam
+		end)
 		return f
 	end
 	local B = L.bits
@@ -141,7 +147,7 @@ function LooksView.new(o)
 	-- ---------- Paints ----------
 	function self.paint(id) -- the paint of this player, or nil
 		local L = look(Players:GetPlayerByUserId(id), "paint")
-		return L and L.k or nil
+		return L and pale() and L.k or nil -- until the model is there: the normal one
 	end
 	function self.nail(id)
 		local L = id and look(Players:GetPlayerByUserId(id), "paint")
@@ -152,7 +158,6 @@ function LooksView.new(o)
 		if not L then
 			return
 		end
-		pale()
 		for i, m in w.extras do
 			if w.gun and i == 1 then
 				LooksView.tint(m, L)
