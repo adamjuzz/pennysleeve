@@ -178,23 +178,74 @@ function Fake.new(opt)
 			end,
 		}
 	end)
-	-- meshes made by scripts
-	F.meshes = {}
-	local function editable()
-		local e = { v = {}, n = {}, c = {}, f = {}, fn = {}, fc = {} }
-		function e:AddVertex(q) table.insert(e.v, q) return #e.v end
-		function e:AddNormal(q) table.insert(e.n, q) return #e.n end
-		function e:AddColor(q, a) assert(a == 1) table.insert(e.c, q) return #e.c end
-		function e:AddTriangle(a, b, c) assert(a ~= b and b ~= c and e.v[a] and e.v[b] and e.v[c]) table.insert(e.f, { a, b, c }) return #e.f end
-		function e:SetFaceNormals(f, l) assert(#l == 3) e.fn[f] = l end
-		function e:SetFaceColors(f, l) assert(#l == 3) e.fc[f] = l end
-		function e:Destroy() end
+	-- meshes made by scripts. As strict as Roblox: room for 8 meshes that can still be changed, and 40 of a fixed size (what developers
+	-- report for a player's device; Roblox does not say the number). A baked one takes no room. opt.nobake: a Roblox without baking and batch calls.
+	-- opt.slowmesh: the calls that end in Async really take a moment
+	F.meshes, F.room = {}, { open = 0, fixed = 0, most = 0 }
+	local KINDS = { Vertex = "v", Normal = "n", Color = "c" }
+	local function editable(from)
+		local room = from and "fixed" or "open"
+		if F.room[room] >= (from and 40 or 8) then return nil end
+		F.room[room] += 1
+		F.room.most = math.max(F.room.most, F.room.open)
+		local e = from and { v = from.v, n = from.n, c = from.c, f = from.f, fn = from.fn, fc = from.fc } or { v = {}, n = {}, c = {}, f = {}, fn = {}, fc = {} }
+		e.FixedSize = from ~= nil
+		local function new(l, q) assert(not e.gone, "this mesh was destroyed") assert(not e.FixedSize, "a mesh of a fixed size cannot grow") table.insert(l, q) return #l end
+		local function is(q, kind) assert(typeof(q) == kind, kind .. " expected, got " .. typeof(q)) return q end
+		function e:AddVertex(q) return new(e.v, is(q, "Vector3")) end
+		function e:AddNormal(q) return new(e.n, is(q, "Vector3")) end
+		function e:AddColor(q, a) assert(type(a) == "number", "AddColor needs the alpha") return new(e.c, is(q, "Color3")) end
+		function e:AddTriangle(a, b, c) assert(a ~= b and b ~= c and a ~= c and e.v[a] and e.v[b] and e.v[c]) assert(#e.f < 20000 and #e.v <= 60000, "too big for one mesh") return new(e.f, { a, b, c }) end
+		function e:SetFaceNormals(f, l) assert(#l == 3 and e.f[f] and e.n[l[1]] and e.n[l[2]] and e.n[l[3]]) e.fn[f] = l end
+		function e:SetFaceColors(f, l) assert(#l == 3 and e.f[f] and e.c[l[1]] and e.c[l[2]] and e.c[l[3]]) e.fc[f] = l end
+		if not opt.nobake then
+			-- ids are plain numbers here, so which kind they are is remembered: { [list] = "c" }
+			local made = {}
+			function e:BatchAdd(attr, data, alphas)
+				local out = {}
+				if attr == roblox.Enum.MeshAttribute.Face then
+					for i, q in data do out[i] = e:AddTriangle(q[1].id, q[2].id, q[3].id) end
+					return out
+				end
+				local k = assert(KINDS[attr.Name], "BatchAdd cannot add " .. attr.Name)
+				if k == "c" then assert(#alphas == #data, "one alpha for every colour") end
+				for i, q in data do out[i] = { id = k == "v" and e:AddVertex(q) or k == "n" and e:AddNormal(q) or e:AddColor(q, alphas[i]), k = k } end
+				return out
+			end
+			function e:BatchSetFaceAttributes(faces, lists)
+				assert(#faces == #lists)
+				for i, f in faces do
+					local l = lists[i]
+					assert(l[1].k == l[2].k and l[2].k == l[3].k, "mixed kinds of ids")
+					e[l[1].k == "n" and "SetFaceNormals" or "SetFaceColors"](e, f, { l[1].id, l[2].id, l[3].id })
+				end
+			end
+		else
+			setmetatable(e, { __index = function(_, k) error(k .. " is not a valid member of EditableMesh") end })
+			e.gone = false
+		end
+		function e:Destroy() if not e.gone then e.gone = true F.room[room] -= 1 end end
 		return e
 	end
+	local function async() -- these calls come back later, in Roblox
+		if opt.slowmesh then task.wait(opt.slowmesh) end
+	end
 	m("AssetService", "CreateEditableMesh", function() if opt.nomesh then error("not allowed here") end if opt.badmesh then opt.badmesh += 1 if opt.badmesh % 7 == 0 then error("no memory left for meshes") end end return editable() end)
-	m("AssetService", "CreateEditableMeshAsync", function(_, c) return c.object end)
-	m("AssetService", "CreateMeshPartAsync", function(_, c)
-		local e, lo, hi = c.object, roblox.Vector3.one * 1e9, roblox.Vector3.one * -1e9
+	m("AssetService", "CreateEditableMeshAsync", function(_, c, o) async() assert(not o or o.FixedSize ~= false) return editable(c.Object) end)
+	if not opt.nobake then
+		m("AssetService", "CreateDataModelContentAsync", function(_, c)
+			async()
+			assert(c.Object and not c.Object.gone, "nothing to bake")
+			if opt.full and #F.meshes >= opt.full then return roblox.Enum.CreateContentResult.StorageLimitExceeded, {} end
+			return roblox.Enum.CreateContentResult.Success, { baked = c.Object, SourceType = roblox.Enum.ContentSourceType.Opaque }
+		end)
+	end
+	m("AssetService", "CreateMeshPartAsync", function(_, c, o)
+		async()
+		local e, lo, hi = c.Object or c.baked, roblox.Vector3.one * 1e9, roblox.Vector3.one * -1e9
+		assert(e and (c.baked or not e.gone), "no mesh in this content")
+		for k in o or {} do assert(k == "CollisionFidelity" or k == "RenderFidelity" or k == "FluidFidelity", "CreateMeshPartAsync does not know " .. k) end
+		for i in e.f do assert(e.fn[i] and e.fc[i], "a face without normals or colours") end
 		for _, q in e.v do lo, hi = lo:Min(q), hi:Max(q) end
 		assert(((lo + hi) / 2).Magnitude < 0.02, "mesh is not centred")
 		table.insert(F.meshes, e)
@@ -255,7 +306,7 @@ function Fake.new(opt)
 		fromScale = roblox.UDim2.fromScale,
 		fromOffset = function(x, y) return roblox.UDim2.fromOffset(whole(x), whole(y)) end,
 	}
-	env.Content = { fromObject = function(o) return { object = o } end }
+	env.Content = { fromObject = function(o) return { Object = o, SourceType = roblox.Enum.ContentSourceType.Object } end, none = {} }
 	env.TweenInfo = { new = function(...) return { ... } end }
 	env.task, env.workspace = task, ws
 	env.game = { JobId = "here", GetService = function(_, n) return n == "GuiService" and F.gui or place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }

@@ -3,6 +3,7 @@
 -- Game Settings > Security > "Allow Mesh / Image APIs". If it is not allowed, Models.luau uses its part versions.
 local AssetService = game:GetService("AssetService")
 local Meshes = { on = false, why = nil, hold = {} } -- hold: [name] = true: in use somewhere else, so free leaves it alone
+Meshes.keep = {} -- [name] = true: needed all the time, such as the zombies. Never thrown away
 local ALIAS = { saw = "mower", boom = "boombox", mine = "banana", bowl = "ball", bird = "pigeon" }
 local ready = {} -- [name/tint] = list of pieces
 
@@ -23,98 +24,257 @@ local function unpack64(s)
 	return out
 end
 
+-- Roblox gives a phone very little room for meshes that can still be changed (about 8 of these at a time), so a finished mesh
+-- is baked: Roblox stores it as plain content that can no longer be changed and that does not count towards that room.
+-- The fast calls (BatchAdd and friends) and the baking are newer than the rest: without them the slow way is used
+local FLY = 6 -- how many models are being made at the same time
+local flying, fore = 0, 0 -- fore: how many callers want their models soon; quiet ones wait for them
+Meshes.slice = 0.02 -- seconds of work in one frame. Smaller while you play
+Meshes.baked, Meshes.loose = 0, 0 -- pieces that were baked, and pieces that were not
+local last = 0
+local function breathe()
+	if os.clock() - last > Meshes.slice then
+		task.wait()
+		last = os.clock()
+	end
+end
+local batch -- nil: not known yet
+local function blank()
+	for try = 1, 40 do
+		local mesh = AssetService:CreateEditableMesh()
+		if mesh then
+			if batch == nil then
+				batch = pcall(function()
+					return mesh.BatchAdd
+				end)
+			end
+			return mesh
+		elseif flying <= 1 then
+			break
+		end
+		task.wait() -- no room right now: another one is finished in a moment
+	end
+	error("no memory left for meshes")
+end
+local bake = true -- false once Roblox has said no for good
 local function piece(q, tint)
 	local b, p = unpack64(q.data), 6
 	local nv, nf, nc = buffer.readu16(b, 0), buffer.readu16(b, 2), buffer.readu16(b, 4)
-	local mesh = AssetService:CreateEditableMesh()
-	if not mesh then
-		error("no memory left for meshes")
-	end
-	local colours, verts, normals, vc = table.create(nc), table.create(nv), table.create(nv), table.create(nv)
-	for i = 1, nc do
-		local r, g, l = buffer.readu8(b, p) / 255, buffer.readu8(b, p + 1) / 255, buffer.readu8(b, p + 2) / 255
-		if tint then
-			r, g, l = r * tint.R, g * tint.G, l * tint.B
+	local mesh = blank()
+	local ok, part = pcall(function()
+		local colours, verts, normals, vc = table.create(nc), table.create(nv), table.create(nv), table.create(nv)
+		for i = 1, nc do
+			local r, g, l = buffer.readu8(b, p) / 255, buffer.readu8(b, p + 1) / 255, buffer.readu8(b, p + 2) / 255
+			if tint then
+				r, g, l = r * tint.R, g * tint.G, l * tint.B
+			end
+			colours[i] = Color3.new(r, g, l)
+			p += 3
 		end
-		colours[i] = mesh:AddColor(Color3.new(r, g, l), 1)
-		p += 3
-	end
-	local k = q.half / 32000
-	for i = 1, nv do
-		verts[i] = mesh:AddVertex(Vector3.new(buffer.readi16(b, p) * k, buffer.readi16(b, p + 2) * k, buffer.readi16(b, p + 4) * k))
-		normals[i] = mesh:AddNormal(Vector3.new(buffer.readi8(b, p + 6), buffer.readi8(b, p + 7), buffer.readi8(b, p + 8)).Unit)
-		vc[i] = colours[buffer.readu16(b, p + 9) + 1]
-		p += 11
-	end
-	for _ = 1, nf do
-		local x, y, z = buffer.readu16(b, p) + 1, buffer.readu16(b, p + 2) + 1, buffer.readu16(b, p + 4) + 1
-		local f = mesh:AddTriangle(verts[x], verts[y], verts[z])
-		mesh:SetFaceNormals(f, { normals[x], normals[y], normals[z] })
-		mesh:SetFaceColors(f, { vc[x], vc[y], vc[z] })
-		p += 6
-	end
-	-- A copy with a fixed size takes far less memory
-	local ok, small = pcall(function()
-		return AssetService:CreateEditableMeshAsync(Content.fromObject(mesh), { FixedSize = true })
+		local k = q.half / 32000
+		for i = 1, nv do
+			verts[i] = Vector3.new(buffer.readi16(b, p) * k, buffer.readi16(b, p + 2) * k, buffer.readi16(b, p + 4) * k)
+			normals[i] = Vector3.new(buffer.readi8(b, p + 6), buffer.readi8(b, p + 7), buffer.readi8(b, p + 8)).Unit
+			vc[i] = buffer.readu16(b, p + 9) + 1
+			p += 11
+		end
+		if batch then
+			colours = mesh:BatchAdd(Enum.MeshAttribute.Color, colours, table.create(nc, 1))
+			breathe()
+			verts = mesh:BatchAdd(Enum.MeshAttribute.Vertex, verts)
+			breathe()
+			normals = mesh:BatchAdd(Enum.MeshAttribute.Normal, normals)
+			breathe()
+			for from = 1, nf, 600 do -- a few hundred at a time: a whole house at once would be felt
+				local n = math.min(600, nf - from + 1)
+				local f, fn, fc = table.create(n), table.create(n), table.create(n)
+				for i = 1, n do
+					local x, y, z = buffer.readu16(b, p) + 1, buffer.readu16(b, p + 2) + 1, buffer.readu16(b, p + 4) + 1
+					f[i], fn[i], fc[i] = { verts[x], verts[y], verts[z] }, { normals[x], normals[y], normals[z] }, { colours[vc[x]], colours[vc[y]], colours[vc[z]] }
+					p += 6
+				end
+				f = mesh:BatchAdd(Enum.MeshAttribute.Face, f)
+				mesh:BatchSetFaceAttributes(f, fn)
+				mesh:BatchSetFaceAttributes(f, fc)
+				breathe()
+			end
+		else
+			for i = 1, nc do
+				colours[i] = mesh:AddColor(colours[i], 1)
+			end
+			for i = 1, nv do
+				verts[i], normals[i] = mesh:AddVertex(verts[i]), mesh:AddNormal(normals[i])
+			end
+			for i = 1, nf do
+				local x, y, z = buffer.readu16(b, p) + 1, buffer.readu16(b, p + 2) + 1, buffer.readu16(b, p + 4) + 1
+				local f = mesh:AddTriangle(verts[x], verts[y], verts[z])
+				mesh:SetFaceNormals(f, { normals[x], normals[y], normals[z] })
+				mesh:SetFaceColors(f, { colours[vc[x]], colours[vc[y]], colours[vc[z]] })
+				p += 6
+				if i % 200 == 0 then
+					breathe()
+				end
+			end
+		end
+		local content
+		if bake then
+			local fine, result, made = pcall(function()
+				return AssetService:CreateDataModelContentAsync(Content.fromObject(mesh))
+			end)
+			if fine and result == Enum.CreateContentResult.Success then
+				content = made
+			elseif not fine or result == Enum.CreateContentResult.PermissionDenied then
+				bake = false
+			end
+		end
+		if content then
+			Meshes.baked += 1
+			local out = AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Automatic })
+			mesh:Destroy()
+			mesh = nil
+			return out
+		end
+		-- Not baked. A copy with a fixed size takes less memory at least
+		Meshes.loose += 1
+		local fine, small = pcall(function()
+			return AssetService:CreateEditableMeshAsync(Content.fromObject(mesh), { FixedSize = true })
+		end)
+		if fine and small then
+			mesh:Destroy()
+			mesh = small
+		end
+		return AssetService:CreateMeshPartAsync(Content.fromObject(mesh), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
 	end)
-	if ok and small then
-		mesh:Destroy()
-		mesh = small
+	if not ok then
+		if mesh then
+			mesh:Destroy() -- or its room stays taken
+		end
+		error(part, 0)
 	end
-	local part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
 	part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
 	part.Material, part.Color = Enum.Material.SmoothPlastic, Color3.new(1, 1, 1)
 	return part, mesh
 end
 
--- Builds models by name, a few each frame. "car/e35d4a" makes one in that colour. Returns false if Roblox says no
+-- Builds models by name, several at a time and a little in each frame. "car/e35d4a" makes one in that colour. Returns false if Roblox says no
 -- `limit`: give up after this many seconds. Whatever is ready by then is used, the rest gets the simple version
+-- `quiet`: nobody is waiting for these. They let all others go first
 -- One bad model does not spoil the rest: only that one gets the simple version
 Meshes.failed = {} -- [name] = why
-function Meshes.load(names, progress, limit)
-	local last, good, bad = os.clock(), 0, 0
-	local t0 = last
-	for i, full in names do
-		if limit and os.clock() - t0 > limit then
-			Meshes.why = "this device needs too long"
-			return good > 0
+local making = {} -- [name] = true: somebody is at it right now
+local urgent = {} -- these first, see Meshes.first
+local function make(full)
+	local name, hex = table.unpack(string.split(full, "/"))
+	local file = script.Parent.Mesh:FindFirstChild(name)
+	local list = {}
+	local ok, err = pcall(function()
+		if not file then
+			error("there is no file for it")
 		end
-		if not ready[full] then
-			local name, hex = table.unpack(string.split(full, "/"))
-			local file = script.Parent.Mesh:FindFirstChild(name)
-			local ok, err = pcall(function()
-				local list = {}
-				if not file then
-					error("there is no file for it")
-				end
-				for _, q in require(file) do
-					local part, mesh = piece(q, hex and Color3.fromHex(hex))
-					part.Name = name
-					table.insert(list, { part = part, mesh = mesh, size = part.Size, at = Vector3.new(q.x, q.y, q.z), q = q })
-				end
-				ready[full] = list
-				Meshes.on = true
-				good += 1
-			end)
-			if not ok then
-				Meshes.why = tostring(err)
-				Meshes.failed[full] = Meshes.why
-				bad += 1
-				if bad >= 3 and good == 0 and not next(ready) then -- Roblox does not allow it at all
-					return false
-				end
+		for _, q in require(file) do
+			local part, mesh = piece(q, hex and Color3.fromHex(hex))
+			part.Name = name
+			table.insert(list, { part = part, mesh = mesh, size = part.Size, at = Vector3.new(q.x, q.y, q.z), q = q })
+		end
+	end)
+	if ok then
+		ready[full] = list
+		Meshes.failed[full] = nil
+		Meshes.on = true
+	else
+		for _, e in list do -- half a zombie is no use
+			e.part:Destroy()
+			if e.mesh then
+				e.mesh:Destroy()
 			end
 		end
-		if progress then
-			progress(i / #names)
-		end
-		if os.clock() - last > 0.02 then
+		Meshes.why = tostring(err)
+		Meshes.failed[full] = Meshes.why
+	end
+	return ok
+end
+function Meshes.first(names) -- a quiet load that is going on takes these next
+	for i = #names, 1, -1 do
+		table.insert(urgent, names[i])
+	end
+end
+function Meshes.load(names, progress, limit, quiet)
+	local t0, good, bad, done, back = os.clock(), 0, 0, 0, 0 -- back: how many of those handed out are finished
+	local late, refused = false, false
+	if not quiet then
+		fore += 1
+	end
+	local function one(full)
+		while making[full] do -- another caller is making it
 			task.wait()
-			last = os.clock()
+		end
+		if not ready[full] then
+			making[full] = true
+			flying += 1
+			if make(full) then
+				good += 1
+			else
+				bad += 1
+				refused = bad >= 3 and good == 0 and not next(ready) -- Roblox does not allow it at all
+			end
+			flying -= 1
+			making[full] = nil
+		end
+		back += 1
+		done += 1
+		if progress and not late then
+			progress(math.min(1, done / #names))
 		end
 	end
+	local asked = 0
+	local function hand(full)
+		asked += 1
+		task.spawn(one, full)
+	end
+	for _, full in names do
+		while quiet and #urgent > 0 do
+			local k = table.remove(urgent)
+			if table.find(names, k) and not ready[k] and not making[k] then
+				while flying >= FLY or fore > 0 do
+					task.wait()
+				end
+				hand(k)
+			end
+		end
+		while (flying >= FLY or quiet and fore > 0) and not (limit and os.clock() - t0 > limit) do
+			task.wait()
+		end
+		if limit and os.clock() - t0 > limit then
+			late = true
+			break
+		elseif refused then
+			break
+		elseif ready[full] then
+			done += 1
+			if progress then
+				progress(math.min(1, done / #names))
+			end
+		else
+			hand(full)
+			breathe()
+		end
+	end
+	while back < asked and not late and not refused do -- the last ones are still on their way
+		if limit and os.clock() - t0 > limit then
+			late = true
+		else
+			task.wait()
+		end
+	end
+	if not quiet then
+		fore -= 1
+	end
+	if late then
+		Meshes.why = "this device needs too long"
+		return good > 0
+	end
 	Meshes.on = next(ready) ~= nil
-	return bad == 0 or good > 0
+	return not refused and (bad == 0 or good > 0)
 end
 
 function Meshes.all(names)
@@ -133,10 +293,12 @@ end
 -- Lets go of models that the next street does not use
 function Meshes.free(names, keep)
 	for _, k in names do
-		if ready[k] and not Meshes.hold[k] and not table.find(keep, k) then
+		if ready[k] and not Meshes.hold[k] and not Meshes.keep[k] and not table.find(keep, k) then
 			for _, e in ready[k] do
 				e.part:Destroy()
-				e.mesh:Destroy()
+				if e.mesh then
+					e.mesh:Destroy()
+				end
 			end
 			ready[k] = nil
 		end
