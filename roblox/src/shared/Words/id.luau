@@ -1112,4 +1112,11 @@ return {
 	["Step on the saplings before they are grown, or more zombies come"] = "Injak tunasnya sebelum tumbuh besar, atau zombi lain datang",
 	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Saat lidah kodok meleset, lidahnya menempel. Serang sekarang, sakitnya dua kali lipat",
 	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "Lendir kodok membuat semua lambat, zombi juga. Jalan memutar",
+	-- Shop and saving
+	["Saving does not work right now, so you cannot buy anything"] = "Penyimpanan sedang tidak berfungsi, jadi kamu tidak bisa membeli apa pun",
+	["Your progress is back"] = "Kemajuanmu sudah kembali",
+	["Not for sale now"] = "Sedang tidak dijual",
+	["See the price"] = "Lihat harga",
+	["Street bundle"] = "Paket jalanan",
+	["2500 coins, 150 bolts, 3 revives"] = "2500 koin, 150 baut, 3 kali bangkit",
 }

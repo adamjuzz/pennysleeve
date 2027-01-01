@@ -13,6 +13,28 @@ local function signal()
 	return s
 end
 
+-- What Roblox can send or save without losing anything: lists without holes, or tables with only text keys. Returns what is wrong
+-- save: also no broken numbers, buffers, or things of the engine
+local function wrong(v, save, at)
+	at = at or "it"
+	local t = type(v)
+	if t == "table" then
+		local n, text = 0, false
+		for k, q in v do
+			if type(k) == "string" then text = true elseif type(k) == "number" and k == math.floor(k) and k >= 1 then n += 1 else return at .. " has a key that is not a text" end
+			local w = wrong(q, save, at .. "." .. tostring(k))
+			if w then return w end
+		end
+		if n > 0 and text then return at .. " is a list and has text keys too" end
+		if n ~= #v or n > 0 and v[n] == nil then return at .. " is a list with holes" end
+		return nil
+	elseif t == "function" or t == "thread" then return at .. " is a " .. t
+	elseif save and t == "number" and (v ~= v or math.abs(v) == math.huge) then return at .. " is not a number"
+	elseif save and t ~= "number" and t ~= "string" and t ~= "boolean" then return at .. " cannot be saved" end
+	return nil
+end
+Fake.wrong = wrong
+
 function Fake.new(opt)
 	local F = { t = 0, saved = opt.saved or {}, sounds = {}, errors = {}, bytes = 0, reliable = 0, touch = opt.touch or false, size = opt.size or roblox.Vector2.new(1100, 620) }
 	local place = roblox.deserializePlace(fs.readFile("HordeStreet.rbxl"))
@@ -142,7 +164,7 @@ function Fake.new(opt)
 		end
 	end
 	m("RunService", "IsStudio", function() return not opt.live end)
-	F.prompts = {}
+	F.prompts, F.owns, F.prices = {}, {}, {} -- owns: [pass id] = true: bought since. prices: [id] = what GetProductInfoAsync says, or "fail"
 	m("SocialService", "CanSendGameInviteAsync", function() return true end)
 	m("SocialService", "PromptGameInvite", function() F.invited = true end)
 	m("Player", "IsFriendsWithAsync", function(_, id) return opt.friends == true end)
@@ -163,17 +185,19 @@ function Fake.new(opt)
 	event("MarketplaceService", "PromptProductPurchaseFinished") event("MarketplaceService", "PromptGamePassPurchaseFinished")
 	m("MarketplaceService", "PromptProductPurchase", function(_, p, id) table.insert(F.prompts, id) end)
 	m("MarketplaceService", "PromptGamePassPurchase", function(_, p, id) table.insert(F.prompts, id) end)
-	m("MarketplaceService", "UserOwnsGamePassAsync", function(_, _, id) return opt.pass == id end)
-	m("MarketplaceService", "GetProductInfoAsync", function(_, id) return { PriceInRobux = id * 2 } end)
+	m("MarketplaceService", "UserOwnsGamePassAsync", function(_, _, id) if F.passfail then error("500") end F.asked = (F.asked or 0) + 1 return opt.pass == id or F.owns[id] == true end)
+	m("MarketplaceService", "GetProductInfoAsync", function(_, id) if F.prices[id] == "fail" then error("500") end return F.prices[id] or { PriceInRobux = id * 2, IsForSale = true } end)
 	roblox.implementProperty("MarketplaceService", "ProcessReceipt", function() return F.receipt end, function(_, v) F.receipt = v end)
 	m("DataStoreService", "GetDataStore", function()
 		if opt.nostore then error("You must publish this place to the web to access DataStore.") end
 		return {
 			GetAsync = function(_, k) if opt.badload then error("502") end return F.saved[k] end,
 			UpdateAsync = function(_, k, fn)
-				if F.savefail or opt.badload then error("503") end
+				if F.savefail or opt.badload and F.broken ~= false then error("503") end
 				if opt.slow then task.wait(opt.slow) end
 				local new = fn(F.saved[k]) -- Roblox stores a copy, and nil means: change nothing
+				if new ~= nil then local w = wrong(new, true) if w then error("DataStore: " .. w) end end
+				if F.lostanswer then F.lostanswer = nil F.saved[k] = require("@lune/serde").decode("json", require("@lune/serde").encode("json", new)) error("504: it was saved, but the answer got lost") end
 				if new ~= nil then F.saved[k] = require("@lune/serde").decode("json", require("@lune/serde").encode("json", new)) end
 			end,
 		}
@@ -228,6 +252,9 @@ function Fake.new(opt)
 		roblox.implementProperty(class, "OnClientEvent", function(i) return toClient[i.Name] end, function() end)
 		roblox.implementProperty(class, "OnServerEvent", function(i) return toServer[i.Name] end, function() end)
 		local function got(i, ...)
+			local w = wrong({ n = { ... } }) and wrong((...)) -- holes between the arguments are fine, inside a table they are not
+			for _, v in { ... } do w = w or wrong(v) end
+			if w then table.insert(F.errors, "sent to a client: " .. w) print("ERROR sent to a client: " .. w) end
 			local a = ...
 			if type(a) == "buffer" then
 				F.bytes += buffer.len(a) + 12
@@ -368,6 +395,11 @@ function Fake.new(opt)
 		g.Parent = p
 		table.insert(F.players, p)
 		fire(svc("Players").PlayerAdded, p)
+		for _, q in opt.pending or {} do -- bought before and not granted yet: Roblox asks once, as soon as they join
+			if q.PlayerId == id and not (F.decided and F.decided[q.PurchaseId] == "PurchaseGranted") then
+				task.spawn(function() local d = F.receipt(q) F.decided = F.decided or {} F.decided[q.PurchaseId] = d.Name end)
+			end
+		end
 		F.char(p)
 		return p
 	end
