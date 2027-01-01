@@ -302,7 +302,7 @@ local function apply(J: Many, f: any, s: number, again: boolean) -- again: legs 
 	J.armL, J.armR, J.foreL, J.foreR, J.body, J.head = armL, armR, foreL, foreR, chest, top
 	K[1], K[2], K[3], K[4], K[5], K[6] = armL, armR, foreL, foreR, chest, top
 	if f.jaw and P[JAW] > 0.03 then
-		J.jaw = bend(P[JAW], 0)
+		J.jaw = bend(min(P[JAW], 1.29), 0) -- on a slow phone hits pile up
 	end
 	local yaw = P[YAW]
 	if abs(yaw) > 0.002 then

@@ -58,7 +58,12 @@ do
 			table.insert(names, "hat" .. H.k)
 		end
 	end
-	local now = { "bag", "coin", "bolt", "woodkey", "goldkey", "nail", "walker", "walker2", "runner", "runner2", "hazard", "hazardbox" }
+	local now = { "bag", "coin", "bolt", "woodkey", "goldkey", "nail", "walker", "walker2", "runner", "hazard", "hazardbox" }
+	for _, C in Data.CLOTHES do -- what they wear on the first street
+		for _, k in C[1] do
+			table.insert(now, k)
+		end
+	end
 	for _, k in now do
 		if not table.find(names, k) then
 			table.insert(names, k)
@@ -300,12 +305,14 @@ local function get(name, scale, hue, light)
 	end
 	return m
 end
-local KEEP = 4 -- of each kind and size. An evening with every zombie in every size would fill the memory of a phone
+local KEEP, ALL = 4, 60 -- of each kind and size, and together. An evening with every zombie in every size would fill the memory of a phone
 local function trim() -- after a run
 	task.spawn(function()
-		local n = 0
+		local n, all = 0, 0
 		for key, pool in pools do
-			while #pool > KEEP do
+			local keep = min(KEEP, max(0, ALL - all))
+			all += min(#pool, keep)
+			while #pool > keep do
 				toss(table.remove(pool))
 				n += 1
 				if n % 12 == 0 then
@@ -441,7 +448,7 @@ Snap.OnClientEvent:Connect(function(b)
 		if not name then
 			return
 		end
-		if e and (e.kind ~= name or abs(e.s - s) > 0.01) then
+		if e and (e.kind ~= name or abs(e.s - s) > 0.01 or not e.m.smooth and Meshes.has(e.m.name)) then -- also when its smooth model has just been made
 			put(e.m)
 			e.m, e.kind, e.s = body(name, id, s), name, s
 		elseif not e then
@@ -1700,6 +1707,10 @@ function ON.start(r)
 	local who = {}
 	for k in Data.LEVELS[r.level] and Data.LEVELS[r.level].mix or {} do
 		table.insert(who, k)
+		local C = Data.CLOTHES[k]
+		for _, name in C and C[table.find(Data.LOOKS, painted) or 1] or {} do
+			table.insert(who, name)
+		end
 	end
 	Meshes.first(who)
 	hud.setRun(true)

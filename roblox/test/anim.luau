@@ -1,4 +1,5 @@
--- Watches every creature and thing move for a while. lune run test/anim [speed]
+-- Watches every creature and thing move for a while. lune run test/anim [speed] [light]
+-- "light": with the light bodies that phones get (tools/lite.py), and with the long steps of zombies at the back on a slow phone
 -- Checks: no broken numbers, joints within what a body can do, feet and paws that stay where they are while they carry, hands above the street,
 -- and blows that land when the server says they do
 -- "speed" also prints how long one zombie takes
@@ -21,6 +22,8 @@ local names = table.clone(THINGS)
 for k in Animate.GAIT do
 	table.insert(names, k)
 end
+local light = table.find(process.args, "light") ~= nil
+F.use(SH.Meshes).light = light
 assert(F.use(SH.Meshes).load(names))
 -- A zombie whose smooth model is not made yet borrows the body of another one, so that its movements are watched anyway
 local LOAN, build = {}, Models.build
@@ -69,7 +72,7 @@ local function lowest(m, at, name, L2, toe, heel) -- the part of the foot that t
 	end
 	return best, from
 end
-local STEP = { 1 / 60, 1 / 30, 1 / 20, 1 / 45 }
+local STEP = light and { 1 / 60, 1 / 30, 1 / 10, 1 / 15 } or { 1 / 60, 1 / 30, 1 / 20, 1 / 45 }
 local BIG = { brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, dj = 2, captain = 2, queen = 2, professor = 2, mayor = 2.1, gong = 2, purl = 2, suds = 2, heap = 1.2, oak = 2, slobber = 2 }
 local function foe(kind, id, s, more)
 	local e = { id = id, kind = kind, s = 1, x = 0, z = 0, rot = 0, born = -9, v = 0, gone = 0, bank = 0, m = Models.build(kind, s, nil), hp = 100, phase = id * 1.7 }
@@ -328,7 +331,7 @@ for kind in Animate.GAIT do
 			if p.Z / 2 + o.Z > 3 * s / 2 and act ~= "charge" then tip = math.min(tip, (all[n] * CF.new(o.X, o.Y - 0.6 * s, o.Z + p.Z / 2 - 0.2 * s)).Position.Y / s) end
 		end
 		check(`{kind} {act}: what it holds goes into the street`, tip > -0.6, tip)
-		check(`{kind} {act}: a hand in the street`, low > -0.1, low)
+		check(`{kind} {act}: a hand in the street`, low > (light and -0.12 or -0.1), low)
 	end
 	for style = 0, Animate.FALLS - 1 do
 		local big = D.FOES[kind].boss ~= nil
@@ -465,7 +468,7 @@ for _, kind in { "dog", "cat", "raccoon", "hedgehog", "tortoise", "duck" } do
 		end
 	end
 end
-if process.args[1] == "speed" then
+if table.find(process.args, "speed") then
 	local list, now = {}, 10
 	local kinds = { "walker", "walker", "walker", "runner", "runner", "spitter", "bomber", "lid" }
 	for i = 1, 120 do

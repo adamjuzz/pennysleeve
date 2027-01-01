@@ -245,7 +245,7 @@ function Meshes.load(names, progress, limit, quiet)
 		while quiet and #urgent > 0 do
 			local k = table.remove(urgent)
 			if not ready[k] and not making[k] then
-				while flying >= FLY or fore > 0 do
+				while flying >= FLY do
 					task.wait()
 				end
 				hand(k)
