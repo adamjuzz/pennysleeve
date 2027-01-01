@@ -117,7 +117,7 @@ function Hud.new(send)
 	-- Left: health and what you carry
 	local left = make("Frame", { Size = UDim2.fromOffset(200, 250), BackgroundTransparency = 1 }, hud)
 	local hpBar = edge(box(left, { Position = UDim2.new(0, 16, 0, 66), Size = UDim2.fromOffset(190, 24) }, 12), 3)
-	local hpFill = box(hpBar, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = GREEN }, 12)
+	local hpFill = box(hpBar, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = GREEN, ZIndex = 2 }, 12)
 	local hpText = text(hpBar, { Size = UDim2.fromScale(1, 1), TextSize = 16, ZIndex = 3 })
 	local coins = text(left, { Position = UDim2.new(0, 16, 0, 94), Size = UDim2.fromOffset(190, 22), TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0.4, TextStrokeColor3 = INK })
 	local gear = {}
@@ -1156,6 +1156,7 @@ function Hud.new(send)
 	local oBar = box(over, { Position = UDim2.fromOffset(65, 148), Size = UDim2.fromOffset(300, 22), BackgroundColor3 = DULL, Visible = false }, 8)
 	local oFill = box(oBar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = SUN }, 8)
 	local oBarText = label(oBar, 0, 0, 300, 22, "", 13, INK, { ZIndex = 3 })
+	self.parts = { top = top, hp = hpBar, streak = streak, left = left, over = over, text = oText, stars = oStars, got = oGot, tabs = tabs, later = { nightBtn, cornerBtn, todayBtn } } -- what Feel.luau moves and hides
 	local function extras(r) -- r: what the server said about the run, or nil
 		local A
 		for _, q in r and r.award and Data.AWARDS or {} do
@@ -1511,7 +1512,7 @@ function Hud.new(send)
 		end
 	end
 	function self.hurt()
-		flash.BackgroundTransparency = 0.72
+		flash.BackgroundTransparency = 0.88 -- faint: the shapes on the ground are red too. Feel.luau colours the edges
 		TweenService:Create(flash, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
 	end
 	function self.setRun(on)

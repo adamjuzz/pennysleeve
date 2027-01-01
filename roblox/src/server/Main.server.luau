@@ -472,7 +472,7 @@ local function stop(R)
 				task.spawn(sendNight, player, r.secs)
 			end
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, by = not sim.won and sim:why(p) or nil, short = sim:short(), row = p.rowBest })
 			tellProfile(player)
 			Track.finish(player, data, Data.LEVELS[sim.level].name, sim.L.goal)
 			Track.coins(player, P.coins - had, P.coins, "Run")
@@ -493,7 +493,7 @@ local function sendMe(sim, player, p)
 	local done, text = sim:progress()
 	local need = p.lvl < 3 and 1 or p.lvl < 14 and 2 or 3
 	Msg:FireClient(player, "me", {
-		hp = math.ceil(p.hp), max = math.floor(p.max + 0.5), down = p.down, quit = p.quit, up = p.up, coins = math.floor(p.coins), kills = sim.kills, streak = sim.streak,
+		hp = math.ceil(p.hp), max = math.floor(p.max + 0.5), down = p.down, quit = p.quit, up = p.up, coins = math.floor(p.coins), kills = sim.kills, streak = sim:rowOf(p),
 		thanks = p.bags and 1 or math.min(1, (p.pending + p.xp / Data.xpFor(p.lvl)) / need), done = done, goal = text, boss = sim.boss ~= nil,
 		inv = p.inv, evo = p.evo, items = p.items, kick = math.max(0, p.kickT), move = p.move, t = sim.t, fav = sim:favourText(), aim = sim:aim(),
 	})

@@ -4394,7 +4394,7 @@ function Sim:step(dt)
 		l.t -= dt
 		if l.t <= 0 then
 			table.remove(self.later, i)
-			l.fn()
+			self:run(l)
 		end
 	end
 	for _, p in self.players do
@@ -4414,7 +4414,9 @@ function Sim:step(dt)
 			if o.owner and (not p or (o.life and o.life <= 0)) then
 				gone = true
 			else
+				self.blame = o.by_
 				gone = MOVE[o.k](self, o, dt, p)
+				self.blame = nil
 			end
 		end
 		o.gone = gone and true or nil
@@ -4469,6 +4471,7 @@ end
 require(script.Parent.Camp)(Sim, { data = function()
 	return Data
 end })
+require(script.Parent.Feel)(Sim)
 require(script.Parent.Fun)(Sim, { SURPRISE = SURPRISE, data = function()
 	return Data
 end })

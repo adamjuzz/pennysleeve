@@ -230,7 +230,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		ver = 2, level = num(d.level, 1, top, 1), coins = num(d.coins, 0, 1e9, 0), kills = num(d.kills, 0, 1e12, 0), beaten = num(d.beaten, 0, top, 0),
 		bolts = num(d.bolts, 0, 1e9, 0), wood = num(d.wood, 0, 1e6, 0), gold = num(d.gold, 0, 1e6, 0), pity = num(d.pity, 0, 10, 0),
 		rank = num(d.rank, 1, 999, 1), rxp = num(d.rxp, 0, 1e7, 0), talents = 0,
-		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, buddies = {}, buddy = "", hats = {}, hat = "", dailies = num(d.dailies, 0, 1e6, 0), dailyDay = num(d.dailyDay, -1, 1e9, -1), favs = num(d.favs, 0, 1e9, 0), receipts = {},
+		revives = num(d.revives, 0, 1e6, 0), starter = d.starter == true, night = num(d.night, 0, 1e6, 0), mute = d.mute == true, still = d.still == true, move = type(d.move) == "string" and Data.MOVES[d.move] and d.move or "kick", album = {}, stamps = {}, buddies = {}, buddy = "", hats = {}, hat = "", dailies = num(d.dailies, 0, 1e6, 0), dailyDay = num(d.dailyDay, -1, 1e9, -1), favs = num(d.favs, 0, 1e9, 0), receipts = {},
 		gear = {}, worn = {}, nextId = 0, stars = {}, patrolAt = min(num(d.patrolAt, 0, 1e11, now), now),
 		steps = num(d.steps, 0, 8, num(d.level, 1, top, 1) > 1 and 8 or 0), grit = num(d.grit, 0, 1000, 0), teamDay = num(d.teamDay, 0, 1e7, 0), slip = { lv = num(type(d.slip) == "table" and d.slip.lv, 0, top, 0), n = num(type(d.slip) == "table" and d.slip.n, 0, 99, 0) },
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
@@ -657,6 +657,10 @@ function ACT.stamp(P, k)
 end
 function ACT.sound(P) -- on or off, remembered
 	P.mute = not P.mute
+	return {}
+end
+function ACT.shake(P) -- the camera shakes, or stays still. Remembered too
+	P.still = not P.still
 	return {}
 end
 function ACT.wear(P, id)

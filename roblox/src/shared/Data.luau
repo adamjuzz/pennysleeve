@@ -316,11 +316,11 @@ Data.FOES = {
 -- rest: seconds before the next bump can hurt you (0.35 when it is not there). calm, grow: see Data.HARD and Data.hpScale
 -- mix: how often each zombie turns up. alive: how many can be on the street at once
 Data.LEVELS = {
-	{ goal = "survive", need = 60, alive = 42, hp = 1, dmg = 0.5, rest = 2, calm = 5, grow = 0.9, mix = { walker = 1 } },
-	{ goal = "kills", need = 190, alive = 40, hp = 1, dmg = 1, rest = 1.5, calm = 6, grow = 0.7, mix = { walker = 4, runner = 1 } },
-	{ goal = "survive", need = 80, alive = 38, hp = 1.05, dmg = 0.75, rest = 1, calm = 6, grow = 0.7, mix = { walker = 3, runner = 2 } },
-	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 1, rest = 0.8, calm = 6, grow = 0.75, mix = { walker = 4, runner = 1, spitter = 0.4 } },
-	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 1, rest = 0.7, calm = 5, grow = 0.8, mix = { walker = 3, runner = 1.5 } },
+	{ goal = "survive", need = 60, alive = 42, hp = 0.85, dmg = 0.2, rest = 2.2, calm = 6, grow = 0.8, mix = { walker = 1 } },
+	{ goal = "kills", need = 190, alive = 40, hp = 0.95, dmg = 0.3, rest = 2.2, calm = 6, grow = 0.7, mix = { walker = 4, runner = 1 } },
+	{ goal = "survive", need = 80, alive = 38, hp = 1.05, dmg = 0.5, rest = 1.6, calm = 6, grow = 0.7, mix = { walker = 3, runner = 2 } },
+	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 0.7, rest = 1.2, calm = 6, grow = 0.75, mix = { walker = 4, runner = 1, spitter = 0.4 } },
+	{ goal = "boss", boss = "foreman", at = 45, bossHp = 3200, alive = 40, hp = 1.15, dmg = 0.62, rest = 1.1, calm = 5, grow = 0.8, mix = { walker = 3, runner = 1.5 } },
 	{ goal = "kills", need = 420, alive = 48, hp = 1.25, dmg = 1.1, mix = { walker = 4, runner = 2, bomber = 0.6 } },
 	{ goal = "survive", need = 100, alive = 49, hp = 1.35, dmg = 1, rest = 0.5, calm = 6, grow = 0.7, mix = { walker = 5, runner = 2, spitter = 0.6, brute = 0.4, lid = 0.4 } },
 	{ goal = "hunt", need = 5, alive = 54, hp = 1.45, dmg = 1.2, mix = { walker = 4, runner = 3, bomber = 0.6, lid = 0.4, gran = 0.5 } },

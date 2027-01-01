@@ -16,6 +16,9 @@ local from, to, n = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or
 -- LAZY=bags only walks to the bags, and stands still in between. LAZY=hop takes a few steps to and fro. LAZY=round walks the same small circle.
 -- These three take the bags they walk over and use their move, as somebody does who hardly looks at the screen
 -- These play every level TRIES times (3) and do not grow from it. HELP=5: with the help you get after so many losses
+-- NEW=1 plays like somebody who has never seen the game: slow to react, unsure of the way, takes the nearest bag, stops to read,
+-- sees a tyre circle late and mostly forgets the kick. NEW=0.5 is half as clumsy
+local fresh = tonumber(process.env.NEW)
 local lazy, tries_, helped = process.env.LAZY, tonumber(process.env.TRIES) or 3, tonumber(process.env.HELP) or 0
 local HALF = { bags = true, hop = true, round = true }
 local stuck = lazy ~= nil and lazy ~= "noups"
@@ -87,7 +90,7 @@ local function steer(s, p, slow)
 	local tx, tz
 	if p.bags and lazy ~= "noups" then
 		local best, bv = nil, -1
-		for _, b in p.bags.list do local v = value(b) if v > bv then best, bv = b, v end end
+		for _, b in p.bags.list do local v = fresh and 1e3 - math.abs(b.x - p.x) - math.abs(b.z - p.z) or value(b) if v > bv then best, bv = b, v end end
 		tx, tz = best.x, best.z
 	else
 		local bd = 45
@@ -162,8 +165,21 @@ for lv = from, to do
 			local around = 0
 			for id, p in s.players do
 				if not p.down then
-					if math.floor(s.t * 20) % 4 == 0 then dirs[id] = { steer(s, p) } end -- people do not react every tick
+					if not fresh and math.floor(s.t * 20) % 4 == 0 then dirs[id] = { steer(s, p) } end -- people do not react every tick
 					local d = dirs[id] or { 0, 0 }
+					if fresh then
+						if s.t >= (p.look_ or -9) then -- decides again only now and then, and never quite right
+							local circles = s.circles
+							s.circles = {}
+							for _, c in circles or {} do if s.t > c.t - 1.3 + 0.5 * fresh then table.insert(s.circles, c) end end
+							local x, z = steer(s, p)
+							s.circles = circles
+							local a = math.atan2(x, z) + (rng:NextNumber() - 0.5) * 1.8 * fresh
+							dirs[id] = (x ~= 0 or z ~= 0) and rng:NextNumber() > 0.06 * fresh and { math.sin(a), math.cos(a) } or { 0, 0 }
+							p.look_ = s.t + 0.2 + rng:NextNumber() * 0.5 * fresh
+						end
+						d = dirs[id]
+					end
 					if s:mustStand(p) then d = { 0, 0 } end
 					if lazy == "jiggle" then d = { math.floor(s.t * 2) % 2 * 1.6 - 0.8, 0 } elseif lazy == "job" and s.job then
 						local dx, dz = s.job.x + 5 - p.x, s.job.z - p.z
@@ -192,7 +208,7 @@ for lv = from, to do
 				end
 				local c = 0
 				if s.grid then c = #s:within(p.x, p.z, 8) end
-				if c >= 5 and (not stuck or lazy == "stand" or HALF[lazy]) then s:kick(id) end
+				if c >= (fresh and 14 or 5) and (not stuck or lazy == "stand" or HALF[lazy]) then s:kick(id) end
 			end
 			local t0 = os.clock()
 			s:step(0.05)
@@ -220,10 +236,10 @@ for lv = from, to do
 		clock += 900
 		Progress.finish(P, { encore = s.encore, evo = p.evo, twists = s.twists, album = p.album, level = lv, won = s.won, done = s.L.goal == "boss" and math.clamp(s.t / 90, 0, 1) or s:progress(), secs = s.t, coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max }, clock, rng)
 		if s.won or tries >= 8 or lv == 0 then
-			print(`{encore > 0 and `E{encore} ` or ""}L{lv} {s.L.goal} {s.L.twist or ""} {s.L.extra or ""} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos}{s.job and s.job.k == "stand" and " stand=" .. s.job.a or ""} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} {table.concat(inv, " ")} | rank {P.rank} talents {P.talents} strength {Progress.score(P)} coins {P.coins} bolts {P.bolts} gear {gearText()} {table.concat(notes, ",")}`)
+			print(`{encore > 0 and `E{encore} ` or ""}L{lv} {s.L.goal} {s.L.twist or ""} {s.L.extra or ""} {s.won and "won" or "LOST"} tries={tries} t={math.floor(s.t)}s kills={s.kills} thanks={p.lvl} final={evos}{s.job and s.job.k == "stand" and " stand=" .. s.job.a or ""} hp={math.floor(p.hp)}/{math.floor(p.max)} things={peak} row={p.rowBest or 0} {table.concat(inv, " ")} | rank {P.rank} talents {P.talents} strength {Progress.score(P)} coins {P.coins} bolts {P.bolts} gear {gearText()} {table.concat(notes, ",")}`)
 			if s.won or lv == 0 then break end
 		else
-			table.insert(notes, `lost {math.floor(s.t)}s@{math.floor(s:progress() * 100)}`)
+			table.insert(notes, `lost {math.floor(s.t)}s@{math.floor(s:progress() * 100)} {s.why and s:why(p) or ""} row {p.rowBest or 0}`)
 		end
 	until tries >= 8 and not lazy
 end
