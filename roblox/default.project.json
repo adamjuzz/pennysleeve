@@ -10,6 +10,7 @@
       "Msg": { "$className": "RemoteEvent" },
       "Snap": { "$className": "UnreliableRemoteEvent" }
     },
+    "ReplicatedFirst": { "$path": "src/first" },
     "ServerScriptService": { "$path": "src/server" },
     "StarterPlayer": {
       "$properties": {

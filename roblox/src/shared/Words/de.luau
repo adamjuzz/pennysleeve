@@ -1119,4 +1119,14 @@ return {
 	["See the price"] = "Preis ansehen",
 	["Street bundle"] = "Straßenpaket",
 	["2500 coins, 150 bolts, 3 revives"] = "2500 Münzen, 150 Schrauben, 3 Mal aufstehen",
+	-- the big menu
+	["{1} coins,\nwooden key"] = "{1} Münzen,\nHolzschlüssel",
+	["{1} coins,\ngolden key"] = "{1} Münzen,\ngoldener Schlüssel",
+	["{1} zombies slipped"] = "{1} Zombies ausgerutscht",
+	["{1} zombies bowled over"] = "{1} Zombies umgekegelt",
+	["{1} zombies in reach of your moves"] = "{1} Zombies in Reichweite deiner Moves",
+	["{1} metres on foot"] = "{1} Meter zu Fuß",
+	["{1} bags carried home"] = "{1} Tüten heimgetragen",
+	["{1} bumps, and still smiling"] = "{1} Beulen und immer noch gut gelaunt",
+	["{1} coins picked up"] = "{1} Münzen aufgehoben",
 }
