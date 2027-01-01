@@ -609,9 +609,9 @@ function Models.offset(q, scale)
 end
 
 -- Builds a model. Returns { parts, offs, groups }, ready to be moved in one go
-function Models.build(name, scale, parent, tint)
+function Models.build(name, scale, parent, tint, lite)
 	scale = scale or 1
-	local smooth = Meshes.clone(name, scale, tint)
+	local smooth = Meshes.clone(name, scale, tint, lite)
 	if smooth then
 		for i, p in smooth.parts do
 			p.CFrame = smooth.offs[i]

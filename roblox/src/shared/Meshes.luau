@@ -5,7 +5,15 @@ local AssetService = game:GetService("AssetService")
 local Meshes = { on = false, why = nil, hold = {} } -- hold: [name] = true: in use somewhere else, so free leaves it alone
 Meshes.keep = {} -- [name] = true: needed all the time, such as the zombies. Never thrown away
 local ALIAS = { saw = "mower", boom = "boombox", mine = "banana", bowl = "ball", bird = "pigeon" }
+-- A name that ends in "+" is the light version from the MeshLite folder (tools/lite.py): same joints, a quarter of the triangles
+Meshes.light = false -- true: take the light version of everything that has one. Set once, before the first load
 local ready = {} -- [name/tint] = list of pieces
+local function real(full)
+	if Meshes.light and string.sub(full, -1) ~= "+" and script.Parent.MeshLite:FindFirstChild((string.split(full, "/")[1])) then
+		return full .. "+"
+	end
+	return full
+end
 
 local CODE = buffer.create(256)
 for i = 1, 64 do
@@ -164,8 +172,9 @@ Meshes.failed = {} -- [name] = why
 local making = {} -- [name] = true: somebody is at it right now
 local urgent = {} -- these first, see Meshes.first
 local function make(full)
-	local name, hex = table.unpack(string.split(full, "/"))
-	local file = script.Parent.Mesh:FindFirstChild(name)
+	local lite = string.sub(full, -1) == "+"
+	local name, hex = table.unpack(string.split(lite and string.sub(full, 1, -2) or full, "/"))
+	local file = script.Parent[lite and "MeshLite" or "Mesh"]:FindFirstChild(name)
 	local list = {}
 	local ok, err = pcall(function()
 		if not file then
@@ -195,7 +204,7 @@ local function make(full)
 end
 function Meshes.first(names) -- a quiet load that is going on takes these next
 	for i = #names, 1, -1 do
-		table.insert(urgent, names[i])
+		table.insert(urgent, real(names[i]))
 	end
 end
 function Meshes.load(names, progress, limit, quiet)
@@ -231,10 +240,11 @@ function Meshes.load(names, progress, limit, quiet)
 		asked += 1
 		task.spawn(one, full)
 	end
-	for _, full in names do
+	for _, name in names do
+		local full = real(name)
 		while quiet and #urgent > 0 do
 			local k = table.remove(urgent)
-			if table.find(names, k) and not ready[k] and not making[k] then
+			if not ready[k] and not making[k] then
 				while flying >= FLY or fore > 0 do
 					task.wait()
 				end
@@ -279,7 +289,7 @@ end
 
 function Meshes.all(names)
 	for _, k in names do
-		if not ready[k] then
+		if not ready[real(k)] then
 			return false
 		end
 	end
@@ -287,13 +297,14 @@ function Meshes.all(names)
 end
 
 function Meshes.has(name)
-	return ready[name] ~= nil
+	return ready[name] ~= nil or ready[name .. "+"] ~= nil
 end
 
 -- Lets go of models that the next street does not use
 function Meshes.free(names, keep)
-	for _, k in names do
-		if ready[k] and not Meshes.hold[k] and not Meshes.keep[k] and not table.find(keep, k) then
+	for _, name in names do
+		local k = real(name)
+		if ready[k] and not Meshes.hold[name] and not Meshes.keep[name] and not table.find(keep, name) then
 			for _, e in ready[k] do
 				e.part:Destroy()
 				if e.mesh then
@@ -306,8 +317,10 @@ function Meshes.free(names, keep)
 end
 
 -- A copy to place in the world, in the same shape Models.build returns
-function Meshes.clone(name, scale, tint)
-	local list = ready[tint and (ALIAS[name] or name) .. "/" .. tint or ALIAS[name] or name]
+-- lite: the light version if there is one. Whatever is there is used when the wanted one is not
+function Meshes.clone(name, scale, tint, lite)
+	local key = tint and (ALIAS[name] or name) .. "/" .. tint or ALIAS[name] or name
+	local list = lite and ready[key .. "+"] or ready[key] or ready[key .. "+"]
 	if not list then
 		return nil
 	end

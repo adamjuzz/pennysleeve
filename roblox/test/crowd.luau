@@ -8,7 +8,7 @@ local touch = table.find(process.args, "touch") ~= nil
 local plain = table.find(process.args, "plain") ~= nil
 local level = tonumber(process.args[#process.args]) or 40
 local size = touch and roblox.Vector2.new(844, 390) or roblox.Vector2.new(1920, 1080)
-local F = Fake.new({ touch = touch, size = size, live = true, nomesh = plain, saved = { p7 = { ver = 2, level = 60, beaten = 60, coins = 0 } } })
+local F = Fake.new({ touch = touch, size = size, live = true, nomesh = plain, roomy = process.env.ROOMY ~= nil, saved = { p7 = { ver = 2, level = 60, beaten = 60, coins = 0 } } })
 F.runServer()
 F.me = F.addPlayer("Tester", 7)
 local SH = F.place:GetService("ReplicatedStorage").Shared
@@ -61,11 +61,11 @@ for i = 1, 30 * 100 do
 	local goal = roblox.Vector3.new(math.sin(a) * 34, 3, math.cos(a) * 34)
 	local d = goal - r.CFrame.Position
 	if d.Magnitude > 1 then r.CFrame = roblox.CFrame.new(r.CFrame.Position + d.Unit * math.min(d.Magnitude, 0.7)) end
-	F.apply = false
 	local render = F.render
 	F.step(1 / 30)
 	if i > 30 * 85 then
 		F.render = nil
+		F.apply, F.later = false, {} -- moving the parts of this pretend Roblox is not our own time: afterwards
 		-- three pictures for each step of the server, as on a screen
 		for _ = 1, 3 do
 			local t0 = os.clock()
@@ -74,6 +74,8 @@ for i = 1, 30 * 100 do
 			moved += F.moved
 		end
 		F.render = render
+		for _, q in F.later do for n, p in q[1] do p.CFrame = q[2][n] end end
+		F.apply, F.later = true, nil
 	end
 	if #F.errors > 0 then break end
 end
@@ -101,5 +103,14 @@ print(`{touch and "phone" or "computer"}{plain and ", simple models" or ""}, lev
 print(`  crowd and effects: {drawn.parts} parts, {drawn.shown} on the street, {drawn.tris} triangles, {drawn.shadow} more for shadows, {drawn.calls} kinds to draw, {drawn.clear} see-through`)
 print(`  street: {street.shown} parts, {street.tris} triangles, {street.shadow} more for shadows, {street.calls} kinds to draw; {lights} lights`)
 print(`  {inst} instances in the world, {labels} labels; {editable} meshes made, {verts} corners, {tris} triangles`)
-print(`  parts moved for one picture: {moved // math.max(1, #all)}; script time: usual {math.floor(all[#all // 2] * 100) / 100} ms, slow (1 in 20) {math.floor(all[math.floor(#all * 0.95)] * 100) / 100} ms`)
+print(`  parts moved for one picture: {moved // math.max(1, #all)}; script time: usual {math.floor(all[#all // 2] * 100) / 100} ms, best (1 in 10) {math.floor(all[#all // 10] * 100) / 100} ms, slow (1 in 20) {math.floor(all[math.floor(#all * 0.95)] * 100) / 100} ms`)
+if table.find(process.args, "what") then -- which models the triangles are in
+	local by, list = {}, {}
+	for _, p in ws.Drawn:GetDescendants() do
+		if p.ClassName == "MeshPart" and p.CFrame.Position.Y > -100 then by[p.Name] = (by[p.Name] or 0) + #F.meshes[tonumber(p.MeshId:sub(5))].f end
+	end
+	for k, n in by do table.insert(list, { k, n }) end
+	table.sort(list, function(a, b) return a[2] > b[2] end)
+	for i = 1, math.min(12, #list) do print("    ", list[i][1], list[i][2]) end
+end
 print("errors", #F.errors)

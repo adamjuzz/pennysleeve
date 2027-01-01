@@ -1112,4 +1112,16 @@ return {
 	["Step on the saplings before they are grown, or more zombies come"] = "Pisa los brotes antes de que crezcan, o vendrán más zombis",
 	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Cuando la lengua del sapo falla, se queda pegada. Dale ahora, le duele el doble",
 	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "La baba del sapo frena a todos, también a los zombis. Rodéala",
+	-- Settings: picture, shaking, buzzing
+	["Settings"] = "Ajustes",
+	["Picture"] = "Imagen",
+	["By itself"] = "Automático",
+	["Fast"] = "Rápida",
+	["Medium"] = "Media",
+	["Pretty"] = "Bonita",
+	["Shaking and buzzing"] = "Temblor y vibración",
+	["Shaking on"] = "Temblor: sí",
+	["Shaking off"] = "Temblor: no",
+	["Buzzing on"] = "Vibración: sí",
+	["Buzzing off"] = "Vibración: no",
 }

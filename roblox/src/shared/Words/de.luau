@@ -1112,4 +1112,16 @@ return {
 	["Step on the saplings before they are grown, or more zombies come"] = "Tritt auf die Setzlinge, bevor sie groß sind, sonst kommen mehr Zombies",
 	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Wenn die Zunge der Kröte daneben geht, klebt sie fest. Schlag jetzt zu, es tut doppelt weh",
 	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "Der Schleim der Kröte macht alle langsam, auch Zombies. Geh außen herum",
+	-- Settings: picture, shaking, buzzing
+	["Settings"] = "Einstellungen",
+	["Picture"] = "Bild",
+	["By itself"] = "Automatisch",
+	["Fast"] = "Schnell",
+	["Medium"] = "Mittel",
+	["Pretty"] = "Schön",
+	["Shaking and buzzing"] = "Wackeln und Vibrieren",
+	["Shaking on"] = "Wackeln an",
+	["Shaking off"] = "Wackeln aus",
+	["Buzzing on"] = "Vibrieren an",
+	["Buzzing off"] = "Vibrieren aus",
 }

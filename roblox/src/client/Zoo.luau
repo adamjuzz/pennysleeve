@@ -72,7 +72,7 @@ return function(C)
 		end
 	end
 	local function goal(x, z, r, t, c) -- a coloured circle that says: go there
-		FX.warn("circle", x, z, r, 0, t, c)
+		FX.warn("circle", x, z, r, 0, t, c, true)
 		boxes[`{x} {z}`] = C.lastWarn()
 	end
 	local function reached(x, z)

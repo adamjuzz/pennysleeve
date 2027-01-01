@@ -236,6 +236,8 @@ function Progress.clean(d, now) -- never trust a save blindly
 		day = num(d.day, 0, 1e7, 0), giftDay = num(d.giftDay, 0, 1e7, 0), streak = num(d.streak, 0, 7, 0), spun = num(d.spun, 0, 2, 0), quests = {}, claimed = {},
 	}
 	Talents.clean(P, d)
+	local C = type(d.cfg) == "table" and d.cfg or {}
+	P.cfg = { pick = num(C.pick, 0, 3, 0), shake = C.shake ~= false, buzz = C.buzz ~= false } -- Settings, see ACT.comfort
 	if P.beaten >= P.level and P.level < top then -- finished the game before there were more levels
 		P.level = min(top, P.beaten + 1)
 	end
@@ -657,6 +659,17 @@ function ACT.stamp(P, k)
 end
 function ACT.sound(P) -- on or off, remembered
 	P.mute = not P.mute
+	return {}
+end
+function ACT.comfort(P, k) -- the Settings panel: how much is drawn (0 by itself, 1 to 3), and whether the picture shakes and the phone buzzes
+	local pick = type(k) == "string" and tonumber(string.match(k, "^pick([0-3])$"))
+	if pick then
+		P.cfg.pick = pick
+	elseif k == "shake" or k == "buzz" then
+		P.cfg[k] = not P.cfg[k]
+	else
+		return nil
+	end
 	return {}
 end
 function ACT.wear(P, id)

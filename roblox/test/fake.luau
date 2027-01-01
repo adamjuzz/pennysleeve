@@ -90,11 +90,14 @@ function Fake.new(opt)
 	end)
 	m("Sound", "Play", function(s) F.sounds[s.Name] = (F.sounds[s.Name] or 0) + 1 F.playing[s] = true if F.onPlay then F.onPlay(s) end end)
 	F.playing = {}
+	F.buzzed = {} -- how often the phone buzzed, by kind
+	m("HapticEffect", "Play", function(h) F.buzzed[h.Type.Name] = (F.buzzed[h.Type.Name] or 0) + 1 end)
 	m("Sound", "Stop", function(s) F.playing[s] = nil end)
 	m("TweenService", "Create", function(_, o, _, goal) return { Play = function() for k, v in goal do o[k] = v end end } end)
 	m("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
 		assert(#parts == #cfs)
 		F.moved = #parts
+		if F.later then table.insert(F.later, { table.clone(parts), table.clone(cfs) }) end
 		if F.apply then for i, p in parts do p.CFrame = cfs[i] end end
 	end)
 	m("Camera", "WorldToViewportPoint", function(c, v)
@@ -180,12 +183,12 @@ function Fake.new(opt)
 	end)
 	-- meshes made by scripts. As strict as Roblox: room for 8 meshes that can still be changed, and 40 of a fixed size (what developers
 	-- report for a player's device; Roblox does not say the number). A baked one takes no room. opt.nobake: a Roblox without baking and batch calls.
-	-- opt.slowmesh: the calls that end in Async really take a moment
+	-- opt.roomy: no limit, as in Studio. opt.slowmesh: the calls that end in Async really take a moment
 	F.meshes, F.room = {}, { open = 0, fixed = 0, most = 0 }
 	local KINDS = { Vertex = "v", Normal = "n", Color = "c" }
 	local function editable(from)
 		local room = from and "fixed" or "open"
-		if F.room[room] >= (from and 40 or 8) then return nil end
+		if F.room[room] >= (from and 40 or 8) and not opt.roomy then return nil end
 		F.room[room] += 1
 		F.room.most = math.max(F.room.most, F.room.open)
 		local e = from and { v = from.v, n = from.n, c = from.c, f = from.f, fn = from.fn, fc = from.fc } or { v = {}, n = {}, c = {}, f = {}, fn = {}, fc = {} }

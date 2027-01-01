@@ -40,8 +40,10 @@ local function foldChat() -- the chat window would cover your health and weapons
 end
 foldChat()
 
--- Smooth models first. This takes a second or two; the message says so
+-- Smooth models first: what the first minute needs while the message shows, and everything else while the menu is open
 local Meshes = require(Shared.Meshes)
+local lite = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled -- phones and tablets: fewer crumbs, light bodies
+Meshes.light = lite
 do
 	local gui = Instance.new("ScreenGui")
 	gui.Name, gui.ScreenInsets, gui.DisplayOrder, gui.ResetOnSpawn = "Loading", Enum.ScreenInsets.None, 50, false
@@ -56,20 +58,47 @@ do
 			table.insert(names, "hat" .. H.k)
 		end
 	end
-	if Meshes.load(names, function(u)
+	local now = { "bag", "coin", "bolt", "woodkey", "goldkey", "nail", "walker", "walker2", "runner", "runner2", "hazard", "hazardbox" }
+	for _, k in now do
+		if not table.find(names, k) then
+			table.insert(names, k)
+		end
+	end
+	for _, k in names do -- never thrown away with an old street
+		Meshes.keep[k] = true
+	end
+	if Meshes.load(now, function(u)
 		note.Text = `Horde Street\n{math.floor(u * 100)}%`
-	end, 45) then
+	end, 20) then
 		print("Horde Street: smooth models are on")
 	else
 		warn("Horde Street: smooth models are off, using simple ones. Reason: " .. tostring(Meshes.why))
 	end
 	gui:Destroy()
-	if Meshes.on and Meshes.why then -- some are missing: once more, while the menu is open
-		warn("Horde Street: some smooth models are missing: " .. tostring(Meshes.why))
-		task.spawn(Meshes.load, names)
-	end
+	task.spawn(function()
+		for try = 1, Meshes.on and 2 or 1 do -- what went wrong is tried once more
+			if Meshes.on then
+				Meshes.load(names, nil, nil, true)
+			end
+			if Meshes.all(names) then
+				break
+			elseif Meshes.on and try == 1 then
+				warn("Horde Street: some smooth models are missing: " .. tostring(Meshes.why))
+			end
+		end
+		if Meshes.on and not lite then -- light bodies for very big crowds and slow computers
+			local more = {}
+			for _, k in names do
+				if Shared.MeshLite:FindFirstChild(k) then
+					table.insert(more, k .. "+")
+				end
+			end
+			Meshes.load(more, nil, nil, true)
+		end
+	end)
 end
 
+local Quality = require(script.Parent:WaitForChild("Quality"))
 local Animate = require(script.Parent:WaitForChild("Animate"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local CornerView = require(script.Parent:WaitForChild("CornerView")) -- before Hud.new, it adds texts
@@ -95,6 +124,16 @@ end)
 
 local check = RunService:IsStudio() and require(script.Parent:WaitForChild("Check")).new(Hud, Meshes, hud.gui) or nil -- only for the owner, never for players
 
+local comfort = require(script.Parent:WaitForChild("Comfort")).new({ -- the Settings panel
+	Q = Quality, make = Hud.make, button = Hud.button,
+	send = function(...)
+		Msg:FireServer(...)
+	end,
+	ui = function(kind)
+		hud.ui(kind)
+	end,
+})
+
 -- ---------- Sound ----------
 -- These files come with every Roblox install, so nothing has to be uploaded. Most other "rbxasset://sounds" files
 -- have been removed from Roblox and stay silent. Swap in your own ids any time.
@@ -117,6 +156,7 @@ local Taps = require(script.Parent:WaitForChild("Taps")) -- buttons and menus
 Taps.start(group)
 Taps.watch(hud.gui)
 hud.ui, hud.watch = Taps.play, Taps.watch
+Taps.watch(comfort.gui)
 Music.mode("menu")
 hud.onSound = function(on)
 	group.Volume = on and 1 or 0
@@ -161,6 +201,7 @@ tint.Parent = Lighting
 local bloom = Instance.new("BloomEffect")
 bloom.Intensity, bloom.Size, bloom.Threshold = 0.35, 18, 1.6
 bloom.Parent = Lighting
+Quality.start(lite, bloom)
 local painted
 local alive = {} -- trees, balloons and the big wheel
 local dressed, wantLook, tall = {}, nil, {} -- tall: shops and trees that turn see-through when you walk behind them
@@ -201,6 +242,7 @@ local function dress(n) -- builds the smooth street for a look the first time it
 				return
 			end
 			dressed[n], tall, alive = Street.dress(Data, Models, n)
+			Quality.street(dressed[n])
 			dressed[n].Parent = workspace
 			Street.strip(street, true)
 		end
@@ -235,19 +277,46 @@ end
 local AWAY = CFrame.new(0, -200, 0) -- under the street (Roblox deletes parts below -500)
 local pools, things = {}, {}
 local moveParts, moveTo = {}, {} -- filled each frame, then moved in one call
-local function get(name, scale, hue)
-	local key = name .. math.floor(scale * 20 + 0.5) .. (hue or "")
-	local pool = pools[key]
-	if pool and #pool > 0 then
-		return table.remove(pool)
+local function toss(m) -- for good
+	for _, p in m.parts do
+		p:Destroy()
 	end
-	local m = Models.build(name, scale, world, hue)
+end
+local function get(name, scale, hue, light)
+	local key = name .. math.floor(scale * 20 + 0.5) .. (hue or "") .. (light and "+" or "")
+	local pool = pools[key]
+	while pool and #pool > 0 do
+		local m = table.remove(pool)
+		if m.smooth or not Meshes.has(name) then
+			return m
+		end
+		toss(m) -- a simple one, from before the smooth one was ready
+	end
+	local m = Models.build(name, scale, world, hue, light)
 	m.key = key
 	m.colors = {}
 	for i, p in m.parts do
 		m.colors[i] = p.Color
 	end
 	return m
+end
+local KEEP = 4 -- of each kind and size. An evening with every zombie in every size would fill the memory of a phone
+local function trim() -- after a run
+	task.spawn(function()
+		local n = 0
+		for key, pool in pools do
+			while #pool > KEEP do
+				toss(table.remove(pool))
+				n += 1
+				if n % 12 == 0 then
+					task.wait()
+				end
+			end
+			if #pool == 0 then
+				pools[key] = nil
+			end
+		end
+	end)
 end
 local function blink(m, on) -- a white flash when something is hit
 	m.white = on or nil
@@ -350,11 +419,17 @@ local TIPS = {
 local HEAVY = { walker = 1, runner = 1, spitter = 1, bomber = 1, brute = 1.3, foreman = 2.1, tyreking = 2.1, frost = 2, ringmaster = 2, trench = 1, nurse = 1, dj = 2, gran = 1, cook = 1, frog = 1, sheet = 1, captain = 2, queen = 2, professor = 2, mayor = 2.1 }
 local now = 0
 local focus = Vector3.zero -- where the camera looks
+local count = 0 -- things on the street
 
 local function dressed_(name, id) -- the plain zombies dress for the street they are on
 	local C = Data.CLOTHES[name]
 	local list = C and C[table.find(Data.LOOKS, painted) or 1]
 	return list and list[id % #list + 1] or name
+end
+local function body(name, id, s)
+	local m = get(dressed_(name, id), s * (HEAVY[name] or 1), nil, ZOMBIE[name] and not BOSS[name] and Quality.light(count) or nil)
+	Quality.shade(m, BOSS[name])
+	return m
 end
 Snap.OnClientEvent:Connect(function(b)
 	if not hud.inRun then
@@ -368,9 +443,9 @@ Snap.OnClientEvent:Connect(function(b)
 		end
 		if e and (e.kind ~= name or abs(e.s - s) > 0.01) then
 			put(e.m)
-			e.m, e.kind, e.s = get(dressed_(name, id), s * (HEAVY[name] or 1)), name, s
+			e.m, e.kind, e.s = body(name, id, s), name, s
 		elseif not e then
-			e = { id = id, kind = name, s = s, x = x, z = z, rot = rot, born = now, v = 0, gone = 0, bank = 0, m = get(dressed_(name, id), s * (HEAVY[name] or 1)), hp = 100, phase = id * 1.7 }
+			e = { id = id, kind = name, s = s, x = x, z = z, rot = rot, born = now, v = 0, gone = 0, bank = 0, m = body(name, id, s), hp = 100, phase = id * 1.7 }
 			things[id] = e
 		end
 		e.tx, e.tz, e.trot, e.seen = x, z, rot, now
@@ -407,6 +482,15 @@ Snap.OnClientEvent:Connect(function(b)
 	end)
 end)
 
+function Quality.changed()
+	for _, e in things do
+		Quality.shade(e.m, BOSS[e.kind])
+	end
+	for _, f in dressed do
+		Quality.street(f)
+	end
+end
+
 local function drop(id)
 	local e = things[id]
 	if e then
@@ -418,7 +502,6 @@ end
 
 -- ---------- Effects ----------
 local bits, freeBits, rings, freeRings, nails, freeNails = {}, {}, {}, {}, {}, {}
-local lite = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled -- phones get fewer crumbs
 local function plain(shape, neon)
 	return Models.part({ shape, "ffffff", 0, 0, 0, 1, 1, 1, neon and { neon = true } or nil }, 1)
 end
@@ -887,7 +970,7 @@ function FX.puff(x, z, r)
 end
 function FX.decree(x, z, r, t)
 	hud.banner("Get into the green circle", 2)
-	FX.warn("circle", x, z, r, 0, t, Color3.fromHex("39e06a"))
+	FX.warn("circle", x, z, r, 0, t, Color3.fromHex("39e06a"), true)
 	play("horn")
 end
 local MINT = Color3.fromHex("6df0b8")
@@ -1065,8 +1148,9 @@ function FX.s(k, x, z)
 		end
 	end
 end
-function FX.warn(kind, x, z, a, b, t, c)
-	local p = table.remove(freeWarns) or nil
+local rims = { circle = {}, line = {} } -- the striped borders that are free
+function FX.warn(kind, x, z, a, b, t, c, calm) -- calm: this one does not hurt
+	local p = table.remove(freeWarns)
 	if not p then
 		p = { Instance.new("Part"), Instance.new("Part") }
 		for i, q in p do
@@ -1079,7 +1163,16 @@ function FX.warn(kind, x, z, a, b, t, c)
 	for _, q in p do
 		q.Color = c or RED
 	end
-	table.insert(warns, { p = p, kind = kind, x = x, z = z, a = a, b = b, t = 0, life = t })
+	local w = { p = p, kind = kind, x = x, z = z, a = a, b = b, t = 0, life = t }
+	if not calm then -- black and white stripes around it: you need not see that it is red
+		local shape = kind == "circle" and "circle" or "line"
+		local m = table.remove(rims[shape]) or Meshes.clone(shape == "circle" and "hazard" or "hazardbox", 1)
+		w.rim, w.rims = type(m) == "table" and m.parts[1] or m, rims[shape]
+		if w.rim and not w.rim.Parent then
+			w.rim.CastShadow, w.rim.Parent = false, world
+		end
+	end
+	table.insert(warns, w)
 end
 function FX.gear(id, list)
 	local w = wornBy(id)
@@ -1098,7 +1191,7 @@ function FX.fav(name, text)
 	play("bags")
 end
 function FX.spot(x, z, r, t)
-	FX.warn("circle", x, z, r, 0, t, SUN)
+	FX.warn("circle", x, z, r, 0, t, SUN, true)
 	mark = { x = x, z = z, on = warns[#warns] }
 end
 function FX.thief(id)
@@ -1292,7 +1385,7 @@ function FX.surprise(k)
 	play("bags")
 end
 function FX.hint(x, z, r, t) -- a circle that does not hurt you
-	FX.warn("circle", x, z, r, 0, t, SEA)
+	FX.warn("circle", x, z, r, 0, t, SEA, true)
 end
 function FX.geyser(x, z, r)
 	ring(x, z, r, SEA, 0.6)
@@ -1341,7 +1434,7 @@ function FX.thunder(x, z, r)
 	play("boom")
 end
 function FX.petals(x, z, r, t)
-	FX.warn("circle", x, z, r, 0, t, Color3.fromHex("ff9fc8"))
+	FX.warn("circle", x, z, r, 0, t, Color3.fromHex("ff9fc8"), true)
 	for i = 0, math.floor(t / 0.35) do
 		task.delay(i * 0.35, function()
 			if hud.inRun then
@@ -1553,6 +1646,7 @@ corner = CornerView.new({
 -- ---------- Messages from the server ----------
 local ON = {}
 function ON.profile(P, note)
+	comfort.set(P)
 	hud.setProfile(P, note)
 	corner.profile()
 end
@@ -1602,6 +1696,12 @@ function ON.start(r)
 	clearBags()
 	painted = painted or nil
 	paint(r.look or r.level)
+	comfort.show(false)
+	local who = {}
+	for k in Data.LEVELS[r.level] and Data.LEVELS[r.level].mix or {} do
+		table.insert(who, k)
+	end
+	Meshes.first(who)
 	hud.setRun(true)
 	Taps.play("set")
 	Music.run(r.level)
@@ -1699,6 +1799,7 @@ function ON.team(name, text)
 end
 function ON.hurt()
 	hud.hurt()
+	comfort.buzz("GameplayCollision")
 	play("hurt")
 	shake = max(shake, 0.25)
 end
@@ -1714,6 +1815,7 @@ local function sweep()
 		put(d.m)
 	end
 	table.clear(fallen)
+	trim()
 	for id, w in worn do
 		undress(w)
 		worn[id] = nil
@@ -1806,7 +1908,8 @@ local frame = 0
 local function drawThings(dt)
 	frame += 1
 	local k = 1 - math.exp(-14 * dt)
-	local people, count = {}, 0
+	local people = {}
+	count = 0
 	for _, player in Players:GetPlayers() do
 		local r = withMe(player) and rootOf(player)
 		if r then
@@ -1816,8 +1919,8 @@ local function drawThings(dt)
 	for _ in things do
 		count += 1
 	end
-	local skip = lite and count > 28 -- a big crowd on a phone: each zombie moves every second frame
-	local busy = count > 24 and not skip and dt < 0.025 -- the ones at the back get a new pose every second frame, and still move in every frame
+	local seen = Quality.eye(camera)
+	local busy = count > 24 and dt < 0.025 -- the ones at the back get a new pose every second frame, and still move in every frame
 	for id, e in things do
 		if now - e.seen > 0.6 then -- gone, and we missed why
 			drop(id)
@@ -1857,16 +1960,19 @@ local function drawThings(dt)
 			table.insert(moveTo, CFrame.new(e.x, 2.7 * m.scale, e.z) * CFrame.Angles(0.06, e.rot + 0.2, 0.05))
 		end
 		-- Nobody can see it: leave it under the street
-		if abs(e.x - focus.X) > 105 or e.z - focus.Z > 62 or focus.Z - e.z > 105 then
+		if not seen(e.x, e.z, 9 * m.scale) then
 			if not e.away then
 				e.away = true
 				pose(m, AWAY)
 			end
 			continue
 		end
-		if skip and not e.away and (id + frame) % 2 == 0 and ZOMBIE[e.kind] then
-			e.owed = (e.owed or 0) + dt
-			continue
+		if not e.away and ZOMBIE[e.kind] and not BOSS[e.kind] then -- a slow phone moves the ones at the back less often
+			local every = Quality.every(max(abs(e.x - focus.X), abs(e.z - focus.Z)), count)
+			if every > 1 and (id + frame) % every ~= 0 then
+				e.owed = (e.owed or 0) + dt
+				continue
+			end
 		end
 		e.away = nil
 		local base = CFrame.new(e.x, 0, e.z) * CFrame.Angles(0, e.rot, 0)
@@ -2057,9 +2163,22 @@ local function drawFx(dt)
 		local w = warns[i]
 		w.t += dt
 		local u = min(1, w.t / w.life)
-		local full, fill = w.p[1], w.p[2]
+		local full, fill, rim = w.p[1], w.p[2], w.rim
+		if rim and not w.set and w.t < w.life then -- stands still: once is enough
+			w.set = true
+			if w.kind == "line" then
+				rim.Size, rim.CFrame = Vector3.new(8.6, 0.8, w.b + 0.6), CFrame.new(w.x, 0.3, w.z) * CFrame.Angles(0, w.a, 0) * CFrame.new(0, 0, w.b / 2)
+			else
+				local d = w.a * (w.kind == "circle" and 2 or 1)
+				rim.Size, rim.CFrame = Vector3.new(d, 0.8, d), CFrame.new(w.x, 0.3, w.z)
+			end
+		end
 		if w.t >= w.life then
 			full.CFrame, fill.CFrame = AWAY, AWAY
+			if w.rim then
+				w.rim.CFrame = AWAY
+				table.insert(w.rims, w.rim)
+			end
 			table.insert(freeWarns, w.p)
 			table.remove(warns, i)
 		elseif w.kind == "circle" then
@@ -2174,6 +2293,7 @@ end
 local lastSize
 local zoom = 1
 RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	Quality.frame(dt, hud.inRun)
 	dt = min(dt, 0.1)
 	if finale then
 		finale.t -= dt
@@ -2189,6 +2309,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	if camera.ViewportSize ~= lastSize then
 		lastSize = camera.ViewportSize
 		hud.fit(lastSize)
+		comfort.fit(lastSize)
 		corner.fit(lastSize)
 	end
 	-- Camera: high above and a little behind, further away on an upright phone
@@ -2198,7 +2319,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 		at = corner.id and corner.keep(at) or at
 		focus = (at - focus).Magnitude > 60 and at or focus:Lerp(at, 1 - math.exp(-10 * dt))
 	end
-	shake = max(0, shake - dt * 3)
+	shake = Quality.shake and not Quality.calm and max(0, shake - dt * 3) or 0
 	local jolt = Vector3.new(math.noise(now * 25, 1) * shake * 2.4, 0, math.noise(now * 25, 7) * shake * 2.4)
 	local tall = camera.ViewportSize.X < camera.ViewportSize.Y
 	local far = hud.inRun and (tall and 1.35 or 1) or 1.5

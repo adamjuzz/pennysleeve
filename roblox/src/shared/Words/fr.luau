@@ -1112,4 +1112,16 @@ return {
 	["Step on the saplings before they are grown, or more zombies come"] = "Marche sur les pousses avant qu'elles grandissent, sinon d'autres zombies arrivent",
 	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Quand la langue du crapaud rate, elle reste collée. Frappe maintenant, ça fait deux fois plus mal",
 	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "La bave du crapaud ralentit tout le monde, même les zombies. Contourne-la",
+	-- Settings: picture, shaking, buzzing
+	["Settings"] = "Réglages",
+	["Picture"] = "Image",
+	["By itself"] = "Auto",
+	["Fast"] = "Rapide",
+	["Medium"] = "Moyenne",
+	["Pretty"] = "Belle",
+	["Shaking and buzzing"] = "Secousses et vibrations",
+	["Shaking on"] = "Secousses : oui",
+	["Shaking off"] = "Secousses : non",
+	["Buzzing on"] = "Vibrations : oui",
+	["Buzzing off"] = "Vibrations : non",
 }
