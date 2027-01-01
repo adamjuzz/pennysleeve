@@ -391,13 +391,15 @@ FLY = {'armL': (-150, 0, 40), 'armR': (-140, 0, -40), 'legL': (-40, 0, 20), 'leg
 DUSK = ((0.0, 'ffa95e'), (0.42, 'ffa95e'), (0.6, 'ff6a6e'), (0.8, '9a3f9e'), (1.0, '3c2382'))
 
 
+# Roblox's rules for icons and store pictures: no gun pointed at a figure or at the viewer, no brains, no wounds
 def icon():
     s = Stage(1024, 1024, ((0, 'ffb35c'), (0.36, 'ffb35c'), (0.62, 'ff5f78'), (1, '4a2496')), 'ff8a66', far=(20, 70), much=0.85, key=4.4, rim='ffb04a', rimkey=9, fill='7d78cc')
     s.street(deep=4, wide=15, cross=3)
     s.sun(-9, 26, size=84)
     s.add('walker', (-1.0, 0, -3.2), 7, 2.05, {**GRAB, 'body': (24, 0, -5), 'head': (-20, 4, 9), 'armL': (-122, 0, 36), 'foreL': (-38, 0, 0), 'armR': (-118, 0, -34), 'foreR': (-44, 0, 0)})
     s.horde([(-8, -8), (7.8, -6), (-12, -14), (11.5, -13), (5.5, -15), (-5.5, -16), (14, -21), (-15, -21), (1, -22), (9, -26), (-9, -27)], ['runner', 'walker2', 'foreman', 'tyreking', 'gran', 'cook'], (0, 6), 5, 1.2)
-    s.kid((1.25, 0.1, 7.0), -8, 0.94, {**RUN, 'body': (22, 0, -8), 'head': (-20, 8, 7), 'armL': (-70, 50, 0), 'foreL': (-70, 0, 0), 'armR': (-62, -58, 0), 'foreR': (-16, 0, 0)}, item={'R': ('nail', 0.8)}, mood='oh', vest='ffb52e')
+    s.kid((1.25, 0.1, 7.0), -8, 0.94, {**RUN, 'body': (22, 0, -8), 'head': (-20, 8, 7), 'armL': (-70, 50, 0), 'foreL': (-70, 0, 0), 'armR': (-96, -8, -34), 'foreR': (-42, 0, 0)}, mood='oh', vest='ffb52e')
+    s.add('dog', (-2.1, 1.5, 7.6), 20, 0.92, {'body': (-10, 0, 0), 'head': (-8, -6, 8), 'tail': (0, 0, 24), 'fl': (-50, 0, 0), 'fr': (-30, 0, 0), 'bl': (40, 0, 0), 'br': (25, 0, 0)})
     return s.shoot((0.1, 4.6, 16.6), (-0.1, 5.6, 0), 44, 'icon', 56, roll=-6, blur=(10.5, 0.5))
 
 
@@ -409,10 +411,7 @@ def horde():
     s.horde([p for p in spots if not (abs(p[0] - 9) < 3 and p[1] > -14)], MOB, (-2, 8), 4, 1.08)
     s.add('foreman', (-11, 0, -30), 14, 2.15, {**GRAB, 'armR': (-50, 0, -34)})
     s.add('tyreking', (9, 0, -31), -12, 2.15, {**GRAB, 'armL': (-60, 0, 30)})
-    s.kid((-4.2, 0, 5.4), 180 - 36, 1.05, {'body': (10, 0, 4), 'head': (-4, 16, 0), 'legL': (-46, 0, 8), 'shinL': (30, 0, 0), 'legR': (34, 0, -8), 'shinR': (20, 0, 0), 'armR': (-92, 2, 0), 'armL': (-60, 0, 42), 'foreL': (-50, 0, 0)}, item={'R': ('nail', 1.15)}, vest='ffb52e')
-    for i in range(5):
-        a = V3((-0.4, 4.0, 1.8)).lerp(V3((9, 4.0, -11.5)), 0.12 + i * 0.17)
-        s.streak(a, a + V3((1.3, 0, -2.6)), 'fff0a0', 0.17, 5)
+    s.kid((-4.2, 0, 5.4), 180 - 36, 1.05, {'body': (10, 0, 4), 'head': (-4, 16, 0), 'legL': (-46, 0, 8), 'shinL': (30, 0, 0), 'legR': (34, 0, -8), 'shinR': (20, 0, 0), 'armR': (-172, 0, -16), 'armL': (-60, 0, 42), 'foreL': (-50, 0, 0)}, item={'R': ('nail', 1.15)}, vest='ffb52e')
     s.burst((9.4, 2.8, -12), 1.25, 4)
     for k, at, rx, rz in (('walker', (0.6, 7.2, -14), -40, 50), ('runner', (13.4, 5.6, -11), -30, -46)):
         s.add(k, at, 20, 1.1, FLY, rx=rx, rz=rz)
