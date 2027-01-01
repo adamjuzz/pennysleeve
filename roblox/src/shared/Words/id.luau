@@ -1235,4 +1235,11 @@ return {
 	["You have paid for the next season too"] = "Kamu juga sudah membayar musim berikutnya",
 	["You have the pass"] = "Kamu punya tiketnya",
 	["You have this pass. Thank you!"] = "Kamu punya tiket ini. Terima kasih!",
+	-- Shop and saving
+	["Saving does not work right now, so you cannot buy anything"] = "Penyimpanan sedang tidak berfungsi, jadi kamu tidak bisa membeli apa pun",
+	["Your progress is back"] = "Kemajuanmu sudah kembali",
+	["Not for sale now"] = "Sedang tidak dijual",
+	["See the price"] = "Lihat harga",
+	["Street bundle"] = "Paket jalanan",
+	["2500 coins, 150 bolts, 3 revives"] = "2500 koin, 150 baut, 3 kali bangkit",
 }

@@ -1,5 +1,5 @@
 """The icon and the store pictures, made from the game's own models.
-python3 tools/store_art.py NAME...   names: icon horde bosses moving things friends. FAST=1 draws a small, rough one.
+python3 tools/store_art.py NAME...   names: icon horde bosses moving things friends, or translate for the words in other languages. FAST=1 draws a small, rough one.
 Writes store/NAME.png. store/plain/NAME.jpg is the same picture without words, for other languages.
 Everything is in the game's directions: x right, y up, z towards the camera. Figures look along +z."""
 import importlib, math, os, random, re, sys
@@ -301,6 +301,8 @@ def words(im, text, at, high, col=('fff6c8', 'ffc22e'), edge='2b1338', tilt=0, s
     k = 2  # drawn twice as big, then made smaller: clean edges
     H = im.height * k
     size = int(high * H)
+    long = ImageFont.truetype(HERE + '/font/FredokaOne.ttf', size).getlength(text) + len(text) * size * 0.035 + size * 0.5
+    size = int(size * min(1, im.width * k * 0.95 / long))  # long words in other languages get smaller letters
     f, rng = ImageFont.truetype(HERE + '/font/FredokaOne.ttf', size), random.Random(seed)
     e, deep, pad = int(size * 0.085), int(size * 0.09), int(size * 0.5)
     w, h = int(f.getlength(text) + len(text) * size * 0.035) + pad * 2, int(size * 1.25) + pad * 2
@@ -389,13 +391,15 @@ FLY = {'armL': (-150, 0, 40), 'armR': (-140, 0, -40), 'legL': (-40, 0, 20), 'leg
 DUSK = ((0.0, 'ffa95e'), (0.42, 'ffa95e'), (0.6, 'ff6a6e'), (0.8, '9a3f9e'), (1.0, '3c2382'))
 
 
+# Roblox's rules for icons and store pictures: no gun pointed at a figure or at the viewer, no brains, no wounds
 def icon():
     s = Stage(1024, 1024, ((0, 'ffb35c'), (0.36, 'ffb35c'), (0.62, 'ff5f78'), (1, '4a2496')), 'ff8a66', far=(20, 70), much=0.85, key=4.4, rim='ffb04a', rimkey=9, fill='7d78cc')
     s.street(deep=4, wide=15, cross=3)
     s.sun(-9, 26, size=84)
     s.add('walker', (-1.0, 0, -3.2), 7, 2.05, {**GRAB, 'body': (24, 0, -5), 'head': (-20, 4, 9), 'armL': (-122, 0, 36), 'foreL': (-38, 0, 0), 'armR': (-118, 0, -34), 'foreR': (-44, 0, 0)})
     s.horde([(-8, -8), (7.8, -6), (-12, -14), (11.5, -13), (5.5, -15), (-5.5, -16), (14, -21), (-15, -21), (1, -22), (9, -26), (-9, -27)], ['runner', 'walker2', 'foreman', 'tyreking', 'gran', 'cook'], (0, 6), 5, 1.2)
-    s.kid((1.25, 0.1, 7.0), -8, 0.94, {**RUN, 'body': (22, 0, -8), 'head': (-20, 8, 7), 'armL': (-70, 50, 0), 'foreL': (-70, 0, 0), 'armR': (-62, -58, 0), 'foreR': (-16, 0, 0)}, item={'R': ('nail', 0.8)}, mood='oh', vest='ffb52e')
+    s.kid((1.25, 0.1, 7.0), -8, 0.94, {**RUN, 'body': (22, 0, -8), 'head': (-20, 8, 7), 'armL': (-70, 50, 0), 'foreL': (-70, 0, 0), 'armR': (-96, -8, -34), 'foreR': (-42, 0, 0)}, mood='oh', vest='ffb52e')
+    s.add('dog', (-2.1, 1.5, 7.6), 20, 0.92, {'body': (-10, 0, 0), 'head': (-8, -6, 8), 'tail': (0, 0, 24), 'fl': (-50, 0, 0), 'fr': (-30, 0, 0), 'bl': (40, 0, 0), 'br': (25, 0, 0)})
     return s.shoot((0.1, 4.6, 16.6), (-0.1, 5.6, 0), 44, 'icon', 56, roll=-6, blur=(10.5, 0.5))
 
 
@@ -407,10 +411,7 @@ def horde():
     s.horde([p for p in spots if not (abs(p[0] - 9) < 3 and p[1] > -14)], MOB, (-2, 8), 4, 1.08)
     s.add('foreman', (-11, 0, -30), 14, 2.15, {**GRAB, 'armR': (-50, 0, -34)})
     s.add('tyreking', (9, 0, -31), -12, 2.15, {**GRAB, 'armL': (-60, 0, 30)})
-    s.kid((-4.2, 0, 5.4), 180 - 36, 1.05, {'body': (10, 0, 4), 'head': (-4, 16, 0), 'legL': (-46, 0, 8), 'shinL': (30, 0, 0), 'legR': (34, 0, -8), 'shinR': (20, 0, 0), 'armR': (-92, 2, 0), 'armL': (-60, 0, 42), 'foreL': (-50, 0, 0)}, item={'R': ('nail', 1.15)}, vest='ffb52e')
-    for i in range(5):
-        a = V3((-0.4, 4.0, 1.8)).lerp(V3((9, 4.0, -11.5)), 0.12 + i * 0.17)
-        s.streak(a, a + V3((1.3, 0, -2.6)), 'fff0a0', 0.17, 5)
+    s.kid((-4.2, 0, 5.4), 180 - 36, 1.05, {'body': (10, 0, 4), 'head': (-4, 16, 0), 'legL': (-46, 0, 8), 'shinL': (30, 0, 0), 'legR': (34, 0, -8), 'shinR': (20, 0, 0), 'armR': (-172, 0, -16), 'armL': (-60, 0, 42), 'foreL': (-50, 0, 0)}, item={'R': ('nail', 1.15)}, vest='ffb52e')
     s.burst((9.4, 2.8, -12), 1.25, 4)
     for k, at, rx, rz in (('walker', (0.6, 7.2, -14), -40, 50), ('runner', (13.4, 5.6, -11), -30, -46)):
         s.add(k, at, 20, 1.1, FLY, rx=rx, rz=rz)
@@ -502,7 +503,28 @@ TEXT = {
     'things': (('SILLY WEAPONS', (0.5, 0.14), 0.175, SEA, -2, {'side': '1f5fb8'}),),
     'friends': (('TEAM UP WITH FRIENDS', (0.5, 0.125), 0.125, GOLD, 0, {}),),
 }
+OTHER = {  # the same words in the other languages of the game. HORDE STREET is a name and stays
+    'de': {'bosses': '14 VERRÜCKTE BOSSE', 'moving': 'BLEIB IN BEWEGUNG!', 'things': 'VERRÜCKTE WAFFEN', 'friends': 'SPIEL MIT FREUNDEN'},
+    'es': {'bosses': '14 JEFES LOCOS', 'moving': '¡NO TE PARES!', 'things': 'ARMAS LOCAS', 'friends': 'JUEGA CON AMIGOS'},
+    'fr': {'bosses': '14 BOSS DÉLIRANTS', 'moving': 'NE T’ARRÊTE PAS !', 'things': 'DES ARMES FARFELUES', 'friends': 'JOUE ENTRE AMIS'},
+    'pt': {'bosses': '14 CHEFES MALUCOS', 'moving': 'NÃO PARE!', 'things': 'ARMAS MALUCAS', 'friends': 'JOGUE COM AMIGOS'},
+    'id': {'bosses': '14 BOS KOCAK', 'moving': 'TERUS BERGERAK!', 'things': 'SENJATA KOCAK', 'friends': 'MAIN BARENG TEMAN'},
+}
+def translate():  # from the pictures without words: no drawing needed
+    from PIL import Image
+    for lang, T in OTHER.items():
+        os.makedirs(f'{OUT}/{lang}', exist_ok=True)
+        for name, text in T.items():
+            im = Image.open(f'{OUT}/plain/{name}.jpg').convert('RGBA')
+            _, at, high, col, tilt, more = TEXT[name][0]
+            words(im, text, at, high, col, tilt=tilt, **more)
+            im.convert('RGB').save(f'{OUT}/{lang}/{name}.jpg', quality=93)
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['translate']:
+        translate()
+        sys.exit()
     for name in sys.argv[1:]:
         os.makedirs(OUT + '/plain', exist_ok=True)
         raw = globals()[name]() if os.environ.get('WORDS') != '1' else f'{OUT}/raw_{name}.png'

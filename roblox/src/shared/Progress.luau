@@ -203,14 +203,12 @@ Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "gol
 local function vip(P)
 	return P.passes and P.passes.vip and 2 or 1
 end
-local function vipRandom(P) -- extra keys and spins only where Roblox allows paid random items
-	return P.passes and P.passes.random and vip(P) or 1
-end
+-- Robux never buys chances: VIP brings more of the things everybody can count, not more keys or spins
 function Progress.spinsLeft(P)
-	return max(0, vipRandom(P) - P.spun)
+	return max(0, 1 - P.spun)
 end
 function Progress.giftSize(P, G)
-	return G.n * ((G.k == "wood" or G.k == "gold") and vipRandom(P) or vip(P))
+	return G.n * ((G.k == "wood" or G.k == "gold") and 1 or vip(P))
 end
 function Progress.patrol(P, now) -- neighbours keep collecting while you are away, up to 8 hours
 	local h = math.clamp((now - P.patrolAt) / 3600, 0, 8)
@@ -263,7 +261,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		P.stamps[e[1]] = num(type(d.stamps) == "table" and d.stamps[e[1]], 0, 3, 0)
 	end
 	for i, g in type(d.gear) == "table" and d.gear or {} do
-		if i <= Progress.MAX_GEAR + 20 and type(g) == "table" and type(g.k) == "string" and Progress.GEAR[g.k] then
+		if type(i) == "number" and i <= Progress.MAX_GEAR + 20 and type(g) == "table" and type(g.k) == "string" and Progress.GEAR[g.k] then
 			local q = num(g.q, 1, 5, 1)
 			local id = num(g.id, 1, 1e9, 0)
 			local new = addGear(P, g.k, q, num(g.l, 1, Progress.cap(q), 1))

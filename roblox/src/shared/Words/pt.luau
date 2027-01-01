@@ -1235,4 +1235,11 @@ return {
 	["You have paid for the next season too"] = "Você também já pagou a próxima temporada",
 	["You have the pass"] = "Você tem o passe",
 	["You have this pass. Thank you!"] = "Você tem este passe. Obrigado!",
+	-- Shop and saving
+	["Saving does not work right now, so you cannot buy anything"] = "Não dá para salvar agora, então você não pode comprar nada",
+	["Your progress is back"] = "Seu progresso voltou",
+	["Not for sale now"] = "Não está à venda agora",
+	["See the price"] = "Ver o preço",
+	["Street bundle"] = "Pacote da rua",
+	["2500 coins, 150 bolts, 3 revives"] = "2500 moedas, 150 parafusos, 3 novas chances",
 }

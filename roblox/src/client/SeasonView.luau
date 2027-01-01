@@ -159,7 +159,7 @@ function SeasonView.new(h)
 		h.open("Season")
 	end)
 	local buyBtn = button(g, { Position = UDim2.fromOffset(110, 304), Size = UDim2.fromOffset(292, 44), Text = "", TextSize = 20 }, function()
-		if profile and not profile.season.paid then
+		if profile and not profile.season.paid and h.price("season") ~= "Not for sale now" then
 			h.send("buy", "season")
 		end
 	end)
@@ -199,9 +199,11 @@ function SeasonView.new(h)
 		lines[5].Text = "Looks make nobody stronger. You can finish every level without the pass"
 		lines[6].Text = S.spare > 0 and "You have paid for the next season too" or #looks < 2 and S.pass == 0 and "You already have one of the looks, so there are coins instead" or "Hats are never sold. The hat of the season is in the free row"
 		local late = ends - now <= Season.LAST_SALE
-		buyBtn.Text = has and "You have the pass" or late and "Not sold in the last hour" or `Buy for this season: {h.price("season")}`
+		local cost = h.price("season") -- Roblox's own price, or why there is none
+		local off = cost == "Not for sale now"
+		buyBtn.Text = has and "You have the pass" or late and "Not sold in the last hour" or (off or cost == "See the price") and cost or `Buy for this season: {cost}`
 		buyBtn.TextSize = 17
-		buyBtn.BackgroundColor3 = has and LIME or late and DULL or SUN
+		buyBtn.BackgroundColor3 = has and LIME or (late or off) and DULL or SUN
 		buyBtn.Visible = has or onSale()
 	end
 

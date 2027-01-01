@@ -127,7 +127,7 @@ elseif tonumber(part) <= 6 then
 	local function run(F, secs) for _ = 1, math.floor(secs * 30) do F.step(1 / 30, true) end end
 	local e0 = 1799020800 -- 4 January 2027, where a season starts: part 1 checks it
 	local function gone(F, p) table.remove(F.players, table.find(F.players, p)) p.Parent = nil F.fire(F.place:GetService("Players").PlayerRemoving, p) run(F, 1) end
-	local PASS, F, seen = 110, nil, nil -- the tenth item in Store.luau
+	local PASS, F, seen = 111, nil, nil -- the eleventh item in Store.luau
 	local function receipt(name, secs) local out F.env.task.spawn(function() out = F.receipt({ PlayerId = 1, ProductId = PASS, PurchaseId = name }) end) run(F, secs or 0.3) return out end
 	if part == "2" then
 	F, seen = world({ p1 = { ver = 2, level = 20, coins = 100 } }, e0 + 10 * DAY)
@@ -145,7 +145,7 @@ elseif tonumber(part) <= 6 then
 	local n = #F.prompts F.ask(F.me, "buy", "season") run(F, 0.2) check("it is not sold a second time", #F.prompts == n)
 	F.ask(F.me, "wearlook", look) run(F, 0.3) local Looks = F.server(F.place:GetService("ReplicatedStorage").Shared.Looks) local L = Looks.GET[look]
 	check("everybody hears what you wear", F.me:GetAttribute(Looks.ATTRIBUTE[L.kind]) == look, look)
-	F.savefail = true check("not confirmed until it is saved", receipt("b", 2) == D.NotProcessedYet) F.savefail = false check("the failed save is the only trouble", #F.errors == 1) table.clear(F.errors) check("then confirmed, and counted once", receipt("b") == D.PurchaseGranted and F.saved.p1.season.spare == 1, F.saved.p1.season.spare)
+	F.savefail = true local out F.env.task.spawn(function() out = F.receipt({ PlayerId = 1, ProductId = PASS, PurchaseId = "b" }) end) run(F, 12) check("not confirmed until it is saved", out == nil and F.saved.p1.season.spare == 0) F.savefail = false run(F, 30) local other = 0 for _, e in F.errors do other += e == "warn" and 0 or 1 end check("failed saves are the only trouble", other == 0, #F.errors) table.clear(F.errors) check("then confirmed, and counted once", out == D.PurchaseGranted and F.saved.p1.season.spare == 1, F.saved.p1.season.spare)
 	gone(F, F.me) check("somebody who is not here is served later", receipt("c") == D.NotProcessedYet)
 	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 1) check("back again: still there", seen.profile.season.paid and seen.profile.looks[look] == true and F.me:GetAttribute(Looks.ATTRIBUTE[L.kind]) == look)
 	elseif part == "3" then
@@ -165,6 +165,7 @@ elseif tonumber(part) <= 6 then
 	elseif part == "5" then
 	-- the last hour
 	F, seen = world({ p1 = { ver = 2, level = 20 } }, e0 + 28 * DAY - 1800) F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 0.3) F.ask(F.me, "buy", "season") run(F, 0.2) check("not sold in the last hour", #F.prompts == 0)
+	local Season = F.server(F.place:GetService("ReplicatedStorage").Shared.Season)
 	F.shift(3600) F.ask(F.me, "season") run(F, 0.3) check("the season changes while somebody is playing", seen.profile.season.n == Season.at(e0) + 1 and seen.profile.season.free == 1)
 	elseif part == "6" then
 	-- without a number in the published game
@@ -189,8 +190,8 @@ elseif tonumber(part) <= 9 then
 		if q.live and not q.ids then check(name .. ": no word about a pass", text(F, "pass") == nil)
 		else
 			press(F, "See the season pass") check(name .. ": everything in it is shown before buying", text(F, "5,400 coins") ~= nil and text(F, "400 bolts") ~= nil and text(F, F.client(Sh.Looks).GET[T.pass[1]].name) ~= nil and text(F, F.client(Sh.Looks).GET[T.pass[2]].name) ~= nil and text(F, "Nothing is random") ~= nil and text(F, "It ends on ") ~= nil)
-			check(name .. ": the real price", text(F, q.ids and "220 Robux" or "Free test") ~= nil) -- the pretend Roblox asks twice the number of the item
-			press(F, "Buy for this season") if q.ids then go(5) check("Roblox is asked", F.prompts[1] == 110) else go(5) check("in Studio it is handed over", prof.season.paid and text(F, "Thank you") ~= nil) press(F, "Continue") check("and the page says so", text(F, "You have the pass") ~= nil) end
+			check(name .. ": the real price", text(F, q.ids and "222 Robux" or "Free test") ~= nil) -- the pretend Roblox asks twice the number of the item
+			press(F, "Buy for this season") if q.ids then go(5) check("Roblox is asked", F.prompts[1] == 111) else go(5) check("in Studio it is handed over", prof.season.paid and text(F, "Thank you") ~= nil) press(F, "Continue") check("and the page says so", text(F, "You have the pass") ~= nil) end
 			press(F, "Back")
 		end
 		press(F, "Take ") go(5) check(name .. ": taken", prof.season.free == 1 and text(F, "Collected") ~= nil) go(40) press(F, "Continue")
