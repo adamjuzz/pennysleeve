@@ -1,4 +1,4 @@
--- Badges: who gets them, when, and how often Roblox is asked. lune run test/badges (all of it), or with a part from 1 to 6
+-- Badges: who gets them, when, and how often Roblox is asked. Also: is there a picture for every badge and shop item? lune run test/badges (all of it), or with a part from 1 to 6
 local roblox = require("@lune/roblox")
 local Fake = require("./fake")
 local bad = 0
@@ -64,6 +64,9 @@ if part == "1" then
 	check("15 badges: three free days", #B.LIST == 15 and fine, #B.LIST)
 	check("a new player has earned none", early == 0, early)
 	check("each one has its picture", pics)
+	local Store, shop = F.server(F.place:GetService("ReplicatedStorage").Shared.Store), true
+	for _, list in { Store.PRODUCTS, Store.PASSES } do for k in list do shop = shop and require("@lune/fs").isFile("store/shop/" .. k .. ".png") end end
+	check("each shop item has its picture", shop)
 	for lv, k in { [10] = "tyreking", [20] = "ringmaster", [30] = "queen", [40] = "dj", [50] = "purl", [60] = "mayor" } do
 		local b for _, q in B.LIST do if q.key == "level" .. lv then b = q end end
 		P.level, P.beaten = lv, lv - 1 local no = b.got(P) P.beaten = lv

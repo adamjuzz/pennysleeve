@@ -16,7 +16,7 @@ OUT, LIME = A.OUT, ('fbffd0', '8be04a')
 
 class Scene(Stage):  # the things are drawn in 3D, what is behind them is painted
     def __init__(s, mid, edge, rim='ffb04a', fill='8f9ae0', key=4.2, at=(0.5, 0.45), spin=6, **k):
-        super().__init__(1024, 1024, ((0, mid), (1, edge)), mid, far=(900, 999), key=key, rim=rim, rimkey=6, fill=fill, fillkey=1.0, **k)
+        super().__init__(640, 640, ((0, mid), (1, edge)), mid, far=(900, 999), key=key, rim=rim, rimkey=3.2, fill=fill, fillkey=1.0, **k)
         s.back, s.sc.render.film_transparent = (mid, edge, at, spin), True
     def load(s, name):
         new = name not in s.meshes
@@ -44,7 +44,7 @@ def behind(mid, edge, at, spin, w, n=12):  # a light middle, a dark edge, and ra
 
 def floor(s, top, side, y=-3.2, r=6.4):  # a round stage
     s.shape('rod', T(0, y - 0.45, 0), (r * 2, 0.9, r * 2), side)
-    s.shape('rod', T(0, y - 0.03, 0), (r * 1.9, 0.1, r * 1.9), top)
+    s.shape('rod', T(0, y - 0.03, 0), (r * 1.9, 0.1, r * 1.9), top, rough=1)
 
 def sparkle(s, spots, col='fff6c8'):
     for x, y, z, k in spots:
@@ -71,6 +71,14 @@ def tower(s, at, n, k, seed=1):  # coins on top of each other
     g = random.Random(seed)
     for i in range(n):
         coin(s, (at[0] + g.uniform(-0.09, 0.09), at[1] + k * (0.25 + i * 0.5), at[2] + g.uniform(-0.09, 0.09)), k, g.uniform(0, 360), -90)
+def towers(s, at, r, high, k, seed=1):  # a hill of towers, the highest in the middle
+    g, gap = random.Random(seed), 1.84 * k
+    for row in range(-6, 7):
+        for col in range(-6, 7):
+            x, z = (col + (row % 2) / 2) * gap, row * gap * 0.87
+            d = math.hypot(x, z)
+            if d < r:
+                tower(s, (at[0] + x, at[1], at[2] + z), max(1, round(high * (1 - d / r) ** 0.8 / k * 2 + g.uniform(-1, 1))), k, g.random())
 
 
 # ---------- the shop: what you get, and how much of it ----------
@@ -89,7 +97,7 @@ def revive():
 def starter():
     s = Scene('f08af0', '5a20b0', fill='a890e8')
     floor(s, '9a5ae0', '5a2a9a')
-    s.add('toolbelt', base=T(0, 1.35, -0.2) @ turn(16, 0, -5) @ Matrix.Scale(1.62, 4) @ T(0, -1.6, 0))
+    s.add('toolbelt', base=T(0, 1.75, -0.2) @ turn(16, 0, -5) @ Matrix.Scale(1.5, 4) @ T(0, -1.6, 0))
     sparkle(s, [(-2.9, 3.2, 1, 1.5), (3.0, 3.0, 1, 1.2), (0.2, 3.9, 0, 1)])
     tower(s, (-3.0, -3.2, 0.9), 4, 0.85, 2), tower(s, (-1.75, -3.2, 1.9), 2, 0.85, 4)
     coin(s, (-2.5, -0.9, 1.3), 0.95, 12, 0, 10)
@@ -120,16 +128,16 @@ def coins1():
 def coins2():
     s = Scene('ff7ad0', '5018b8', rim='ffe08a', fill='b090f0')
     floor(s, '8a4ae8', '4f22a0', y=-3)
-    heap(s, coin, (0, -3, -0.4), 4.5, 5.6, 190, 0.98, 7)
-    for x, z, n in ((-3.5, 1.6, 4), (3.5, 1.6, 5)):
-        tower(s, (x, -3, z), n, 0.95, n)
+    towers(s, (0, -3, -0.4), 4.5, 5.6, 0.9, 7)
+    coin(s, (-2.5, -1.5, 3.2), 1.25, 18, 0, 8)
+    coin(s, (2.5, -1.5, 3.2), 1.25, -18, 0, -8)
     for x, y, z, r in ((-3.1, 2.6, 0, 20), (3.2, 2.2, 0, -25), (-1.5, 4.0, -0.5, -12), (1.6, 3.9, -0.5, 30)):
         coin(s, (x, y, z), 0.85, r, 0, r)
     sparkle(s, [(-2.1, 1.4, 2, 1.4), (2.2, 0.9, 2, 1.6), (0, 3.2, 2, 1.3)])
     return s, ('5000', (0.5, 0.79), 0.2, GOLD, {})
 
 def bolts1():
-    s = Scene('7af0b0', '0c7a6a', rim='ffe8b0', fill='90d8d0')
+    s = Scene('7af0b0', '0c7a6a', rim='ffffff', fill='90b0f0', warm='fff4e8')
     floor(s, '2fc09a', '127060', y=-2.5)
     for x, y, z, k, r in ((-2.0, -1.2, -0.2, 0.95, -6), (1.9, -1.2, -0.2, 0.95, 8), (0.1, 0.4, 0.8, 1.45, 14)):
         bolt(s, (x, y, z), k, 20, 0, r)
@@ -137,7 +145,7 @@ def bolts1():
     return s, ('80', (0.5, 0.79), 0.19, SEA, {'side': '1f5fb8'})
 
 def bolts2():
-    s = Scene('ffc84a', 'd83a10', rim='ffe8b0', fill='e0b0a0')
+    s = Scene('ffc84a', 'd83a10', rim='ffffff', fill='9ab0f0', warm='fff4e8')
     floor(s, 'ff9a3d', 'b04812', y=-3)
     heap(s, bolt, (0, -2.8, -0.6), 4.3, 5.2, 80, 0.86, 9)
     for x, y, z, k, r in ((-2.9, -1.3, 2.0, 0.9, 12), (2.9, -1.3, 2.0, 0.9, -12), (0, 3.2, 0.4, 1.0, 16)):
@@ -156,11 +164,11 @@ def double():
 def vip():
     s = Scene('b878ff', '2c1078', rim='ffd070', fill='a088e0')
     floor(s, 'ffc22e', 'a86a10')
-    s.kid((0, -3.1, 0.2), 0, 1.0, {'body': (-3, 0, 0), 'head': (-4, 0, 4), 'armL': (-150, 0, 26), 'armR': (34, 0, -24), 'foreR': (-96, 30, 0), 'legL': (0, 0, 7), 'legR': (0, 0, -7)}, shirt='8a3fe0', sleeve='ffc62e', legs='3a2a6a', hat=None, belt=False)
+    s.kid((0, -3.1, 0.2), 0, 0.86, {'body': (-3, 0, 0), 'head': (-4, 0, 4), 'armL': (-150, 0, 26), 'armR': (34, 0, -24), 'foreR': (-96, 30, 0), 'legL': (0, 0, 7), 'legR': (0, 0, -7)}, shirt='8a3fe0', sleeve='ffc62e', legs='3a2a6a', hat=None, belt=False)
     for x, r in ((-2.9, 16), (2.9, -16)):  # twice the daily gift
         s.add('parcel', (x, -3.1, 1.2), r, 0.82)
     sparkle(s, [(-2.9, 0.6, 1, 1.3), (3.2, 0.9, 1, 1.1)])
-    return s, ('VIP', (0.5, 0.2), 0.19, GOLD, {})
+    return s, ('VIP', (0.5, 0.19), 0.19, GOLD, {})
 
 def season():
     s = Scene('ffb05a', 'd81a78', rim='8af0ff', fill='c898d8')
@@ -169,7 +177,7 @@ def season():
         for q in range(40):
             u = q / 39
             s.shape('ball', T(0.3 - u * 5.2, -0.1 - i * 0.36 + math.sin(u * 5.5) * 0.55 * u, -0.9 - u * 1.2), (0.42, 0.42, 0.42), c, glow=0.9)
-    s.kid((1.0, -2.7, 0.6), 42, 1.06, {**A.RUN, 'body': (16, 0, 0), 'head': (-10, -20, 0), 'armL': (-95, 0, 12), 'foreL': (-30, 0, 0), 'armR': (55, 0, -14), 'foreR': (-80, 0, 0)}, shirt='22c0b8', sleeve='ff6fae', legs='5a3ac8', shoe='ffe04a', hat=None, belt=False)
+    s.kid((1.0, -2.7, 0.6), 42, 1.06, {**A.RUN, 'body': (16, 0, 0), 'head': (-10, -20, 0), 'armL': (-155, 0, 20), 'foreL': (-10, 0, 0), 'armR': (55, 0, -14), 'foreR': (-80, 0, 0)}, shirt='22c0b8', sleeve='ff6fae', legs='5a3ac8', shoe='ffe04a', hat=None, belt=False)
     star(s, (-2.9, 2.5, 0.4), 0.85, 14), star(s, (3.3, 2.6, 0), 0.6, -16), star(s, (-3.5, -2.2, 1.4), 0.6, 20)
     return s, None
 
@@ -179,7 +187,8 @@ def bundle():
     for x, r in ((-1.35, 12), (1.35, -12)):  # on crates, so that they are seen
         s.add('crate', (x, -3.15, -1.1), 0, 0.86)
         kit(s, (x, -0.9, -1.1), 0.95, r)
-    heap(s, coin, (-1.9, -3.2, 1.9), 1.8, 1.7, 34, 0.8, 3)
+    towers(s, (-1.95, -3.2, 1.5), 1.75, 2.4, 0.72, 3)
+    coin(s, (-1.9, -2.1, 3.2), 0.9, 8, 0, 8)
     heap(s, bolt, (2.0, -3.0, 1.9), 1.6, 1.4, 18, 0.62, 5)
     sparkle(s, [(-3.0, 1.9, 1, 1.3), (3.1, 1.8, 1, 1.1), (0.2, 3.2, 0, 1.1)])
     return s, None
@@ -194,7 +203,7 @@ KIND = {
 def shield(kind):
     mid, edge, ring, stud = KIND[kind]
     s = Scene(mid, edge, rim='ffe0a0', fill='a0a0e0', key=4.0, at=(0.5, 0.48), sun=(-0.45, 0.6, 0.9))
-    for r, c, k in ((4.62, ring, 0.36), (4.2, stud, 0.14)):
+    for r, c, k in ((4.2, ring, 0.33), (3.82, stud, 0.13)):
         bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=k, major_segments=96, minor_segments=16)
         o = bpy.context.object
         me = o.data
@@ -203,7 +212,7 @@ def shield(kind):
         s.put(me, T(0, 0, 2.0), s.mat(c, rough=0.35))
     for i in range(16):
         a = i / 16 * math.tau + math.pi / 16
-        s.shape('ball', T(math.cos(a) * 4.62, math.sin(a) * 4.62, 2.3), (0.34, 0.34, 0.3), stud, rough=0.3)
+        s.shape('ball', T(math.cos(a) * 4.2, math.sin(a) * 4.2, 2.3), (0.3, 0.3, 0.26), stud, rough=0.3)
     return s
 def face(s, name, high=4.6, at=(0, 0.7), ry=12, pose=None, z=0):  # somebody from the chest up, with a head this high
     vs = [v.co for me, j, *_ in s.load(name) if j == 'head' for v in me.vertices]
@@ -234,35 +243,39 @@ def b_daily():
     return s, None
 def b_night():
     s = shield('night')
-    s.shape('ball', T(1.3, 1.3, -1.9), (4.4, 4.4, 0.8), 'fff2b0', glow=1.0)
-    for x, y, k in ((-2.9, 2.2, 0.5), (-1.7, 3.1, 0.35), (-3.2, 0.5, 0.3), (3.3, -1.0, 0.35)):
+    s.shape('ball', T(-0.9, 1.5, -2.4), (4.4, 4.4, 0.6), 'ffd95a', glow=0.55)
+    for x, y, k in ((2.3, 2.6, 0.5), (3.2, 1.0, 0.35), (1.6, 3.3, 0.3), (-3.3, -0.6, 0.35)):
         s.shape('ball', T(x, y, -1.6), (k, k, k), 'fffbe0', glow=3)
-    s.add('lantern', (-2.0, -3.9, 0.6), 0, 0.72)
-    face(s, 'sheet', 3.6, (0.9, -0.5), -8)
+    s.add('lantern', (2.0, -4.1, 0), 0, 0.74)
+    s.kid((-0.9, -4.5, 0.6), 10, 1.12, {'head': (0, 0, 5), 'armL': (-150, 0, 26), 'armR': (-20, 0, -16)}, hat='hatnightcap', shirt='5a8af0', sleeve='fff4e2', legs='5a8af0', belt=False)
     return s, None
 def b_week():
     s = shield('purple')
-    s.add('balloons', base=T(0, -0.9, -1.2) @ T(0, -4.6, 0))
-    s.add('hatcake', base=T(0, -1.9, 0.9) @ turn(12, 0, 0) @ Matrix.Scale(2.3, 4) @ T(0, -0.4, 0))
+    s.add('balloons', base=T(0, 0.5, -1.2) @ Matrix.Scale(0.95, 4) @ T(0, -6.4, 0))
+    s.add('hatcake', base=T(0, -2.1, 0.9) @ turn(12, 0, 0) @ Matrix.Scale(2.3, 4) @ T(0, -0.4, 0))
     return s, None
 def b_album():
     s = shield('purple')
     for side in (-1, 1):  # an open book, and somebody looks out
-        m = T(0, -2.0, 1.0) @ turn(58) @ turn(0, 0, side * 9)
+        m = T(0, -1.9, 0.5) @ turn(58) @ turn(0, 0, side * 9)
         s.shape('box', m @ T(side * 1.62, -0.18, 0), (3.3, 0.2, 3.0), 'd8324a')
         s.shape('box', m @ T(side * 1.52, 0, 0), (3.0, 0.3, 2.7), 'fff6e0')
+        for i, (x, z, c) in enumerate(((0.85, -0.7, 'ff5a6e'), (2.2, -0.7, '3fb8f0'), (0.85, 0.65, '4bc86a'), (2.2, 0.65, 'ffb52e'))):  # stickers
+            s.shape('rod', m @ T(side * x, 0.17, z), (1.0, 0.06, 1.0), c)
+            s.add('star', base=m @ T(side * x, 0.24, z) @ turn(-90) @ Matrix.Scale(0.34, 4) @ T(0, -2.32, 0))
     for x, n, r in ((-1.75, 'runner', 16), (1.75, 'cook', -16)):
-        face(s, n, 2.1, (x, 1.0), r, z=-1.0)
-    face(s, 'walker', 2.9, (0, 0.9), 4, z=0.1)
+        face(s, n, 2.3, (x * 1.05, 0.9), r, z=-1.0)
+    face(s, 'walker', 3.3, (0, 1.1), 4, z=0.1)
     return s, None
 def b_encore():
     s = shield('red')
-    s.kid((0, -6.4, 0), 8, 1.95, {'head': (0, 0, 4), 'armL': (-20, 0, 20), 'armR': (-20, 0, -20)}, hat='hatstars', vest='ffb52e')
+    who = s.kid((0, -6.8, 0), 8, 1.48, {'head': (0, 0, 4), 'armL': (-150, 0, 20), 'armR': (-150, 0, -20)}, hat=None, vest='ffb52e')
+    s.add('hatstars', base=who['head'] @ T(0, 1.78, 0) @ Matrix.Scale(0.85, 4))
     return s, None
 def b_encore5():
     s = shield('gold')
-    s.add('hattrophy', base=T(0, -0.7, 0.4) @ turn(8, -12, 0) @ Matrix.Scale(3.0, 4) @ T(0, -0.72, 0))
-    for x, y, k in ((-2.75, 0.5, 0.62), (-1.6, 2.35, 0.72), (0, 3.05, 0.85), (1.6, 2.35, 0.72), (2.75, 0.5, 0.62)):  # five encores
+    s.add('hattrophy', base=T(0, -1.0, 0.4) @ turn(8, -12, 0) @ Matrix.Scale(2.7, 4) @ T(0, -0.72, 0))
+    for x, y, k in ((-2.75, 1.55, 0.52), (-1.5, 2.45, 0.6), (0, 2.8, 0.7), (1.5, 2.45, 0.6), (2.75, 1.55, 0.52)):  # five encores
         star(s, (x, y, 0.5), k, -x * 9)
     return s, None
 def level(n, who, kind, high=4.2, at=(0, 0.55), **k):  # the boss you beat there
@@ -274,8 +287,8 @@ def level(n, who, kind, high=4.2, at=(0, 0.55), **k):  # the boss you beat there
 
 SHOP = {f.__name__: f for f in (revive, starter, revives, coins1, coins2, bolts1, bolts2, double, vip, season, bundle)}
 BADGES = {
-    'first': b_first, 'boss': b_boss, 'team': b_team, 'daily': b_daily, 'night': b_night, 'level10': level(10, 'tyreking', 'green'), 'level20': level(20, 'ringmaster', 'green'),
-    'level30': level(30, 'queen', 'blue'), 'level40': level(40, 'dj', 'blue'), 'level50': level(50, 'purl', 'purple'), 'level60': level(60, 'mayor', 'gold'),
+    'first': b_first, 'boss': b_boss, 'team': b_team, 'daily': b_daily, 'night': b_night, 'level10': level(10, 'tyreking', 'green'), 'level20': level(20, 'ringmaster', 'green', 6.3, (0, 1.0)),
+    'level30': level(30, 'queen', 'blue', 5.0, (0, 0.8)), 'level40': level(40, 'dj', 'blue'), 'level50': level(50, 'purl', 'purple', 3.8), 'level60': level(60, 'mayor', 'gold', 5.6, (0, 0.9)),
     'week': b_week, 'album': b_album, 'encore': b_encore, 'encore5': b_encore5,
 }
 
@@ -284,7 +297,7 @@ def draw(folder, key, make):
     s, text = make()
     r = s.sc.render
     r.threads_mode, r.threads = 'FIXED', 2
-    raw = s.shoot((0, 3.4, 21), (0, 0, 0), 29, key, 28) if folder == 'shop' else s.shoot((0, 0, 30), (0, 0, 0), 18.4, key, 28)
+    raw = s.shoot((0, 3.4, 21), (0, 0, 0), 29, key, 24) if folder == 'shop' else s.shoot((0, 0, 30), (0, 0, 0), 18.4, key, 24)
     im = Image.open(raw).convert('RGBA')
     back, soft = behind(*s.back, im.width), im.width // 60
     shade = Image.new('RGBA', im.size, (30, 8, 50, 0))
