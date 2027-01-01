@@ -40,33 +40,30 @@ local function foldChat() -- the chat window would cover your health and weapons
 end
 foldChat()
 
--- Smooth models first. This takes a second or two; the message says so
+-- Smooth models first. The loading screen (ReplicatedFirst) shows how far it is
 local Meshes = require(Shared.Meshes)
+local Loading = require(game:GetService("ReplicatedFirst"):WaitForChild("Loading"))
+Loading.show() -- it is there already, unless its own script did not run
+Loading.step(0.2)
+local late = nil -- models that were not ready in time
 do
-	local gui = Instance.new("ScreenGui")
-	gui.Name, gui.ScreenInsets, gui.DisplayOrder, gui.ResetOnSpawn = "Loading", Enum.ScreenInsets.None, 50, false
-	local note = Instance.new("TextLabel")
-	note.Size, note.BackgroundColor3, note.TextColor3 = UDim2.fromScale(1, 1), Color3.fromHex("2c1a33"), Color3.fromHex("ffd23e")
-	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
-	note.Parent = gui
-	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds", "oak", "slobber", "acorn", "sapling", "slime", "ticker", "puddle", "yarn", "bubble", "brolly", "cheese", "steps", "mutt", "gobbler", "lamppost", "angler", "heap", "floaty", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	-- what the menu and the first level show comes first
+	local names = { "bag", "nail", "coin", "bolt", "woodkey", "goldkey", "crate", "walker", "runner", "toolbox", "parcel", "hardhat", "medal", "hatcone", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds", "oak", "slobber", "acorn", "sapling", "slime", "ticker", "puddle", "yarn", "bubble", "brolly", "cheese", "steps", "mutt", "gobbler", "lamppost", "angler", "heap", "floaty", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	for _, H in Data.HATS do
 		if not table.find(names, "hat" .. H.k) then
 			table.insert(names, "hat" .. H.k)
 		end
 	end
 	if Meshes.load(names, function(u)
-		note.Text = `Horde Street\n{math.floor(u * 100)}%`
-	end, 45) then
+		Loading.step(0.2 + u * 0.7)
+	end, 12) then
 		print("Horde Street: smooth models are on")
 	else
 		warn("Horde Street: smooth models are off, using simple ones. Reason: " .. tostring(Meshes.why))
 	end
-	gui:Destroy()
 	if Meshes.on and Meshes.why then -- some are missing: once more, while the menu is open
 		warn("Horde Street: some smooth models are missing: " .. tostring(Meshes.why))
-		task.spawn(Meshes.load, names)
+		late = names
 	end
 end
 
@@ -76,6 +73,14 @@ local CornerView = require(script.Parent:WaitForChild("CornerView")) -- before H
 local hud = Hud.new(function(...)
 	Msg:FireServer(...)
 end)
+Loading.step(0.95)
+task.delay(8, Loading.done) -- the server is slow: the menu says so
+if late then
+	task.spawn(function()
+		Meshes.load(late)
+		Hud.redraw() -- the pictures in the menu that had to do with the simple ones
+	end)
+end
 
 -- ---------- Inviting friends ----------
 task.spawn(function()
@@ -1554,6 +1559,7 @@ corner = CornerView.new({
 local ON = {}
 function ON.profile(P, note)
 	hud.setProfile(P, note)
+	Loading.done()
 	corner.profile()
 end
 function ON.corner(msg)

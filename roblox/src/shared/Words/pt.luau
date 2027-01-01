@@ -1112,4 +1112,14 @@ return {
 	["Step on the saplings before they are grown, or more zombies come"] = "Pise nos brotos antes que cresçam, ou virão mais zumbis",
 	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Quando a língua do sapo erra, ela fica grudada. Bata agora, dói o dobro",
 	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "A gosma do sapo deixa todos lentos, até os zumbis. Dê a volta",
+	-- the big menu
+	["{1} coins,\nwooden key"] = "{1} moedas,\nchave de madeira",
+	["{1} coins,\ngolden key"] = "{1} moedas,\nchave dourada",
+	["{1} zombies slipped"] = "{1} zumbis escorregaram",
+	["{1} zombies bowled over"] = "{1} zumbis derrubados no boliche",
+	["{1} zombies in reach of your moves"] = "{1} zumbis ao alcance dos seus golpes",
+	["{1} metres on foot"] = "{1} metros a pé",
+	["{1} bags carried home"] = "{1} sacolas levadas para casa",
+	["{1} bumps, and still smiling"] = "{1} batidas, e ainda sorrindo",
+	["{1} coins picked up"] = "{1} moedas coletadas",
 }

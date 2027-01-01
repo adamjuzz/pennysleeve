@@ -1112,4 +1112,14 @@ return {
 	["Step on the saplings before they are grown, or more zombies come"] = "Injak tunasnya sebelum tumbuh besar, atau zombi lain datang",
 	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Saat lidah kodok meleset, lidahnya menempel. Serang sekarang, sakitnya dua kali lipat",
 	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "Lendir kodok membuat semua lambat, zombi juga. Jalan memutar",
+	-- the big menu
+	["{1} coins,\nwooden key"] = "{1} koin,\nkunci kayu",
+	["{1} coins,\ngolden key"] = "{1} koin,\nkunci emas",
+	["{1} zombies slipped"] = "{1} zombi terpeleset",
+	["{1} zombies bowled over"] = "{1} zombi tersambar bola boling",
+	["{1} zombies in reach of your moves"] = "{1} zombi dalam jangkauan jurusmu",
+	["{1} metres on foot"] = "{1} meter jalan kaki",
+	["{1} bags carried home"] = "{1} kantong dibawa pulang",
+	["{1} bumps, and still smiling"] = "{1} benturan, tetap tersenyum",
+	["{1} coins picked up"] = "{1} koin dipungut",
 }

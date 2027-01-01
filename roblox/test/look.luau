@@ -2,7 +2,7 @@
 --   lune run test/look OUTDIR 844x390,1920x1080 [new|mid|far] [page,page]
 --   python3 tools/look.py OUTDIR
 -- new: never played. mid: level 20. far: everything open, encores too. Without page names it takes every page there is, also new
--- ones, and these: loading, won, lost, ask, run, down. A page under Skills is Skills.Hats. LOCALE=de in front: another language.
+-- ones, and these: loading, won, lost, ask, corner, run, down. A page under Skills is Skills.Hats. LOCALE=de in front: another language.
 -- A phone (less than 600 high or wide) gets a notch, fingers and Roblox's own buttons. PLAIN=1: the simple models, much quicker
 local process = require("@lune/process")
 local fs = require("@lune/fs")
@@ -37,10 +37,10 @@ local function insets(o, z) -- left, top, right, bottom: what a phone with a not
 	if kind == "CoreUISafeInsets" then t += 58 end
 	return l, t, r, b
 end
-roblox.implementProperty("ScreenGui", "AbsoluteSize", function(o)
-	local l, t, r, b = insets(o, now)
-	return roblox.Vector2.new(now.w - l - r, now.h - t - b)
-end)
+function F.gui:GetInsetArea(kind)
+	local l, t, r, b = insets({ ScreenInsets = kind }, now)
+	return roblox.Rect.new(l, t - 58, now.w - r, now.h - b - 58)
+end
 local function bar(z) -- the free part of the top bar
 	F.gui.TopbarInset = roblox.Rect.new(phone(z) and 112 or 116, 0, z.w - (phone(z) and z.w > z.h and 94 or 0), 58)
 end
@@ -136,7 +136,7 @@ local function shot(name)
 		now, F.size = z, roblox.Vector2.new(z.w, z.h)
 		F.cam.ViewportSize = F.size
 		bar(z)
-		go(hud and 2 or 1)
+		go(hud and 2 or 10)
 		local roots = {}
 		for _, g in F.me.PlayerGui:GetChildren() do
 			if g.ClassName == "ScreenGui" then
@@ -154,13 +154,15 @@ F.runServer()
 F.me = F.addPlayer("Tester", 7)
 local ok, Words = pcall(function() return F.client(F.place:GetService("ReplicatedStorage").Shared.Words) end)
 if ok then Words.trace = function(o, s) o:SetAttribute("En", s) end end
+F.loading = true
 local early = F.place:GetService("ReplicatedFirst"):FindFirstChildOfClass("LocalScript")
 if early then
 	F.place:GetService("Players").LocalPlayer = F.me
-	F.start(early, "c")
+	coroutine.wrap(function() F.start(early, "c") end)()
 	go(50)
 	shot("loading")
 end
+F.loading = false
 local Hud = F.client(F.place:GetService("StarterPlayer").StarterPlayerScripts.Hud)
 local make = Hud.new
 Hud.new = function(...) hud = make(...) return hud end
@@ -202,6 +204,9 @@ if who ~= "new" then
 	hud.invited({ id = 99, name = "Biscuit", level = 7 }) go() shot("ask")
 	hud.invited({ id = 99, name = "Biscuit", level = 7 })
 	for _, b in pg:GetDescendants() do if b.ClassName == "TextButton" and (b:GetAttribute("En") or b.Text) == "No thanks" and b.Visible then F.fire(b.Activated) end end
+end
+if who ~= "new" and (not want or table.find(want, "corner")) then
+	F.ask(F.me, "corner") go(60) shot("corner")
 end
 if not want or table.find(want, "run") or table.find(want, "down") then
 	F.ask(F.me, "play", 1) go(200) shot("run")

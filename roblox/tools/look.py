@@ -168,6 +168,8 @@ class Screen:
         if not g:
             return Image.new('RGBA', size, (*col, round(a * 255)))
         w, h = size
+        if g['rot'] % 180 == 90 and w > 1:  # every column is the same
+            return self.colours(o, (1, h), col, a).resize(size)
         t = math.radians(g['rot'])
         y, x = np.mgrid[0:h, 0:w]
         u, v = (x + .5) / w - .5 - g['off'][0], (y + .5) / h - .5 - g['off'][1]
@@ -197,8 +199,8 @@ class Screen:
     def draw(self, o, b, k, rot, clip, under, trail):
         rot += o['rot']
         w, h = max(1, round(b[2] * K)), max(1, round(b[3] * K))
-        if b[2] <= 0 or b[3] <= 0 or w > 9000 or h > 9000:
-            return
+        if b[2] <= 0 or b[3] <= 0 or w > 9000 or h > 9000:  # nothing to see, but the things in it can be
+            return self.kids(o, b, k, rot, clip, under, trail)
         at, mid = (b[0] * K, b[1] * K), ((b[0] + b[2] / 2) * K, (b[1] + b[3] / 2) * K)
         c = o.get('corner')
         r = min(c[0] * min(b[2], b[3]) + c[1] * k, min(b[2], b[3]) / 2) * K if c else 0
@@ -363,12 +365,14 @@ class Screen:
 
 
 def main():
+    global K
     out, names = sys.argv[1], sys.argv[2:]
     models, back, groups = Models(out + '/models.json'), os.environ.get('BACK'), {}
     for path in sorted(glob(out + '/*-*x*.json'), key=os.path.getmtime):
         name, size = os.path.basename(path)[:-5].rsplit('-', 1)
         if names and name not in names:
             continue
+        K = 1 if int(size.split('x')[0]) > 1400 else 2
         s = Screen(path, models, back and f'{back}/world-{size}.png')
         im = s.im.convert('RGB').resize((s.w, s.h), Image.LANCZOS)
         im.save(f'{out}/{name}-{size}.png')

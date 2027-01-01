@@ -40,15 +40,15 @@ function Pages.new(h)
 	local label, box, button, icon = h.label, h.box, h.button, h.icon
 	local INK, PAPER, SUN, GREEN, SAND, PLUM, BROWN, DULL = h.INK, h.PAPER, h.SUN, h.GREEN, h.SAND, h.PLUM, h.BROWN, h.DULL
 	local function page(name)
-		local f = h.make("Frame", { Name = name, Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, h.panel)
+		local f = h.make("Frame", { Name = name, Position = UDim2.fromOffset(14, 12), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, h.panel)
 		h.pages[name] = f
 		return f
 	end
 	local function back(f, to, words)
-		button(f, { Position = UDim2.fromOffset(0, 310), Size = UDim2.fromOffset(100, 38), Text = "Back", TextSize = 18, BackgroundColor3 = SAND }, function()
+		button(f, { Position = UDim2.fromOffset(0, 304), Size = UDim2.fromOffset(100, 48), Text = "Back", TextSize = 18, BackgroundColor3 = SAND }, function()
 			h.open(to)
 		end)
-		return label(f, 112, 310, 290, 38, words, 12, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT })
+		return label(f, 112, 304, 290, 46, words, 12, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT })
 	end
 	local function prize(k, n)
 		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold") and n > 1 and "s" or "")
@@ -56,7 +56,7 @@ function Pages.new(h)
 
 	-- ---------- The way in: two buttons on the Daily page ----------
 	local function door(x, words, to)
-		local b = button(h.pages.Daily, { Position = UDim2.fromOffset(x, 290), Size = UDim2.fromOffset(197, 36), Text = words, TextSize = 17, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
+		local b = button(h.pages.Daily, { Position = UDim2.fromOffset(x, 304), Size = UDim2.fromOffset(197, 48), Text = words, TextSize = 17, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
 			h.open(to)
 		end)
 		return h.dot(b)
@@ -80,7 +80,7 @@ function Pages.new(h)
 	local wCount = label(wBar, 0, 0, 402, 20, "", 14, PAPER, { ZIndex = 3, TextStrokeTransparency = 0.3, TextStrokeColor3 = INK })
 	local prizes = {}
 	for i, Q in Extra.TRACK do
-		local f = h.make("TextButton", { Position = UDim2.fromOffset((i - 1) % 5 * 81.5, 167 + (i - 1) // 5 * 70), Size = UDim2.fromOffset(76, 65), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, week)
+		local f = h.make("TextButton", { Position = UDim2.fromOffset((i - 1) % 5 * 81.5, 165 + (i - 1) // 5 * 68), Size = UDim2.fromOffset(76, 64), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, week)
 		h.round(f, 10)
 		icon(Progress.ICONS[Q.k], f, { Position = UDim2.fromOffset(Q.title and 4 or 8, 3), Size = UDim2.fromOffset(32, 32), BackgroundTransparency = 1, Active = false })
 		label(f, 38, 8, 36, 22, Q.title and "+ title" or `x{Q.n}`, Q.title and 10 or Q.n > 99 and 13 or 16, INK)
@@ -112,7 +112,7 @@ function Pages.new(h)
 			local Q, had = Extra.TRACK[i], P.eventGot[i]
 			local can = not had and P.event >= Q.at
 			q.t.Text = had and "Done" or can and "Take" or `At {Q.at}`
-			q.t.TextSize = can and 17 or 13
+			q.t.TextSize, q.t.TextColor3 = can and 17 or 13, can and INK or Color3.fromHex("7a4a10")
 			q.f.BackgroundColor3 = had and LIME or can and SUN or SAND
 		end
 		wNote.Text = `The last prize also gives the title "{T.title}". Prizes you forget are yours when the week ends`
@@ -120,12 +120,12 @@ function Pages.new(h)
 
 	-- ---------- Mastery ----------
 	local mastery = page("Mastery")
-	label(mastery, 0, 0, 120, 30, "Mastery", 26, PLUM, { TextXAlignment = LEFT })
-	local mCount = label(mastery, 124, 2, 146, 28, "", 14, PLUM, { Font = BODY })
-	button(mastery, { Position = UDim2.fromOffset(280, 0), Size = UDim2.fromOffset(122, 32), Text = "Your titles", TextSize = 16 }, function()
+	label(mastery, 0, 8, 120, 30, "Mastery", 26, PLUM, { TextXAlignment = LEFT })
+	local mCount = label(mastery, 124, 10, 146, 28, "", 14, PLUM, { Font = BODY })
+	button(mastery, { Position = UDim2.fromOffset(280, 0), Size = UDim2.fromOffset(122, 48), Text = "Your titles", TextSize = 16 }, function()
 		h.open("Titles")
 	end)
-	local mList = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 40), Size = UDim2.fromOffset(406, 262), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, #Extra.MASTERY * 57) }, mastery)
+	local mList = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(406, 243), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, #Extra.MASTERY * 57) }, mastery)
 	back(mastery, "Daily", "Long goals, no time limit. A win counts in every mode")
 	local rows = nil
 	local function build() -- the pictures are only made when somebody looks
@@ -133,13 +133,13 @@ function Pages.new(h)
 		for i, G in Extra.MASTERY do
 			local f = box(mList, { Position = UDim2.fromOffset(0, (i - 1) * 57), Size = UDim2.fromOffset(394, 52), BackgroundColor3 = SAND }, 12)
 			icon(G.icon, f, { Position = UDim2.fromOffset(4, 5), Size = UDim2.fromOffset(42, 42), BackgroundTransparency = 1 })
-			label(f, 52, 3, 246, 18, G.text, 11, INK, { Font = BODY, TextXAlignment = LEFT })
+			label(f, 52, 3, 246, 18, G.text, 12, INK, { Font = BODY, TextXAlignment = LEFT })
 			local bar = box(f, { Position = UDim2.fromOffset(52, 24), Size = UDim2.fromOffset(236, 9), BackgroundColor3 = TAN }, 5)
 			rows[G.k] = {
 				f = f, i = i,
 				fill = box(bar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GREEN }, 5),
 				n = label(f, 52, 34, 120, 16, "", 12, PLUM, { Font = BODY, TextXAlignment = LEFT }),
-				b = button(f, { Position = UDim2.fromOffset(302, 9), Size = UDim2.fromOffset(84, 34), Text = "", TextSize = 16 }, function()
+				b = button(f, { Position = UDim2.fromOffset(302, 2), Size = UDim2.fromOffset(86, 48), Text = "", TextSize = 16 }, function()
 					h.send("mastery", G.k)
 				end),
 			}
@@ -180,11 +180,12 @@ function Pages.new(h)
 	label(titles, 0, 29, 402, 16, "Everybody sees it over your head. Tap to wear it, tap again to take it off", 11, PLUM, { Font = BODY })
 	back(titles, "Mastery", "")
 	local names = {}
+	local tList = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 50), Size = UDim2.fromOffset(408, 247), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, math.ceil(#Extra.TITLES / 3) * 52) }, titles)
 	for i, T in Extra.TITLES do
-		local f = h.make("TextButton", { Position = UDim2.fromOffset((i - 1) % 3 * 135, 50 + (i - 1) // 3 * 42.5), Size = UDim2.fromOffset(131, 39), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, titles)
+		local f = h.make("TextButton", { Position = UDim2.fromOffset((i - 1) % 3 * 133, (i - 1) // 3 * 52), Size = UDim2.fromOffset(129, 48), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, tList)
 		h.round(f, 9)
-		label(f, 0, 3, 131, 18, T.name, 13)
-		names[T.k] = { f = f, T = T, n = label(f, 0, 21, 131, 14, "", 10, PLUM, { Font = BODY }) }
+		label(f, 0, 6, 129, 18, T.name, 14)
+		names[T.k] = { f = f, T = T, n = label(f, 0, 26, 129, 15, "", 11, PLUM, { Font = BODY }) }
 		f.Activated:Connect(function()
 			h.send("title", T.k)
 		end)
@@ -197,7 +198,8 @@ function Pages.new(h)
 	end
 
 	-- ---------- Encores: the row on top of the Street page ----------
-	local switch = h.make("Frame", { Name = "Encores", Size = UDim2.fromOffset(402, 48), BackgroundTransparency = 1, Visible = false }, h.pages.Street)
+	local switch = h.make("Frame", { Name = "Encores", Size = UDim2.fromOffset(402, 54), BackgroundColor3 = PAPER, BorderSizePixel = 0, Visible = false }, h.pages.Street)
+	h.round(switch, 16)
 	local picks = {}
 	local function pick(n)
 		return function()
@@ -205,10 +207,10 @@ function Pages.new(h)
 			h.newLevel()
 		end
 	end
-	picks[0] = button(switch, { Size = UDim2.fromOffset(84, 40), Text = "Story", TextSize = 18 }, pick(0))
-	local word = label(switch, 0, 0, 66, 40, "Encore", 18, PLUM)
+	picks[0] = button(switch, { Size = UDim2.fromOffset(84, 48), Text = "Story", TextSize = 18 }, pick(0))
+	local word = label(switch, 0, 0, 66, 46, "Encore", 18, PLUM)
 	for n = 1, Extra.ENCORES do
-		picks[n] = button(switch, { Size = UDim2.fromOffset(42, 40), Text = tostring(n), TextSize = 20 }, pick(n))
+		picks[n] = button(switch, { Size = UDim2.fromOffset(45, 48), Text = tostring(n), TextSize = 20 }, pick(n))
 	end
 	function self.top(P) -- the highest level you may pick
 		return self.encore > 0 and math.min(Extra.LAST, P.enc[self.encore] + 1) or P.level
@@ -236,13 +238,13 @@ function Pages.new(h)
 		while Extra.encoreOpen(P, n + 1) do
 			n += 1
 		end
-		local x = (402 - (84 + 70 + n * 48)) / 2
-		picks[0].Position, word.Position = UDim2.fromOffset(x, 3), UDim2.fromOffset(x + 88, 3)
+		local x = (402 - (84 + 70 + n * 50)) / 2
+		picks[0].Position, word.Position = UDim2.fromOffset(x, 3), UDim2.fromOffset(x + 88, 4)
 		for i, b in picks do
 			b.Visible = i <= n
 			b.BackgroundColor3 = i == self.encore and SUN or SAND
 			if i > 0 then
-				b.Position = UDim2.fromOffset(x + 158 + (i - 1) * 48, 3)
+				b.Position = UDim2.fromOffset(x + 158 + (i - 1) * 50, 3)
 			end
 		end
 		for i, s in q.cells do
@@ -260,8 +262,8 @@ function Pages.new(h)
 		local cells = { { "First win", had and "Done" or `{first} coins,\n{L.goal == "boss" and "golden" or "wooden"} key` }, { "Every win", `{coins} coins` }, { L.twist and "Two twists" or "Twist", L.twist and `{Data.twist(L.twist).name},\n{rules}` or rules } }
 		for i, s in q.cells do
 			s.name.Text, s.gain.Text = cells[i][1], cells[i][2]
-			s.gain.TextSize = i ~= 2 and 13 or 15
-			s.f.BackgroundColor3 = i == 1 and had and SUN or PAPER
+			s.gain.TextSize = i ~= 2 and 12 or 15
+			s.f.BackgroundColor3 = i == 1 and had and SUN or SAND
 		end
 	end
 

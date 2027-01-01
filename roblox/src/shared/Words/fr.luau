@@ -1112,4 +1112,14 @@ return {
 	["Step on the saplings before they are grown, or more zombies come"] = "Marche sur les pousses avant qu'elles grandissent, sinon d'autres zombies arrivent",
 	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Quand la langue du crapaud rate, elle reste collée. Frappe maintenant, ça fait deux fois plus mal",
 	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "La bave du crapaud ralentit tout le monde, même les zombies. Contourne-la",
+	-- the big menu
+	["{1} coins,\nwooden key"] = "{1} pièces,\nclé en bois",
+	["{1} coins,\ngolden key"] = "{1} pièces,\nclé en or",
+	["{1} zombies slipped"] = "{1} zombies ont glissé",
+	["{1} zombies bowled over"] = "{1} zombies renversés au bowling",
+	["{1} zombies in reach of your moves"] = "{1} zombies à portée de tes coups",
+	["{1} metres on foot"] = "{1} mètres à pied",
+	["{1} bags carried home"] = "{1} sacs rapportés",
+	["{1} bumps, and still smiling"] = "{1} bosses, et toujours le sourire",
+	["{1} coins picked up"] = "{1} pièces ramassées",
 }
