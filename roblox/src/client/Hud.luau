@@ -193,21 +193,15 @@ function Hud.new(send)
 		self.ui("close")
 		send("stay")
 	end)
-	local prices = {} -- the real prices, asked from Roblox
-	for key, Q in Store.PRODUCTS do
-		prices[key] = Q.robux
-	end
-	for key, Q in Store.PASSES do
-		prices[key] = Q.robux
-	end
+	local prices = {} -- the real prices, asked from Roblox; false: not for sale. Until Roblox answers, no number is shown
 	local function price(key)
-		return Store.get(key).id == 0 and "Free test" or `{prices[key]} Robux`
+		return Store.get(key).id == 0 and "Free test" or prices[key] and `{prices[key]} Robux` or prices[key] == false and "Not for sale now" or "See the price"
 	end
 	function self.setOfferUp(o)
 		upId += 1
 		local id = upId
 		upHave = o.have
-		upYes.Text = o.have > 0 and `Get back up ({o.have} left)` or `Get back up: {price("revive")}`
+		upYes.Text = o.have > 0 and `Get back up ({o.have} left)` or prices.revive and `Get back up: {price("revive")}` or "Get back up"
 		upBox.Visible = true
 		self.ui("open")
 		task.spawn(function()
@@ -1086,7 +1080,7 @@ function Hud.new(send)
 	-- Shop: things for Robux
 	local showShop
 	do
-		local shopPage, goods, about = pages.Shop, {}, {}
+		local shopPage, goods = pages.Shop, {}
 		local shelf = make("ScrollingFrame", { Size = UDim2.fromOffset(402, 318), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM }, shopPage)
 		label(shopPage, 0, 322, 402, 28, "You can finish every level without buying anything. The odds for spins and crates are on the Daily and Crates pages", 11, PLUM, { Font = BODY, TextWrapped = true })
 		local spot = 0
@@ -1096,7 +1090,7 @@ function Hud.new(send)
 				local f = box(shelf, { Position = UDim2.fromOffset(spot % 2 * 198, spot // 2 * 132), Size = UDim2.fromOffset(190, 124), BackgroundColor3 = Q.once and Color3.fromHex("ffe7a3") or SAND }, 12)
 				Hud.icon(Q.icon, f, { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(46, 46), BackgroundTransparency = 1 })
 				label(f, 56, 6, 130, 22, Q.name, 17, INK, { TextXAlignment = LEFT })
-				about[key] = label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
+				label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
 				goods[key] = button(f, { Position = UDim2.fromOffset(10, 84), Size = UDim2.fromOffset(170, 32), Text = price(key), TextSize = 16 }, function()
 					send("buy", key)
 				end)
@@ -1109,28 +1103,30 @@ function Hud.new(send)
 		end
 		function showShop()
 			local P = self.profile
-			if about.vip then
-				about.vip.Text = P.passes.random and Store.PASSES.vip.text or Store.PASSES.vip.limited
-			end
 			for key, b in goods do
 				local mine = P.passes[key] or Store.get(key).once and P.starter
 				b.Text, b.BackgroundColor3 = mine and "Yours" or price(key), mine and Color3.fromHex("a8dc86") or SUN
 			end
 		end
-		for key in prices do
-			local id, pass = Store.get(key).id, Store.PASSES[key] ~= nil
-			if id ~= 0 then
-				task.spawn(function()
-					local ok, info = pcall(function()
-						return Market:GetProductInfoAsync(id, pass and Enum.InfoType.GamePass or Enum.InfoType.Product)
-					end)
-					if ok and info and info.PriceInRobux then
-						prices[key] = info.PriceInRobux
-						if self.profile then
-							showShop()
+		for _, list in { Store.PRODUCTS, Store.PASSES } do
+			for key, Q in list do
+				if Q.id ~= 0 then
+					task.spawn(function()
+						for try = 1, 5 do
+							local ok, info = pcall(function()
+								return Market:GetProductInfoAsync(Q.id, list == Store.PASSES and Enum.InfoType.GamePass or Enum.InfoType.Product)
+							end)
+							if ok and info then
+								prices[key] = info.IsForSale ~= false and info.PriceInRobux or false
+								if self.profile then
+									showShop()
+								end
+								return
+							end
+							task.wait(try * 4)
 						end
-					end
-				end)
+					end)
+				end
 			end
 		end
 	end

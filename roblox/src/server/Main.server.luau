@@ -11,12 +11,12 @@ local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
 local Extra = require(Shared.Extra)
-local Policy = game:GetService("PolicyService")
 local Market = game:GetService("MarketplaceService")
 local STUDIO = RunService:IsStudio()
 local rng = Random.new()
 local Street = require(Shared.Street)
 local Track = require(script.Parent.Track)
+local Guard = require(script.Parent.Guard)
 local Sim = require(script.Parent.Sim).init(Data)
 local Msg: RemoteEvent = ReplicatedStorage:WaitForChild("Msg") :: any
 local Snap: UnreliableRemoteEvent = ReplicatedStorage:WaitForChild("Snap") :: any
@@ -44,11 +44,14 @@ local ready = {} -- [player] = true once their game has loaded and is listening
 local leaving = {} -- [user id] = how many last saves are still being written
 
 -- Only one server may write a player's save at a time. The save carries the name of the server that has it (`lock`).
--- Without this, rejoining quickly could bring back an older save.
-local function stamp()
-	return { job = game.JobId, t = os.time() }
+-- Without this, rejoining quickly could bring back an older save. `id` is different for every visit, also on the same server.
+local visits = 0
+local function stamp(id)
+	return { job = game.JobId, id = id, t = os.time() }
 end
-local function load(player)
+local function load(player, quiet) -- quiet: trying again after it failed
+	visits += 1
+	local visit = visits
 	local key, ok, got = "p" .. player.UserId, store == nil, nil
 	local t0 = os.clock()
 	while leaving[player.UserId] and os.clock() - t0 < 20 do -- this same server is still writing their last visit
@@ -66,8 +69,8 @@ local function load(player)
 					return nil -- another server has it: change nothing
 				end
 				local new = type(old) == "table" and old or {}
-				new.lock, got = stamp(), new
-				return new
+				new.lock, got = stamp(visit), new
+				return new, { player.UserId } -- so that Roblox can tell whose it is
 			end)
 		end)
 		if fine and not busy then
@@ -79,13 +82,18 @@ local function load(player)
 			fails += 1
 			if fails < 4 then
 				task.wait(fails)
-			else
+			elseif not quiet then
 				warn("Horde Street: could not load this player's save, so it will not be changed", err)
 			end
 		end
 	end
-	local P = Progress.clean(ok and got or nil, os.time())
+	local fine, P = pcall(Progress.clean, ok and got or nil, os.time())
+	if not fine then -- a save nobody can read: play without it and leave it as it is, so it can still be rescued
+		warn("Horde Street: this player's save is broken and will not be changed", P)
+		ok, P = false, Progress.clean(nil, os.time())
+	end
 	P.canSave = ok and store ~= nil -- if loading failed, saving would wipe real progress
+	P.visit = visit
 	return P
 end
 
@@ -95,7 +103,7 @@ local function copyOf(v) -- a plain copy, without the two marks only the server 
 	end
 	local out = {}
 	for k, q in v do
-		if k ~= "canSave" and k ~= "dirty" and k ~= "lock" and k ~= "pals" then
+		if k ~= "canSave" and k ~= "dirty" and k ~= "lock" and k ~= "pals" and k ~= "visit" and k ~= "gone" then
 			out[k] = copyOf(q)
 		end
 	end
@@ -104,25 +112,28 @@ end
 local saving = 0
 local function save(player, P, last) -- last: they are leaving, so let go of the save
 	P = P or profiles[player]
-	if not P or not P.canSave or not (P.dirty or last) then
+	if not P or not P.canSave or P.gone or not (P.dirty or last) then
 		return
 	end
+	P.gone = last -- nothing is written after the last save
 	P.dirty = false
 	saving += 1
 	local ok, err, taken
-	local tries = last and 4 or 2
+	local tries, try_ = last and 4 or 2, 1
 	for try = 1, tries do
+		try_ = try
 		ok, err = pcall(function()
 			store:UpdateAsync("p" .. player.UserId, function(old)
 				local lock = type(old) == "table" and old.lock
-				taken = type(lock) == "table" and lock.job ~= game.JobId
-				if taken then
+				-- no mark at all: the last save let go of it, and somebody else may have been here since
+				taken = type(old) == "table" and not (type(lock) == "table" and lock.job == game.JobId and lock.id == P.visit)
+				if taken or P.gone and not last then
 					return nil
 				end
 				local copy = copyOf(P) -- the newest state, even if two saves overlap
 				copy.passes, copy.friends = nil, nil -- Roblox remembers those
-				copy.lock = not last and stamp() or nil
-				return copy
+				copy.lock = not last and stamp(P.visit) or nil
+				return copy, { player.UserId }
 			end)
 		end)
 		if ok or try == tries then
@@ -131,8 +142,13 @@ local function save(player, P, last) -- last: they are leaving, so let go of the
 		task.wait(try)
 	end
 	saving -= 1
-	if taken then
+	if P.gone and not last then
+		return false
+	elseif taken then
 		P.canSave = false
+		if last and try_ > 1 then -- an earlier try did arrive after all
+			return true
+		end
 		warn("Horde Street: this player is on another server now, so this one stops saving")
 		return false
 	elseif not ok then
@@ -340,6 +356,11 @@ local function lie(player, down) -- knocked over, or back up
 		h.WalkSpeed = down and 0 or Data.WALK
 		h.PlatformStand = down
 		r.Anchored = down
+		if not down then
+			pcall(function() -- their own device moves the body again, also when somebody else stands closer
+				(r :: any):SetNetworkOwner(player)
+			end)
+		end
 		local p = r.CFrame.Position
 		if down then
 			r.CFrame = CFrame.new(p.X, 1.2, p.Z) * CFrame.Angles(-math.pi / 2, 0, 0)
@@ -397,7 +418,8 @@ end
 local function offer(player, secs)
 	local P, p, sim = profiles[player], mine(player)
 	if P and p and canOffer(sim, p, P) then
-		p.offer = os.clock() + secs
+		p.offerEnd = p.offerEnd or os.clock() + 150 -- a team is not kept waiting for ever
+		p.offer = math.min(os.clock() + secs, p.offerEnd)
 		Msg:FireClient(player, "offer", { secs = secs, have = P.revives })
 	end
 end
@@ -407,7 +429,7 @@ local function useRevive(player)
 		P.revives -= 1
 		P.dirty = true
 		p.revived = (p.revived or 0) + 1
-		p.offer = nil
+		p.offer, p.offerEnd = nil, nil
 		sim:revive(p)
 	end
 end
@@ -538,7 +560,7 @@ local function flush(R) -- send this tick's news
 				if p.down and p.offer == nil then
 					offer(player, Store.OFFER)
 				elseif not p.down then
-					p.offer = nil
+					p.offer, p.offerEnd = nil, nil
 				end
 			end
 			if h and not p.down then
@@ -575,7 +597,9 @@ local function beat(R)
 			local p, r = sim.players[player.UserId], rootOf(player)
 			if p and r and not p.down then
 				local at = r.Position
-				p.x, p.z = math.clamp(at.X, -Data.HALF, Data.HALF), math.clamp(at.Z, -Data.HALF, Data.HALF)
+				if Guard.move(p, at.X, at.Z, Data.TICK, Data.WALK * p.st.speed, Data.HALF) then
+					r.CFrame = CFrame.new(p.x, 3.5, p.z)
+				end
 				local put = p.put
 				if put then -- an angler pulled this one in. The device does it, smoothly; if it did not, it happens here
 					put.t += Data.TICK
@@ -776,7 +800,7 @@ end
 function CREW.yes(player, id)
 	local other = type(id) == "number" and id == id and Players:GetPlayerByUserId(id)
 	local at = other and invites[player] and invites[player][other]
-	if at and os.clock() - at < 60 and roomOf[other] and not mine(player) then
+	if at and os.clock() >= at and os.clock() - at < 60 and roomOf[other] and not mine(player) then
 		if moveTo(player, roomOf[other]) then
 			Msg:FireClient(other, "toast", `{player.DisplayName} joined your team`)
 			tone(player, "good")
@@ -792,7 +816,7 @@ end
 function CREW.no(player, id)
 	local other = type(id) == "number" and id == id and Players:GetPlayerByUserId(id)
 	if other and invites[player] then
-		invites[player][other] = os.clock() + 50 -- not again for a minute
+		invites[player][other] = invites[player][other] and os.clock() + 50 or nil -- not again for a minute
 	end
 end
 function CREW.part(player)
@@ -817,12 +841,36 @@ function CREW.look(player)
 end
 
 -- ---------- Robux ----------
-local function ownPass(player, key)
+local function ownPass(player, key, has)
 	local P = profiles[player]
-	if P and not P.passes[key] then
-		P.passes[key] = true
+	if P and (P.passes[key] or false) ~= has then
+		P.passes[key] = has or nil
 		tellProfile(player)
+		local head = player.Character and player.Character:FindFirstChild("Head")
+		local sign = head and head:FindFirstChild("VIP")
+		if sign and not P.passes.vip then
+			sign:Destroy()
+		end
 		tag(player)
+	end
+end
+-- Only Roblox's own answer counts. It can also turn into "no": a free trial that is over, or money that was given back.
+-- No answer changes nothing
+local function askPass(player, key)
+	local id = Store.PASSES[key].id
+	local ok, has = pcall(function()
+		return Market:UserOwnsGamePassAsync(player.UserId, id)
+	end)
+	if ok then
+		ownPass(player, key, has == true)
+	end
+	return ok, has == true
+end
+local function askPasses(player)
+	for key, Q in Store.PASSES do
+		if Q.id ~= 0 then
+			task.spawn(askPass, player, key)
+		end
 	end
 end
 local function deliver(player, key, receipt)
@@ -845,12 +893,17 @@ function buy(player, key)
 		tone(player, "bad")
 		return
 	end
+	if Q.id ~= 0 and not (P.canSave or STUDIO) then -- never take Robux for something that cannot be kept
+		Msg:FireClient(player, "toast", "Saving does not work right now, so you cannot buy anything")
+		tone(player, "bad")
+		return
+	end
 	local p = mine(player)
 	if Q.id == 0 then
 		if STUDIO then -- nothing set up yet: hand it over, so it can be tried
 			print(`Horde Street: test purchase of {Q.name}. Put its id in Store.luau to sell it`)
 			if Store.PASSES[key] then
-				ownPass(player, key)
+				ownPass(player, key, true)
 				tone(player, "good")
 			else
 				deliver(player, key)
@@ -860,7 +913,7 @@ function buy(player, key)
 		Market:PromptGamePassPurchase(player, Q.id)
 	else
 		if key == "revive" and p and p.down then
-			p.offer = os.clock() + 60 -- time to answer Roblox's own window
+			p.offer = math.min(os.clock() + 60, p.offerEnd or 0) -- time to answer Roblox's own window
 		end
 		Market:PromptProductPurchase(player, Q.id)
 	end
@@ -873,35 +926,60 @@ Market.PromptProductPurchaseFinished:Connect(function(userId, id, paid)
 	end
 	if p and p.down and p.offer and id == Store.PRODUCTS.revive.id then
 		if paid then
-			p.offer = os.clock() + 30 -- the receipt is on its way
+			p.offer = math.min(os.clock() + 30, p.offerEnd or 0) -- the receipt is on its way
 		else
 			offer(player, 6)
 		end
 	end
 end)
+local asking = {} -- [player] = true: one question at a time
 Market.PromptGamePassPurchaseFinished:Connect(function(player, id, paid)
 	for key, Q in Store.PASSES do
-		if paid and Q.id == id then
-			ownPass(player, key)
-			tone(player, "good")
+		if paid and Q.id == id then -- a changed device can say this too, so ask Roblox
+			if asking[player] then
+				return
+			end
+			asking[player] = true
+			task.spawn(function()
+				for _, secs in { 0, 1, 2, 4, 8, 15, 30 } do
+					task.wait(secs)
+					local _, has = askPass(player, key)
+					if has or not player.Parent then
+						tone(player, "good")
+						break
+					end
+				end
+				asking[player] = nil
+			end)
 		elseif Q.id == id then -- changed their mind
 			tone(player, "close")
 		end
 	end
 end)
--- Roblox calls this until it hears "granted", also on a later visit, so nothing paid for is ever lost
+-- Roblox calls this after a purchase, and for everything not yet granted when somebody joins. It does not try again by itself,
+-- and it waits as long as we like. So: wait until their save is here, or they would only get it on a later visit, or never
 Market.ProcessReceipt = function(r)
+	local key = Store.byId(r.ProductId)
 	local player = Players:GetPlayerByUserId(r.PlayerId)
-	local P, key = player and profiles[player], Store.byId(r.ProductId)
-	if not P or not key or not (P.canSave or STUDIO) then
+	if not key then
+		warn(`Horde Street: product {r.ProductId} was bought, but Store.luau does not know that number`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	deliver(player, key, r.PurchaseId)
-	P.dirty = true
-	if P.canSave and not save(player) then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
+	for try = 1, 1e6 do
+		local P = player and player.Parent and profiles[player]
+		if P and (P.canSave or STUDIO) then
+			deliver(player, key, tostring(r.PurchaseId))
+			P.dirty = true
+			if not P.canSave or save(player, P) then
+				return Enum.ProductPurchaseDecision.PurchaseGranted
+			end
+		end
+		if not player or not player.Parent or try > 20 and P and not P.canSave and not P.again then
+			break
+		end
+		task.wait(P and P.canSave and math.min(5 * try, 60) or 1)
 	end
-	return Enum.ProductPurchaseDecision.PurchaseGranted
+	return Enum.ProductPurchaseDecision.NotProcessedYet -- next time they join
 end
 
 -- ---------- Messages from players ----------
@@ -909,7 +987,9 @@ end
 local asked = {}
 Msg.OnServerEvent:Connect(function(player, what, arg)
 	local P, now = profiles[player], os.clock()
-	if what == "hello" and player.Parent then
+	if not player.Parent then
+		return
+	elseif what == "hello" then
 		ready[player] = true -- their save may still be loading; onPlayer goes on from here then
 	end
 	local q = asked[player] or { n = 12, t = now } -- up to 12 at once, 12 a second; more than that is not a person
@@ -918,7 +998,7 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 	if not P or q.n < 1 then
 		return
 	end
-	q.n -= 1
+	q.n -= what == "hello" and 4 or 1 -- the answer to hello is a big one
 	if what == "hello" then -- a client that is ready to listen
 		tellProfile(player)
 		Msg:FireClient(player, "top", top)
@@ -1025,9 +1105,44 @@ local function onCharacter(player, c)
 	if p then -- came back in the middle of a run: stand where you were
 		task.wait()
 		r.CFrame = CFrame.new(x, 3.5, z)
-		p.x, p.z = x, z
+		p.x, p.z, p.bank = x, z, nil
 		p.wasDown = nil
 	end
+end
+
+local function loadAgain(player, P) -- their save did not come. Keep asking, and swap it in between two runs
+	P.again = true
+	for try = 1, 40 do
+		task.wait(math.min(10 * try, 60))
+		if not player.Parent or profiles[player] ~= P then
+			break
+		end
+		local R = roomOf[player]
+		if R and R.phase == "lobby" then
+			local new = load(player, true)
+			if new.canSave then
+				if not player.Parent or profiles[player] ~= P then
+					save(player, new, true) -- lets go of it
+					break
+				end
+				while roomOf[player] and roomOf[player].phase ~= "lobby" and player.Parent do -- started a run meanwhile
+					task.wait(1)
+				end
+				if not player.Parent then
+					save(player, new, true)
+					break
+				end
+				new.passes, new.pals, new.friends = P.passes, P.pals, P.friends
+				Corners.leave(player)
+				profiles[player] = new
+				crewDirty = true
+				tellProfile(player)
+				Msg:FireClient(player, "toast", "Your progress is back")
+				break
+			end
+		end
+	end
+	P.again = nil
 end
 
 local function onPlayer(player)
@@ -1072,36 +1187,20 @@ local function onPlayer(player)
 	if host and host ~= player and profiles[host] and moveTo(player, roomOf[host]) then
 		Msg:FireClient(host, "toast", `{player.DisplayName} joined your team`)
 	end
-	task.spawn(function() -- may this player get random things for Robux? If Roblox does not answer: no
-		for try = 1, 3 do
-			local ok, info = pcall(function()
-				return Policy:GetPolicyInfoForPlayerAsync(player)
-			end)
-			if ok and info then
-				P.passes.random = info.ArePaidRandomItemsRestricted == false
-				tellProfile(player)
-				return
-			end
-			task.wait(try * 2)
-		end
-	end)
 	for key, Q in Store.PASSES do
 		if Q.id ~= 0 then
 			task.spawn(function()
 				for try = 1, 5 do -- someone who paid must not miss out because Roblox was busy
-					local ok, has = pcall(function()
-						return Market:UserOwnsGamePassAsync(player.UserId, Q.id)
-					end)
-					if ok then
-						if has then
-							ownPass(player, key)
-						end
+					if askPass(player, key) then
 						return
 					end
 					task.wait(try * 3)
 				end
 			end)
 		end
+	end
+	if store and not P.canSave then
+		task.spawn(loadAgain, player, P)
 	end
 	join(player)
 end
@@ -1131,12 +1230,14 @@ task.spawn(function() -- in case a server stops without warning, at most a minut
 		for player, P in table.clone(profiles) do
 			P.dirty = true -- also keeps the lock fresh
 			save(player)
+			askPasses(player) -- Roblox remembers the answer, so this is cheap
 			task.wait(0.5)
 		end
 	end
 end)
 game:BindToClose(function()
 	for player, P in table.clone(profiles) do
+		pcall(dropOut, player) -- what they picked up in a run that now ends
 		task.spawn(save, player, P, true)
 	end
 	local t0 = os.clock()

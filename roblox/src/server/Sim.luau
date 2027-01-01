@@ -162,6 +162,7 @@ function Sim:crowd() -- more players, more zombies
 	end
 	return 1 + 0.6 * max(0, n - 1)
 end
+@native
 function Sim:nearestPlayer(x, z)
 	local best, bd = nil, 1e9
 	for _, p in self.players do
@@ -304,6 +305,7 @@ function Sim:pickKind()
 	return "walker"
 end
 
+@native
 local function push(o, r) -- out of cars and trees, and back inside the street
 	for _, b in BLOCKS do
 		local dx, dz = o.x - b[1], o.z - b[2]
@@ -320,6 +322,7 @@ local function push(o, r) -- out of cars and trees, and back inside the street
 	o.x, o.z = clamp(o.x, -H, H), clamp(o.z, -H, H)
 end
 
+@native
 function Sim:gridUp()
 	local g = {}
 	for _, e in self.foes do
@@ -336,6 +339,7 @@ function Sim:gridUp()
 	self.grid = g
 end
 -- Every living zombie touching a circle
+@native
 function Sim:within(x, z, r)
 	local out, reach = {}, r + 3
 	for cx = floor((x - reach) / CELL), floor((x + reach) / CELL) do
@@ -3663,6 +3667,36 @@ function Sim:rage(e) -- half way down, a boss loses its temper
 		end
 	end)
 end
+-- Keeps some room between them. Like `within`, but without making a list: this runs for every zombie, every tick
+@native
+function Sim:apart(e)
+	local x, z, r, grid = e.x, e.z, e.r, self.grid
+	local reach = r + 3
+	for cx = floor((x - reach) / CELL), floor((x + reach) / CELL) do
+		for cz = floor((z - reach) / CELL), floor((z + reach) / CELL) do
+			local c = grid[cx * 1000 + cz]
+			if c then
+				for _, q in c do
+					local far = r + q.r
+					local ax, az = q.x - x, q.z - z
+					if q ~= e and ax * ax + az * az < far * far and not q.dead and not q.under and not q.fly then
+						local dx, dz = e.x - q.x, e.z - q.z
+						local m = sqrt(dx * dx + dz * dz)
+						local over = far - m
+						if over > 0 then
+							if m < 0.01 then
+								dx, dz, m = self:rnd(-1, 1), 1, 1
+							end
+							e.x += dx / m * over * 0.5
+							e.z += dz / m * over * 0.5
+						end
+					end
+				end
+			end
+		end
+	end
+end
+@native
 function Sim:foeStep(e, dt)
 	if e.rise > 0 then
 		e.rise -= dt
@@ -3960,19 +3994,8 @@ function Sim:foeStep(e, dt)
 		e.x, e.z = clamp(e.x, -H, H), clamp(e.z, -H, H)
 		return
 	end
-	for _, q in self:within(e.x, e.z, e.r) do -- keep some room between them
-		if q ~= e and not e.T.boss and not e.under and not q.fly then
-			local dx, dz = e.x - q.x, e.z - q.z
-			local m = sqrt(dx * dx + dz * dz)
-			local over = e.r + q.r - m
-			if over > 0 then
-				if m < 0.01 then
-					dx, dz, m = self:rnd(-1, 1), 1, 1
-				end
-				e.x += dx / m * over * 0.5
-				e.z += dz / m * over * 0.5
-			end
-		end
+	if not e.T.boss and not e.under then
+		self:apart(e)
 	end
 	push(e, e.r * 0.8)
 end
