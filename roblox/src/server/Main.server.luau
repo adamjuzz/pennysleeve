@@ -149,6 +149,7 @@ local function tellProfile(player, note)
 	local P = profiles[player]
 	if P then
 		Progress.newDay(P, os.time())
+		require(script.Parent.Badges).check(player, P)
 		local copy = copyOf(P)
 		copy.saving, copy.now = P.canSave, os.time()
 		Msg:FireClient(player, "profile", copy, note)
