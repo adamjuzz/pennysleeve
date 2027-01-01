@@ -2,7 +2,7 @@
 -- Arrays read left to right, level 1 to 5. `evo` holds the two final forms of a weapon.
 local Data = {}
 
-Data.TEAM = 4 -- most players in one team
+Data.TEAM = 6 -- most players in one team
 Data.HALF = 104 -- the street is a square, this far from the middle to each side
 Data.TICK = 1 / 20
 Data.SLOTS = 4 -- how many weapons, and how many items, one player can carry
@@ -505,7 +505,9 @@ function Data.bossOf(lv, encore)
 end
 function Data.goalText(lv, encore)
 	local L = Data.LEVELS[lv]
-	if L.goal == "survive" then
+	if L.text then -- the giant boss
+		return L.text
+	elseif L.goal == "survive" then
 		return `Survive for {L.need} seconds`
 	elseif L.goal == "kills" then
 		return `Clear {L.need} zombies`

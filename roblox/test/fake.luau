@@ -144,11 +144,35 @@ function Fake.new(opt)
 	m("RunService", "IsStudio", function() return not opt.live end)
 	F.prompts = {}
 	m("SocialService", "CanSendGameInviteAsync", function() return true end)
-	m("SocialService", "PromptGameInvite", function() F.invited = true end)
-	m("Player", "IsFriendsWithAsync", function(_, id) return opt.friends == true end)
+	m("SocialService", "PromptGameInvite", function(_, _, o) F.invited = true F.inviteOptions = o end)
+	-- friends = true: everybody here is a friend of everybody. pals: { [user id] = { id, id } }
+	m("Player", "IsFriendsWithAsync", function(p, id) return opt.friends == true or opt.pals ~= nil and table.find(opt.pals[p.UserId] or {}, id) ~= nil end)
+	m("Players", "GetFriendsAsync", function(_, id) -- three on a page, so turning pages is tested too
+		if opt.badpals then error("502") end
+		local l, at = opt.pals and opt.pals[id] or {}, 0
+		local P = {}
+		function P.GetCurrentPage() local out = {} for i = at + 1, math.min(at + 3, #l) do table.insert(out, { Id = l[i], Username = "user" .. l[i], DisplayName = "Pal" .. l[i] }) end return out end
+		function P.AdvanceToNextPageAsync() assert(not P.IsFinished) at += 3 P.IsFinished = at + 3 >= #l end
+		P.IsFinished = #l <= 3
+		return P
+	end)
+	F.join, F.follow, F.away, F.trips = opt.join or {}, opt.follow or {}, opt.away or {}, {} -- by user id: join data, whom they followed, the server they are on
+	m("Player", "GetJoinData", function(p) return F.join[p.UserId] or {} end)
+	m("TeleportService", "GetPlayerPlaceInstanceAsync", function(_, id) if not F.away[id] then error("not online") end return false, "", 0, F.away[id] end)
+	m("TeleportService", "TeleportAsync", function(_, _, who, o) table.insert(F.trips, { who = who[1].UserId, to = o.ServerInstanceId, data = F.luggage }) end)
+	m("TeleportOptions", "SetTeleportData", function(_, data) F.luggage = data end)
 	m("Players", "GetNameFromUserIdAsync", function(_, id) return "Player" .. id end)
 	F.board = opt.board or {}
-	m("DataStoreService", "GetOrderedDataStore", function()
+	F.mates, F.asks = opt.mates or {}, 0 -- the numbers of friends, and how often somebody asked for one
+	F.budget = opt.budget or 100
+	m("DataStoreService", "GetRequestBudgetForRequestType", function() return F.budget end)
+	m("DataStoreService", "GetOrderedDataStore", function(_, name)
+		if name:find("friends") then
+			return {
+				GetAsync = function(_, k) F.asks += 1 if opt.badpals then error("502") end return F.mates[k] end,
+				SetAsync = function(_, k, v) assert(type(k) == "string" and math.floor(v) == v and v < 2 ^ 53) F.mates[k] = v F.puts = (F.puts or 0) + 1 end,
+			}
+		end
 		return {
 			UpdateAsync = function(_, k, fn) F.board[k] = fn(F.board[k]) end,
 			GetSortedAsync = function(_, up, n)
@@ -258,7 +282,7 @@ function Fake.new(opt)
 	env.Content = { fromObject = function(o) return { object = o } end }
 	env.TweenInfo = { new = function(...) return { ... } end }
 	env.task, env.workspace = task, ws
-	env.game = { JobId = "here", GetService = function(_, n) return n == "GuiService" and F.gui or place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
+	env.game = { JobId = "here", PlaceId = 0, GetService = function(_, n) return n == "GuiService" and F.gui or place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
 	env.warn = function(...) table.insert(F.errors, "warn") print("WARN", ...) end
 	env.print = print
 	env.os = setmetatable({ clock = function() return F.t end }, { __index = os })
@@ -363,6 +387,7 @@ function Fake.new(opt)
 	function F.addPlayer(name, id)
 		local p = roblox.Instance.new("Player")
 		p.Name, p.DisplayName, p.UserId = name, name, id
+		p.FollowUserId = F.follow[id] or 0
 		p.Parent = svc("Players")
 		local g = roblox.Instance.new("PlayerGui")
 		g.Parent = p

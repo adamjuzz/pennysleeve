@@ -28,7 +28,7 @@ function Track.step(player, P, n)
 	end
 end
 local function mode(level, encore)
-	return (encore or 0) > 0 and `Encore {encore}` or level == 0 and "Night" or level == -1 and "Daily" or "Levels"
+	return (encore or 0) > 0 and `Encore {encore}` or level == 0 and "Night" or level == -1 and "Daily" or level == -2 and "Giant" or "Levels"
 end
 function Track.start(player, level, name, encore)
 	try(function()

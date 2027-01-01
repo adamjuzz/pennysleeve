@@ -11,6 +11,7 @@ local Models = require(Shared.Models)
 local Progress = require(Shared.Progress)
 local Store = require(Shared.Store)
 local Extra = require(Shared.Extra)
+local Giant = require(Shared.Giant)
 local Policy = game:GetService("PolicyService")
 local Market = game:GetService("MarketplaceService")
 local STUDIO = RunService:IsStudio()
@@ -320,6 +321,7 @@ local Corners = require(script.Parent.Corners).new({
 	end,
 })
 
+local Mates -- Friends.luau
 local buy
 local function tag(player) -- the gold name tag that comes with VIP
 	local P, head = profiles[player], player.Character and player.Character:FindFirstChild("Head")
@@ -352,7 +354,7 @@ end
 local function news(player) -- what a run is, for someone who joins it
 	local R = roomOf[player]
 	local sim = R.sim
-	Msg:FireClient(player, "start", { level = sim.level, encore = sim.encore, id = player.UserId, help = R.help and R.help[player], half = sim.half ~= nil or nil, look = sim.daily and select(3, Data.daily(sim.daily)) or nil })
+	Msg:FireClient(player, "start", { level = sim.level, encore = sim.encore, id = player.UserId, help = R.help and R.help[player], half = sim.half ~= nil or nil, look = sim.look or sim.daily and select(3, Data.daily(sim.daily)) or nil })
 end
 local function join(player, place)
 	local P, R = profiles[player], roomOf[player]
@@ -429,12 +431,33 @@ local function toLobby(R)
 end
 local function start(R, level, base, half) -- half: go on from the middle of the game that was just lost
 	local lv, encore = Extra.split(level)
-	local sim = Sim.new(lv, nil, base, math.floor(os.time() / 86400), Extra.encore(lv, encore))
+	local sim
+	if lv == Giant.CODE then -- as strong as the middle of the team
+		local sum, n = 0, 0
+		for _, player in R.crew do
+			if profiles[player] then
+				sum, n = sum + profiles[player].level, n + 1
+			end
+		end
+		sim = Sim.giantRun(Giant, sum / math.max(n, 1), Giant.today(os.time()))
+	else
+		sim = Sim.new(lv, nil, base, math.floor(os.time() / 86400), Extra.encore(lv, encore))
+	end
 	function sim.wait()
 		for _, player in R.crew do
 			local P, p = profiles[player], sim.players[player.UserId]
 			if P and p and canOffer(sim, p, P) and (p.offer == nil or os.clock() < p.offer) then
 				return true
+			end
+		end
+		if #R.crew > 1 then -- the whole team is down. Somebody who still has a revive and only let the time run out is asked once more. Nobody is asked to buy
+			for _, player in R.crew do
+				local P, p = profiles[player], sim.players[player.UserId]
+				if P and p and P.revives > 0 and (p.offer or 0) > 0 and not p.lastCall and canOffer(sim, p, P) then
+					p.lastCall = true
+					offer(player, Store.OFFER)
+					return true
+				end
 			end
 		end
 		return false
@@ -462,17 +485,18 @@ local function stop(R)
 		local P, p = profiles[player], sim.players[player.UserId]
 		if P and p then
 			local had = P.coins
+			local brief = sim:brief(p) -- came in for the last moments
 			local data = {
-				level = sim.level, base = sim.base, won = sim.won, done = sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
+				level = sim.level, base = sim.base, won = sim.won and not brief, done = brief and (sim.t - p.since) / math.max(sim.t, 1) or sim.giant and sim:fought() or sim.L.goal == "boss" and math.clamp(sim.t / 90, 0, 1) or sim:progress(),
 				coins = p.coins, coinMult = p.st.coin, kills = p.kills, hp = p.down and 0 or p.hp / p.max, secs = (p.quitAt or sim.t) - p.since, album = p.album, favs = p.favs,
-				half = sim.half ~= nil, team = team, gaveUp = p.quit, encore = sim.encore, evo = p.evo, twists = sim.twists,
+				half = sim.half ~= nil, team = team, gaveUp = p.quit or brief, encore = sim.encore, evo = p.evo, twists = sim.twists,
 			}
 			local r = Progress.finish(P, data, os.time(), rng)
 			if r.record then
 				task.spawn(sendNight, player, r.secs)
 			end
 			P.dirty = true
-			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, })
+			Msg:FireClient(player, "over", { won = sim.won, level = sim.level, encore = sim.encore, got = r.got, stars = r.stars, ups = r.ups, rank = r.rank, kills = p.kills, opened = r.opened, time = math.max(0, math.floor(sim.t)), secs = r.secs, record = r.record, first = r.first, guest = r.guest, team = r.team, done = data.done, grit = r.grit, prize = r.prize, award = awards[player.UserId], half = R.half ~= nil and R.lead == player or nil, brief = brief and sim.won or nil, plus = math.floor(Progress.together(P, team) * 100 - 99.5) })
 			tellProfile(player)
 			Track.finish(player, data, Data.LEVELS[sim.level].name, sim.L.goal)
 			Track.coins(player, P.coins - had, P.coins, "Run")
@@ -480,6 +504,7 @@ local function stop(R)
 				Track.step(player, P, sim.level >= 5 and 8 or sim.level >= 3 and 7 or 4)
 			end
 			task.spawn(save, player)
+			task.spawn(Mates.write, player, P)
 		end
 		if p and p.wasBig then
 			grow(player, 1)
@@ -495,7 +520,7 @@ local function sendMe(sim, player, p)
 	Msg:FireClient(player, "me", {
 		hp = math.ceil(p.hp), max = math.floor(p.max + 0.5), down = p.down, quit = p.quit, up = p.up, coins = math.floor(p.coins), kills = sim.kills, streak = sim.streak,
 		thanks = p.bags and 1 or math.min(1, (p.pending + p.xp / Data.xpFor(p.lvl)) / need), done = done, goal = text, boss = sim.boss ~= nil,
-		inv = p.inv, evo = p.evo, items = p.items, kick = math.max(0, p.kickT), move = p.move, t = sim.t, fav = sim:favourText(), aim = sim:aim(),
+		inv = p.inv, evo = p.evo, items = p.items, kick = math.max(0, p.kickT), move = p.move, t = sim.t, fav = sim:favourText(), aim = sim:aim(p),
 	})
 end
 
@@ -807,6 +832,24 @@ function CREW.part(player)
 		end
 	end
 end
+Mates = require(script.Parent.Friends).new({
+	profiles = profiles, moveTo = moveTo, tone = tone, event = Track.event,
+	rooms = function(player)
+		return roomOf[player]
+	end,
+	playing = function(player)
+		return mine(player) ~= nil
+	end,
+	send = function(player, ...)
+		Msg:FireClient(player, ...)
+	end,
+	friends = function(player, id)
+		local ok, yes = pcall(function()
+			return player:IsFriendsWithAsync(id)
+		end)
+		return ok and yes == true
+	end,
+})
 function CREW.look(player)
 	looking[player] = not looking[player] or nil
 	tone(player, "set")
@@ -947,7 +990,7 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 				sim:tellBags(p)
 			end
 		end
-	elseif what == "play" and type(arg) == "number" and arg == math.floor(arg) and (arg >= 1 and arg <= P.level or arg == 0 and P.level >= Data.NIGHT_FROM or arg == -1 and P.level >= Data.DAILY_FROM or Extra.mayPlay(P, arg)) then
+	elseif what == "play" and type(arg) == "number" and arg == math.floor(arg) and (arg >= 1 and arg <= P.level or arg == 0 and P.level >= Data.NIGHT_FROM or arg == -1 and P.level >= Data.DAILY_FROM or Giant.may(P, arg) or Extra.mayPlay(P, arg)) then
 		local R = roomOf[player]
 		if R.lead ~= player then -- the leader picks the level and starts
 			Msg:FireClient(R.lead, "toast", `{player.DisplayName} wants to play`)
@@ -977,6 +1020,8 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 		end
 	elseif type(what) == "string" and CREW[what] then
 		CREW[what](player, arg)
+	elseif type(what) == "string" and Mates.ACT[what] then
+		Mates.ACT[what](player, arg)
 	elseif type(what) == "string" and Corners.ACT[what] then
 		Corners.ACT[what](player, arg)
 	elseif type(what) == "string" and Progress.ACT[what] and (type(arg) ~= "number" or arg == arg) then -- gear, talents, crates, daily things
@@ -1003,8 +1048,10 @@ Msg.OnServerEvent:Connect(function(player, what, arg)
 		buy(player, arg)
 	elseif what == "leave" then -- give up; the others play on
 		local p, sim = mine(player)
-		if p then
-			p.hp, p.life, p.down, p.bags, p.quit, p.quitAt = 0, 0, true, nil, true, sim.t
+		if p and p.quit then -- gave up already, and does not want to watch the others
+			CREW.part(player)
+		elseif p then
+			sim:giveUp(p)
 		end
 	end
 end)
@@ -1060,18 +1107,7 @@ local function onPlayer(player)
 	tellProfile(player)
 	friendly(player)
 	Track.step(player, P, 1)
-	local host -- followed a friend here, or came through their invite: play together right away
-	pcall(function()
-		host = Players:GetPlayerByUserId(player.FollowUserId)
-	end)
-	if not host then
-		pcall(function()
-			host = Players:GetPlayerByUserId(player:GetJoinData().ReferredByPlayerId)
-		end)
-	end
-	if host and host ~= player and profiles[host] and moveTo(player, roomOf[host]) then
-		Msg:FireClient(host, "toast", `{player.DisplayName} joined your team`)
-	end
+	task.spawn(Mates.arrive, player)
 	task.spawn(function() -- may this player get random things for Robux? If Roblox does not answer: no
 		for try = 1, 3 do
 			local ok, info = pcall(function()
@@ -1119,6 +1155,8 @@ Players.PlayerRemoving:Connect(function(player)
 	goodbye(player)
 	Corners.gone(player)
 	if P then
+		task.spawn(Mates.write, player, P, true)
+		Mates.gone(player)
 		local id = player.UserId
 		leaving[id] = (leaving[id] or 0) + 1
 		save(player, P, true)

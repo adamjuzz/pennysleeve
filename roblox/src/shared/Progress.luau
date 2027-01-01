@@ -5,6 +5,7 @@ local Data = require(script.Parent.Data)
 local Store = require(script.Parent.Store)
 local Extra = require(script.Parent.Extra) -- encores, the weekly event, mastery and titles
 local Talents = require(script.Parent.Talents)
+local Giant = require(script.Parent.Giant) -- the giant boss
 local Corner = require(script.Parent.Corner) -- the place of your own between runs
 local Progress = {}
 local floor, min, max = math.floor, math.min, math.max
@@ -93,6 +94,9 @@ function Progress.lend(own, n) -- own: from Progress.power, n: from Progress.hel
 end
 function Progress.friendBonus(P) -- 10% more coins for each friend on the server, up to three
 	return 1 + 0.1 * min(P.friends or 0, 3)
+end
+function Progress.together(P, team) -- what playing together does to your coins: friends on the server, and 10% for everyone in your team, up to three each
+	return Progress.friendBonus(P) * (1 + 0.1 * math.clamp((team or 1) - 1, 0, 3))
 end
 -- ---------- Special moves and the album ----------
 function Progress.move(P) -- the one you bring, if you may
@@ -299,6 +303,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		P.wood += 1
 	end
 	Extra.clean(P, d, now)
+	Giant.clean(P, d)
 	Corner.clean(P, d, now)
 	Progress.newDay(P, now)
 	return P
@@ -388,7 +393,7 @@ end
 -- What one run pays. Progress.finish, below, is the one to call
 local function pay(P, r, now, rng)
 	Progress.newDay(P, now)
-	r.coinMult *= Progress.friendBonus(P) * (1 + 0.1 * math.clamp((r.team or 1) - 1, 0, 3)) -- 10% more for everyone in your team
+	r.coinMult *= Progress.together(P, r.team)
 	local guest = r.level > P.level -- helping on a level you have not reached: paid like your own level, and it does not open anything
 	if r.level > 0 and not guest then
 		if r.won then
@@ -398,6 +403,14 @@ local function pay(P, r, now, rng)
 		end
 	end
 	Progress.count(P, r.album, r.favs)
+	if r.level == Giant.CODE then
+		local got, first, xp = Giant.pay(P, r, now, r.coinMult * (P.passes and P.passes.double and 2 or 1))
+		P.kills += r.kills
+		for i, n in { 1, r.kills, r.won and 1 or 0 } do
+			P.quests[i] = min(Progress.QUESTS[i].need, P.quests[i] + n)
+		end
+		return { got = got, ups = rankUp(P, got, xp), rank = P.rank, first = first or nil }
+	end
 	if r.level == 0 then -- an endless night: paid by the minute. r.secs: how long you were there
 		local got, secs, was = {}, floor(max(0, r.secs)), P.night
 		give(P, got, "coins", floor((r.coins * 0.5 + secs * 1.2) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
