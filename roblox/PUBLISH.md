@@ -49,7 +49,10 @@ The songs and sounds in the `audio` folder were made for this game, so they are 
 - **Icon:** Creator Dashboard > your game > upload `store/icon.png`.
 - **Pictures:** same place, under thumbnails. Upload in this order: `store/horde.png`, `bosses.png`, `moving.png`, `things.png`, `friends.png`.
   Roblox checks every picture first; that can take a while. `store/plain` has the same pictures without words.
-- Switch the game to public.
+- **Other languages:** the same pictures with translated words are in `store/de`, `es`, `fr`, `pt` and `id`.
+- **Description:** copy it from `store/description.md`, in six languages.
+- Switch the game to public. New games are first open to players of 16 and older. `store/launch.md` says what you need to open it
+  for children, how the game can earn, and what to do in the first weeks.
 
 ## 7. Afterwards: where do players stop?
 Creator Dashboard > your game > Analytics. It takes about a day before numbers show.
