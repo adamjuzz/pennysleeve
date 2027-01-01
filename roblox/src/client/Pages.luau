@@ -180,12 +180,12 @@ function Pages.new(h)
 	label(titles, 0, 29, 402, 16, "Everybody sees it over your head. Tap to wear it, tap again to take it off", 11, PLUM, { Font = BODY })
 	back(titles, "Mastery", "")
 	local names = {}
-	local tList = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 50), Size = UDim2.fromOffset(408, 247), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, math.ceil(#Extra.TITLES / 3) * 52) }, titles)
+	local tList = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 50), Size = UDim2.fromOffset(408, 247), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, math.ceil(#Extra.TITLES / 3) * 57) }, titles)
 	for i, T in Extra.TITLES do
-		local f = h.make("TextButton", { Position = UDim2.fromOffset((i - 1) % 3 * 133, (i - 1) // 3 * 52), Size = UDim2.fromOffset(129, 48), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, tList)
+		local f = h.make("TextButton", { Position = UDim2.fromOffset((i - 1) % 3 * 133, (i - 1) // 3 * 57), Size = UDim2.fromOffset(129, 53), BackgroundColor3 = SAND, BorderSizePixel = 0, Text = "", AutoButtonColor = true }, tList)
 		h.round(f, 9)
 		label(f, 0, 6, 129, 18, T.name, 14)
-		names[T.k] = { f = f, T = T, n = label(f, 0, 26, 129, 15, "", 11, PLUM, { Font = BODY }) }
+		names[T.k] = { f = f, T = T, n = label(f, 2, 23, 125, 27, "", 11, PLUM, { Font = BODY, TextWrapped = true }) }
 		f.Activated:Connect(function()
 			h.send("title", T.k)
 		end)

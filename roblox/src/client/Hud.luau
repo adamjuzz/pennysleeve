@@ -978,7 +978,7 @@ function Hud.new(send)
 			end)
 			Hud.icon("hat" .. T.k, f, { Position = UDim2.fromOffset(24, 2), Size = UDim2.fromOffset(47, 47), BackgroundTransparency = 1, Active = false })
 			label(f, 0, 50, 95, 16, T.name, 13)
-			hatTiles[T.k] = { f = f, T = T, n = label(f, 3, 67, 89, 28, "", 11, PLUM, { Font = BODY, TextWrapped = true }) }
+			hatTiles[T.k] = { f = f, T = T, n = label(f, 2, 66, 91, 32, "", 11, PLUM, { Font = BODY, TextWrapped = true }) }
 		end
 		function showHats()
 			local P = self.profile
