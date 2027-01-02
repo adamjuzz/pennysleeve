@@ -100,6 +100,7 @@ function Fake.new(opt)
 	m("RunService", "BindToRenderStep", function(_, _, _, fn) F.render = fn end)
 	m("StarterGui", "SetCoreGuiEnabled", function() end)
 	m("StarterGui", "SetCore", function() end)
+	m("ReplicatedFirst", "RemoveDefaultLoadingScreen", function() F.ownScreen = true end)
 	F.pad = opt.pad
 	m("UserInputService", "GetLastInputType", function() return { Name = F.finger and "Touch" or F.pad and "Gamepad1" or "Keyboard" } end)
 	F.gui = { GetGuiInset = function() return roblox.Vector2.new(0, 58), roblox.Vector2.zero end } -- a table: lune cannot set SelectedObject back to nil
@@ -285,7 +286,7 @@ function Fake.new(opt)
 	env.Content = { fromObject = function(o) return { object = o } end }
 	env.TweenInfo = { new = function(...) return { ... } end }
 	env.task, env.workspace = task, ws
-	env.game = { JobId = "here", GetService = function(_, n) return n == "GuiService" and F.gui or place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
+	env.game = { JobId = "here", IsLoaded = function() return not F.loading end, Loaded = { Wait = function() while F.loading do task.wait() end end }, GetService = function(_, n) return n == "GuiService" and F.gui or place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
 	env.warn = function(...) table.insert(F.errors, "warn") print("WARN", ...) end
 	env.print = print
 	env.os = setmetatable({ clock = function() return F.t end }, { __index = os })

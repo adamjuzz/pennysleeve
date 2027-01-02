@@ -1242,4 +1242,14 @@ return {
 	["See the price"] = "Lihat harga",
 	["Street bundle"] = "Paket jalanan",
 	["2500 coins, 150 bolts, 3 revives"] = "2500 koin, 150 baut, 3 kali bangkit",
+	-- the big menu
+	["{1} coins,\nwooden key"] = "{1} koin,\nkunci kayu",
+	["{1} coins,\ngolden key"] = "{1} koin,\nkunci emas",
+	["{1} zombies slipped"] = "{1} zombi terpeleset",
+	["{1} zombies bowled over"] = "{1} zombi tersambar bola boling",
+	["{1} zombies in reach of your moves"] = "{1} zombi dalam jangkauan jurusmu",
+	["{1} metres on foot"] = "{1} meter jalan kaki",
+	["{1} bags carried home"] = "{1} kantong dibawa pulang",
+	["{1} bumps, and still smiling"] = "{1} benturan, tetap tersenyum",
+	["{1} coins picked up"] = "{1} koin dipungut",
 }
