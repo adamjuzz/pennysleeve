@@ -55,15 +55,9 @@ function Pages.new(h)
 		return `{n} {Progress.NAMES[k]}` .. ((k == "wood" or k == "gold") and n > 1 and "s" or "")
 	end
 
-<<<<<<< HEAD
 	-- ---------- The way in: buttons on the Daily page ----------
 	local function door(x, wide, words, to)
-		local b = button(h.pages.Daily, { Position = UDim2.fromOffset(x, 290), Size = UDim2.fromOffset(wide, 36), Text = words, TextSize = 15, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
-=======
-	-- ---------- The way in: two buttons on the Daily page ----------
-	local function door(x, words, to)
-		local b = button(h.pages.Daily, { Position = UDim2.fromOffset(x, 304), Size = UDim2.fromOffset(197, 48), Text = words, TextSize = 17, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
->>>>>>> claude/tender-einstein-gimdrb
+		local b = button(h.pages.Daily, { Position = UDim2.fromOffset(x, 304), Size = UDim2.fromOffset(wide, 48), Text = words, TextSize = 15, BackgroundColor3 = PLUM, TextColor3 = PAPER }, function()
 			h.open(to)
 		end)
 		return h.dot(b)

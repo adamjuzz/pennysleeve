@@ -45,6 +45,13 @@ function Doctor.look()
 	if #wrong > 0 then
 		line(false, `Wrong shop numbers: {table.concat(wrong, ", ")}`, "Check these numbers in the Creator Dashboard")
 	end
+	local bare = 0
+	for _, B in require(script.Parent.Badges).LIST do
+		bare += B.id == 0 and 1 or 0
+	end
+	if bare > 0 then
+		line(nil, `{bare} badges have no number`, "Creator Dashboard > your game > Engagement > Badges. Five a day are free. Paste the numbers into ServerScriptService > Badges")
+	end
 	local songs, sounds, silent = 0, 0, {}
 	for part, list in { MUSIC = Audio.MUSIC, JINGLES = Audio.JINGLES, SFX = Audio.SFX } do
 		for key, a in list do

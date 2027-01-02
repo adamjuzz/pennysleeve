@@ -1184,15 +1184,11 @@ function Hud.new(send)
 				Hud.icon(Q.icon, f, { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(46, 48), BackgroundTransparency = 1 })
 				label(f, 56, 6, 130, 22, Q.name, 17, INK, { TextXAlignment = LEFT })
 				label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
-<<<<<<< HEAD
-				goods[key] = button(f, { Position = UDim2.fromOffset(10, 84), Size = UDim2.fromOffset(170, 32), Text = price(key), TextSize = 16 }, function()
+				goods[key] = button(f, { Position = UDim2.fromOffset(10, 84), Size = UDim2.fromOffset(170, 48), Text = price(key), TextSize = 16 }, function()
 					if Q.page then -- shows everything that is in it first
 						open(Q.page)
 						return
 					end
-=======
-				goods[key] = button(f, { Position = UDim2.fromOffset(10, 84), Size = UDim2.fromOffset(170, 48), Text = price(key), TextSize = 16 }, function()
->>>>>>> claude/tender-einstein-gimdrb
 					send("buy", key)
 				end)
 				spot += 1

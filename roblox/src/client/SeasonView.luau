@@ -52,28 +52,28 @@ function SeasonView.new(h)
 	local sName = label(f, 0, 0, 268, 28, "", 24, PLUM, { TextXAlignment = LEFT })
 	local sLeft = label(box(f, { Position = UDim2.fromOffset(276, 2), Size = UDim2.fromOffset(126, 24), BackgroundColor3 = INK }, 9), 0, 0, 126, 24, "", 14, SUN)
 	local sDate = label(f, 0, 28, 402, 17, "", 12, PLUM, { Font = BODY, TextXAlignment = LEFT })
-	local bar = box(f, { Position = UDim2.fromOffset(0, 48), Size = UDim2.fromOffset(402, 18), BackgroundColor3 = PLUM }, 9)
+	local bar = box(f, { Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(402, 18), BackgroundColor3 = PLUM }, 9)
 	local fill = box(bar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GREEN }, 9)
 	local count = label(bar, 0, 0, 402, 18, "", 13, PAPER, { ZIndex = 3, TextStrokeTransparency = 0.3, TextStrokeColor3 = INK })
 	local names = {
-		free = label(f, 0, 89, 44, 58, "Free", 14, PLUM),
-		pass = label(f, 0, 151, 44, 58, "Pass", 14, PLUM),
+		free = label(f, 0, 85, 44, 58, "Free", 14, PLUM),
+		pass = label(f, 0, 147, 44, 58, "Pass", 14, PLUM),
 	}
-	local road = h.make("ScrollingFrame", { Name = "Road", Position = UDim2.fromOffset(46, 71), Size = UDim2.fromOffset(356, 148), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.fromOffset(Season.STEPS * WIDE, 0) }, f)
-	local ways = box(f, { Position = UDim2.fromOffset(0, 224), Size = UDim2.fromOffset(402, 64), BackgroundColor3 = SAND }, 12)
+	local road = h.make("ScrollingFrame", { Name = "Road", Position = UDim2.fromOffset(46, 67), Size = UDim2.fromOffset(356, 148), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.fromOffset(Season.STEPS * WIDE, 0) }, f)
+	local ways = box(f, { Position = UDim2.fromOffset(0, 218), Size = UDim2.fromOffset(402, 64), BackgroundColor3 = SAND }, 12)
 	for i, q in { { "win", "Win a run" }, { "try", "Get a good bit of the way" }, { "night", "A minute of All night" }, { "daily", "First challenge win today" }, { "quest", "Finish a daily job" }, { "stamp", "Each event stamp" } } do
 		local x, y = i % 2 == 1 and 8 or 196, 3 + (i - 1) // 2 * 20
 		label(box(ways, { Position = UDim2.fromOffset(x, y + 1), Size = UDim2.fromOffset(28, 17), BackgroundColor3 = SUN }, 6), 0, 0, 28, 17, `+{Season.POINTS[q[1]]}`, 12)
 		label(ways, x + 33, y, 152, 19, q[2], 11, INK, { Font = BODY, TextXAlignment = LEFT })
 	end
-	local note = label(f, 0, 289, 402, 17, "", 11, PLUM, { Font = BODY })
-	h.button(f, { Position = UDim2.fromOffset(0, 310), Size = UDim2.fromOffset(74, 38), Text = "Back", TextSize = 17, BackgroundColor3 = SAND }, function()
+	local note = label(f, 0, 284, 402, 17, "", 11, PLUM, { Font = BODY })
+	h.button(f, { Position = UDim2.fromOffset(0, 304), Size = UDim2.fromOffset(74, 48), Text = "Back", TextSize = 17, BackgroundColor3 = SAND }, function()
 		h.open("Daily")
 	end)
-	local takeBtn = button(f, { Position = UDim2.fromOffset(80, 310), Size = UDim2.fromOffset(150, 38), Text = "", TextSize = 16 }, function()
+	local takeBtn = button(f, { Position = UDim2.fromOffset(82, 304), Size = UDim2.fromOffset(150, 48), Text = "", TextSize = 16 }, function()
 		h.send("season")
 	end)
-	local passBtn = button(f, { Position = UDim2.fromOffset(236, 310), Size = UDim2.fromOffset(166, 38), Text = "", TextSize = 15, BackgroundColor3 = GRAPE }, function()
+	local passBtn = button(f, { Position = UDim2.fromOffset(240, 304), Size = UDim2.fromOffset(162, 48), Text = "", TextSize = 15, BackgroundColor3 = GRAPE }, function()
 		h.open("SeasonPass")
 	end)
 	local tiles, built = nil, nil
@@ -155,10 +155,10 @@ function SeasonView.new(h)
 	for i = 1, 6 do
 		lines[i] = label(sheet, 12, 4 + (i - 1) * 20, 380, 20, "", 12, INK, { Font = BODY, TextXAlignment = LEFT })
 	end
-	button(g, { Position = UDim2.fromOffset(0, 304), Size = UDim2.fromOffset(100, 44), Text = "Back", TextSize = 18, BackgroundColor3 = SAND }, function()
+	button(g, { Position = UDim2.fromOffset(0, 304), Size = UDim2.fromOffset(100, 48), Text = "Back", TextSize = 18, BackgroundColor3 = SAND }, function()
 		h.open("Season")
 	end)
-	local buyBtn = button(g, { Position = UDim2.fromOffset(110, 304), Size = UDim2.fromOffset(292, 44), Text = "", TextSize = 20 }, function()
+	local buyBtn = button(g, { Position = UDim2.fromOffset(110, 304), Size = UDim2.fromOffset(292, 48), Text = "", TextSize = 20 }, function()
 		if profile and not profile.season.paid and h.price("season") ~= "Not for sale now" then
 			h.send("buy", "season")
 		end
@@ -210,11 +210,11 @@ function SeasonView.new(h)
 	-- ---------- Looks ----------
 	local l = page("Looks")
 	local kind, kinds = "trail", {}
-	local list = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(406, 246), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.new() }, l)
-	local about = label(l, 0, 42, 402, 17, "", 12, PLUM, { Font = BODY })
+	local list = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 68), Size = UDim2.fromOffset(406, 232), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.new() }, l)
+	local about = label(l, 0, 49, 402, 17, "", 12, PLUM, { Font = BODY })
 	local ABOUT = { trail = "Follows you when you run. Everybody sees it", paint = "New colours for your weapons. Everybody sees them", pop = "What zombies burst into on your screen" }
 	for i, k in Looks.KINDS do
-		kinds[k] = button(l, { Position = UDim2.fromOffset((i - 1) * 136, 0), Size = UDim2.fromOffset(130, 36), Text = ({ trail = "Trails", paint = "Paints", pop = "Pops" })[k], TextSize = 18 }, function()
+		kinds[k] = button(l, { Position = UDim2.fromOffset((i - 1) * 136, 0), Size = UDim2.fromOffset(130, 46), Text = ({ trail = "Trails", paint = "Paints", pop = "Pops" })[k], TextSize = 18 }, function()
 			kind = k
 			list.CanvasPosition = Vector2.zero
 			h.open("Looks")
