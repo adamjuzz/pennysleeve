@@ -83,7 +83,7 @@ end
 local function spot(x, z) F.root(F.me).CFrame = roblox.CFrame.new(x, 3, z) end
 local function still(s) s.director, s.campStep, s.weapons = function() end, function() end, function() end end
 go(1)
-local function buttons() local n = 0 for _, o in gui:GetDescendants() do if o.ClassName == "TextButton" and (o.Text == "Gear" or o.Text == "Shop" or o.Text == "All night" or o.Text == "Your corner") and o.Visible then n += 1 end end return n end
+local function buttons() local n = 0 for _, o in gui:GetDescendants() do if o.ClassName == "TextButton" and (o.Text == "Gear" or o.Text == "Shop" or o.Text == "All night" or o.Text == "Your corner") then local up, yes = o, true while up and up ~= gui do if up:IsA("GuiObject") and not up.Visible and up.Name ~= "over" then yes = false end up = up.Parent end n += yes and 1 or 0 end end return n end
 check("before the first run the menu is short", buttons() == 0, buttons())
 F.ask(F.me, "play", 1) go(0.6)
 check("level 1 says what is new", shown("Groceries") ~= nil and shown("It makes you stronger") ~= nil) go(8) check("and the card leaves again", shown("It makes you stronger.") == nil and shown("Stand on a bag to take it") == nil)
@@ -129,7 +129,7 @@ do
 	cur.L.goal = "survive"
 end
 go(6)
-check("after it everything is there", buttons() >= 4, buttons())
+check("after it there is more: gear, shop, your corner", buttons() == 3, buttons())
 -- losing
 F.tell("start", { level = 2 }) go(0.1) F.tell("over", { won = false, level = 2, kills = 90, stars = 0, ups = 0, rank = 1, done = 0.7, grit = 70, got = {}, by = "tyres", short = "9 more seconds and you had it" }) go(0.2)
 check("a loss says how near it was, and what helps", shown("9 more seconds and you had it. Tyres fall where you stay. Keep walking") ~= nil)

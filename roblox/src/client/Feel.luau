@@ -613,13 +613,6 @@ function Feel.new(C)
 		end)
 		self.still = P.still == true or ok and less == true
 		calm.Text = P.still and "Shake off" or "Shake on"
-		local all = P.level > 1 or P.kills > 0 -- before the very first run there is one thing to press: Play
-		for _, b in parts.later do
-			b.Visible = all
-		end
-		for name, t in parts.tabs do
-			t.b.Visible = all or name == "Street"
-		end
 	end
 
 	function self.view() -- what Main adds to the camera: sideways, and how much further away

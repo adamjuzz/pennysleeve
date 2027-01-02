@@ -45,6 +45,13 @@ function Doctor.look()
 	if #wrong > 0 then
 		line(false, `Wrong shop numbers: {table.concat(wrong, ", ")}`, "Check these numbers in the Creator Dashboard")
 	end
+	local bare = 0
+	for _, B in require(script.Parent.Badges).LIST do
+		bare += B.id == 0 and 1 or 0
+	end
+	if bare > 0 then
+		line(nil, `{bare} badges have no number`, "Creator Dashboard > your game > Engagement > Badges. Five a day are free. Paste the numbers into ServerScriptService > Badges")
+	end
 	local songs, sounds, silent = 0, 0, {}
 	for part, list in { MUSIC = Audio.MUSIC, JINGLES = Audio.JINGLES, SFX = Audio.SFX } do
 		for key, a in list do
@@ -69,7 +76,7 @@ function Doctor.look()
 	line(Players.MaxPlayers <= 12, `Up to {Players.MaxPlayers} players on one server`, "12 or fewer keeps phones and the server quick: Creator Dashboard > your place > Access")
 	line(nil, "Try it on a real phone", "Roblox app > your game. Studio's phone view does not show how fast it runs")
 	line(nil, "Try it with two players", "Test tab > Clients and Servers > 2 players > Start. Make a team, then play apart")
-	line(nil, "Fill in the age questions", "Creator Dashboard > your game > Questionnaire. It has cartoon fighting without blood, and paid items that can double a random reward")
+	line(nil, "Fill in the age questions", "Creator Dashboard > your game > Questionnaire. It has cartoon fighting without blood. No paid random items: crates and spins cannot be bought")
 	return out
 end
 function Doctor.print(list)

@@ -67,11 +67,11 @@ function View.new(c)
 	local plateTop = label(plate, 6, 4, 228, 24, "", 20, SUN, { TextTruncate = Enum.TextTruncate.AtEnd })
 	local plateSub = label(plate, 6, 27, 228, 18, "", 13, PAPER, { Font = BODY })
 	local side = make("Frame", { Size = UDim2.fromOffset(180, 100), BackgroundTransparency = 1 }, page)
-	button(side, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(164, 40), Text = "Back to the street", TextSize = 16 }, function()
+	button(side, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(164, 53), Text = "Back to the street", TextSize = 16 }, function()
 		send("cornerleave")
 	end)
 	local openVisits, openPicker
-	button(side, { Position = UDim2.fromOffset(14, 48), Size = UDim2.fromOffset(164, 36), Text = "Visit others", TextSize = 16, BackgroundColor3 = SKY }, function()
+	button(side, { Position = UDim2.fromOffset(14, 61), Size = UDim2.fromOffset(164, 53), Text = "Visit others", TextSize = 16, BackgroundColor3 = SKY }, function()
 		openVisits()
 	end)
 	local nice = button(page, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -120), Size = UDim2.fromOffset(92, 92), Text = "Nice!", TextSize = 24, BackgroundColor3 = PINK, Visible = false }, function()
@@ -81,18 +81,18 @@ function View.new(c)
 	-- What you stand in front of
 	local bar = edge(box(page, 0, 0, 330, 86, PAPER, 16, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Visible = false }), 3)
 	local barText = label(bar, 10, 5, 310, 26, "", 18, INK)
-	local use = button(bar, { Position = UDim2.fromOffset(12, 36), Size = UDim2.fromOffset(150, 40), Text = "", TextSize = 18, BackgroundColor3 = GREEN }, function()
+	local use = button(bar, { Position = UDim2.fromOffset(12, 36), Size = UDim2.fromOffset(150, 53), Text = "", TextSize = 18, BackgroundColor3 = GREEN }, function()
 		self.use()
 	end)
 	use:SetAttribute("Quiet", true) -- the thing you play with has its own sound
-	local change = button(bar, { Position = UDim2.fromOffset(168, 36), Size = UDim2.fromOffset(150, 40), Text = "", TextSize = 18, BackgroundColor3 = SAND }, function()
+	local change = button(bar, { Position = UDim2.fromOffset(168, 36), Size = UDim2.fromOffset(150, 53), Text = "", TextSize = 18, BackgroundColor3 = SAND }, function()
 		self.change()
 	end)
 	-- A list over everything: things to put down, or people to visit
 	local panel = edge(box(page, 0, 0, 424, 420, PAPER, 18, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Visible = false, ZIndex = 20, Active = true }), 4)
 	local head = label(panel, 16, 10, 300, 28, "", 22, INK, { TextXAlignment = LEFT })
 	local sub = label(panel, 16, 38, 300, 20, "", 14, PLUM, { Font = BODY, TextXAlignment = LEFT })
-	local close = button(panel, { Position = UDim2.fromOffset(326, 12), Size = UDim2.fromOffset(84, 40), Text = "Close", TextSize = 17, BackgroundColor3 = SAND }, function()
+	local close = button(panel, { Position = UDim2.fromOffset(326, 7), Size = UDim2.fromOffset(84, 52), Text = "Close", TextSize = 17, BackgroundColor3 = SAND }, function()
 		self.close()
 	end)
 	local list = make("ScrollingFrame", { Position = UDim2.fromOffset(10, 66), Size = UDim2.fromOffset(404, 344), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.fromOffset(0, 0), ScrollingDirection = Enum.ScrollingDirection.Y }, panel)
@@ -503,9 +503,9 @@ function View.new(c)
 		local wide = (a == nil) ~= (b == nil)
 		use.Visible, change.Visible = a ~= nil, b ~= nil
 		use.Text, change.Text = a or "", b or ""
-		use.Size, change.Size = UDim2.fromOffset(wide and 306 or 150, 40), UDim2.fromOffset(wide and 306 or 150, 40)
+		use.Size, change.Size = UDim2.fromOffset(wide and 306 or 150, 53), UDim2.fromOffset(wide and 306 or 150, 53)
 		change.Position = UDim2.fromOffset(wide and 12 or 168, 36)
-		bar.Size = UDim2.fromOffset(330, (a or b) and 86 or 36)
+		bar.Size = UDim2.fromOffset(330, (a or b) and 99 or 36)
 		bar.Visible = true
 	end
 	local function touch(where) -- plays with a thing, waters the plant

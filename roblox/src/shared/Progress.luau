@@ -5,7 +5,10 @@ local Data = require(script.Parent.Data)
 local Store = require(script.Parent.Store)
 local Extra = require(script.Parent.Extra) -- encores, the weekly event, mastery and titles
 local Talents = require(script.Parent.Talents)
+local Giant = require(script.Parent.Giant) -- the giant boss
 local Corner = require(script.Parent.Corner) -- the place of your own between runs
+local Looks = require(script.Parent.Looks) -- trails, paints and pops
+local Season = require(script.Parent.Season)
 local Progress = {}
 local floor, min, max = math.floor, math.min, math.max
 
@@ -94,6 +97,9 @@ end
 function Progress.friendBonus(P) -- 10% more coins for each friend on the server, up to three
 	return 1 + 0.1 * min(P.friends or 0, 3)
 end
+function Progress.together(P, team) -- what playing together does to your coins: friends on the server, and 10% for everyone in your team, up to three each
+	return Progress.friendBonus(P) * (1 + 0.1 * math.clamp((team or 1) - 1, 0, 3))
+end
 -- ---------- Special moves and the album ----------
 function Progress.move(P) -- the one you bring, if you may
 	local M = Data.MOVES[P.move]
@@ -152,6 +158,9 @@ local WORDS = {
 }
 function Progress.need(P, N) -- how far you are, how far you must be, in words. N: what and how much, like { "level", 7 }
 	local have = 0
+	if N[1] == "season" then -- the hat at the end of a season: { "season", 1, hat, name of the season }
+		return P.hats[N[3]] and 1 or 0, 1, `Last step of the season "{N[4]}"`
+	end
 	if N[1] == "stamps" then
 		for _, q in P.stamps do
 			have += q
@@ -164,7 +173,7 @@ function Progress.need(P, N) -- how far you are, how far you must be, in words. 
 	end
 	return have, N[2], WORDS[N[1]](N[2], min(have, N[2]))
 end
-Corner.need = Progress.need
+Corner.need, Looks.need = Progress.need, Progress.need
 function Progress.buddyNeed(P, k)
 	return Progress.need(P, Data.BUDDIES[k].need)
 end
@@ -192,20 +201,18 @@ Progress.SPIN = {
 	{ k = "bolts", n = 10, odds = 22 }, { k = "gold", n = 1, odds = 5 }, { k = "revives", n = 1, odds = 8 }, { gear = 4, odds = 1 },
 }
 Progress.GIFTS = { { k = "coins", n = 100 }, { k = "bolts", n = 10 }, { k = "wood", n = 1 }, { k = "coins", n = 250 }, { k = "bolts", n = 20 }, { k = "wood", n = 2 }, { k = "gold", n = 1 } }
-Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revive", event = "event stamp" }
-Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey", revives = "kit", event = "medal" }
+Progress.NAMES = { coins = "coins", bolts = "bolts", wood = "wooden key", gold = "golden key", revives = "revive", event = "event stamp", look = "new look", hat = "new hat" }
+Progress.ICONS = { coins = "coin", bolts = "bolt", wood = "woodkey", gold = "goldkey", revives = "kit", event = "medal", look = "star", hat = "hatparty" }
 
 local function vip(P)
 	return P.passes and P.passes.vip and 2 or 1
 end
-local function vipRandom(P) -- extra keys and spins only where Roblox allows paid random items
-	return P.passes and P.passes.random and vip(P) or 1
-end
+-- Robux never buys chances: VIP brings more of the things everybody can count, not more keys or spins
 function Progress.spinsLeft(P)
-	return max(0, vipRandom(P) - P.spun)
+	return max(0, 1 - P.spun)
 end
 function Progress.giftSize(P, G)
-	return G.n * ((G.k == "wood" or G.k == "gold") and vipRandom(P) or vip(P))
+	return G.n * ((G.k == "wood" or G.k == "gold") and 1 or vip(P))
 end
 function Progress.patrol(P, now) -- neighbours keep collecting while you are away, up to 8 hours
 	local h = math.clamp((now - P.patrolAt) / 3600, 0, 8)
@@ -258,7 +265,7 @@ function Progress.clean(d, now) -- never trust a save blindly
 		P.stamps[e[1]] = num(type(d.stamps) == "table" and d.stamps[e[1]], 0, 3, 0)
 	end
 	for i, g in type(d.gear) == "table" and d.gear or {} do
-		if i <= Progress.MAX_GEAR + 20 and type(g) == "table" and type(g.k) == "string" and Progress.GEAR[g.k] then
+		if type(i) == "number" and i <= Progress.MAX_GEAR + 20 and type(g) == "table" and type(g.k) == "string" and Progress.GEAR[g.k] then
 			local q = num(g.q, 1, 5, 1)
 			local id = num(g.id, 1, 1e9, 0)
 			local new = addGear(P, g.k, q, num(g.l, 1, Progress.cap(q), 1))
@@ -299,6 +306,9 @@ function Progress.clean(d, now) -- never trust a save blindly
 		P.wood += 1
 	end
 	Extra.clean(P, d, now)
+	Giant.clean(P, d)
+	Looks.clean(P, d)
+	Season.clean(P, d, now)
 	Corner.clean(P, d, now)
 	Progress.newDay(P, now)
 	return P
@@ -309,6 +319,7 @@ function Progress.newDay(P, now)
 		P.day, P.quests, P.claimed, P.spun = day, { 0, 0, 0 }, { false, false, false }, 0
 	end
 	Extra.newWeek(P, now)
+	Season.roll(P, now)
 end
 
 -- ---------- What it all adds up to in a run ----------
@@ -388,7 +399,7 @@ end
 -- What one run pays. Progress.finish, below, is the one to call
 local function pay(P, r, now, rng)
 	Progress.newDay(P, now)
-	r.coinMult *= Progress.friendBonus(P) * (1 + 0.1 * math.clamp((r.team or 1) - 1, 0, 3)) -- 10% more for everyone in your team
+	r.coinMult *= Progress.together(P, r.team)
 	local guest = r.level > P.level -- helping on a level you have not reached: paid like your own level, and it does not open anything
 	if r.level > 0 and not guest then
 		if r.won then
@@ -398,6 +409,14 @@ local function pay(P, r, now, rng)
 		end
 	end
 	Progress.count(P, r.album, r.favs)
+	if r.level == Giant.CODE then
+		local got, first, xp = Giant.pay(P, r, now, r.coinMult * (P.passes and P.passes.double and 2 or 1))
+		P.kills += r.kills
+		for i, n in { 1, r.kills, r.won and 1 or 0 } do
+			P.quests[i] = min(Progress.QUESTS[i].need, P.quests[i] + n)
+		end
+		return { got = got, ups = rankUp(P, got, xp), rank = P.rank, first = first or nil }
+	end
 	if r.level == 0 then -- an endless night: paid by the minute. r.secs: how long you were there
 		local got, secs, was = {}, floor(max(0, r.secs)), P.night
 		give(P, got, "coins", floor((r.coins * 0.5 + secs * 1.2) * r.coinMult + 0.5) * (P.passes and P.passes.double and 2 or 1))
@@ -523,6 +542,7 @@ function Progress.finish(P, r, now, rng)
 		out.grit = P.grit
 	end
 	Extra.after(P, r, now, out.got)
+	out.season = Season.after(P, r, now, out)
 	return out
 end
 
@@ -567,7 +587,7 @@ local function merge(P, g)
 	return true
 end
 -- Hands over something bought with Robux. `receipt` makes sure one payment is never paid out twice
-function Progress.bought(P, key, receipt)
+function Progress.bought(P, key, receipt, now)
 	if receipt and table.find(P.receipts, receipt) then
 		return nil
 	end
@@ -581,6 +601,9 @@ function Progress.bought(P, key, receipt)
 		addGear(P, Q.gear[1], Q.gear[2])
 		table.insert(got, { k = "gear", gear = Q.gear[1], q = Q.gear[2], n = 1 })
 	end
+	if Q.season then
+		Season.bought(P, now, got)
+	end
 	if Q.once then
 		P.starter = true
 	end
@@ -593,6 +616,11 @@ function Progress.bought(P, key, receipt)
 	return got
 end
 local ACT = table.clone(Extra.ACT)
+for _, more in { Looks.ACT, Season.ACT } do
+	for k, fn in more do
+		ACT[k] = fn
+	end
+end
 Progress.ACT = ACT
 function ACT.talent(P, k)
 	return Talents.learn(P, k)
@@ -768,6 +796,7 @@ function ACT.quest(P, i, now)
 		return nil
 	end
 	P.claimed[i] = true
+	Season.add(P, Season.POINTS.quest)
 	local got = {}
 	give(P, got, Q.k, Q.n)
 	if P.claimed[1] and P.claimed[2] and P.claimed[3] then

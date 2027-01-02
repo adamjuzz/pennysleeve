@@ -15,7 +15,7 @@ return function(Sim, api)
 		if goal == "boss" and not self.met or goal ~= "boss" and self:progress() < 0.5 then
 			return
 		end
-		self.halfway = { t = self.t, done = self.done, who = {} }
+		self.halfway = { t = self.t, done = self.done, crowd = self:crowd(), who = {} }
 		for id, p in self.players do
 			self.halfway.who[id] = { inv = table.clone(p.inv), evo = table.clone(p.evo), items = table.clone(p.items), lvl = p.lvl, took = p.took, xp = p.xp, pending = p.pending + (p.bags and 1 or 0) }
 		end

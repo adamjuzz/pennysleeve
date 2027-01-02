@@ -10,7 +10,7 @@ local find, sub = string.find, string.sub
 
 Words.LANGS = { es = true, pt = true, fr = true, de = true, id = true }
 -- Here a hole is a player's name: anything fits, and it stays as it is
-Words.PEOPLE = { ["{1} joined your team"] = true, ["{1} starts the game"] = true, ["{1} wants to play"] = true, ["{1} (level {2}) wants to play with you"] = true, ["Invite sent to {1}"] = true }
+Words.PEOPLE = { ["{1} joined your team"] = true, ["You are in the team of {1}"] = true, ["{1} starts the game"] = true, ["{1} wants to play"] = true, ["{1} (level {2}) wants to play with you"] = true, ["Invite sent to {1}"] = true }
 Words.lang = nil :: string? -- nil: English, and then nothing here does any work
 Words.missing = nil :: { [string]: boolean }? -- put a table here and everything without a translation is written down in it
 Words.used = nil :: { [string]: boolean }? -- the same for every key that was of use

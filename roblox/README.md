@@ -56,3 +56,14 @@ The code writes English. `src/shared/Words/init.luau` turns it into Spanish, Bra
 - `lune run test/anim` watches every zombie, boss, weapon and buddy move: no broken numbers, sane joints, and feet that do not slide. With `speed` it also prints what 120 zombies cost.
 - The newcomers of levels 11 to 57 (twelve zombies, three bosses) and the moves Big umbrella and Cheese wheel: rules in `Sim.luau` under "Late arrivals", effects and tips in `src/client/Zoo.luau`. `Data.DEBUTS` says at which level each zombie turns up, and `Data.nextNew(level)` finds what the Street page announces.
 - Six monsters (mutt, gobbler, heap, angler, floaty, lamppost) first turn up at levels 11, 14, 24, 33, 37 and 44. Two bosses, `oak` and `slobber`, are only in All night and, from encore 2 on, at levels 30 and 50 (`Data.ENCORE_BOSS`).
+
+## New since January 2027
+- `src/first/`: loading screen and logo, shown before anything else is there.
+- `src/server/Guard.luau`: checks how players move. `src/server/Badges.luau`: badges and their numbers.
+- `test/all.sh`: every test at once. `test/live`: saving and buying as on a real server. `test/load`: how busy 12 games make the server. `test/menu`: menus on seven screen sizes.
+- `lune run test/look OUTDIR 844x390,1920x1080 mid`, then `python3 tools/look.py OUTDIR`: pictures of every menu page, with warnings (`LOCALE=de` for a language).
+- `tools/store_art.py`, `tools/shop_art.py`, `tools/trailer.py`: store pictures, shop and badge pictures, trailer.
+- `src/shared/Season.luau`: the 28-day season, its 30 steps and what the season pass holds. `src/shared/Looks.luau`: trails, paints and pops. `src/client/SeasonView.luau` and `LooksView.luau` draw them. `lune run test/season 1` (to 10) checks them.
+- `src/shared/Giant.luau` and `src/server/Giants.luau`: the giant boss for 1 to 6 players (what it pays; how it fights, with all its numbers at the top). `src/client/GiantView.luau` draws the plates. `lune run test/giant` plays it with teams of bots; `lune run test/giant 30 4 12` measures one team.
+- `src/server/Friends.luau`: the friends list and joining a friend, `Crew.luau`: teams that change in the middle, `src/client/Together.luau`: their pages. `lune run test/together 1` (to 3) checks them.
+- `src/shared/Moments.luau` (words and numbers), `src/server/Feel.luau` (counts) and `src/client/Feel.luau` (shows): rows, close calls, boss cards, the last seconds, results, the line that helps after a loss. `lune run test/feel`. `NEW=1 lune run test/bot 1 5` plays like somebody who has never seen the game.
