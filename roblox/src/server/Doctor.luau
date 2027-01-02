@@ -69,7 +69,7 @@ function Doctor.look()
 	line(Players.MaxPlayers <= 12, `Up to {Players.MaxPlayers} players on one server`, "12 or fewer keeps phones and the server quick: Creator Dashboard > your place > Access")
 	line(nil, "Try it on a real phone", "Roblox app > your game. Studio's phone view does not show how fast it runs")
 	line(nil, "Try it with two players", "Test tab > Clients and Servers > 2 players > Start. Make a team, then play apart")
-	line(nil, "Fill in the age questions", "Creator Dashboard > your game > Questionnaire. It has cartoon fighting without blood, and paid items that can double a random reward")
+	line(nil, "Fill in the age questions", "Creator Dashboard > your game > Questionnaire. It has cartoon fighting without blood. No paid random items: crates and spins cannot be bought")
 	return out
 end
 function Doctor.print(list)

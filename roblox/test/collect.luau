@@ -4,13 +4,13 @@
 local fs = require("@lune/fs")
 local Fake = require("./fake")
 
-local FILES = { "client/Hud", "client/Main.client", "client/Zoo", "server/Sim", "server/Main.server", "shared/Data", "shared/Progress", "shared/Store", "shared/Extra", "client/Pages", "client/CornerView", "shared/Corner", "server/Corners" }
+local FILES = { "client/Hud", "client/Main.client", "client/Zoo", "server/Sim", "server/Main.server", "shared/Data", "shared/Progress", "shared/Store", "shared/Extra", "client/Pages", "client/CornerView", "shared/Corner", "server/Corners", "client/Together", "client/GiantView", "shared/Giant", "server/Giants", "server/Friends", "server/Crew" }
 -- Text in these places is never shown
 local CODE = "^(GetService|new|make|IsA|FindFirstChild|FindFirstChildOfClass|FindFirstChildWhichIsA|WaitForChild|SetAttribute|GetAttribute|GetPropertyChangedSignal|SetCore|StarterGui|warn|print|error|assert|implement|Create|BindAction|BindToRenderStep|GetDataStore|GetOrderedDataStore|Kick)$"
 local CODES = {}
 for w in CODE:gmatch("%a+") do CODES[w] = true end
 -- Not for players, or half a sentence whose whole is checked with the pretend player. Add to this when the tool lists something that is not a text
-local SKIP = { ["{1} went home"] = true, ["{1} says your corner is nice! +{2} coins"] = true, ["Corner"] = true, ["Visited a corner"] = true, ["Went to their corner"] = true, ["HordeStreet"] = true, ["HordeStreetWorld"] = true, ["Horde Street"] = true, ["Horde Street\n\1%"] = true, ["Horde Street\n0%"] = true, ["Label"] = true, ["Right Hip"] = true, ["Right Shoulder"] = true, ["Torso"] = true, ["Someone"] = true, ["People"] = true, ["Run"] = true, ["Joined a team"] = true, ["Zombies"] = true, ["Loading"] = true, ["Night"] = true, ["Today"] = true, ["Level"] = true, ["Rank"] = true, ["HORDE STREET"] = true, ["VIP"] = true, ["Tap "] = true, ["Gamepad"] = true, ["HumanoidRootPart"] = true, ["PlayerGui"] = true }
+local SKIP = { ["{1} went home"] = true, ["{1} says your corner is nice! +{2} coins"] = true, ["Corner"] = true, ["Visited a corner"] = true, ["Went to their corner"] = true, ["HordeStreet"] = true, ["Joined a friend"] = true, ["HordeStreet-friends-v1"] = true, ["HordeStreetWorld"] = true, ["Horde Street"] = true, ["Horde Street\n\1%"] = true, ["Horde Street\n0%"] = true, ["Label"] = true, ["Right Hip"] = true, ["Right Shoulder"] = true, ["Torso"] = true, ["Someone"] = true, ["People"] = true, ["Run"] = true, ["Joined a team"] = true, ["Zombies"] = true, ["Loading"] = true, ["Night"] = true, ["Today"] = true, ["Level"] = true, ["Rank"] = true, ["HORDE STREET"] = true, ["VIP"] = true, ["Tap "] = true, ["Gamepad"] = true, ["HumanoidRootPart"] = true, ["PlayerGui"] = true }
 
 local function trim(s) return (s:gsub("^[%s,%.%(]+", ""):gsub("[%s,:%(%)]+$", "")) end
 local function literals(src, found) -- walks through Luau source and hands over every string
@@ -171,12 +171,27 @@ return function(locale, listen) -- listen(Words, Fake) is called before the pret
 	end
 	F.tell("cornerfx", "nice", 15) steps(1) F.tell("cornerfx", "bloom", { { k = "coins", n = 150 }, { k = "bolts", n = 10 } }) steps(1) F.tell("cornerfx", "bloom", { { k = "coins", n = 150 }, { k = "bolts", n = 10 }, { k = "wood", n = 1 } }) steps(1)
 	F.tell("corner") steps(2)
+	-- the giant boss and the list of friends: nobody, everybody, and every kind of row
+	for _, c in { { level = 3 }, { level = 12, giantDay = 0 }, { level = 12, giantDay = 1e9, giants = 3 } } do
+		local Q = table.clone(profile) for k, v in c do Q[k] = v end
+		F.tell("crew", { crew = { { id = 7, name = "Zed", level = 3 } }, lead = 7, others = {} }) steps(1)
+		F.tell("profile", Q) press("Street") press("Team") press("Giant boss") press("Street") press("Team")
+		F.tell("crew", { crew = { { id = 7, name = "Zed", level = 3 }, { id = 8, name = "Zed", level = 3 } }, lead = 7, others = {} }) steps(1)
+		press("Friends")
+		for _, q in { { rows = { { id = 7, name = "Zed", far = 9, night = 0, week = 1 } }, done = true }, { rows = {}, off = true, done = true }, { rows = { { id = 7, name = "Zed", far = 109, night = 99, week = 5 }, { id = 8, name = "Zed", far = 3, night = 0, week = 0, here = true }, { id = 9, name = "Zed", far = 4, night = 0, week = 0, here = true }, { id = 10, name = "Zed", far = 4, night = 9, week = 2, here = true, busy = true }, { id = 11, name = "Zed", far = 4, night = 9, week = 2 } }, done = false } } do
+			F.tell("pals", q) steps(1) press("Best night") press("This week") press("Furthest")
+		end
+		press("Street")
+	end
+	for _, c in { { won = true, first = true, plus = 20 }, { won = true }, { won = false, done = 0.9 }, { won = false, done = 0.4, brief = true } } do
+		c.level, c.kills, c.secs, c.ups, c.rank, c.got = -2, 420, 200, 1, 6, {} F.tell("over", c) F.step(1 / 30)
+	end
 	-- the results
 	for lv = -1, #D.LEVELS do
 		for _, won in { true, false } do F.tell("over", { won = won, level = lv, kills = 420, time = 80, secs = 200, record = won, first = won and lv % 2 ~= 0, stars = 2, opened = won and lv < #D.LEVELS, ups = lv % 2, rank = 6, got = {} }) F.step(1 / 30) end
 	end
 	-- a run: every goal, message and tip
-	for lv = -1, #D.LEVELS do F.tell("start", { level = lv }) F.step(1 / 30) end
+	for lv = -2, #D.LEVELS do F.tell("start", { level = lv }) F.step(1 / 30) end
 	local Sim = F.server(F.place:GetService("ServerScriptService").Sim)
 	F.ask(F.me, "play", 60) steps(3)
 	local me = { hp = 50, max = 100, up = 0, coins = 5, kills = 99, streak = 40, thanks = 0, done = 0.5, goal = "Boss in 12s", inv = { nail = 3 }, evo = { nail = 1 }, items = {}, kick = 0, move = "kick", t = 5 }
@@ -185,6 +200,8 @@ return function(locale, listen) -- listen(Words, Fake) is called before the pret
 	for _, c in { { down = true }, { quit = true }, { quit = false, up = 0.5 }, { down = false, thanks = 1 } } do for k, v in c do me[k] = v end F.tell("me", me) F.step(1 / 30) end
 	for _, V in D.FAVOURS do me.fav = { text = V.text, done = 0.5, n = "1/2", t = 4 } F.tell("me", me) F.tell("fx", { { "fav", V.name, V.text } }) F.step(1 / 30) end
 	for _, T in D.TWISTS do F.tell("fx", { { "twist", T.name, T.text } }) F.step(1 / 30) F.tell("me", (function() me.goal = `12s left  {T.name}` return me end)()) F.step(1 / 30) me.goal = `3:20  {T.name}` F.tell("me", me) F.step(1 / 30) end
+	for _, s in { "Hit it now!", "Step on every plate, quickly", "Stand on all 2 plates at once" } do me.goal = s F.tell("me", me) F.step(1 / 30) end
+	F.tell("fx", { { "giant", 9 }, { "after", 7 }, { "plate", 1, 5, 5, 6 }, { "plates", true }, { "plateon", 1, true } }) steps(3) F.tell("fx", { { "plates", false } }) steps(2)
 	for _, T in D.TEAMS do F.tell("team", T.name, T.text) steps(32) end
 	for k, b in D.FOES do if b.boss then F.tell("fx", { { "boss", b.boss }, { "say", `{b.boss} is beaten` } }) F.step(1 / 30) F.tell("fx", { { "rage", 9, b.boss } }) F.step(1 / 30) end end
 	for _, U in D.DUOS do if U[2] then local s = `{D.FOES[U[1]].boss} and {D.FOES[U[2]].boss}` F.tell("fx", { { "boss", s } }) me.goal = s F.tell("me", me) F.step(1 / 30) end end

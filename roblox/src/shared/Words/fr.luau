@@ -1112,4 +1112,11 @@ return {
 	["Step on the saplings before they are grown, or more zombies come"] = "Marche sur les pousses avant qu'elles grandissent, sinon d'autres zombies arrivent",
 	["When the tongue of the toad misses, it gets stuck. Hit it now, it hurts twice as much"] = "Quand la langue du crapaud rate, elle reste collée. Frappe maintenant, ça fait deux fois plus mal",
 	["The slime of the toad makes everyone slow, zombies too. Walk around it"] = "La bave du crapaud ralentit tout le monde, même les zombies. Contourne-la",
+	-- Shop and saving
+	["Saving does not work right now, so you cannot buy anything"] = "La sauvegarde ne marche pas pour l'instant, tu ne peux donc rien acheter",
+	["Your progress is back"] = "Ta progression est revenue",
+	["Not for sale now"] = "Pas en vente pour l'instant",
+	["See the price"] = "Voir le prix",
+	["Street bundle"] = "Pack de la rue",
+	["2500 coins, 150 bolts, 3 revives"] = "2500 pièces, 150 boulons, 3 relances",
 }

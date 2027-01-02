@@ -85,11 +85,7 @@ task.spawn(function()
 	end)
 	if ok and can then
 		hud.invite.Visible = true
-		hud.onInvite = function()
-			pcall(function()
-				Social:PromptGameInvite(me)
-			end)
-		end
+		hud.onInvite = require(script.Parent:WaitForChild("Together")).invite
 	end
 end)
 
@@ -1652,6 +1648,9 @@ function ON.fx(list)
 	end
 end
 ON.bags = setBags
+function ON.pals(q)
+	hud.mates.set(q)
+end
 function ON.crew(C)
 	hud.setCrew(C)
 end

@@ -10,6 +10,7 @@ local Extra = require(Shared.Extra)
 local Corner = require(Shared.Corner)
 local Pages = require(script.Parent:WaitForChild("Pages"))
 local Path = require(script.Parent:WaitForChild("Path"))
+local Together = require(script.Parent:WaitForChild("Together"))
 local Words = require(Shared.Words)
 local Market = game:GetService("MarketplaceService")
 local GuiService = game:GetService("GuiService")
@@ -193,21 +194,15 @@ function Hud.new(send)
 		self.ui("close")
 		send("stay")
 	end)
-	local prices = {} -- the real prices, asked from Roblox
-	for key, Q in Store.PRODUCTS do
-		prices[key] = Q.robux
-	end
-	for key, Q in Store.PASSES do
-		prices[key] = Q.robux
-	end
+	local prices = {} -- the real prices, asked from Roblox; false: not for sale. Until Roblox answers, no number is shown
 	local function price(key)
-		return Store.get(key).id == 0 and "Free test" or `{prices[key]} Robux`
+		return Store.get(key).id == 0 and "Free test" or prices[key] and `{prices[key]} Robux` or prices[key] == false and "Not for sale now" or "See the price"
 	end
 	function self.setOfferUp(o)
 		upId += 1
 		local id = upId
 		upHave = o.have
-		upYes.Text = o.have > 0 and `Get back up ({o.have} left)` or `Get back up: {price("revive")}`
+		upYes.Text = o.have > 0 and `Get back up ({o.have} left)` or prices.revive and `Get back up: {price("revive")}` or "Get back up"
 		upBox.Visible = true
 		self.ui("open")
 		task.spawn(function()
@@ -285,7 +280,7 @@ function Hud.new(send)
 	local pages, tabs, tabNames = {}, {}, { "Street", "Gear", "Skills", "Crates", "Daily", "Shop" }
 	local current, over, show = "Street", nil, nil
 	local more -- weekly event, mastery, titles and encores: see Pages.luau
-	local UNDER = { Spin = "Daily", Night = "Street", Today = "Street", Team = "Street", Week = "Daily", Mastery = "Daily", Titles = "Daily" } -- pages behind a tab
+	local UNDER = { Spin = "Daily", Night = "Street", Today = "Street", Team = "Street", Giant = "Street", Friends = "Street", Week = "Daily", Mastery = "Daily", Titles = "Daily" } -- pages behind a tab
 	self.ui = self.ui or function(_kind) end -- a menu sound, see Taps.luau. Main puts the real one here
 	local function open(name)
 		if current and current ~= name then
@@ -444,15 +439,15 @@ function Hud.new(send)
 		end
 		for i = 1, Data.TEAM do
 			local q = C.crew[i]
-			local f = box(crewRow, { Position = UDim2.fromOffset((i - 1) * 101.5, 0), Size = UDim2.fromOffset(97, 74), BackgroundColor3 = q and (q.id == id and SUN or SKY) or SAND }, 12)
-			local n = label(f, 5, 8, 87, 24, "", 16, q and INK or BROWN, { TextTruncate = Enum.TextTruncate.AtEnd })
+			local f = box(crewRow, { Position = UDim2.fromOffset((i - 1) * 67.6, 0), Size = UDim2.fromOffset(64, 74), BackgroundColor3 = q and (q.id == id and SUN or SKY) or SAND }, 12)
+			local n = label(f, 3, 8, 58, 24, "", 13, q and INK or BROWN, { TextTruncate = Enum.TextTruncate.AtEnd })
 			n:SetAttribute("Raw", q ~= nil and q.id ~= id) -- a name: never translated
 			n.Text = q and (q.id == id and "You" or q.name) or "Free spot"
-			label(f, 5, 34, 87, 18, q and `Level {q.level}` or "", 13, INK, { Font = BODY })
-			label(f, 5, 52, 87, 16, q and q.id == C.lead and #C.crew > 1 and "Leader" or "", 12, BROWN)
+			label(f, 3, 34, 58, 18, q and `Level {q.level}` or "", 11, INK, { Font = BODY })
+			label(f, 3, 52, 58, 16, q and q.id == C.lead and #C.crew > 1 and "Leader" or "", 11, BROWN)
 		end
 		local many = #C.crew > 1
-		teamText.Text = many and `{(#C.crew - 1) * 10}% more coins for everyone. The leader picks the level` or C.looking and "Looking for someone. You can play while you wait" or "Play together: more coins, and a key for the first win of the day"
+		teamText.Text = self.mates.teamText(C)
 		lookBtn.Text = many and "Leave team" or C.looking and "Stop looking" or "Find a team"
 		lookBtn.BackgroundColor3 = (many or C.looking) and SAND or SUN
 		if #C.others == 0 then
@@ -1086,7 +1081,7 @@ function Hud.new(send)
 	-- Shop: things for Robux
 	local showShop
 	do
-		local shopPage, goods, about = pages.Shop, {}, {}
+		local shopPage, goods = pages.Shop, {}
 		local shelf = make("ScrollingFrame", { Size = UDim2.fromOffset(402, 318), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM }, shopPage)
 		label(shopPage, 0, 322, 402, 28, "You can finish every level without buying anything. The odds for spins and crates are on the Daily and Crates pages", 11, PLUM, { Font = BODY, TextWrapped = true })
 		local spot = 0
@@ -1096,7 +1091,7 @@ function Hud.new(send)
 				local f = box(shelf, { Position = UDim2.fromOffset(spot % 2 * 198, spot // 2 * 132), Size = UDim2.fromOffset(190, 124), BackgroundColor3 = Q.once and Color3.fromHex("ffe7a3") or SAND }, 12)
 				Hud.icon(Q.icon, f, { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(46, 46), BackgroundTransparency = 1 })
 				label(f, 56, 6, 130, 22, Q.name, 17, INK, { TextXAlignment = LEFT })
-				about[key] = label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
+				label(f, 56, 28, 128, 54, Q.text, 12, PLUM, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true })
 				goods[key] = button(f, { Position = UDim2.fromOffset(10, 84), Size = UDim2.fromOffset(170, 32), Text = price(key), TextSize = 16 }, function()
 					send("buy", key)
 				end)
@@ -1109,28 +1104,30 @@ function Hud.new(send)
 		end
 		function showShop()
 			local P = self.profile
-			if about.vip then
-				about.vip.Text = P.passes.random and Store.PASSES.vip.text or Store.PASSES.vip.limited
-			end
 			for key, b in goods do
 				local mine = P.passes[key] or Store.get(key).once and P.starter
 				b.Text, b.BackgroundColor3 = mine and "Yours" or price(key), mine and Color3.fromHex("a8dc86") or SUN
 			end
 		end
-		for key in prices do
-			local id, pass = Store.get(key).id, Store.PASSES[key] ~= nil
-			if id ~= 0 then
-				task.spawn(function()
-					local ok, info = pcall(function()
-						return Market:GetProductInfoAsync(id, pass and Enum.InfoType.GamePass or Enum.InfoType.Product)
-					end)
-					if ok and info and info.PriceInRobux then
-						prices[key] = info.PriceInRobux
-						if self.profile then
-							showShop()
+		for _, list in { Store.PRODUCTS, Store.PASSES } do
+			for key, Q in list do
+				if Q.id ~= 0 then
+					task.spawn(function()
+						for try = 1, 5 do
+							local ok, info = pcall(function()
+								return Market:GetProductInfoAsync(Q.id, list == Store.PASSES and Enum.InfoType.GamePass or Enum.InfoType.Product)
+							end)
+							if ok and info then
+								prices[key] = info.IsForSale ~= false and info.PriceInRobux or false
+								if self.profile then
+									showShop()
+								end
+								return
+							end
+							task.wait(try * 4)
 						end
-					end
-				end)
+					end)
+				end
 			end
 		end
 	end
@@ -1190,7 +1187,7 @@ function Hud.new(send)
 		over.Visible = true
 	end
 
-	more = Pages.new({
+	more = Pages.new(Together.take({
 		make = make, round = round, box = box, button = button, label = label, icon = Hud.icon, send = send, open = open, panel = panel, pages = pages,
 		INK = INK, PAPER = PAPER, SUN = SUN, GREEN = GREEN, SAND = SAND, PLUM = PLUM, BROWN = BROWN, DULL = DULL,
 		dot = function(b)
@@ -1200,7 +1197,7 @@ function Hud.new(send)
 			self.level = more.top(self.profile)
 			showLevel()
 		end,
-	})
+	}, self))
 	function show()
 		local P = self.profile
 		rankText.Text = `Rank {P.rank}`
@@ -1266,6 +1263,7 @@ function Hud.new(send)
 			showShop()
 		else
 			more.show(P, current, os.time() + clockOff)
+			self.mates.show(P, current, os.time() + clockOff)
 		end
 	end
 	task.spawn(function() -- the patrol keeps counting while the page is open
@@ -1361,6 +1359,9 @@ function Hud.new(send)
 			upBox.Visible = false
 		end
 		hpText.Text = m.down and (m.up > 0 and `Getting up {math.floor(m.up * 100)}%` or m.quit and "Waiting for friends" or "Down: a friend can help") or `{m.hp} / {m.max}`
+		if os.clock() - sure >= 3 then
+			leave.Text = m.quit and "To the menu" or "Give up"
+		end
 		coins.Text = `{m.coins} coins   {m.kills} cleared`
 		goal.Text = m.goal
 		if fav.Visible ~= (m.fav ~= nil) then
@@ -1545,6 +1546,8 @@ function Hud.new(send)
 			return `New hat: {hat.name}`, "Skills", "Hats"
 		elseif P.level >= Data.DAILY_FROM and P.dailyDay < math.floor((os.time() + clockOff) / 86400) then
 			return "Today's challenge", "Today"
+		elseif self.mates.next(P, os.time() + clockOff) then
+			return self.mates.next(P, os.time() + clockOff), "Giant"
 		end
 		local extra, where = more.next(P)
 		if extra then
@@ -1602,6 +1605,7 @@ function Hud.new(send)
 		if title then
 			oTitle.Text, oText.Text = title, words
 		end
+		oTitle.Text, oText.Text = self.mates.over(r, oTitle.Text, oText.Text)
 		local half = extras(r)
 		again.Visible = false
 		task.delay(1.2, function()
