@@ -137,7 +137,8 @@ function Feel.new(C)
 		local on = rowWordT < 1.5 and run ~= nil
 		rowWord.Visible = on
 		if on then
-			rowWord.Position = parts.streak.Position + UDim2.fromOffset(0, 30 + 4 * (1 - out(rowWordT * 4)))
+			local drop = 4 * (1 - out(rowWordT * 4))
+			rowWord.Position = upright and UDim2.new(0.5, 0, 0, 330 + drop) or parts.streak.Position + UDim2.fromOffset(0, 30 + drop)
 			local t = max(0, (rowWordT - 1.1) / 0.4)
 			rowWord.TextTransparency, rowWord.TextStrokeTransparency = t, t
 		end
@@ -626,6 +627,7 @@ function Feel.new(C)
 	end
 	function self.step(now_, real, size) -- every frame. real: seconds on the clock on the wall, also in a slow moment
 		now, clock, upright = now_, clock + real, size.X < size.Y
+		calm.Position = upright and UDim2.fromOffset(208, 211) or UDim2.fromOffset(108, 246) -- held upright, the big words come right under the buttons
 		pace += (real - pace) * 0.02
 		self.low = C.lite or pace > 1 / 34
 		edgeStep(real)

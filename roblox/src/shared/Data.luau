@@ -316,7 +316,7 @@ Data.FOES = {
 -- rest: seconds before the next bump can hurt you (0.35 when it is not there). calm, grow: see Data.HARD and Data.hpScale
 -- mix: how often each zombie turns up. alive: how many can be on the street at once
 Data.LEVELS = {
-	{ goal = "survive", need = 60, alive = 42, hp = 0.85, dmg = 0.2, rest = 2.2, calm = 6, grow = 0.8, mix = { walker = 1 } },
+	{ goal = "survive", need = 60, alive = 42, hp = 1, dmg = 0.15, rest = 2.4, calm = 6, grow = 0.8, mix = { walker = 1 } },
 	{ goal = "kills", need = 190, alive = 40, hp = 0.95, dmg = 0.3, rest = 2.2, calm = 6, grow = 0.7, mix = { walker = 4, runner = 1 } },
 	{ goal = "survive", need = 80, alive = 38, hp = 1.05, dmg = 0.5, rest = 1.6, calm = 6, grow = 0.7, mix = { walker = 3, runner = 2 } },
 	{ goal = "hunt", need = 3, alive = 40, hp = 1.1, dmg = 0.7, rest = 1.2, calm = 6, grow = 0.75, mix = { walker = 4, runner = 1, spitter = 0.4 } },
