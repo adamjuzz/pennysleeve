@@ -81,6 +81,10 @@ for i = 1, 30 * 100 do
 end
 F.apply = true
 for _ = 1, 4 do F.step(1 / 60) end
+if #F.errors > 0 or #all == 0 then
+	print("WRONG the fight stopped:", F.errors[1])
+	process.exit(1)
+end
 table.sort(all)
 local foes = 0
 for _ in sim.foes do foes += 1 end
@@ -114,3 +118,21 @@ if table.find(process.args, "what") then -- which models the triangles are in
 	for i = 1, math.min(12, #list) do print("    ", list[i][1], list[i][2]) end
 end
 print("errors", #F.errors)
+-- The budget. A little above what was measured when it was set, and far below the 1,000,000 triangles and 1,000 draw calls that
+-- Roblox's own guide names as an example for a weak device. Time is only printed: it depends on the computer
+local bad = 0
+local function most(what, got, max)
+	if got > max then bad += 1 print(`WRONG {what}: {got}, at most {max}`) end
+end
+if level == 40 then
+	if foes < 80 then bad += 1 print("WRONG not a full street, so this measured nothing:", foes) end
+	most("triangles", drawn.tris + street.tris, touch and 450000 or 600000)
+	most("triangles for shadows", drawn.shadow + street.shadow, touch and 220000 or 480000)
+	most("parts on the street", drawn.shown + street.shown, 1700)
+	most("kinds to draw", drawn.calls + street.calls, 220)
+	most("parts moved for one picture", moved // #all, touch and 850 or 1300)
+	most("labels", labels, 640)
+	most("lights", lights, 8)
+end
+print(bad == 0 and "ALL GOOD" or bad .. " WRONG")
+if bad > 0 then process.exit(1) end

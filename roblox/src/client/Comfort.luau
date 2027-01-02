@@ -14,10 +14,10 @@ function Comfort.new(c)
 	Words.watch(gui)
 	local all = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
 	local scale = make("UIScale", { Scale = 1 }, all)
-	local open = button(all, { Name = "Open", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 6), Size = UDim2.fromOffset(92, 44), Text = "Settings", TextSize = 16, BackgroundColor3 = PAPER }, function()
+	local open = button(all, { Name = "Open", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 6), Size = UDim2.fromOffset(100, 48), Text = "Settings", TextSize = 16, BackgroundColor3 = PAPER }, function()
 		self.show(not self.on)
 	end)
-	local panel = make("Frame", { Name = "Panel", Active = true, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 58), Size = UDim2.fromOffset(330, 246), BackgroundColor3 = PAPER, BorderSizePixel = 0, Visible = false }, all)
+	local panel = make("Frame", { Name = "Panel", Active = true, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 60), Size = UDim2.fromOffset(330, 246), BackgroundColor3 = PAPER, BorderSizePixel = 0, Visible = false }, all)
 	make("UICorner", { CornerRadius = UDim.new(0, 16) }, panel)
 	make("UIStroke", { Thickness = 3, Color = INK }, panel)
 	local function label(y, s)
@@ -58,7 +58,7 @@ function Comfort.new(c)
 		buzz.Text, buzz.BackgroundColor3 = C.buzz and "Buzzing on" or "Buzzing off", C.buzz and SUN or SAND
 	end
 	function self.fit(size)
-		scale.Scale = math.clamp(math.min(size.X, size.Y) / 470, 0.72, 1.5) -- a finger needs 44 points: never much smaller
+		scale.Scale = math.clamp(math.min(size.X, size.Y) / 430, 0.9, 1.5) -- a finger needs about 44 points
 		all.Size = UDim2.fromScale(1 / scale.Scale, 1 / scale.Scale)
 	end
 	-- ---------- Buzzing ----------

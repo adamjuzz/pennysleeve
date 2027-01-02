@@ -861,7 +861,7 @@ function ACTS.snowballs(t: number, len: number, w: number) -- digs both hands in
 	arms(mix(-0.55 * dig + stir, -2.7, go) * k, mix(-0.55 * dig - stir, -2.7, go) * k, -0.2, -0.2, mix(0.1, 0.6, go) * k)
 	body(mix(0.95 * dig, -0.32, go) * k, stir * 0.3, 0)
 	head(mix(-0.5 * dig, -0.15, go) * k, 0, 0, 0.6 * go * k)
-	hip(0, mix(-0.55 * dig, 0, go) * k - 0.05, mix(0.1 * dig, 0.25, go) * k)
+	hip(0, mix(-0.52 * dig, 0, go) * k - 0.05, mix(0.1 * dig, 0.25, go) * k)
 	feet(0.35 * dig * k, -0.3 * dig * k)
 	P[LX], P[RX] = w + 0.12, w + 0.12
 end

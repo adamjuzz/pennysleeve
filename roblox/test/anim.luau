@@ -331,7 +331,7 @@ for kind in Animate.GAIT do
 			if p.Z / 2 + o.Z > 3 * s / 2 and act ~= "charge" then tip = math.min(tip, (all[n] * CF.new(o.X, o.Y - 0.6 * s, o.Z + p.Z / 2 - 0.2 * s)).Position.Y / s) end
 		end
 		check(`{kind} {act}: what it holds goes into the street`, tip > -0.6, tip)
-		check(`{kind} {act}: a hand in the street`, low > (light and -0.12 or -0.1), low)
+		check(`{kind} {act}: a hand in the street`, low > -0.1, low)
 	end
 	for style = 0, Animate.FALLS - 1 do
 		local big = D.FOES[kind].boss ~= nil

@@ -255,7 +255,12 @@ function Words.fit(o, english, s, size, wraps): (number, boolean)
 	return n, true
 end
 
+local followed = setmetatable({}, { __mode = "k" }) -- labels that are taken care of. The simple street is put away and comes back: its signs must not be translated twice
 local function follow(o)
+	if followed[o] then
+		return
+	end
+	followed[o] = true
 	local out, size, small, wraps = nil, o.TextSize, nil, o.TextWrapped
 	local function turn()
 		local s = o.Text

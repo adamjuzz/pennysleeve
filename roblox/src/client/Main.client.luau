@@ -513,7 +513,7 @@ local function plain(shape, neon)
 	return Models.part({ shape, "ffffff", 0, 0, 0, 1, 1, 1, neon and { neon = true } or nil }, 1)
 end
 local function burst(x, y, z, c, n, sp, size)
-	for _ = 1, lite and math.ceil(n / 2) or n do
+	for _ = 1, (lite or Quality.level == 1) and math.ceil(n / 2) or n do
 		local p = table.remove(freeBits)
 		if not p then
 			if #bits > (lite and 70 or 160) then
