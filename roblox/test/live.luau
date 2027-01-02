@@ -130,7 +130,7 @@ end)
 -- Prices on the screen
 for _, q in { { "the real price", nil, "208 Robux", "Get back up: 202 Robux" }, { "no answer: no made-up price", "fail", "See the price", "Get back up" }, { "not for sale", { IsForSale = false }, "Not for sale now", "Get back up" } } do test(function()
 	local F = Fake.new({ live = true, ids = true, saved = { p1 = rich(0) } })
-	for id = 101, 110 do F.prices[id] = q[2] end
+	for id = 101, 111 do F.prices[id] = q[2] end
 	F.runServer() F.me = F.addPlayer("One", 1) F.runClient() for _ = 1, 30 do F.step(1 / 30) end
 	local found, up = false, false
 	local function look() for _, l in F.me.PlayerGui:GetDescendants() do if l.ClassName == "TextButton" then found = found or l.Text == q[3] up = up or l.Text == q[4] if l.Text == "Shop" then F.fire(l.Activated) end end end end

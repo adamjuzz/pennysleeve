@@ -10,9 +10,9 @@ return function(Sim, api)
 	local Giant -- set by the first game, because Sim has no Roblox objects in it
 	local G = {
 		size = 2, -- times as big as the same boss elsewhere
-		health = { { 5, 6.2e5 }, { 10, 8e5 }, { 15, 1.02e6 }, { 20, 1.45e6 }, { 30, 1.86e6 }, { 40, 2.95e6 }, { 50, 4.2e6 }, { 60, 3.4e6 } }, -- by level, for one player: found with test/giant, for a fight of about two minutes
+		health = { { 5, 6.2e5 }, { 10, 8.6e5 }, { 15, 1.1e6 }, { 20, 1.45e6 }, { 30, 1.86e6 }, { 40, 2.95e6 }, { 50, 4.2e6 }, { 60, 3.1e6 } }, -- by level, for one player: found with test/giant, for a fight of about two minutes
 		power = { { 5, 0.3 }, { 10, 0.25 }, { 20, 0.38 }, { 30, 0.56 }, { 40, 0.54 }, { 50, 0.38 }, { 60, 0.24 } }, -- how hard it hits, by level
-		hp = { 0.8, 1, 1.2, 1.35, 1.45, 1.5 }, -- the same two for a team of 1 to 6; for health that is on top of Sim:crowd
+		hp = { 0.68, 0.97, 1.22, 1.65, 1.75, 1.85 }, -- the same two for a team of 1 to 6; for health that is on top of Sim:crowd
 		dmg = { 0.35, 1, 1.4, 1.8, 2.1, 2.3 },
 		alive = 0.38, one = 0.5, -- how much of the usual crowd is there, and how much of that when you are alone
 		tough = 0.5, bite = { { 5, 0.5 }, { 40, 0.5 }, { 60, 0.27 } }, -- and how strong those are; `bite` by level

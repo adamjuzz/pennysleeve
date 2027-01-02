@@ -21,7 +21,10 @@ Store.PASSES = {
 }
 -- One of each size together. Costs less than the same things one by one, and can be bought again. No "was" price: the list is there to compare
 Store.PRODUCTS.bundle = { id = 0, robux = 199, name = "Street bundle", text = "2500 coins, 150 bolts, 3 revives", icon = "lunchbox", coins = 2500, bolts = 150, revives = 3 }
-Store.ORDER = { "starter", "double", "vip", "bundle", "revives", "coins1", "coins2", "bolts1", "bolts2" }
+-- The season pass is bought anew every season, so it is a Developer Product, not a Pass (a Pass can be bought once, for ever).
+-- What is in it is fixed and shown on its own page (`page`) before Roblox's window opens: see Season.luau. Keep it out of Roblox's own Store tab, where nobody sees that page
+Store.PRODUCTS.season = { id = 0, robux = 399, name = "Season pass", text = "Looks, coins and bolts for this season. Nothing random", icon = "medal", season = true, page = "SeasonPass" }
+Store.ORDER = { "starter", "double", "vip", "bundle", "revives", "coins1", "coins2", "bolts1", "bolts2", "season" }
 Store.MAX_REVIVES = 3 -- in one run
 Store.OFFER = 10 -- seconds to decide when you go down
 

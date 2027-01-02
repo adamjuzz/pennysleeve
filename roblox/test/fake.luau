@@ -100,6 +100,7 @@ function Fake.new(opt)
 	m("RunService", "BindToRenderStep", function(_, _, _, fn) F.render = fn end)
 	m("StarterGui", "SetCoreGuiEnabled", function() end)
 	m("StarterGui", "SetCore", function() end)
+	m("ReplicatedFirst", "RemoveDefaultLoadingScreen", function() F.ownScreen = true end)
 	F.pad = opt.pad
 	m("UserInputService", "GetLastInputType", function() return { Name = F.finger and "Touch" or F.pad and "Gamepad1" or "Keyboard" } end)
 	F.gui = { GetGuiInset = function() return roblox.Vector2.new(0, 58), roblox.Vector2.zero end } -- a table: lune cannot set SelectedObject back to nil
@@ -165,6 +166,8 @@ function Fake.new(opt)
 	end
 	m("RunService", "IsStudio", function() return not opt.live end)
 	F.prompts, F.owns, F.prices = {}, {}, {} -- owns: [pass id] = true: bought since. prices: [id] = what GetProductInfoAsync says, or "fail"
+	m("HttpService", "JSONDecode", function(_, t) return require("@lune/serde").decode("json", t) end)
+	m("HttpService", "JSONEncode", function(_, v) return require("@lune/serde").encode("json", v) end)
 	m("SocialService", "CanSendGameInviteAsync", function() return true end)
 	m("SocialService", "PromptGameInvite", function(_, _, o) F.invited = true F.inviteOptions = o end)
 	-- friends = true: everybody here is a friend of everybody. pals: { [user id] = { id, id } }
@@ -297,7 +300,7 @@ function Fake.new(opt)
 
 	-- running scripts
 	local env = {}
-	for _, k in { "Instance", "Enum", "CFrame", "Vector3", "Vector2", "Color3", "UDim2", "UDim", "Font", "ColorSequence", "NumberSequence" } do env[k] = roblox[k] end
+	for _, k in { "Instance", "Enum", "CFrame", "Vector3", "Vector2", "Color3", "UDim2", "UDim", "Font", "ColorSequence", "NumberSequence", "ColorSequenceKeypoint", "NumberSequenceKeypoint" } do env[k] = roblox[k] end
 	-- Roblox takes half pixels, lune does not: cut them off, as older versions of lune did
 	local function whole(x) return type(x) == "number" and (x < 0 and math.ceil(x) or math.floor(x)) or x end
 	env.UDim = { new = function(s, o) return roblox.UDim.new(s or 0, whole(o or 0)) end }
@@ -309,7 +312,7 @@ function Fake.new(opt)
 	env.Content = { fromObject = function(o) return { object = o } end }
 	env.TweenInfo = { new = function(...) return { ... } end }
 	env.task, env.workspace = task, ws
-	env.game = { JobId = "here", PlaceId = 0, GetService = function(_, n) return n == "GuiService" and F.gui or place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
+	env.game = { JobId = "here", PlaceId = 0, IsLoaded = function() return not F.loading end, Loaded = { Wait = function() while F.loading do task.wait() end end }, GetService = function(_, n) return n == "GuiService" and F.gui or place:GetService(n) end, BindToClose = function(_, fn) F.close = fn end }
 	env.warn = function(...) table.insert(F.errors, "warn") print("WARN", ...) end
 	env.print = print
 	env.os = setmetatable({ clock = function() return F.t end }, { __index = os })

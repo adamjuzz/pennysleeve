@@ -172,3 +172,41 @@ if process.args[1] then
 	print(`L{lv} x{n} {how or ""} won {won}/{tries} = {math.floor(won / tries * 100)}%  {math.floor(secs)} s when won, {math.floor(done * 100)}% of its health on average`)
 	return
 end
+
+-- The check. Luck moves one team a lot, so the wins of all teams of a size are counted together
+local bad = 0
+local function check(name, ok, got)
+	if not ok then bad += 1 end
+	print((ok and "ok    " or "WRONG ") .. name .. (got ~= nil and " -> " .. tostring(got) or ""))
+end
+for _, n in { 1, 2, 4 } do
+	local won, tries = 0, 0
+	for _, lv in { 8, 25, 40, 60 } do
+		won += (team(lv, n, 5))
+		tries += 5
+	end
+	check(`{n} who play well win some first tries, not all of them`, won >= tries * 0.3 and won <= tries * 0.9, `{won} of {tries}`)
+end
+for _, n in { 1, 4 } do
+	local won, _, done = team(30, n, 3, "still")
+	check(`{n} who stand still never win`, won == 0 and done < 0.34, `{math.floor(done * 100)}% of its health`)
+end
+do -- what it pays: the prize once a day, a loss a little, and no season points for the daily challenge
+	local day, rng = 1.8e9, F.env.Random.new(3)
+	local P = Progress.clean({ ver = 2, level = 12, beaten = 11 }, day)
+	local function fight(won, now, done) return Progress.finish(P, { level = Giant.CODE, won = won, done = done or 1, coins = 10, coinMult = 1, kills = 50, hp = 0.5, team = 1, secs = 120 }, now, rng) end
+	local gold = P.gold
+	local lost = fight(false, day, 0.5)
+	check("a loss pays a little and keeps the prize", lost.got[1].n > 0 and P.gold == gold and Giant.ready(P, day))
+	local one, had = fight(true, day), P.gold
+	check("the first win of the day pays the prize", one.first == true and P.gold == gold + 1 and not Giant.ready(P, day))
+	check("but not what the daily challenge gives in the season", one.season.add <= 40, one.season.add)
+	local two = fight(true, day)
+	check("once a day", two.first == nil and P.gold == had)
+	for i = 1, 4 do fight(true, day + i * 86400) end
+	check("five prizes bring the title", P.giants == 5 and P.titles.giant == true)
+	check("it opens no levels", P.level == 12 and P.beaten == 11)
+	local Q = Progress.clean({ ver = 2, level = 5 }, day)
+	check("closed before level 6", not Giant.may(Q, Giant.CODE) and Giant.may(P, Giant.CODE) and not Giant.may(P, -3))
+end
+print(bad == 0 and "ALL GOOD" or "WRONG " .. bad)

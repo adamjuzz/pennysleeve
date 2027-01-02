@@ -32,13 +32,13 @@ function Together.take(h, hud)
 	local label, box, button, icon = h.label, h.box, h.button, h.icon
 	local INK, PAPER, SUN, SAND, PLUM, BROWN, DULL = h.INK, h.PAPER, h.SUN, h.SAND, h.PLUM, h.BROWN, h.DULL
 	local function page(name)
-		local f = h.make("Frame", { Name = name, Position = UDim2.fromOffset(14, 50), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, h.panel)
+		local f = h.make("Frame", { Name = name, Position = UDim2.fromOffset(14, 12), Size = UDim2.fromOffset(402, 350), BackgroundTransparency = 1, Visible = false }, h.panel)
 		h.pages[name] = f
 		return f
 	end
 
 	-- ---------- The giant boss ----------
-	button(h.pages.Team, { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(122, 29), Text = "Giant boss", TextSize = 15, BackgroundColor3 = Color3.fromHex("ff9a3d") }, function()
+	button(h.pages.Team, { Position = UDim2.fromOffset(0, 126), Size = UDim2.fromOffset(197, 48), Text = "Giant boss", TextSize = 19, BackgroundColor3 = Color3.fromHex("ff9a3d") }, function()
 		h.open("Giant")
 	end)
 	local giant = page("Giant")
@@ -80,28 +80,28 @@ function Together.take(h, hud)
 	end
 
 	-- ---------- Friends ----------
-	button(h.pages.Team, { Position = UDim2.fromOffset(280, 0), Size = UDim2.fromOffset(122, 29), Text = "Friends", TextSize = 15, BackgroundColor3 = Color3.fromHex("bfe3f0") }, function()
+	button(h.pages.Team, { Position = UDim2.fromOffset(205, 126), Size = UDim2.fromOffset(197, 48), Text = "Friends", TextSize = 19, BackgroundColor3 = Color3.fromHex("bfe3f0") }, function()
 		h.open("Friends")
 	end)
 	local pals = page("Friends")
-	label(pals, 0, 0, 402, 30, "You and your friends", 24, PLUM)
+	label(pals, 0, 0, 402, 26, "You and your friends", 22, PLUM)
 	local BY = { { k = "far", name = "Furthest" }, { k = "night", name = "Best night" }, { k = "week", name = "This week" } }
 	local by, list, waiting, drawn, askedAt = 1, nil, false, false, -1e9
 	local online = {} -- [user id] = true: in this game on another server, as far as Roblox tells us
 	local showPals
 	local tabs = {}
 	for i, B in BY do
-		tabs[i] = button(pals, { Position = UDim2.fromOffset((i - 1) * 135.5, 34), Size = UDim2.fromOffset(131, 32), Text = B.name, TextSize = 15 }, function()
+		tabs[i] = button(pals, { Position = UDim2.fromOffset((i - 1) * 135.5, 29), Size = UDim2.fromOffset(131, 46), Text = B.name, TextSize = 15 }, function()
 			by = i
 			showPals()
 		end)
 	end
-	local rowsBox = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 72), Size = UDim2.fromOffset(402, 232), BackgroundColor3 = SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.new() }, pals)
+	local rowsBox = h.make("ScrollingFrame", { Position = UDim2.fromOffset(0, 80), Size = UDim2.fromOffset(402, 217), BackgroundColor3 = SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = PLUM, CanvasSize = UDim2.new() }, pals)
 	h.round(rowsBox, 12)
-	button(pals, { Position = UDim2.fromOffset(0, 310), Size = UDim2.fromOffset(100, 38), Text = "Back", TextSize = 18, BackgroundColor3 = SAND }, function()
+	button(pals, { Position = UDim2.fromOffset(0, 302), Size = UDim2.fromOffset(100, 48), Text = "Back", TextSize = 18, BackgroundColor3 = SAND }, function()
 		h.open("Team")
 	end)
-	local note = label(pals, 112, 310, 290, 38, "", 12, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT })
+	local note = label(pals, 112, 302, 290, 48, "", 12, PLUM, { Font = BODY, TextWrapped = true, TextXAlignment = LEFT })
 	local function words(q) -- the number of this list
 		if by == 1 then
 			return q.far >= 100 and `Encore {q.far // 100}, level {q.far % 100}` or `Level {q.far}`
@@ -130,12 +130,12 @@ function Together.take(h, hud)
 			return if a[k] ~= b[k] then a[k] > b[k] else a.id < b.id
 		end)
 		for i, q in rows do
-			local f = box(rowsBox, { Position = UDim2.fromOffset(6, 6 + (i - 1) * 40), Size = UDim2.fromOffset(382, 35), BackgroundColor3 = q.id == me and SUN or PAPER }, 10)
-			label(f, 6, 0, 30, 35, tostring(i), 15, BROWN)
-			local n = label(f, 40, 0, 128, 35, "", 15, INK, { TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd })
+			local f = box(rowsBox, { Position = UDim2.fromOffset(6, 6 + (i - 1) * 54), Size = UDim2.fromOffset(382, 50), BackgroundColor3 = q.id == me and SUN or PAPER }, 10)
+			label(f, 6, 0, 30, 50, tostring(i), 15, BROWN)
+			local n = label(f, 40, 0, 128, 50, "", 15, INK, { TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd })
 			n:SetAttribute("Raw", q.id ~= me) -- a name is never translated
 			n.Text = q.id == me and "You" or q.name
-			label(f, 170, 0, 118, 35, words(q), 13, INK, { Font = BODY, TextXAlignment = RIGHT })
+			label(f, 170, 0, 110, 50, words(q), 13, INK, { Font = BODY, TextXAlignment = RIGHT })
 			if q.id ~= me then
 				local crew = hud.crew
 				local mine = false
@@ -145,7 +145,7 @@ function Together.take(h, hud)
 				local what = mine and "In your team" or q.here and (q.busy and "Playing" or "Ask") or online[q.id] and "Join" or hud.invite.Visible and "Invite" or nil
 				if what then
 					local off = mine or q.busy or os.clock() - (pressed[q.id] or -99) < 10
-					button(f, { Position = UDim2.fromOffset(296, 4), Size = UDim2.fromOffset(80, 27), Text = what, TextSize = 13, BackgroundColor3 = off and DULL or what == "Invite" and SAND or SUN }, function()
+					button(f, { Position = UDim2.fromOffset(286, 1), Size = UDim2.fromOffset(93, 48), Text = what, TextSize = 13, BackgroundColor3 = off and DULL or what == "Invite" and SAND or SUN }, function()
 						if off then
 							hud.ui("bad")
 							return
@@ -166,7 +166,7 @@ function Together.take(h, hud)
 		if #rows < 2 and list.done then
 			label(rowsBox, 10, 60, 378, 60, "None of your friends has played yet. Press Ask friends on the team page to play together", 14, BROWN, { Font = BODY, TextWrapped = true })
 		end
-		rowsBox.CanvasSize = UDim2.fromOffset(0, 10 + #rows * 40)
+		rowsBox.CanvasSize = UDim2.fromOffset(0, 10 + #rows * 54)
 	end
 	function self.set(q) -- from the server
 		list, waiting = q, not q.done
