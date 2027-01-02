@@ -1,5 +1,5 @@
 #!/bin/bash
-# test/all.sh [JOBS]: runs every test part in test/all.txt, JOBS (4) at once, about 2 minutes. Prints what fails, then how many passed.
+# test/all.sh [JOBS]: runs every test part in test/all.txt, JOBS (4) at once, about 3 minutes. Prints what fails, then how many passed.
 # Run ./build.sh first. A new test needs a line in test/all.txt
 cd "$(dirname "$0")/.." || exit 1
 O=$(mktemp -d)
