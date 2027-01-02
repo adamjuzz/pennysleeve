@@ -31,7 +31,10 @@ into `ReplicatedStorage > Shared > Store` in Studio, in place of `id = 0`. Then 
 | Developer Product | Street bundle | `bundle` | 199 |
 | Pass | Street VIP | `vip` | 149 |
 
-An item without a number is free in Studio, so you can try it, and hidden for players.
+Pictures for all of them are in `store/shop`, named after the key. An item without a number is free in Studio, so you can try it, and hidden for players.
+
+**Badges:** Creator Dashboard > your game > Engagement > Badges. Five a day are free. Names, texts and the best order are at the top of
+`ServerScriptService > Badges`, the pictures in `store/badges`. Paste each number into `id` there. Players get badges they earned earlier on their next visit.
 
 ## 4. The music
 The songs and sounds in the `audio` folder were made for this game, so they are yours to use. Listen to them first.
