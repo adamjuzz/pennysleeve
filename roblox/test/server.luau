@@ -112,7 +112,7 @@ check("VIP pass is noticed", seen.profile.passes.vip == true and F.me.Character.
 F.ask(F.me, "buy", "coins1") run(F, 0.2) check("asking to buy gives nothing yet", F.prompts[1] == 104 and seen.profile.coins == 0)
 check("payment gives coins", receipt(104, "a") == D.PurchaseGranted and seen.profile.coins == 1000 and F.saved.p1.coins == 1000)
 check("same payment twice pays once", receipt(104, "a") == D.PurchaseGranted and seen.profile.coins == 1000)
-F.savefail = true check("not confirmed until saved", receipt(104, "b", nil, 2) == D.NotProcessedYet) F.savefail = false
+F.savefail = true check("not confirmed until saved: it keeps trying", receipt(104, "b", nil, 2) == nil) F.savefail = false
 check("then confirmed, still paid once", receipt(104, "b") == D.PurchaseGranted and F.saved.p1.coins == 2000, F.saved.p1.coins)
 check("someone who left is paid later", receipt(104, "c", 77) == D.NotProcessedYet)
 receipt(102, "d") check("starter pack", seen.profile.starter and seen.profile.revives == 2 and seen.profile.coins == 3000)
@@ -137,10 +137,10 @@ F.ask(F.me, "buy", "coins2") F.ask(F.me, "buy", "vip") F.ask(F.me, "buy", {}) F.
 check("nothing is free in the real game", seen.profile.coins == 0 and not seen.profile.passes.vip and #F.prompts == 0)
 end
 if part == "8" then
--- The daily spin, and what VIP may double
+-- The daily spin, and what VIP may double: never keys or spins, whatever Roblox says about random items
 local day = os.time() // 86400
 -- also: 8 no (Roblox restricts this player), 8 fail (Roblox does not answer)
-for _, q in { ({ no = { "no", 1, 1 }, fail = { "fail", 1, 1 } })[require("@lune/process").args[2]] or { "ok", 2, 2 } } do
+for _, q in { ({ no = { "no", 1, 1 }, fail = { "fail", 1, 1 } })[require("@lune/process").args[2]] or { "ok", 1, 1 } } do
 	local F, seen = world({ live = true, ids = true, pass = 109, policy = q[1], saved = { p1 = { ver = 2, streak = 2, giftDay = day - 1 } } })
 	F.me = F.addPlayer("One", 1) F.ask(F.me, "hello") run(F, 1)
 	local n = 0

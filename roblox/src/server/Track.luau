@@ -28,7 +28,7 @@ function Track.step(player, P, n)
 	end
 end
 local function mode(level, encore)
-	return (encore or 0) > 0 and `Encore {encore}` or level == 0 and "Night" or level == -1 and "Daily" or "Levels"
+	return (encore or 0) > 0 and `Encore {encore}` or level == 0 and "Night" or level == -1 and "Daily" or level == -2 and "Giant" or "Levels"
 end
 function Track.start(player, level, name, encore)
 	try(function()
@@ -49,7 +49,8 @@ function Track.finish(player, r, name, goal)
 	end)
 	if not r.won and r.level > 0 and (r.encore or 0) == 0 then -- how close it was tells you if a level is too hard
 		try(function()
-			Service:LogCustomEvent(player, `Lost level {r.level}`, math.floor((r.done or 0) * 100))
+			-- the level goes in a field of its own: Roblox keeps only 100 different event names
+			Service:LogCustomEvent(player, "Lost a level", math.floor((r.done or 0) * 100), { [Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = `Level {r.level}` })
 		end)
 	end
 	if (r.team or 1) > 1 then

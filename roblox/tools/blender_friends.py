@@ -1,6 +1,7 @@
 # Sculpted hats, the things of "Your corner", the bee and the robot vacuum. Same form as tools/toys.py: every function gives
 # { joint or None: [(shape, colour, weight)], 'extra': { joint: [finished pieces] } }. Hats are in studs, y = 0 is the top of the head.
 import math
+import sys
 from sculpt import *
 from buddies import eyes, smile, INK, CREAM
 from toys import flower, star, TAU
@@ -863,6 +864,8 @@ def plant(stage):
 SHAPES = dict(hatcone=cone, hatpan=pan, hatparty=party, hatlamp=lamp, hatbananas=bananas, hatpropeller=propeller, hatfish=fish, hatstars=stars, hatdisco=disco, hatcake=cake, hattrophy=trophy, hatphones=phones, hatdetective=detective, hatmayor=mayorhat, hardhat=hardhat,
               bee=bee, robot=robot, sofa=sofa, petbed=petbed, telescope=telescope, plinth=plinth, postbox=postbox, pond=pond, bubbler=bubbler, musicbox=musicbox, teatable=teatable, hammock=hammock, campfire=campfire,
               growa=lambda: plant(0), growb=lambda: plant(1), growc=lambda: plant(2), growd=lambda: plant(3))
+import season_hats  # the hats of the seasons
+SHAPES.update(season_hats.shapes(sys.modules[__name__]))
 SCALE = {**{k: 1 for k in SHAPES if k.startswith('hat')}, **{k: 2.9 for k in ('sofa', 'petbed', 'telescope', 'pond', 'bubbler', 'musicbox', 'teatable', 'hammock', 'campfire')}, **{k: 2.3 for k in ('growa', 'growb', 'growc', 'growd')}, **dict(hardhat=2.8, bee=3.2, robot=1.9, plinth=2.6, postbox=2.5)}
 LIFT = dict(bee=2.2)
 BUDGET = {**{k: 1500 for k in SHAPES if k.startswith('hat')}, **{k: 2000 for k in SCALE if SCALE[k] > 1}, **dict(hatfish=1900, hardhat=1500, bee=1500, robot=3300, campfire=2700, musicbox=1900, hatcone=900, sofa=2600, petbed=2300)}

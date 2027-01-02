@@ -128,6 +128,15 @@ function Music.jingle(name) -- "win" or "lose". Says false if there is no file f
 	return s ~= nil
 end
 
+local rate = 1 -- a little faster when it gets exciting
+function Music.rush(k: number)
+	if k ~= rate then
+		rate = k
+		for _, t in tracks do
+			t.s.PlaybackSpeed = k
+		end
+	end
+end
 local effects = {}
 function Music.effect(k) -- makes your own file for a sound ready. Says false if there is none
 	local q = Audio.SFX[k]
@@ -164,7 +173,7 @@ local function smallStep(dt)
 	if not t then
 		return
 	end
-	pos = (pos + dt / t.step) % #t.lead
+	pos = (pos + dt * rate / t.step) % #t.lead
 	local at = floor(pos)
 	if at == last then
 		return

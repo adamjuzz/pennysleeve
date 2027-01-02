@@ -100,13 +100,15 @@ for _, f in ws:GetChildren() do
 		for k in street do street[k] += s[k] end
 	end
 end
-for _, o in F.me.PlayerGui:GetDescendants() do if o.ClassName == "TextLabel" and o.Visible then labels += 1 end end
+local shown = 0 -- labels: all there are, most of them on menu pages that are closed now. shown: those Roblox draws
+local function open(o) while o and o:IsA("GuiObject") do if not o.Visible then return false end o = o.Parent end return true end
+for _, o in F.me.PlayerGui:GetDescendants() do if o.ClassName == "TextLabel" and o.Visible then labels += 1 shown += open(o) and 1 or 0 end end
 local editable, verts, tris = #F.meshes, 0, 0
 for _, e in F.meshes do verts += #e.v tris += #e.f end
 print(`{touch and "phone" or "computer"}{plain and ", simple models" or ""}, level {level}: {foes} zombies in the game`)
 print(`  crowd and effects: {drawn.parts} parts, {drawn.shown} on the street, {drawn.tris} triangles, {drawn.shadow} more for shadows, {drawn.calls} kinds to draw, {drawn.clear} see-through`)
 print(`  street: {street.shown} parts, {street.tris} triangles, {street.shadow} more for shadows, {street.calls} kinds to draw; {lights} lights`)
-print(`  {inst} instances in the world, {labels} labels; {editable} meshes made, {verts} corners, {tris} triangles`)
+print(`  {inst} instances in the world, {labels} labels ({shown} on the screen); {editable} meshes made, {verts} corners, {tris} triangles`)
 print(`  parts moved for one picture: {moved // math.max(1, #all)}; script time: usual {math.floor(all[#all // 2] * 100) / 100} ms, best (1 in 10) {math.floor(all[#all // 10] * 100) / 100} ms, slow (1 in 20) {math.floor(all[math.floor(#all * 0.95)] * 100) / 100} ms`)
 if table.find(process.args, "what") then -- which models the triangles are in
 	local by, list = {}, {}
@@ -131,7 +133,8 @@ if level == 40 then
 	most("parts on the street", drawn.shown + street.shown, 1700)
 	most("kinds to draw", drawn.calls + street.calls, 220)
 	most("parts moved for one picture", moved // #all, touch and 850 or 1300)
-	most("labels", labels, 640)
+	most("labels", labels, 800)
+	most("labels on the screen", shown, 60)
 	most("lights", lights, 8)
 end
 print(bad == 0 and "ALL GOOD" or bad .. " WRONG")

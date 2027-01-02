@@ -1,0 +1,77 @@
+server 1
+server 2
+server 3
+server 4
+server 5
+server 6
+server 7
+server 8
+server 9
+server 10
+server 11
+server 12
+server 13
+server 14
+server 15
+server 16
+server 17
+server 18
+server 19
+server 20
+server 21
+server 22
+server 23
+server 24
+server 25
+server 26
+server 27
+server 28
+server 26s
+server 8 no
+server 8 fail
+server 11 1
+server 11 2
+server 11 3
+server 11 4
+server 11 5
+server 11 6
+smoke
+guide
+taps
+music
+words
+anim
+collect
+server 30
+server 40
+server 41
+live
+load
+menu
+badges
+season 1
+season 2
+season 3
+season 4
+season 5
+season 6
+season 7
+season 8
+season 9
+season 10
+giant
+together 1
+together 2
+together 3
+feel
+phone 1
+phone 2
+phone 3
+phone 4
+phone 5
+phone 6
+phone 7
+phone 8
+anim light
+crowd
+crowd touch

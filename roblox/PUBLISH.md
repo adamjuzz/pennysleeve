@@ -28,9 +28,16 @@ into `ReplicatedStorage > Shared > Store` in Studio, in place of `id = 0`. Then 
 | Developer Product | 80 bolts | `bolts1` | 49 |
 | Developer Product | 400 bolts | `bolts2` | 199 |
 | Pass | Double coins | `double` | 249 |
-| Pass | Street VIP | `vip` | 199 |
+| Developer Product | Street bundle | `bundle` | 199 |
+| Developer Product | Season pass | `season` | 399 |
+| Pass | Street VIP | `vip` | 149 |
 
-An item without a number is free in Studio, so you can try it, and hidden for players.
+Pictures for all of them are in `store/shop`, named after the key. An item without a number is free in Studio, so you can try it, and hidden for players.
+
+The season pass must be a Developer Product, not a Pass: it is bought anew for each season of 28 days. Everything in it is shown before buying, and nothing is random.
+
+**Badges:** Creator Dashboard > your game > Engagement > Badges. Five a day are free. Names, texts and the best order are at the top of
+`ServerScriptService > Badges`, the pictures in `store/badges`. Paste each number into `id` there. Players get badges they earned earlier on their next visit.
 
 ## 4. The music
 The songs and sounds in the `audio` folder were made for this game, so they are yours to use. Listen to them first.
@@ -45,16 +52,19 @@ The songs and sounds in the `audio` folder were made for this game, so they are 
 - **Buy one thing** in the published game with your own account.
 
 ## 6. Before you make it public
-- Fill in the questionnaire: cartoon fighting, no blood, and "yes" to paid items that change a random reward (Street VIP doubles spins and keys).
+- Fill in the questionnaire: cartoon fighting, no blood, and "no" to paid random items (nothing random is sold, and nothing paid changes the odds).
 - **Icon:** Creator Dashboard > your game > upload `store/icon.png`.
 - **Pictures:** same place, under thumbnails. Upload in this order: `store/horde.png`, `bosses.png`, `moving.png`, `things.png`, `friends.png`.
   Roblox checks every picture first; that can take a while. `store/plain` has the same pictures without words.
-- Switch the game to public.
+- **Other languages:** the same pictures with translated words are in `store/de`, `es`, `fr`, `pt` and `id`.
+- **Description:** copy it from `store/description.md`, in six languages.
+- Switch the game to public. New games are first open to players of 16 and older. `store/launch.md` says what you need to open it
+  for children, how the game can earn, and what to do in the first weeks.
 
 ## 7. Afterwards: where do players stop?
 Creator Dashboard > your game > Analytics. It takes about a day before numbers show.
 - **Funnels**: how many new players press Play, take a first bag, finish level 1, 3 and 5. The biggest drop is what to fix first.
-- **Custom events**: "Lost level 12" says how far people got, in percent. Many players stuck near 90 means almost right; near 20 means too hard.
+- **Custom events**: "Lost a level", split by CustomField01 (the level), says how far people got, in percent. Many players stuck near 90 means almost right; near 20 means too hard.
 - **Economy**: coins earned and spent.
 
 Players who lose a level twice in a row get a little help (more damage and health, up to five steps). Change it in

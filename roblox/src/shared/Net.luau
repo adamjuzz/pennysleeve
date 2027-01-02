@@ -4,6 +4,7 @@ local SIZE, MAX = 10, 88 -- bytes per thing, things per message (messages must s
 local TAU = math.pi * 2
 
 -- Each thing: id, kind (number), x, z, rot, a (0-255), s (size)
+@native
 function Net.pack(things)
 	local out = {}
 	for from = 1, math.max(1, #things), MAX do

@@ -10,7 +10,7 @@ local WIDE, GAP = 388, 18 -- of the path, and between two steps
 -- u: the building blocks of Hud.luau
 function Path.new(u, page)
 	local self, rows, last = {}, {}, nil
-	local scroll = u.make("ScrollingFrame", { ClipsDescendants = true, Size = UDim2.fromOffset(402, 256), BackgroundColor3 = u.SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = u.PLUM, CanvasSize = UDim2.new() }, page)
+	local scroll = u.make("ScrollingFrame", { ClipsDescendants = true, Size = UDim2.fromOffset(402, 242), BackgroundColor3 = u.SAND, BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = u.PLUM, CanvasSize = UDim2.new() }, page)
 	u.round(scroll, 12)
 	u.label(scroll, 8, 6, WIDE - 8, 18, "Switch your choices any time, for free", 13, u.PLUM, { Font = BODY })
 	local y, was = 30, nil
@@ -57,17 +57,17 @@ function Path.new(u, page)
 			local f = card(x, 300, 54, T.icon)
 			u.label(f, 56, 4, 160, 18, T.name, 15, u.INK, { TextXAlignment = LEFT })
 			u.label(f, 56, 21, 238, 32, T.text, 12, u.INK, { Font = BODY, TextXAlignment = LEFT, TextYAlignment = TOP })
-			row.cards[1] = { f = f, line = f:FindFirstChildOfClass("UIStroke"), note = u.label(f, 216, 4, 76, 18, "", 13, u.BROWN, { Font = BODY, TextXAlignment = Enum.TextXAlignment.Right }) }
+			row.cards[1] = { f = f, line = f:FindFirstChildOfClass("UIStroke"), note = u.label(f, 216, 4, 76, 18, "", 13, Color3.fromHex("5e3b0c"), { Font = BODY, TextXAlignment = Enum.TextXAlignment.Right }) }
 			y += 54 + GAP
 		end
 	end
 	scroll.CanvasSize = UDim2.fromOffset(0, y)
-	local learn = u.button(page, { Position = UDim2.fromOffset(60, 263), Size = UDim2.fromOffset(282, 46), Text = "", TextSize = 20 }, function()
+	local learn = u.button(page, { Position = UDim2.fromOffset(60, 249), Size = UDim2.fromOffset(282, 48), Text = "", TextSize = 20 }, function()
 		if self.profile then
 			u.send("talent", self.profile.talents + 1)
 		end
 	end)
-	local say = u.label(page, 0, 263, 402, 46, "", 18, u.PLUM, { TextWrapped = true })
+	local say = u.label(page, 0, 249, 402, 46, "", 18, u.PLUM, { TextWrapped = true })
 
 	function self.show(P)
 		self.profile = P

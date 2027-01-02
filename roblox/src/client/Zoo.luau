@@ -668,8 +668,10 @@ return function(C)
 		end
 	end
 
+	local drawGiant = require(script.Parent:WaitForChild("GiantView"))(C)
 	return function(t, dt)
 		now = t
+		drawGiant(dt)
 		for id, q in dizzy do
 			local e = things[id]
 			q.t -= dt

@@ -45,7 +45,7 @@ return function(Sim, api)
 		for i, q in spots do -- only the first one speaks to the player
 			self:show("camp", q[1], q[2], H.fall, wide, i == 1 and p.id or 0, all)
 		end
-		table.insert(self.later, { t = H.fall, fn = function()
+		table.insert(self.later, { t = H.fall, by_ = "tyres", fn = function()
 			for _, q in self.players do
 				for _, o in spots do
 					if near(q, o[1], o[2], wide) then

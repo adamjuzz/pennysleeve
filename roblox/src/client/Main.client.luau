@@ -41,24 +41,24 @@ end
 foldChat()
 
 -- Smooth models first: what the first minute needs while the message shows, and everything else while the menu is open
+-- The loading screen (ReplicatedFirst) shows how far it is
 local Meshes = require(Shared.Meshes)
 local lite = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled -- phones and tablets: fewer crumbs, light bodies
 Meshes.light = lite
+local Loading = require(game:GetService("ReplicatedFirst"):WaitForChild("Loading"))
+Loading.show() -- it is there already, unless its own script did not run
+Loading.step(0.2)
+local Hud -- below
+local later -- makes the rest
 do
-	local gui = Instance.new("ScreenGui")
-	gui.Name, gui.ScreenInsets, gui.DisplayOrder, gui.ResetOnSpawn = "Loading", Enum.ScreenInsets.None, 50, false
-	local note = Instance.new("TextLabel")
-	note.Size, note.BackgroundColor3, note.TextColor3 = UDim2.fromScale(1, 1), Color3.fromHex("2c1a33"), Color3.fromHex("ffd23e")
-	note.Font, note.TextSize, note.Text, note.BorderSizePixel = Enum.Font.FredokaOne, 40, "Horde Street", 0
-	note.Parent = gui
-	gui.Parent = me:WaitForChild("PlayerGui")
-	local names = { "bag", "nail", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds", "oak", "slobber", "acorn", "sapling", "slime", "ticker", "puddle", "yarn", "bubble", "brolly", "cheese", "steps", "mutt", "gobbler", "lamppost", "angler", "heap", "floaty", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
+	-- what the menu and the first level show comes first
+	local names = { "bag", "nail", "coin", "bolt", "woodkey", "goldkey", "crate", "walker", "runner", "toolbox", "parcel", "hardhat", "medal", "hatcone", "lid", "mole", "coach", "frost", "ringmaster", "snowball", "star", "rocket", "dog", "van", "gnome", "duck", "cat", "hedgehog", "raccoon", "tortoise", "parcel", "hatcone", "hatpan", "hatparty", "hatlamp", "hatbananas", "hatpropeller", "hatfish", "hatnightcap", "hatcrown", "hatphones", "hatdetective", "trench", "nurse", "dj", "record", "gran", "cook", "frog", "sheet", "captain", "queen", "professor", "mayor", "bee", "spark", "medal", "hatmayor", "hose", "tramp", "kite", "vacuum", "walker2", "walker3", "walker4", "runner2", "runner3", "courier", "trolley", "paster", "washer", "ladder", "hush", "gong", "purl", "suds", "oak", "slobber", "acorn", "sapling", "slime", "ticker", "puddle", "yarn", "bubble", "brolly", "cheese", "steps", "mutt", "gobbler", "lamppost", "angler", "heap", "floaty", "lantern", "stand", "board", "soda", "pot", "walker", "runner", "brute", "spitter", "bomber", "foreman", "tyreking", "mower", "robot", "ball", "boombox", "pigeon", "gull", "banana", "glob", "tyre", "coin", "meal", "toolbox", "crate", "coffee", "battery", "fuel", "powder", "shoes", "vest", "kit", "clover", "hardhat", "woolhat", "workgloves", "boxgloves", "raincoat", "toolbelt", "lunchbox", "wellies", "bolt", "woodkey", "goldkey", "chute/4bd5f0", "chute/ff8fc0", "chute/9be05a", "chute/ffc62e" }
 	for _, H in Data.HATS do
 		if not table.find(names, "hat" .. H.k) then
 			table.insert(names, "hat" .. H.k)
 		end
 	end
-	local now = { "bag", "coin", "bolt", "woodkey", "goldkey", "nail", "walker", "walker2", "runner", "hazard", "hazardbox" }
+	local now = { "bag", "coin", "bolt", "woodkey", "goldkey", "nail", "hatcone", "hardhat", "boxgloves", "crate", "parcel", "walker", "walker2", "runner", "hazard", "hazardbox" }
 	for _, C in Data.CLOTHES do -- what they wear on the first street
 		for _, k in C[1] do
 			table.insert(now, k)
@@ -73,14 +73,13 @@ do
 		Meshes.keep[k] = true
 	end
 	if Meshes.load(now, function(u)
-		note.Text = `Horde Street\n{math.floor(u * 100)}%`
-	end, 20) then
+		Loading.step(0.2 + u * 0.7)
+	end, 12) then
 		print("Horde Street: smooth models are on")
 	else
 		warn("Horde Street: smooth models are off, using simple ones. Reason: " .. tostring(Meshes.why))
 	end
-	gui:Destroy()
-	task.spawn(function()
+	function later()
 		for try = 1, Meshes.on and 2 or 1 do -- what went wrong is tried once more
 			if Meshes.on then
 				Meshes.load(names, nil, nil, true)
@@ -91,6 +90,7 @@ do
 				warn("Horde Street: some smooth models are missing: " .. tostring(Meshes.why))
 			end
 		end
+		Hud.redraw() -- the pictures in the menu that had to do with the simple ones
 		if Meshes.on and not lite then -- light bodies for very big crowds and slow computers
 			local more = {}
 			for _, k in names do
@@ -100,16 +100,19 @@ do
 			end
 			Meshes.load(more, nil, nil, true)
 		end
-	end)
+	end
 end
 
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local Animate = require(script.Parent:WaitForChild("Animate"))
-local Hud = require(script.Parent:WaitForChild("Hud"))
+Hud = require(script.Parent:WaitForChild("Hud"))
 local CornerView = require(script.Parent:WaitForChild("CornerView")) -- before Hud.new, it adds texts
 local hud = Hud.new(function(...)
 	Msg:FireServer(...)
 end)
+Loading.step(0.95)
+task.delay(8, Loading.done) -- the server is slow: the menu says so
+task.spawn(later)
 
 -- ---------- Inviting friends ----------
 task.spawn(function()
@@ -119,11 +122,7 @@ task.spawn(function()
 	end)
 	if ok and can then
 		hud.invite.Visible = true
-		hud.onInvite = function()
-			pcall(function()
-				Social:PromptGameInvite(me)
-			end)
-		end
+		hud.onInvite = require(script.Parent:WaitForChild("Together")).invite
 	end
 end)
 
@@ -162,6 +161,10 @@ Taps.start(group)
 Taps.watch(hud.gui)
 hud.ui, hud.watch = Taps.play, Taps.watch
 Taps.watch(comfort.gui)
+function hud.onSettings()
+	comfort.show(true)
+end
+hud.front = comfort.first
 Music.mode("menu")
 hud.onSound = function(on)
 	group.Volume = on and 1 or 0
@@ -512,6 +515,7 @@ local bits, freeBits, rings, freeRings, nails, freeNails = {}, {}, {}, {}, {}, {
 local function plain(shape, neon)
 	return Models.part({ shape, "ffffff", 0, 0, 0, 1, 1, 1, neon and { neon = true } or nil }, 1)
 end
+local looks = require(script.Parent:WaitForChild("LooksView")).new({ plain = plain, lite = lite, world = world, parts = moveParts, to = moveTo, away = AWAY }) -- trails, paints and pops
 local function burst(x, y, z, c, n, sp, size)
 	for _ = 1, (lite or Quality.level == 1) and math.ceil(n / 2) or n do
 		local p = table.remove(freeBits)
@@ -543,9 +547,10 @@ local function nail(x, z, a, id)
 	if not p then
 		p = plain("box", true)
 		p.CastShadow = false
-		p.Color, p.Size = Color3.fromHex("fff27a"), Vector3.new(0.28, 0.28, 1.9)
+		p.Size = Vector3.new(0.28, 0.28, 1.9)
 		p.Parent = world
 	end
+	p.Color = looks.nail(id)
 	table.insert(nails, { p = p, x = x, z = z, a = a, t = id and 0.5 or 0.3 })
 end
 
@@ -633,9 +638,10 @@ local function dressUp(id, w, char)
 	w.char, w.r15 = char, hand.Name == "RightHand"
 	-- in the hand: the gun's front points along the arm, its top faces away from the body
 	w.gun = table.find(w.list, "nail") ~= nil
+	w.paint = looks.paint(id)
 	if w.gun then
 		local at = CFrame.fromMatrix(Vector3.new(0, w.r15 and -0.15 or -0.95, -0.1), -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis)
-		local gun = stick("nail", 0.85, hand, at)
+		local gun = stick(w.paint and "nailpale" or "nail", 0.85, hand, at)
 		w.slide = nil
 		for i, p in gun.parts do
 			if gun.rig and gun.rig.joint[i] == "slide" then
@@ -650,6 +656,7 @@ local function dressUp(id, w, char)
 			table.insert(w.extras, stick(q[1], q[2], body, q[3]))
 		end
 	end
+	looks.colour(w)
 end
 -- Other teams play on the same spot in their own game, so you do not see them, and between runs you do not see who is playing
 local function withMe(player)
@@ -737,7 +744,7 @@ RunService.Stepped:Connect(function(_, dt) -- after the walk animation, before a
 		if not root or not h or h.PlatformStand then
 			continue
 		end
-		if w.char ~= char then
+		if w.char ~= char or w.paint ~= looks.paint(id) then
 			dressUp(id, w, char)
 		end
 		local aiming = now - w.t < 1.2
@@ -814,7 +821,9 @@ function FX.pop(id)
 		e = drop(id)
 	end
 	if e and near(e.x, e.z) then
-		burst(e.x, 3 * e.s, e.z, BLOOD[e.kind] or SUN, e.s > 1.4 and 14 or 6, 15, 0.9 * e.s)
+		if not looks.pop(e.x, 3 * e.s, e.z, e.s) then
+			burst(e.x, 3 * e.s, e.z, BLOOD[e.kind] or SUN, e.s > 1.4 and 14 or 6, 15, 0.9 * e.s)
+		end
 		play("pop")
 	end
 end
@@ -1569,6 +1578,13 @@ local drawZoo = require(script.Parent:WaitForChild("Zoo"))({ -- the zombies, bos
 	end,
 })
 
+local feel = require(script.Parent:WaitForChild("Feel")).new({ -- rows, hits, bosses, the last seconds, results
+	FX = FX, things = things, hud = hud, make = Hud.make, icon = Hud.icon, fill = Hud.fill, TIPS = TIPS, BOSS = BOSS, play = play, burst = burst, ring = ring, near = near, plain = plain, world = world, rootOf = rootOf, player = me, lite = lite, group = group, Music = Music,
+	bump = function(much)
+		shake = max(shake, much)
+	end,
+})
+
 -- ---------- Grocery bags ----------
 local bags = nil
 local BAGC = { Color3.fromHex("4bd5f0"), Color3.fromHex("ff8fc0"), Color3.fromHex("9be05a"), Color3.fromHex("c98aff") }
@@ -1654,7 +1670,9 @@ corner = CornerView.new({
 local ON = {}
 function ON.profile(P, note)
 	comfort.set(P)
+	feel.profile(P)
 	hud.setProfile(P, note)
+	Loading.done()
 	corner.profile()
 end
 function ON.corner(msg)
@@ -1725,6 +1743,7 @@ function ON.start(r)
 	guide = hud.profile and hud.profile.level == 1 and r.level == 1 and 1 or nil
 	guideAt = nil
 	aim = nil
+	feel.start(r)
 	hud.banner(r.half and "On from half way!" or Data.goalText(r.level, r.encore))
 	if r.help then
 		hud.note(`The neighbours lend you a hand: {r.help * 20}% more damage, {r.help * 20}% more health`)
@@ -1742,6 +1761,7 @@ end
 function ON.me(m)
 	if hud.inRun then
 		hud.setMe(m)
+		feel.me(m)
 		Music.run(nil, m.boss)
 		aim = m.aim
 		if guide then
@@ -1762,7 +1782,13 @@ function ON.fx(list)
 		end
 	end
 end
-ON.bags = setBags
+function ON.bags(list, ...)
+	setBags(list, ...)
+	feel.bags(list)
+end
+function ON.pals(q)
+	hud.mates.set(q)
+end
 function ON.crew(C)
 	hud.setCrew(C)
 end
@@ -1794,6 +1820,7 @@ function ON.took(i, items)
 	end
 	clearBags()
 	play("take")
+	feel.took(items)
 	if guide and guide <= 3 then
 		guide, guideBag = 4, now
 		hud.note("Every bag makes you stronger. Take the same thing again and it levels up")
@@ -1812,7 +1839,7 @@ function ON.hurt()
 	hud.hurt()
 	comfort.buzz("GameplayCollision")
 	play("hurt")
-	shake = max(shake, 0.25)
+	feel.hurt()
 end
 function ON.say(s)
 	hud.banner(s)
@@ -1841,6 +1868,7 @@ function endRun(r)
 	sweep()
 	Taps.hush(1.4) -- the tune of the result goes first
 	hud.setOver(r)
+	feel.over(r)
 	Music.mode("menu")
 	if not Music.jingle(r.won and "win" or "lose") then
 		play(r.won and "win" or "lose")
@@ -1852,7 +1880,7 @@ function ON.over(r)
 		return
 	end
 	-- Won: a slow, close look at the last zombies falling over, and a little dance
-	finale = { t = 1.7, r = r }
+	finale = { t = feel.won(), r = r }
 	clearBags()
 	hud.setOffer(nil)
 	shake = max(shake, 0.6)
@@ -2306,13 +2334,14 @@ local zoom = 1
 RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	Quality.frame(dt, hud.inRun)
 	dt = min(dt, 0.1)
+	local real = dt
 	if finale then
 		finale.t -= dt
 		if finale.t <= 0 then
 			safe("results", endRun, finale.r)
 			finale = nil
 		else
-			dt *= 0.35
+			dt *= feel.slow()
 		end
 	end
 	now += dt
@@ -2330,15 +2359,17 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 		at = corner.id and corner.keep(at) or at
 		focus = (at - focus).Magnitude > 60 and at or focus:Lerp(at, 1 - math.exp(-10 * dt))
 	end
-	shake = Quality.shake and not Quality.calm and max(0, shake - dt * 3) or 0
+	shake = feel.still and 0 or max(0, shake - real * 3)
+	safe("feel", feel.step, now, real, camera.ViewportSize)
+	local lean, wide = feel.view()
 	local jolt = Vector3.new(math.noise(now * 25, 1) * shake * 2.4, 0, math.noise(now * 25, 7) * shake * 2.4)
 	local tall = camera.ViewportSize.X < camera.ViewportSize.Y
 	local far = hud.inRun and (tall and 1.35 or 1) or 1.5
 	zoom += ((finale and 0.62 or 1) - zoom) * min(1, dt * 9)
-	far *= hud.inRun and zoom or 1
+	far *= hud.inRun and zoom * wide or 1
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 50
-	local spot = focus + jolt
+	local spot = focus + jolt + (hud.inRun and lean or Vector3.zero)
 	camera.CFrame = CFrame.lookAt(spot + (corner.id and corner.far(camera.ViewportSize) or Vector3.new(0, 52, 34) * far), spot + Vector3.new(0, 0, 1))
 	camera.Focus = CFrame.new(spot)
 	safe("things", drawThings, dt)
@@ -2351,6 +2382,7 @@ RunService:BindToRenderStep("HordeStreet", Enum.RenderPriority.Camera.Value + 1,
 	end
 	safe("bags", drawBags, dt)
 	safe("effects", drawFx, dt)
+	safe("looks", looks.step, now, dt, hidden, worn)
 	safe("pots", drawPots, dt)
 	safe("zoo", drawZoo, now, dt)
 	safe("mark", drawMark)
